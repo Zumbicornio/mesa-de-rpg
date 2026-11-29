@@ -1461,14 +1461,25 @@ function derive(c){
   d.ataques = attacks(c,d);
   return d;
 }
+/* Estilos de Luta que mexem nos números do ataque. Cada ataque tem o modo principal (a.dado/a.mod) e modos extras
+   (a.modos: 2 mãos, arremessar, ataque extra da propriedade Leve, mãos livres), cada um com dado e modificador próprios. */
+const temTalento = (c, nome) => (c.talentos||[]).some(t=>FEATS[ruleKey(t)]?.nome===nome);
 function attacks(c,d){
   const out=[];
+  const tem = n => temTalento(c,n);
+  const arq=tem('Arquearia'), duel=tem('Duelismo'), gwf=tem('Combate com Armas Grandes'), arr=tem('Combate com Armas de Arremesso'), twf=tem('Combate com Duas Armas'), desarm=tem('Combate Desarmado');
+  const maior = (a,b) => avgDie(a)>=avgDie(b) ? a : b;
   const monge = c.classe==='monge';
   const artes = monge ? (c.nivel<5?'1d6':c.nivel<11?'1d8':c.nivel<17?'1d10':'1d12') : null;
   const abU = monge && d.m.DES>d.m.FOR ? 'DES' : 'FOR';
-  /* Estilo de Luta Arquearia: +2 nas jogadas de ataque com armas à distância (não vale para armas de arremesso corpo a corpo) */
-  const arq = (c.talentos||[]).some(t=>FEATS[ruleKey(t)]?.nome==='Arquearia');
-  out.push({id:'_desarmado', nome:'Ataque desarmado', ab:abU, prof:true, atk:d.m[abU]+d.P, dado:artes||'1', mod:d.m[abU], dano:'concussão', props:monge?['artes marciais']:[], fixo:true});
+  const u = {id:'_desarmado', nome:'Ataque desarmado', ab:abU, prof:true, atk:d.m[abU]+d.P, dado:artes||'1', mod:d.m[abU], dano:'concussão', props:monge?['artes marciais']:[], fixo:true, modos:[], notas:[]};
+  if (desarm){
+    u.dado = maior(artes||'1','1d6');
+    const livre = maior(artes||'1','1d8');
+    if (livre!==u.dado) u.modos.push({k:'livre', rot:'Mãos livres', dado:livre, mod:u.mod, titulo:`Sem empunhar armas nem escudo (${livre})`});
+    u.notas.push('Combate Desarmado: 1d6, ou 1d8 de mãos livres; no início do turno, 1d4 em quem você agarra');
+  }
+  out.push(u);
   (c.armas||[]).forEach(w=>{
     const fin = w.props.includes('acuidade');
     const mongeArma = monge && !w.dist && (w.cat==='s' || w.props.includes('leve'));
@@ -1476,10 +1487,26 @@ function attacks(c,d){
     if ((fin || mongeArma) && d.m.DES > d.m.FOR) ab='DES';
     const prof = w.base==='custom' ? !!w.prof : weaponProf(c.classe,w);
     const b = +w.bonus||0;
-    const est = arq && w.dist ? 2 : 0;
     let dado = w.dado;
     if (mongeArma && artes && avgDie(artes)>avgDie(w.dado)) dado=artes;
-    out.push({id:w.id, nome:w.nome, dist:w.dist, ab, prof, atk:d.m[ab]+(prof?d.P:0)+b+est, estilo:est?'Arquearia +2 no ataque':'', dado, vers:w.vers, mod:d.m[ab]+b, dano:w.dano, props:w.props, alc:w.alc, obs:w.obs, bonus:b, base:w.base, cat:w.cat});
+    const corpo=!w.dist, duas=w.props.includes('duas mãos'), leve=w.props.includes('leve'), arrem=w.props.includes('arremesso');
+    const base = d.m[ab]+b, notas=[], modos=[];
+    const est = arq && w.dist ? 2 : 0;
+    if (est) notas.push('Arquearia +2 no ataque');
+    let mod = base;
+    if (duel && corpo && !duas){ mod+=2; notas.push('Duelismo +2 no dano com uma mão'+(w.vers?' (não vale com 2 mãos)':'')); }
+    if (arr && arrem && w.dist){ mod+=2; notas.push('Combate com Armas de Arremesso +2 no dano'); }
+    const gw = gwf && corpo && duas;
+    if (gw) notas.push('Armas Grandes: 1 e 2 nos dados de dano viram 3');
+    if (w.vers){
+      modos.push({k:'vers', rot:'2 mãos', dado:w.vers, mod:base, gwf:gwf&&corpo, titulo:`Duas mãos (${w.vers})`});
+      if (gwf && corpo && !duas) notas.push('Armas Grandes: com 2 mãos, 1 e 2 nos dados de dano viram 3');
+    }
+    if (arrem && corpo) modos.push({k:'arremesso', rot:'Arremessar', dado, mod:base+(arr?2:0), titulo:'Arremessar a arma (ataque à distância)'+(arr?', com +2 no dano do Combate com Armas de Arremesso':'')});
+    if (leve) modos.push({k:'leve', rot:'Ataque extra', dado, mod: twf ? base : Math.min(0,d.m[ab])+b,
+      titulo: twf ? 'Ataque extra da propriedade Leve, com o modificador no dano (Combate com Duas Armas)' : 'Ataque extra da propriedade Leve: não soma o modificador de atributo positivo no dano'});
+    if (leve && twf) notas.push('Duas Armas: o ataque extra da propriedade Leve soma o modificador no dano');
+    out.push({id:w.id, nome:w.nome, dist:w.dist, ab, prof, atk:d.m[ab]+(prof?d.P:0)+b+est, dado, vers:w.vers, mod, gwf:gw, modos, notas, dano:w.dano, props:w.props, alc:w.alc, obs:w.obs, bonus:b, base:w.base, cat:w.cat});
   });
   return out;
 }
@@ -2409,30 +2436,39 @@ function spellPanel(c,d){
 
 function attackPanel(c,d){
   const linhas = d.ataques.map(a=>`<div class="li" style="align-items:center">
-      <span><b>${ruleLink(a.nome,'arma',` data-w="${h(a.id)}"`)}</b>${a.bonus?` <span class="muted small">+${a.bonus}</span>`:''}<br><span class="small muted">${[a.dist?'à distância':'', ...a.props.map(p=>ruleBuiltin(p,'prop')?ruleLink(p,'prop'):h(p))].filter(Boolean).join(', ')}${a.alc?` · ${h(pesM(a.alc))} m`:''}${a.estilo?` · ${h(a.estilo)}`:''}${a.obs?` · ${h(a.obs)}`:''}${!a.prof?' · <span style="color:#f0a492">sem proficiência</span>':''}</span></span>
+      <span><b>${ruleLink(a.nome,'arma',` data-w="${h(a.id)}"`)}</b>${a.bonus?` <span class="muted small">+${a.bonus}</span>`:''}<br><span class="small muted">${[a.dist?'à distância':'', ...a.props.map(p=>ruleBuiltin(p,'prop')?ruleLink(p,'prop'):h(p))].filter(Boolean).join(', ')}${a.alc?` · ${h(pesM(a.alc))} m`:''}${a.notas.length?` · ${a.notas.map(h).join(' · ')}`:''}${a.obs?` · ${h(a.obs)}`:''}${!a.prof?' · <span style="color:#f0a492">sem proficiência</span>':''}</span></span>
       <span class="row" style="gap:6px;flex-wrap:nowrap"><span class="small" style="text-align:right">${sg(a.atk)} · ${a.dado}${a.mod?sg(a.mod):''} ${h(a.dano)}</span>
-      <button class="btn sm" data-act="atk" data-id="${h(a.id)}">Rolar</button>${a.vers?`<button class="btn sm" data-act="atk" data-id="${h(a.id)}" data-vers="1" title="Duas mãos (${a.vers})">2 mãos</button>`:''}</span></div>`).join('');
+      <button class="btn sm" data-act="atk" data-id="${h(a.id)}">Rolar</button>${a.modos.map(m=>`<button class="btn sm" data-act="atk" data-id="${h(a.id)}" data-modo="${m.k}" title="${h(m.titulo)}: ${m.dado}${m.mod?sg(m.mod):''}">${h(m.rot)}</button>`).join('')}</span></div>`).join('');
+  const reac = [];
+  if (temTalento(c,'Interceptação')) reac.push(`<div class="li" style="align-items:center"><span><b>${ruleLink('Interceptação','talento')}</b><br><span class="small muted">Reação: reduz em 1d10${sg(d.P)} o dano de quem foi acertado a até 1,5 m de você (com escudo ou arma simples ou marcial)</span></span><button class="btn sm" data-act="atk" data-id="_intercept">Rolar</button></div>`);
+  if (temTalento(c,'Proteção')) reac.push(`<div class="li"><span><b>${ruleLink('Proteção','talento')}</b><br><span class="small muted">Reação: desvantagem no ataque contra quem está a até 1,5 m de você (com escudo)</span></span></div>`);
+  if (temTalento(c,'Combate às Cegas')) reac.push(`<div class="li"><span><b>${ruleLink('Combate às Cegas','talento')}</b><br><span class="small muted">Percepção às cegas de 3 m</span></span></div>`);
   const magia = d.magia ? `<div class="li" style="align-items:center"><span><b>${ruleLink('Ataque com magia','regra')}</b><br><span class="small muted">${AB_NOME[d.magia.ab]}</span></span><span class="row" style="gap:6px;flex-wrap:nowrap"><span class="small">${sg(d.magia.atk)}</span><button class="btn sm" data-act="atk" data-id="_magia">Rolar</button></span></div>` : '';
   const rolls = S.rolls.filter(r=>r.charId===c.id).slice(0,6);
-  return `<div class="panel"><h3>Ataques</h3><div class="list">${linhas}${magia}</div>
+  return `<div class="panel"><h3>Ataques</h3><div class="list">${linhas}${magia}${reac.join('')}</div>
     ${rolls.length?`<div style="margin-top:10px">${rolls.map(r=>`<div class="small" style="padding:4px 0;border-top:1px solid var(--line)">${h(r.texto)}</div>`).join('')}</div>`:''}
     <div class="small muted" style="margin-top:8px">Rolagens rápidas, visíveis só para você.</div></div>`;
 }
 
-function rollExpr(expr, crit){
+function rollExpr(expr, crit, min3){
   const m=/^(\d+)d(\d+)$/.exec(expr||''); if(!m) return {total:+expr||0, dados:[]};
   const n=+m[1]*(crit?2:1), f=+m[2]; const buf=new Uint32Array(n); crypto.getRandomValues(buf);
-  const dados=[...buf].map(x=>1+(x%f)); return {total:dados.reduce((a,b)=>a+b,0), dados};
+  const brutos=[...buf].map(x=>1+(x%f));
+  /* Combate com Armas Grandes: 1 e 2 contam como 3 */
+  return {total:brutos.reduce((a,b)=>a+(min3?Math.max(3,b):b),0), dados:brutos.map(x=>min3&&x<3?x+'→3':x)};
 }
-function doAttack(c, id, vers){
+function doAttack(c, id, modo){
   const d=derive(c); const buf=new Uint32Array(1); crypto.getRandomValues(buf); const nat=1+(buf[0]%20);
   let texto;
-  if (id==='_magia'){
+  if (id==='_intercept'){
+    const r=rollExpr('1d10'); texto=`Interceptação: 1d10 (${r.total}) ${sg(d.P)} = dano reduzido em ${r.total+d.P}`;
+  } else if (id==='_magia'){
     texto=`Ataque com magia: d20 (${nat}) ${sg(d.magia.atk)} = ${nat+d.magia.atk}${nat===20?' · CRÍTICO':nat===1?' · falha automática':''}`;
   } else {
     const a=d.ataques.find(x=>x.id===id); if(!a) return;
-    const crit=nat===20; const dado=vers&&a.vers?a.vers:a.dado; const r=rollExpr(dado,crit); const dano=Math.max(1,r.total+a.mod);
-    texto=`${a.nome}${vers?' (2 mãos)':''}: d20 (${nat}) ${sg(a.atk)} = ${nat+a.atk}${crit?' · CRÍTICO':nat===1?' · falha automática':''} → dano ${r.dados.length?`${dado}${crit?' ×2':''} [${r.dados.join(', ')}]`:dado}${a.mod?sg(a.mod):''} = ${dano} ${a.dano}`;
+    const m=(a.modos||[]).find(x=>x.k===modo);
+    const crit=nat===20; const dado=m?m.dado:a.dado, mod=m?m.mod:a.mod; const r=rollExpr(dado,crit,m?!!m.gwf:!!a.gwf); const dano=Math.max(1,r.total+mod);
+    texto=`${a.nome}${m?` (${m.rot})`:''}: d20 (${nat}) ${sg(a.atk)} = ${nat+a.atk}${crit?' · CRÍTICO':nat===1?' · falha automática':''} → dano ${r.dados.length?`${dado}${crit?' ×2':''} [${r.dados.join(', ')}]`:dado}${mod?sg(mod):''} = ${dano} ${a.dano}`;
   }
   S.rolls.unshift({charId:c.id, texto, at:Date.now()}); S.rolls=S.rolls.slice(0,30); render(true);
 }
@@ -2569,7 +2605,7 @@ function sheetHtml(c){
       <div class="sk sv">${dot(sv.prof)}<b>${sg(sv.v)}</b> Teste de resistência</div>
       ${sk.map(x=>`<div class="sk">${dot(x.prof)}<b>${sg(x.v)}</b> ${x.n}</div>`).join('')}</div>`; };
   const rows=(n,arr,fn,cols)=>{ const out=arr.map(fn); while(out.length<n) out.push(`<tr>${'<td>&nbsp;</td>'.repeat(cols)}</tr>`); return out.join(''); };
-  const armas=rows(6,d.ataques,a=>`<tr><td>${h(a.nome)}${a.bonus?` +${a.bonus}`:''}</td><td>${sg(a.atk)}</td><td>${/d/.test(a.dado)?h(a.dado)+(a.mod?sg(a.mod):''):Math.max(1,+a.dado+a.mod)} ${h(a.dano)}</td><td>${[...a.props, a.alc?`${pesM(a.alc)} m`:'', a.obs||'', a.prof?'':'sem proficiência'].filter(Boolean).map(h).join(', ')}</td></tr>`,4);
+  const armas=rows(6,d.ataques,a=>`<tr><td>${h(a.nome)}${a.bonus?` +${a.bonus}`:''}</td><td>${sg(a.atk)}</td><td>${/d/.test(a.dado)?h(a.dado)+(a.mod?sg(a.mod):''):Math.max(1,+a.dado+a.mod)} ${h(a.dano)}</td><td>${[...a.props, a.alc?`${pesM(a.alc)} m`:'', a.obs||'', ...(a.notas||[]), a.prof?'':'sem proficiência'].filter(Boolean).map(h).join(', ')}</td></tr>`,4);
   const ms=(c.magias||[]);
   const magias=rows(22,ms,m=>`<tr><td>${+m.circ===0?'T':m.circ}</td><td>${h(m.nome)}</td><td class="c">${+m.circ===0||m.prep?'●':'○'}</td><td>${[m.extra?'fora do limite':'',m.obs||''].filter(Boolean).map(h).join(' · ')}</td></tr>`,4);
   let slots='';
@@ -2703,7 +2739,7 @@ function popData(p){
     if (a){
       titulo=a.nome; comp=a.nome;
       tipo = a.id==='_desarmado' ? 'Ataque' : `Arma ${a.base==='custom'?'personalizada':a.cat==='m'?'marcial':'simples'}${a.dist?' à distância':' corpo a corpo'}`;
-      corpo += `<div class="pop-stats"><span>Ataque <b>${sg(a.atk)}</b></span><span>Dano <b>${/d/.test(a.dado)?h(a.dado)+(a.mod?sg(a.mod):''):Math.max(1,+a.dado+a.mod)}</b> ${h(a.dano)}</span>${a.vers?`<span>Duas mãos <b>${h(a.vers)}${a.mod?sg(a.mod):''}</b></span>`:''}${a.alc?`<span>Alcance <b>${h(pesM(a.alc))}</b> m</span>`:''}</div>
+      corpo += `<div class="pop-stats"><span>Ataque <b>${sg(a.atk)}</b></span><span>Dano <b>${/d/.test(a.dado)?h(a.dado)+(a.mod?sg(a.mod):''):Math.max(1,+a.dado+a.mod)}</b> ${h(a.dano)}</span>${(a.modos||[]).map(m=>`<span>${h(m.rot)} <b>${h(m.dado)}${m.mod?sg(m.mod):''}</b></span>`).join('')}${a.alc?`<span>Alcance <b>${h(pesM(a.alc))}</b> m</span>`:''}</div>
         <p class="muted small">Usa ${AB_NOME[a.ab]}${a.prof?' + proficiência':' (sem proficiência)'}${a.bonus?`, com bônus mágico +${a.bonus}`:''}.</p>`;
       if (a.id==='_desarmado') add(RULES['ataque desarmado']);
       a.props.forEach(pr=>{ const r=ruleBuiltin(pr,'prop'); if(r){ corpo+=`<h4>${h(pr[0].toUpperCase()+pr.slice(1))}</h4>${para(r[1])}`; srd=true; } });
@@ -2866,7 +2902,7 @@ document.addEventListener('click', async e=>{
     if (dd==='metade') toast('Metade das munições gastas recuperada.'); }
   else if (a==='ds'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const k=t.dataset.k, n=+t.dataset.n;
     await changeEstado(c,e=>{ e.morte[k] = e.morte[k]===n ? n-1 : n; }); }
-  else if (a==='atk'){ const c=S.chars.find(x=>x.id===S.charId); if(c) doAttack(c,t.dataset.id,t.dataset.vers==='1'); }
+  else if (a==='atk'){ const c=S.chars.find(x=>x.id===S.charId); if(c) doAttack(c,t.dataset.id,t.dataset.modo||''); }
   else if (a==='approve-all'){ t.disabled=true; let ok=0; for (const i of pendingList()){ if(await approve(i.owner,i.id)) ok++; } toast(`${ok} solicitação(ões) aprovada(s).`); t.disabled=false; }
 });
 document.addEventListener('change', async e=>{
