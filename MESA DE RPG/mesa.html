@@ -1799,7 +1799,7 @@ function addLog(c, text, by, motivo){
 /* Dinheiro e itens comuns que o jogador adiciona entram na hora, sem aprovação. O jogador não pode gravar a ficha (só o mestre),
    então o pedido fica no estado dele (e.extras, mapa por id) e é somado à ficha na tela de todos (comExtras).
    O app do mestre grava a ficha já somada; a ficha guarda os ids somados (c.extrasAplicados) para nunca somar duas vezes. */
-const SEM_APROVACAO = (type, p) => type==='moedas' || (type==='item' && p.acao==='add' && p.magico!=='on');
+const SEM_APROVACAO = (type, p) => type==='moedas' || (type==='item' && p.acao==='add');
 function comExtras(c){
   const ex=S.estado[c.ownerId]?.chars?.[c.id]?.extras; if (!ex || typeof ex!=='object') return c;
   const feitos=c.extrasAplicados||{};
@@ -2501,7 +2501,7 @@ function viewSheet(){
         <div class="panel"><h3>${S.isMaster?'Alterar ficha':'Propor mudança'}</h3>
           <div class="f"><select data-act-type>${Object.entries(ACTIONS).filter(([k])=>k!=='estilo'||faltaEstilo(c)||S.actionType==='estilo').map(([k,l])=>opt(k,l,S.actionType)).join('')}</select></div>
           ${actionForm(c,d)}
-          ${!S.isMaster?`<div class="small muted" style="margin-top:8px">${S.actionType==='moedas'?'Dinheiro entra na ficha na hora, sem aprovação do mestre.':S.actionType==='item'?'Itens comuns entram na ficha na hora. Itens mágicos (marcados como mágicos) passam pela aprovação do mestre.':'Essas mudanças só entram na ficha depois que o mestre aprovar.'}</div>`:''}
+          ${!S.isMaster?`<div class="small muted" style="margin-top:8px">${S.actionType==='moedas'?'Dinheiro entra na ficha na hora, sem aprovação do mestre.':S.actionType==='item'?'Itens, inclusive os mágicos, entram na ficha na hora, sem aprovação do mestre.':'Essas mudanças só entram na ficha depois que o mestre aprovar.'}</div>`:''}
         </div>
         ${mine.length?`<div class="panel"><h3>Aguardando aprovação</h3>${mine.map(m=>`<div class="small" style="margin-bottom:6px">• ${h(describe(m.type,m.payload,c))}</div>`).join('')}${S.isMaster?`<button class="btn sm" data-act="tab" data-tab="aprovacoes">Ver aprovações</button>`:''}</div>`:''}
         <div class="panel"><h3>Anotações</h3>${S.isMaster?`<form data-form="notas"><textarea name="notas" maxlength="4000" style="min-height:110px">${h(c.notas)}</textarea><button class="btn sm" style="margin-top:8px">Salvar anotações</button></form>`:`<div class="small" style="white-space:pre-wrap">${h(c.notas)||'<span class="muted">Sem anotações.</span>'}</div>`}</div>
