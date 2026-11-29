@@ -2768,7 +2768,7 @@ document.addEventListener('click', async e=>{
     await aplicarPv(c, modo, n); }
   else if (a==='rest'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const longo=t.dataset.tipo==='longo';
     const rs=classRes(c);
-    await changeEstado(c,e=>{ e.pacto=0; e.recursos ||= {}; rs.forEach(r=>{ const g=+e.recursos[r.k]||0; e.recursos[r.k] = (longo||r.curto==='todos') ? 0 : r.curto==='um' ? Math.max(0,g-1) : g; }); if(longo){ e.dano=0; e.temp=0; e.espacos=[0,0,0,0,0,0,0,0,0]; e.itemUsos={}; } });
+    await changeEstado(c,e=>{ e.pacto=0; e.recursos ||= {}; rs.forEach(r=>{ const g=+e.recursos[r.k]||0; e.recursos[r.k] = (longo||r.curto==='todos') ? 0 : r.curto==='um' ? Math.max(0,g-1) : g; }); if(longo){ e.dano=0; e.temp=0; e.espacos=[0,0,0,0,0,0,0,0,0]; e.itemUsos ||= {}; Object.keys(e.itemUsos).forEach(k=>{ e.itemUsos[k]=0; }); } });
     const rc=rs.filter(r=>r.curto!=='nada');
     toast(longo?`Descanso longo: PV, espaços de magia${rs.length?' e recursos da classe':''} restaurados.`:`Descanso curto feito${rc.length?` (${rc.map(r=>r.curto==='todos'?r.nome+': todos':r.nome+': +1').join(', ')})`:''}. Gaste dados de vida curando pelo campo de PV.`); }
   else if (a==='slot'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const gastar=t.dataset.on==='1'; const i=t.dataset.i;
@@ -2777,7 +2777,7 @@ document.addEventListener('click', async e=>{
   else if (a==='sint-open'){ S.actionType='sintonia'; S.sintRef=t.dataset.ref; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
   else if (a==='item-uso'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const k=t.dataset.k;
     const it=(c.inventario||[]).find(x=>x.magico&&ammoKey(x)===k); if(!it) return; const tot=it.magico.usos||0;
-    await changeEstado(c,e=>{ e.itemUsos ||= {}; const g=Math.min(tot,+e.itemUsos[k]||0); e.itemUsos[k]=Math.max(0,Math.min(tot,g+(+t.dataset.d))); if(!e.itemUsos[k]) delete e.itemUsos[k]; }); }
+    await changeEstado(c,e=>{ e.itemUsos ||= {}; const g=Math.min(tot,+e.itemUsos[k]||0); e.itemUsos[k]=Math.max(0,Math.min(tot,g+(+t.dataset.d))); }); }
   else if (a==='recurso'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const r=classRes(c).find(x=>x.k===t.dataset.k); if(!r) return;
     await changeEstado(c,e=>{ e.recursos ||= {}; const g=Math.min(r.total,+e.recursos[r.k]||0);
       const dd = t.dataset.d==='n' ? (+t.dataset.s)*Math.max(1,Math.floor(+(document.querySelector('[data-res-n="'+r.k+'"]')?.value)||0)) : +t.dataset.d;
@@ -2786,7 +2786,7 @@ document.addEventListener('click', async e=>{
     const it=(c.inventario||[]).find(x=>isAmmo(x)&&ammoKey(x)===k); if(!it) return;
     await changeEstado(c,e=>{ e.municao ||= {}; const g=Math.min(it.qtd,+e.municao[k]||0);
       const ng = dd==='metade' ? g-Math.floor(g/2) : g+(+dd);
-      e.municao[k]=Math.max(0,Math.min(it.qtd,ng)); if(!e.municao[k]) delete e.municao[k]; });
+      e.municao[k]=Math.max(0,Math.min(it.qtd,ng)); });
     if (dd==='metade') toast('Metade das munições gastas recuperada.'); }
   else if (a==='ds'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const k=t.dataset.k, n=+t.dataset.n;
     await changeEstado(c,e=>{ e.morte[k] = e.morte[k]===n ? n-1 : n; }); }
