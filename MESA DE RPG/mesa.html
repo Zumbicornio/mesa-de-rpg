@@ -614,7 +614,10 @@ const SUB_FEATS = window.MESA_SUBCLASSES || {}; /* características de subclasse
 
 const subFeats = c => { const si=subInfo(c); return si ? (SUB_FEATS[si.n]||[]).filter(([l])=>l<=c.nivel) : []; };
 const subInfo = c => { const nm=ruleKey(c.subclasse||''), L=SUB_RES[c.classe]||[]; return nm ? L.find(x=>ruleKey(x.n)===nm) || L.find(x=>x.re.test(nm)) || null : null; };
-const clsFeats = c => (CLASSES[c.classe].feats||[]).filter(([l])=>l<=c.nivel); /* só classes do Homebrew têm a lista */
+const CLASS_FEATS = window.MESA_CLASSES || {}; /* características das classes do livro: arquivo dados-regras.js */
+const clsFeats = c => (CLASSES[c.classe].feats || CLASS_FEATS[c.classe] || []).filter(([l])=>l<=c.nivel);
+/* o que o personagem ganha ao chegar no nível nl (classe + subclasse já escolhida) */
+const novasFeats = (c,nl) => { const si=subInfo(c); return [...clsFeats({...c,nivel:nl}), ...(si ? SUB_FEATS[si.n]||[] : [])].filter(([l])=>l===nl).map(f=>f[1]); };
 const subRes = c => { const e=subInfo(c); return e ? e.res.map(r=>({...r, sub:true})) : []; };
 const classRes = c => [...(CLASS_RES[c.classe]||[]), ...subRes(c)].map(r=>({...r, total:r.qtd(c.nivel,c), curto:typeof r.curto==='function'?r.curto(c.nivel):r.curto, txt:typeof r.txt==='function'?r.txt(c.nivel):r.txt})).filter(r=>r.total>0);
 /* munição: o inventário guarda o total; o estado do jogador guarda quantas foram gastas (chave = nome em minúsculas) */
@@ -719,6 +722,7 @@ const SKILL_TXT = {
 };
 const ruleKey = n => String(n||'').split(':')[0].replace(/\([^)]*\)/g,'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const ruleSlug = n => ruleKey(n).replace(/ /g,'-').slice(0,80) || 'x';
+Object.entries(CLASS_FEATS).forEach(([k,fs])=>fs.forEach(([l,n,t])=>{ RULES[ruleKey(n)+'|classe-'+k] ||= ['Característica de classe · '+CLASSES[k].nome+' · nível '+l, t]; }));
 Object.entries(SUB_FEATS).forEach(([sub,fs])=>fs.forEach(([l,n,t])=>{ RULES[ruleKey(n)+'|subclasse'] ||= ['Característica de subclasse · '+sub+' · nível '+l, t]; }));
 const ruleBuiltin = (n,ctx) => RULES[ruleKey(n)+'|'+ctx] || RULES[ruleKey(n)] || null;
 
@@ -883,7 +887,7 @@ function aplicarHbRegras(docs){
     if (mg) PREP[k] = mg.tipo==='total' ? PREP_A : mg.tipo==='meia' ? PREP.paladino : PREP.bruxo;
     SUB_RES[k] = [];
     if (feats.some(f => /estilo de luta|fighting style/i.test(f[1]))) ESTILO_CLASSES.push(k);
-    const rules = []; feats.forEach(([l,n,t]) => regra(ruleKey(n)+'|classe', ['Característica de classe · '+nome+' · nível '+l, t], rules));
+    const rules = []; feats.forEach(([l,n,t]) => regra(ruleKey(n)+'|classe-'+k, ['Característica de classe · '+nome+' · nível '+l, t], rules));
     hbRegrasFeitas.push({cls:k, rules});
   }
   for (const x of por('subclasse')){
@@ -2240,7 +2244,7 @@ function actionForm(c,d){
     if (c.nivel>=20){ body=`<div class="muted">Nível máximo atingido.</div>`; bloqueia=true; }
     else { const nl=c.nivel+1; const asi=isAsiLevel(d.cls,nl); const media=d.cls.dado/2+1;
       const nd = d.magia ? derive({...c, nivel:nl}).magia : null;
-      body=`<div class="small muted" style="margin-bottom:8px">Nível ${c.nivel} → ${nl}. Proficiência ${sg(profBonus(nl))}.${nl===3?' Escolha da subclasse.':''}${(d.cls.feats||[]).some(([l])=>l===nl)?' Novas características de classe: '+h(d.cls.feats.filter(([l])=>l===nl).map(f=>f[1]).join(', '))+'.':''}${asi?(nl===19?' Dádiva épica ou Melhoria de Atributo.':' Melhoria de Atributo ou talento.'):''}${nd?` Magia: ${nd.truques} truques, ${nd.preparadas} preparadas, até ${nd.maxCirc}º círculo.`:''}</div>
+      body=`<div class="small muted" style="margin-bottom:8px">Nível ${c.nivel} → ${nl}. Proficiência ${sg(profBonus(nl))}.${nl===3?' Escolha da subclasse.':''}${novasFeats(c,nl).length?' Ganha: '+h(novasFeats(c,nl).join(', '))+'.':''}${asi?(nl===19?' Dádiva épica ou Melhoria de Atributo.':' Melhoria de Atributo ou talento.'):''}${nd?` Magia: ${nd.truques} truques, ${nd.preparadas} preparadas, até ${nd.maxCirc}º círculo.`:''}</div>
       ${(()=>{ const lr=lvlRollFor(c);
         if (lr) return `<input type="hidden" name="hp" value="rolado"><input type="hidden" name="rolado" value="${lr.v}">
         <div class="lvl-box" style="margin:0 0 12px"><b>Pontos de vida: rolou ${lr.v} no d${d.cls.dado}</b> <span class="small muted">· rolado no app em ${fmtDate(lr.at)}</span>
@@ -2418,7 +2422,7 @@ function viewSheet(){
         <div class="cols2">
           <div class="stack">
             ${spellPanel(c,d)}
-            <div class="panel"><h3>Traços e talentos</h3><div class="small">${d.sp.tracos.map(t=>`<div>• ${ruleLink(t,'traco')}</div>`).join('')}${(c.talentos||[]).map(t=>`<div>• ${ruleLink(t,'talento')}</div>`).join('')}${(()=>{ const cf=clsFeats(c); return cf.length?`<div class="muted" style="margin-top:8px">Classe · ${h(d.cls.nome)}</div>${cf.map(([l,n])=>`<div>• ${ruleLink(n,'classe')} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}${(()=>{ const sf=subFeats(c); return sf.length?`<div class="muted" style="margin-top:8px">Subclasse · ${h(subInfo(c).n)}</div>${sf.map(([l,n])=>`<div>• ${ruleLink(n,'subclasse')} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}</div></div>
+            <div class="panel"><h3>Traços e talentos</h3><div class="small">${d.sp.tracos.map(t=>`<div>• ${ruleLink(t,'traco')}</div>`).join('')}${(c.talentos||[]).map(t=>`<div>• ${ruleLink(t,'talento')}</div>`).join('')}${(()=>{ const cf=clsFeats(c); return cf.length?`<div class="muted" style="margin-top:8px">Classe · ${h(d.cls.nome)}</div>${cf.map(([l,n])=>`<div>• ${ruleLink(n,'classe-'+c.classe)} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}${(()=>{ const sf=subFeats(c); return sf.length?`<div class="muted" style="margin-top:8px">Subclasse · ${h(subInfo(c).n)}</div>${sf.map(([l,n])=>`<div>• ${ruleLink(n,'subclasse')} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}</div></div>
           </div>
           <div class="stack">
             <div class="panel"><h3>Equipamento</h3><div class="small">${ARMORS[c.armadura]?ruleLink(ARMORS[c.armadura].nome,'armadura',` data-arm="${h(c.armadura)}"`):''}${c.escudo?` · ${ruleLink('Escudo','armadura')}`:''}${+c.caBonus?` · bônus ${sg(+c.caBonus)} CA`:''}${(c.talentos||[]).some(t=>/^ *(?:defesa|defense) *$/i.test(t))?` · ${ruleLink('Defesa','talento')} ${c.armadura!=='nenhuma'?'+1 CA':'(sem armadura, não soma)'}`:''}</div></div>
@@ -2568,7 +2572,7 @@ td{padding:2.5px 3px;border-bottom:1px solid #d3cbc1;font-size:9.5px;vertical-al
     </div>
     <div style="display:flex;flex-direction:column;gap:7px">
       <div class="sec"><h3>Armas e truques de dano</h3><table><tr><th>Nome</th><th>Bônus / CD</th><th>Dano e tipo</th><th>Notas</th></tr>${armas}</table></div>
-      <div class="sec grow"><h3>Características de classe</h3><div class="txt">${clsFeats(c).map(([l,n])=>'• '+h(n)+' ('+l+')\n').join('')}${c.subclasse?`Subclasse: ${h(c.subclasse)}\n`:''}${subFeats(c).map(([l,n])=>'• '+h(n)+' ('+l+')\n').join('')}</div>${'<div class="blank"></div>'.repeat(6)}</div>
+      <div class="sec grow"><h3>Características de classe</h3><div class="txt">${clsFeats(c).map(([l,n])=>h(n)+' ('+l+')').join(' · ')}${c.subclasse?`\nSubclasse: ${h(c.subclasse)}`:''}${subFeats(c).length?'\n'+subFeats(c).map(([l,n])=>h(n)+' ('+l+')').join(' · '):''}</div>${'<div class="blank"></div>'.repeat(clsFeats(c).length?2:6)}</div>
       <div class="row">
         <div class="sec grow"><h3>Traços da espécie</h3><div class="txt">${d.sp.tracos.map(t=>'• '+h(t)).join('\n')}</div></div>
         <div class="sec grow"><h3>Talentos</h3><div class="txt">${(c.talentos||[]).map(t=>'• '+h(t)).join('\n')||'&nbsp;'}</div></div>
@@ -2659,7 +2663,7 @@ function popData(p){
     srd=true;
   } else add(ruleBuiltin(p.n, p.ctx));
   if (p.ctx==='prop') titulo = titulo.charAt(0).toUpperCase()+titulo.slice(1);
-  if (!tipo) tipo = {magia:'Magia', item:'Item', talento:'Talento', traco:'Traço', subclasse:'Característica de subclasse', classe:'Característica de classe'}[p.ctx] || 'Regra';
+  if (!tipo) tipo = {magia:'Magia', item:'Item', talento:'Talento', traco:'Traço', subclasse:'Característica de subclasse', }[p.ctx] || (String(p.ctx).startsWith('classe') ? 'Característica de classe' : 'Regra');
   return {titulo, tipo, corpo, srd, comp, slug:ruleSlug(comp)};
 }
 function renderPop(force){
