@@ -1796,6 +1796,30 @@ function applyChange(c0, type, p){
 function addLog(c, text, by, motivo){
   c.log = [{at:nowIso(), text, by, approvedBy:S.myId, motivo:motivo||''}, ...(c.log||[])].slice(0,80);
 }
+/* Dinheiro e itens comuns que o jogador adiciona entram na hora, sem aprovação. O jogador não pode gravar a ficha (só o mestre),
+   então o pedido fica no estado dele (e.extras, mapa por id) e é somado à ficha na tela de todos (comExtras).
+   O app do mestre grava a ficha já somada; a ficha guarda os ids somados (c.extrasAplicados) para nunca somar duas vezes. */
+const SEM_APROVACAO = (type, p) => type==='moedas' || (type==='item' && p.acao==='add' && p.magico!=='on');
+function comExtras(c){
+  const ex=S.estado[c.ownerId]?.chars?.[c.id]?.extras; if (!ex || typeof ex!=='object') return c;
+  const feitos=c.extrasAplicados||{};
+  const L=Object.entries(ex).filter(([id,x])=>x && x.type && !feitos[id]).sort((a,b)=>String(a[1].at).localeCompare(String(b[1].at)));
+  let n=c;
+  for (const [id,x] of L){
+    try { const m=applyChange(n, x.type, x.payload||{});
+      m.log=[{at:x.at, text:describe(x.type,x.payload||{},n), by:x.by, approvedBy:x.by, motivo:x.motivo||''}, ...(m.log||[])].slice(0,80);
+      m.extrasAplicados={...(n.extrasAplicados||{}), [id]:1}; n=m;
+    } catch {}
+  }
+  return n;
+}
+function recalcChars(){
+  const raw=S.charsRaw||[];
+  S.chars=raw.map(comExtras);
+  if (!S.isMaster) return;
+  S.chars.forEach((c,i)=>{ if (c===raw[i] || (S.gravandoExtras ||= {})[c.id]) return;
+    S.gravandoExtras[c.id]=1; store.saveCharacter(c).catch(()=>{}).finally(()=>{ delete S.gravandoExtras[c.id]; }); });
+}
 
 /* ============ AÇÕES ============ */
 async function submitAction(form){
@@ -1811,6 +1835,10 @@ async function submitAction(form){
     if (S.isMaster){
       const n=applyChange(c,type,p); addLog(n, describe(type,p,c), S.myId, motivo);
       await store.saveCharacter(n); toast('Mudança aplicada.');
+    } else if (SEM_APROVACAO(type,p)){
+      const id=newId();
+      await changeEstado(c, e=>{ e.extras ||= {}; e.extras[id]={type, payload:p, motivo, by:S.myId, at:nowIso()}; });
+      toast(type==='moedas' ? 'Dinheiro atualizado na ficha.' : 'Item adicionado à ficha.');
     } else {
       await store.addRequest({id:newId(), charId:c.id, charNome:c.nome, type, payload:p, motivo, by:S.myId, at:nowIso(), status:'pendente'});
       toast('Enviado ao mestre para aprovação.');
@@ -2224,7 +2252,7 @@ function viewCreate(){
 }
 
 function actionForm(c,d){
-  const t=S.actionType; const btn=S.isMaster?'Aplicar':'Enviar ao mestre';
+  const t=S.actionType; const btn=S.isMaster||t==='moedas'?'Aplicar':t==='item'?'Adicionar':'Enviar ao mestre';
   const motivo=`<div class="f"><label>Motivo (opcional)</label><input name="motivo" maxlength="200" placeholder="Ex.: recompensa da missão do moinho"></div>`;
   const chk=(name,label,on)=>`<label style="display:flex;gap:8px;align-items:center;color:var(--text);margin-bottom:8px"><input type="checkbox" name="${name}" ${on?'checked':''}> ${label}</label>`;
   let body='', bloqueia=false;
@@ -2473,7 +2501,7 @@ function viewSheet(){
         <div class="panel"><h3>${S.isMaster?'Alterar ficha':'Propor mudança'}</h3>
           <div class="f"><select data-act-type>${Object.entries(ACTIONS).filter(([k])=>k!=='estilo'||faltaEstilo(c)||S.actionType==='estilo').map(([k,l])=>opt(k,l,S.actionType)).join('')}</select></div>
           ${actionForm(c,d)}
-          ${!S.isMaster?'<div class="small muted" style="margin-top:8px">Essas mudanças só entram na ficha depois que o mestre aprovar.</div>':''}
+          ${!S.isMaster?`<div class="small muted" style="margin-top:8px">${S.actionType==='moedas'?'Dinheiro entra na ficha na hora, sem aprovação do mestre.':S.actionType==='item'?'Itens comuns entram na ficha na hora. Itens mágicos (marcados como mágicos) passam pela aprovação do mestre.':'Essas mudanças só entram na ficha depois que o mestre aprovar.'}</div>`:''}
         </div>
         ${mine.length?`<div class="panel"><h3>Aguardando aprovação</h3>${mine.map(m=>`<div class="small" style="margin-bottom:6px">• ${h(describe(m.type,m.payload,c))}</div>`).join('')}${S.isMaster?`<button class="btn sm" data-act="tab" data-tab="aprovacoes">Ver aprovações</button>`:''}</div>`:''}
         <div class="panel"><h3>Anotações</h3>${S.isMaster?`<form data-form="notas"><textarea name="notas" maxlength="4000" style="min-height:110px">${h(c.notas)}</textarea><button class="btn sm" style="margin-top:8px">Salvar anotações</button></form>`:`<div class="small" style="white-space:pre-wrap">${h(c.notas)||'<span class="muted">Sem anotações.</span>'}</div>`}</div>
@@ -6862,7 +6890,7 @@ return {view, start};
 function subscribe(){
   const timer=setTimeout(()=>{ if(!S.loaded){ S.notice='Não foi possível alcançar os dados ainda. Verifique sua conexão; a página continua tentando.'; render(); } },10000);
   store.onCharacters((list,meta)=>{
-    S.chars=list;
+    S.charsRaw=list; recalcChars();
     if (!meta || !meta.fromCache){ S.loaded=true; clearTimeout(timer); if(S.notice.startsWith('Não foi possível alcançar')) S.notice=''; }
     loadNames(); render();
   }, err=>{ clearTimeout(timer); S.loaded=true; S.notice='Não foi possível carregar as fichas ('+h(err.code)+').'; render(); });
@@ -6883,11 +6911,12 @@ function applyRole(){
   if (pode!==eraMestre){ S.viewAs = pode ? 'mestre' : 'jogador'; eraMestre=pode; S.aba = lsGet('mesa-aba')||''; }
   const m = pode && S.viewAs==='mestre';
   if (m!==S.isMaster){ S.isMaster=m; MAS.reset(); if (S.mode==='db') resubRoles(); }
+  if (S.charsRaw) recalcChars();
   MAS.papel(); AV.papel(); loadNames(); render();
 }
 function resubRoles(){
   roleUnsubs.forEach(u=>{ try{ typeof u==='function' && u(); }catch{} }); roleUnsubs=[];
-  roleUnsubs.push(store.onEstado(m=>{ S.estado=m||{};
+  roleUnsubs.push(store.onEstado(m=>{ S.estado=m||{}; recalcChars();
     if (S.mode==='db' && !S.isMaster && !S.registered && !S.estado[S.myId]){ S.registered=true; store.ensureEstado().catch(()=>{ S.registered=false; }); }
     loadNames(); render(); }, err=>{ S.notice='Não foi possível carregar os pontos de vida ('+h(err.code)+').'; render(); }));
   roleUnsubs.push(store.onRequests(m=>{ S.reqDocs=m||{}; loadNames(); render(); }, err=>{ S.notice='Não foi possível carregar as solicitações ('+h(err.code)+').'; render(); }));
