@@ -1466,6 +1466,8 @@ function attacks(c,d){
   const monge = c.classe==='monge';
   const artes = monge ? (c.nivel<5?'1d6':c.nivel<11?'1d8':c.nivel<17?'1d10':'1d12') : null;
   const abU = monge && d.m.DES>d.m.FOR ? 'DES' : 'FOR';
+  /* Estilo de Luta Arquearia: +2 nas jogadas de ataque com armas à distância (não vale para armas de arremesso corpo a corpo) */
+  const arq = (c.talentos||[]).some(t=>FEATS[ruleKey(t)]?.nome==='Arquearia');
   out.push({id:'_desarmado', nome:'Ataque desarmado', ab:abU, prof:true, atk:d.m[abU]+d.P, dado:artes||'1', mod:d.m[abU], dano:'concussão', props:monge?['artes marciais']:[], fixo:true});
   (c.armas||[]).forEach(w=>{
     const fin = w.props.includes('acuidade');
@@ -1474,9 +1476,10 @@ function attacks(c,d){
     if ((fin || mongeArma) && d.m.DES > d.m.FOR) ab='DES';
     const prof = w.base==='custom' ? !!w.prof : weaponProf(c.classe,w);
     const b = +w.bonus||0;
+    const est = arq && w.dist ? 2 : 0;
     let dado = w.dado;
     if (mongeArma && artes && avgDie(artes)>avgDie(w.dado)) dado=artes;
-    out.push({id:w.id, nome:w.nome, dist:w.dist, ab, prof, atk:d.m[ab]+(prof?d.P:0)+b, dado, vers:w.vers, mod:d.m[ab]+b, dano:w.dano, props:w.props, alc:w.alc, obs:w.obs, bonus:b, base:w.base, cat:w.cat});
+    out.push({id:w.id, nome:w.nome, dist:w.dist, ab, prof, atk:d.m[ab]+(prof?d.P:0)+b+est, estilo:est?'Arquearia +2 no ataque':'', dado, vers:w.vers, mod:d.m[ab]+b, dano:w.dano, props:w.props, alc:w.alc, obs:w.obs, bonus:b, base:w.base, cat:w.cat});
   });
   return out;
 }
@@ -2406,7 +2409,7 @@ function spellPanel(c,d){
 
 function attackPanel(c,d){
   const linhas = d.ataques.map(a=>`<div class="li" style="align-items:center">
-      <span><b>${ruleLink(a.nome,'arma',` data-w="${h(a.id)}"`)}</b>${a.bonus?` <span class="muted small">+${a.bonus}</span>`:''}<br><span class="small muted">${[a.dist?'à distância':'', ...a.props.map(p=>ruleBuiltin(p,'prop')?ruleLink(p,'prop'):h(p))].filter(Boolean).join(', ')}${a.alc?` · ${h(pesM(a.alc))} m`:''}${a.obs?` · ${h(a.obs)}`:''}${!a.prof?' · <span style="color:#f0a492">sem proficiência</span>':''}</span></span>
+      <span><b>${ruleLink(a.nome,'arma',` data-w="${h(a.id)}"`)}</b>${a.bonus?` <span class="muted small">+${a.bonus}</span>`:''}<br><span class="small muted">${[a.dist?'à distância':'', ...a.props.map(p=>ruleBuiltin(p,'prop')?ruleLink(p,'prop'):h(p))].filter(Boolean).join(', ')}${a.alc?` · ${h(pesM(a.alc))} m`:''}${a.estilo?` · ${h(a.estilo)}`:''}${a.obs?` · ${h(a.obs)}`:''}${!a.prof?' · <span style="color:#f0a492">sem proficiência</span>':''}</span></span>
       <span class="row" style="gap:6px;flex-wrap:nowrap"><span class="small" style="text-align:right">${sg(a.atk)} · ${a.dado}${a.mod?sg(a.mod):''} ${h(a.dano)}</span>
       <button class="btn sm" data-act="atk" data-id="${h(a.id)}">Rolar</button>${a.vers?`<button class="btn sm" data-act="atk" data-id="${h(a.id)}" data-vers="1" title="Duas mãos (${a.vers})">2 mãos</button>`:''}</span></div>`).join('');
   const magia = d.magia ? `<div class="li" style="align-items:center"><span><b>${ruleLink('Ataque com magia','regra')}</b><br><span class="small muted">${AB_NOME[d.magia.ab]}</span></span><span class="row" style="gap:6px;flex-wrap:nowrap"><span class="small">${sg(d.magia.atk)}</span><button class="btn sm" data-act="atk" data-id="_magia">Rolar</button></span></div>` : '';
