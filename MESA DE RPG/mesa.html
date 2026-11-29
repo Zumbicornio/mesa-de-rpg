@@ -850,6 +850,30 @@ function featAbsOptions(f, c, sel){
   return `<option value="">Atributo +1…</option>`+f.abs.map(a=>`<option value="${a}" ${a===sel?'selected':''} ${(c.atributos[a]||0)>=f.max?'disabled':''}>${AB_NOME[a]} (${c.atributos[a]||0})</option>`).join('');
 }
 
+/* Estilo de Luta da classe: Guerreiro no nível 1, Paladino e Patrulheiro no 2 (classe do Homebrew: nível da característica "Estilo de Luta").
+   A ficha guarda o talento escolhido em c.talentos, como os outros. */
+const ESTILO_NIVEL = {guerreiro:1, paladino:2, patrulheiro:2};
+const ESTILO_ALT = {paladino:['Guerreiro Abençoado','Você aprende dois truques de Clérigo à sua escolha. Eles contam como magias de Paladino e usam Carisma. Ao subir de nível no Paladino, pode trocar um deles.'],
+  patrulheiro:['Guerreiro Druídico','Você aprende dois truques de Druida à sua escolha. Eles contam como magias de Patrulheiro e usam Sabedoria. Ao subir de nível no Patrulheiro, pode trocar um deles.']};
+Object.values(ESTILO_ALT).forEach(([n,t])=>{ RULES[ruleKey(n)+'|talento'] ||= ['Opção de Estilo de Luta', t]; });
+const estiloNivel = classe => ESTILO_NIVEL[classe] || ((CLASSES[classe].feats||[]).find(f=>/estilo de luta|fighting style/i.test(f[1]))||[])[0] || 0;
+const ehEstilo = t => FEATS[ruleKey(t)]?.cat==='estilo' || Object.values(ESTILO_ALT).some(([n])=>ruleKey(n)===ruleKey(t));
+const faltaEstilo = c => { const n=estiloNivel(c.classe); return n>0 && c.nivel>=n && !(c.talentos||[]).some(ehEstilo); };
+function estiloOptions(c, sel){
+  const alt=ESTILO_ALT[c.classe];
+  return '<option value="">Escolha o estilo de luta…</option>'+FEAT_LIST.filter(f=>f.cat==='estilo').map(f=>{ const tem=!f.rep&&(c.talentos||[]).some(t=>FEATS[ruleKey(t)]===f);
+    return `<option value="${h(f.nome)}" ${f.nome===sel?'selected':''} ${tem?'disabled':''}>${h(f.nome)}${tem?' · já tem':''}</option>`; }).join('')
+    + (alt?`<option value="${h(alt[0])}" ${alt[0]===sel?'selected':''}>${h(alt[0])} (truques)</option>`:'');
+}
+function estiloAplicar(c, nome){
+  nome=String(nome||'').trim(); if(!nome) throw new Error('Escolha o Estilo de Luta da classe.');
+  const f=FEATS[ruleKey(nome)], alt=ESTILO_ALT[c.classe];
+  const txt = f && f.cat==='estilo' ? f.nome : alt && ruleKey(alt[0])===ruleKey(nome) ? alt[0] : '';
+  if (!txt) throw new Error('Escolha um Estilo de Luta da lista.');
+  if (f && !f.rep && (c.talentos||[]).some(t=>FEATS[ruleKey(t)]===f)) throw new Error(`O personagem já tem ${f.nome}.`);
+  (c.talentos ||= []).push(txt);
+}
+
 /* ============ CLASSES, SUBCLASSES E TALENTOS DO HOMEBREW ============
    Docs da coleção "homebrew" (aba Homebrew), aplicados pelo aplicarHb do gerador a cada mudança no catálogo.
    classe {nome, original, dado, saves[], pericias[], nPericias, armaduras, armas ('s'|'sm'), magia {tipo,ab}|null, truques[3], caracteristicas[[nível,nome,texto]]}
@@ -1515,6 +1539,7 @@ function draftCompute(d){
   if (!(+d.ouro>=0)) errors.push('O ouro inicial não pode ser negativo.');
   const talentos=[]; const t = bg.custom ? String(d.customTalento).trim() : bg.talento; if (t) talentos.push(t);
   if (d.especie==='humano') talentos.push('Talento de origem extra (Versátil): definir com o mestre');
+  if (estiloNivel(d.classe)===1){ try { estiloAplicar({classe:d.classe, talentos}, d.estilo); } catch(e){ errors.push(e.message); } }
   const r={cls,sp,bg,base,bonus,final,skills,errors,spent,bgAbs,bgSkills,talentos,nivel:draftLevel(d),sim:null};
   if (!errors.length && r.nivel>1){ try { r.sim=applyLevels(baseCharacter(d,r,'x'), d); } catch(e){ errors.push(e.message); } }
   return r;
@@ -1523,7 +1548,7 @@ function draftCompute(d){
 const draftLevel = d => Math.max(1, Math.min(20, Math.floor(+d.nivel||1)));
 function levelPayload(d, l){
   const m=(d.melhorias||{})[l]||{};
-  return {hp:d.hpModo==='rolado'?'rolado':'media', rolado:(d.hpRolls||{})[l], subclasse:d.subclasse, subclasseOutra:d.subclasseOutra||'', asiModo:m.modo||'2', a1:m.a1||'', a2:m.a2||'', talento:m.talento||'', talentoOutro:m.talentoOutro||'', fatr:m.fatr||''};
+  return {hp:d.hpModo==='rolado'?'rolado':'media', rolado:(d.hpRolls||{})[l], subclasse:d.subclasse, subclasseOutra:d.subclasseOutra||'', asiModo:m.modo||'2', a1:m.a1||'', a2:m.a2||'', talento:m.talento||'', talentoOutro:m.talentoOutro||'', fatr:m.fatr||'', estilo:d.estilo||''};
 }
 function applyLevels(c, d){
   const alvo=draftLevel(d);
@@ -1570,7 +1595,7 @@ function newWeapon(base, p={}){
 const atrPares = p => [[p.a1,p.v1,p.d1],[p.a2,p.v2,p.d2]].map(([a,v,d])=>{ let n=Math.max(-10,Math.min(10,Math.floor(+v)||0)); if(d==='menos') n=-Math.abs(n); else if(d==='mais') n=Math.abs(n); return [a,n]; }).filter(([a,n])=>AB.includes(a) && n);
 const ACTIONS = {item:'Adicionar item', item_rem:'Remover item', moedas:'Dinheiro e tesouro', arma_add:'Adicionar arma', arma_rem:'Remover arma',
   magia_nova:'Aprender magia', magia_prep:'Preparar / despreparar magia', magia_rem:'Esquecer magia',
-  sintonia:'Sintonização de item mágico', talento_add:'Adicionar talento', talento_rem:'Remover talento',
+  sintonia:'Sintonização de item mágico', talento_add:'Adicionar talento', talento_rem:'Remover talento', estilo:'Escolher Estilo de Luta',
   nivel:'Subir de nível', atributo:'Alterar atributo', equip:'Armadura e escudo', status:'Status e campanha', nota:'Anotação'};
 /* status do personagem na mesa; fichas antigas sem o campo contam como "Ativo" */
 const STATUS = {ativo:{nome:'Ativo'}, espera:{nome:'Em espera'}, aposentado:{nome:'Aposentado'}, falecido:{nome:'Falecido'}};
@@ -1599,11 +1624,13 @@ function describe(type,p,c){
       let s=`Subir para o nível ${(c?.nivel||0)+1}, ${p.hp==='rolado'?`PV: rolou ${p.rolado} no ${dd}${p.rolApp?' (rolado no app)':''}`:`PV pela média${dv?` (${dv/2+1})`:''}`}`;
       if (p.ajusteMestre) s+=` (ajustado pelo mestre; o jogador ${p.ajusteMestre})`;
       if (p.asiModo==='2') s+=`, +2 ${p.a1}`; else if (p.asiModo==='11') s+=`, +1 ${p.a1} e +1 ${p.a2}`; else if (p.asiModo==='talento') s+=`, talento: ${p.talento==='__outro'?p.talentoOutro:p.talento}${p.fatr?` (+1 ${p.fatr})`:''}`;
-      if (subNome(p)) s+=`, subclasse: ${subNome(p)}${p.subclasse==='__outra'?' (fora do livro)':''}`; return s;
+      if (subNome(p)) s+=`, subclasse: ${subNome(p)}${p.subclasse==='__outra'?' (fora do livro)':''}`;
+      if (p.estilo) s+=`, estilo de luta: ${p.estilo}`; return s;
     }
     case 'equip': return `Equipar: ${ARMORS[p.armadura]?.nome}${p.escudo?' + escudo':''}${+p.caBonus?`, bônus mágico ${sg(+p.caBonus)} CA`:''}`;
     case 'atributo': return 'Atributos: '+atrPares(p).map(([a,v])=>`${AB_NOME[a]} ${sg(v)}${c?.atributos?` (${c.atributos[a]} → ${c.atributos[a]+v})`:''}`).join(', ');
     case 'nota': return `Anotação: ${p.texto}`;
+    case 'estilo': return `Escolher Estilo de Luta: ${p.estilo}`;
     case 'status': return `Status: ${STATUS[p.tipo]?.nome||'?'}${String(p.campanha||'').trim()?`, campanha ${String(p.campanha).trim()}`:', sem campanha'}`;
     case 'retrato': return p.acao==='remover' ? 'Remover a imagem do personagem' : 'Nova imagem do personagem';
     case 'clonar': return `Clonar a ficha${c?` de ${c.nome}`:''} como "${p.nome}"`;
@@ -1639,6 +1666,10 @@ function applyChange(c0, type, p){
       break;
     }
     case 'item_rem': return applyChange(c0, 'item', {...p, acao:'rem'});
+    case 'estilo': {
+      if (!faltaEstilo(c)) throw new Error('Esta ficha já tem Estilo de Luta, ou a classe ainda não ganhou essa característica.');
+      estiloAplicar(c, p.estilo); break;
+    }
     case 'talento_add': {
       c.talentos ||= [];
       const nm=String((p.talento==='__outro' ? p.talentoOutro : p.talento)||'').trim(); if(!nm) throw new Error('Escolha o talento.');
@@ -1724,6 +1755,7 @@ function applyChange(c0, type, p){
         if (lim===20) AB.forEach(a=>{ if(c.atributos[a]>20) throw new Error(`${AB_NOME[a]} não pode passar de 20.`); });
       }
       if (nl===3){ if(!subNome(p)) throw new Error(p.subclasse==='__outra'?'Escreva o nome da subclasse combinada com o mestre.':'No nível 3 o personagem escolhe a subclasse.'); c.subclasse=subNome(p).slice(0,60); }
+      if (nl===estiloNivel(c.classe) && !(c.talentos||[]).some(ehEstilo)) estiloAplicar(c, p.estilo);
       break;
     }
     case 'equip': {
@@ -2091,6 +2123,7 @@ function levelPanel(d, r){
     ${lv===1?'<div class="small muted">Para começar acima do nível 1, escolha o nível: a ficha aplica cada subida de nível com as mesmas regras do pedido "Subir de nível".</div>':''}
     ${lv>1 && d.hpModo==='rolado'?`<div class="f"><label>Valor rolado em cada nível (1 a ${cls.dado})</label><div class="cols6">${Array.from({length:lv-1},(_,i)=>i+2).map(l=>`<div><div class="small muted">Nível ${l}</div><input type="number" min="1" max="${cls.dado}" data-f="hpRolls.${l}" data-live value="${h((d.hpRolls||{})[l]??'')}" aria-label="PV rolado no nível ${l}"></div>`).join('')}</div></div>`:''}
     ${lv>=3?`<div class="f"><label>Subclasse (nível 3)</label><select data-f="subclasse">${subOpts(d.classe,d.subclasse)}</select>${d.subclasse==='__outra'?`<input data-f="subclasseOutra" data-live maxlength="60" value="${h(d.subclasseOutra||'')}" placeholder="Nome da subclasse combinada com o mestre" style="margin-top:6px">`:''}<div class="small muted">Subclasses do Livro do Jogador 2024 para ${h(cls.nome)}.</div></div>`:''}
+    ${estiloNivel(d.classe)&&lv>=estiloNivel(d.classe)?`<div class="f"><label>Estilo de Luta (nível ${estiloNivel(d.classe)})</label><select data-f="estilo">${estiloOptions({classe:d.classe, talentos:r.talentos.filter(t=>!ehEstilo(t))}, d.estilo||'')}</select></div>`:''}
     ${asis.map(l=>{ const m=(d.melhorias||{})[l]||{}; const modo=m.modo||'2';
       return `<div class="f"><label>Nível ${l}: ${l===19?'Dádiva épica ou Melhoria de Atributo':'Melhoria de Atributo ou talento'}</label>
       <div class="cols3"><select data-f="melhorias.${l}.modo" aria-label="Tipo de melhoria no nível ${l}">${opt('2','+2 em um atributo',modo)}${opt('11','+1 em dois atributos',modo)}${opt('talento','Talento',modo)}</select>
@@ -2211,6 +2244,8 @@ function actionForm(c,d){
   else if (t==='item_rem'){ if(!c.inventario.length){ body='<div class="muted">Nenhum item no inventário.</div>'; bloqueia=true; }
     else body=`<div class="cols2"><div class="f"><label>Item</label><select name="nome">${c.inventario.map(i=>opt(i.nome,`${i.nome} (${i.qtd})`,'')).join('')}</select></div><div class="f"><label>Quantidade</label><input name="qtd" type="number" min="1" value="1" required></div></div>
       <div class="f"><label>Observação</label><input name="obs" maxlength="120" placeholder="Ex.: usada no combate, vendida, perdida"></div>`; }
+  else if (t==='estilo'){ if(!faltaEstilo(c)){ body='<div class="muted">Esta ficha já tem um Estilo de Luta, ou a classe ainda não ganhou essa característica.</div>'; bloqueia=true; }
+    else body=`<div class="small muted" style="margin-bottom:8px">A característica Estilo de Luta (nível ${estiloNivel(c.classe)} de ${h(d.cls.nome)}) dá um talento de estilo de luta.</div><div class="f"><label>Estilo de Luta</label><select name="estilo" required>${estiloOptions(c,'')}</select></div>`; }
   else if (t==='talento_add') body=`<div class="small muted" style="margin-bottom:8px">Para talentos ganhos fora da subida de nível: recompensa, treinamento, dádiva etc. Na subida de nível, use "Subir de nível".</div>
       <div class="f"><label>Talento</label><select name="talento" data-feat-sel required>${featOptions(c,c.nivel,'')}</select><input name="talentoOutro" maxlength="80" placeholder="Nome do talento" style="margin-top:6px" hidden><select name="fatr" style="margin-top:6px" hidden aria-label="Atributo que recebe +1"></select><div class="small muted feat-hint" style="margin-top:4px"></div></div>
       <label style="display:flex;gap:8px;align-items:center;color:var(--text);margin-bottom:8px"><input type="checkbox" name="livre" data-feat-livre> Sem exigir pré-requisitos (concedido pelo mestre)</label>`;
@@ -2252,6 +2287,7 @@ function actionForm(c,d){
         return `<div class="cols2"><div class="f"><label>Pontos de vida</label><select name="hp"><option value="media">Média (${media} + CON)</option><option value="rolado">Rolado no d${d.cls.dado}</option></select></div><div class="f"><label>Valor rolado</label><input name="rolado" type="number" min="1" max="${d.cls.dado}"></div></div>
         <div class="row" style="margin:-4px 0 12px;gap:8px"><button type="button" class="btn sm" data-act="lvl-roll">Rolar aqui (d${d.cls.dado})</button><span class="small muted">O app rola o dado e o mestre vê que o valor veio daqui. Só dá para rolar uma vez por nível.</span></div>`; })()}
       ${nl===3?`<div class="f"><label>Subclasse</label><select name="subclasse" required data-sub-sel>${subOpts(c.classe,'')}</select><input name="subclasseOutra" data-sub-outra maxlength="60" placeholder="Nome da subclasse combinada com o mestre" style="margin-top:6px" hidden><div class="small muted">Subclasses do Livro do Jogador 2024 para ${h(d.cls.nome)}.</div></div>`:''}
+      ${nl===estiloNivel(c.classe)&&!(c.talentos||[]).some(ehEstilo)?`<div class="f"><label>Estilo de Luta</label><select name="estilo" required>${estiloOptions(c,'')}</select><div class="small muted">A característica Estilo de Luta dá um talento de estilo de luta.</div></div>`:''}
       ${asi?`<div class="f"><label>Melhoria</label><select name="asiModo"><option value="2">+2 em um atributo</option><option value="11">+1 em dois atributos</option><option value="talento">Talento</option></select></div>
       <div class="f"><label>Talento (se escolher "Talento")</label><select name="talento" data-feat-sel>${featOptions(c,nl,"")}</select><input name="talentoOutro" maxlength="80" placeholder="Nome do talento" style="margin-top:6px" hidden><select name="fatr" style="margin-top:6px" hidden aria-label="Atributo que recebe +1"></select><div class="small muted feat-hint" style="margin-top:4px"></div></div>
       <div class="cols3"><div class="f"><label>Atributo 1</label><select name="a1"><option value="">—</option>${AB.map(a=>`<option value="${a}">${a} (${c.atributos[a]})</option>`).join('')}</select></div><div class="f"><label>Atributo 2</label><select name="a2"><option value="">—</option>${AB.map(a=>`<option value="${a}">${a} (${c.atributos[a]})</option>`).join('')}</select></div></div>`:''}`; }
@@ -2422,7 +2458,7 @@ function viewSheet(){
         <div class="cols2">
           <div class="stack">
             ${spellPanel(c,d)}
-            <div class="panel"><h3>Traços e talentos</h3><div class="small">${d.sp.tracos.map(t=>`<div>• ${ruleLink(t,'traco')}</div>`).join('')}${(c.talentos||[]).map(t=>`<div>• ${ruleLink(t,'talento')}</div>`).join('')}${(()=>{ const cf=clsFeats(c); return cf.length?`<div class="muted" style="margin-top:8px">Classe · ${h(d.cls.nome)}</div>${cf.map(([l,n])=>`<div>• ${ruleLink(n,'classe-'+c.classe)} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}${(()=>{ const sf=subFeats(c); return sf.length?`<div class="muted" style="margin-top:8px">Subclasse · ${h(subInfo(c).n)}</div>${sf.map(([l,n])=>`<div>• ${ruleLink(n,'subclasse')} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}</div></div>
+            <div class="panel"><h3>Traços e talentos</h3>${faltaEstilo(c)&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher o Estilo de Luta (nível ${estiloNivel(c.classe)} de ${h(d.cls.nome)}). <button class="btn sm" data-act="estilo-open">Escolher</button></div>`:''}<div class="small">${d.sp.tracos.map(t=>`<div>• ${ruleLink(t,'traco')}</div>`).join('')}${(c.talentos||[]).map(t=>`<div>• ${ruleLink(t,'talento')}</div>`).join('')}${(()=>{ const cf=clsFeats(c); return cf.length?`<div class="muted" style="margin-top:8px">Classe · ${h(d.cls.nome)}</div>${cf.map(([l,n])=>`<div>• ${ruleLink(n,'classe-'+c.classe)} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}${(()=>{ const sf=subFeats(c); return sf.length?`<div class="muted" style="margin-top:8px">Subclasse · ${h(subInfo(c).n)}</div>${sf.map(([l,n])=>`<div>• ${ruleLink(n,'subclasse')} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}</div></div>
           </div>
           <div class="stack">
             <div class="panel"><h3>Equipamento</h3><div class="small">${ARMORS[c.armadura]?ruleLink(ARMORS[c.armadura].nome,'armadura',` data-arm="${h(c.armadura)}"`):''}${c.escudo?` · ${ruleLink('Escudo','armadura')}`:''}${+c.caBonus?` · bônus ${sg(+c.caBonus)} CA`:''}${(c.talentos||[]).some(t=>/^ *(?:defesa|defense) *$/i.test(t))?` · ${ruleLink('Defesa','talento')} ${c.armadura!=='nenhuma'?'+1 CA':'(sem armadura, não soma)'}`:''}</div></div>
@@ -2435,7 +2471,7 @@ function viewSheet(){
       </div>
       <div class="stack c3">${ro?`<div class="panel small muted">Esta ficha é de ${h(nameOf(c.ownerId))}. Você pode consultá-la, mas só o dono pede mudanças.</div>`:`
         <div class="panel"><h3>${S.isMaster?'Alterar ficha':'Propor mudança'}</h3>
-          <div class="f"><select data-act-type>${Object.entries(ACTIONS).map(([k,l])=>opt(k,l,S.actionType)).join('')}</select></div>
+          <div class="f"><select data-act-type>${Object.entries(ACTIONS).filter(([k])=>k!=='estilo'||faltaEstilo(c)||S.actionType==='estilo').map(([k,l])=>opt(k,l,S.actionType)).join('')}</select></div>
           ${actionForm(c,d)}
           ${!S.isMaster?'<div class="small muted" style="margin-top:8px">Essas mudanças só entram na ficha depois que o mestre aprovar.</div>':''}
         </div>
@@ -2778,6 +2814,7 @@ document.addEventListener('click', async e=>{
   else if (a==='slot'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const gastar=t.dataset.on==='1'; const i=t.dataset.i;
     await changeEstado(c,(e,d)=>{ if(i==='pacto'){ e.pacto=Math.max(0,Math.min(d.magia.pacto.qtd,e.pacto+(gastar?1:-1))); } else { const k=+i; const tot=d.magia.slots[k]||0; e.espacos[k]=Math.max(0,Math.min(tot,(e.espacos[k]||0)+(gastar?1:-1))); } }); }
   else if (a==='nome-rand'){ if(!S.draft) return; S.draft.nome=nomeAleatorio(S.draft.especie); const inp=document.querySelector('input[data-f="nome"]'); if(inp) inp.value=S.draft.nome; render(true); }
+  else if (a==='estilo-open'){ S.actionType='estilo'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
   else if (a==='sint-open'){ S.actionType='sintonia'; S.sintRef=t.dataset.ref; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
   else if (a==='item-uso'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const k=t.dataset.k;
     const it=(c.inventario||[]).find(x=>x.magico&&ammoKey(x)===k); if(!it) return; const tot=it.magico.usos||0;
