@@ -508,6 +508,9 @@ const WEAPONS = {
 /* armas do Homebrew: itens do catálogo marcados como arma (aplicarHb preenche). nome do item → objeto de arma (como WEAPONS)
    com hbBonus (bônus mágico padrão) e hbDesc (linhas do item, para o popup) */
 const HB_WEAP = {};
+/* itens do catálogo do Homebrew para a ficha: nome → {desc, usos, sint}. Receber o item pelo nome já o marca como mágico */
+const HB_ITEMF = {};
+const hbItemDe = nome => { const n=String(nome||'').trim().toLowerCase(); return Object.keys(HB_ITEMF).find(k=>k.toLowerCase()===n) || null; };
 function hbArmaObj(nome, a){
   if (!a || typeof a!=='object') return null;
   let w;
@@ -1708,7 +1711,7 @@ function describe(type,p,c){
     case 'criar': { const sp=SPECIES[p.especie], cl=CLASSES[p.classe], bg=BACKGROUNDS[p.antecedente]; return `Novo personagem: ${p.nome||'(sem nome)'}, ${sp?.nome} ${cl?.nome}${draftLevel(p)>1?` nível ${draftLevel(p)}`:''} (${bg?.nome})${String(p.campanha||'').trim()?`, campanha ${String(p.campanha).trim()}`:''}`; }
     case 'moedas': return 'Moedas: '+COINS.filter(([k])=>+p[k]).map(([k,ab])=>`${sg(+p[k])} ${ab}`).join(', ');
     case 'item': { const mg = p.acao==='add' && p.magico==='on' ? magicDesc({bonus:magicBonus(p), usos:p.mtemUsos==='on'?Math.floor(+p.musos)||0:0, sint:p.msint==='on'})+(p.msint==='on'&&p.msintOn==='on'?', já sintonizado':'') : '';
-      return `${p.acao==='add'?'Adicionar':'Remover'} ${p.qtd}× ${p.nome}${p.municao==='on'?' (munição)':''}${p.acao==='add'&&p.magico==='on'?` (item mágico${mg?': '+mg:''})`:''}${p.obs?` (${p.obs})`:''}${p.acao==='add'&&p.magico==='on'&&p.mdesc?`. Descrição: ${String(p.mdesc).trim()}`:''}${p.acao==='add'&&hbArmaDe(p.nome)?' (a arma também entra nos ataques)':''}`; }
+      return `${p.acao==='add'?'Adicionar':'Remover'} ${p.qtd}× ${p.nome}${p.municao==='on'?' (munição)':''}${p.acao==='add'&&p.magico==='on'?` (item mágico${mg?': '+mg:''})`:''}${p.obs?` (${p.obs})`:''}${p.acao==='add'&&p.magico==='on'&&p.mdesc?`. Descrição: ${String(p.mdesc).trim()}`:''}${p.acao==='add'&&p.magico!=='on'&&hbItemDe(p.nome)?` (item do Homebrew${HB_ITEMF[hbItemDe(p.nome)].usos?`, ${HB_ITEMF[hbItemDe(p.nome)].usos} usos por dia`:''}${HB_ITEMF[hbItemDe(p.nome)].sint?', exige sintonia':''})`:''}${p.acao==='add'&&hbArmaDe(p.nome)?' (a arma também entra nos ataques)':''}`; }
     case 'arma_add': { const base=p.base==='custom'?`personalizada, ${p.dado} ${p.dano}`:String(p.base).startsWith('hb:')?`${p.base.slice(3)}, homebrew`:WEAPONS[p.base]?.nome; const nome=String(p.nome||'').trim();
       return `Adicionar arma: ${nome||base}${nome&&p.base!=='custom'?` (${base})`:p.base==='custom'?` (${base})`:''}${+p.bonus?` +${+p.bonus}`:''}${p.obs?` · ${p.obs}`:''}`; }
     case 'arma_rem': return `Remover arma: ${p.nomeRef||'?'}`;
@@ -1760,9 +1763,11 @@ function applyChange(c0, type, p){
         mg={desc:desc.slice(0,1500), bonus, usos:p.mtemUsos==='on'?usos:0, ...(p.msint==='on'?{sint:true, sintonizado:p.msintOn==='on'}:{})};
         if (mg.sintonizado && sintCount(c)>=SINT_MAX) throw new Error(`O personagem já está sintonizado com ${SINT_MAX} itens. Encerre uma sintonização antes.`);
       }
+      const hbi = p.acao==='add' && !mg ? hbItemDe(nome) : null;
+      if (hbi){ const X=HB_ITEMF[hbi]; mg={desc:X.desc, bonus:[], usos:X.usos, ...(X.sint?{sint:true, sintonizado:false}:{})}; }
       const aplicaBonus=(m,sinal)=>(m?.bonus||[]).forEach(([a,v])=>{ const nv=c.atributos[a]+sinal*v; if(nv>30) throw new Error(AB_NOME[a]+' não pode passar de 30.'); if(nv<1) throw new Error(AB_NOME[a]+' não pode ficar abaixo de 1.'); c.atributos[a]=nv; });
       if (p.acao==='add'){ if(i>=0){ const it=c.inventario[i]; it.qtd+=n; if(p.obs) it.obs=p.obs; if(p.municao==='on') it.municao=true; if(mg && !it.magico){ it.magico=mg; if(magicAtivo(mg)) aplicaBonus(mg,1); } }
-        else { c.inventario.push({nome:nome.slice(0,80),qtd:n,obs:String(p.obs||'').slice(0,120),...(p.municao==='on'?{municao:true}:{}),...(mg?{magico:mg}:{})}); if(magicAtivo(mg)) aplicaBonus(mg,1); } }
+        else { c.inventario.push({nome:(hbi||nome).slice(0,80),qtd:n,obs:String(p.obs||'').slice(0,120),...(p.municao==='on'?{municao:true}:{}),...(mg?{magico:mg}:{})}); if(magicAtivo(mg)) aplicaBonus(mg,1); } }
       if (p.acao==='add'){ const hk=hbArmaDe(nome); if (hk && !c.armas.some(w=>w.base==='hb:'+hk) && c.armas.length<12) c.armas.push(newWeapon('hb:'+hk,{})); }
       else { if(i<0) throw new Error('Item não está no inventário.'); if(c.inventario[i].qtd<n) throw new Error('Quantidade maior que a disponível.'); c.inventario[i].qtd-=n; if(!c.inventario[i].qtd){ if(magicAtivo(c.inventario[i].magico)) aplicaBonus(c.inventario[i].magico,-1); c.inventario.splice(i,1); } }
       break;
@@ -5159,7 +5164,7 @@ function aplicarHb(lista){
   hbFeitos.forEach(x => {
     if (x.arm || x.per) return;
     if (x.m){ const i = MON.indexOf(x.m); if (i>=0) MON.splice(i,1); delete MON_BY_EN[x.m.en]; delete MON_BY_PT[x.m.pt]; delete STATS[x.m.en]; delete HB_MON[x.m.en]; }
-    else { if (x.rar){ const L = ITENS[x.rar], i = L.indexOf(x.nome); if (i>=0) L.splice(i,1); } delete ITEM_DESC[x.nome]; delete HB_ITEM[x.nome]; delete HB_WEAP[x.nome]; }
+    else { if (x.rar){ const L = ITENS[x.rar], i = L.indexOf(x.nome); if (i>=0) L.splice(i,1); } delete ITEM_DESC[x.nome]; delete HB_ITEM[x.nome]; delete HB_WEAP[x.nome]; delete HB_ITEMF[x.nome]; }
   });
   hbFeitos = [];
   const docs = Object.values(lista||{}).filter(Boolean).sort((a,b)=>String(a.id).localeCompare(String(b.id)));
@@ -5181,6 +5186,8 @@ function aplicarHb(lista){
       if (entra) ITENS[rar].push(nome);
       HB_ITEM[nome] = x; hbFeitos.push({nome, rar:entra?rar:null});
       const hw = hbArmaObj(nome, x.arma); if (hw){ hw.hbDesc = ITEM_DESC[nome].linhas; HB_WEAP[nome] = hw; }
+      const sintTxt = String(x.sint||'');
+      HB_ITEMF[nome] = {desc:ITEM_DESC[nome].linhas.join('\n').slice(0,1500) || nome, usos:Math.max(0, Math.min(20, Math.floor(+x.usos||0))), sint:/exige/i.test(sintTxt) && !/n[aã]o exige/i.test(sintTxt)};
     } else if (x.tipo==='armadilha'){
       const nome = String(x.nome||'').trim(), ef = String(x.efeito||'').trim(), lim = s => s.toLowerCase();
       const temas = (Array.isArray(x.temas)?x.temas:[]).filter(t=>TEMAS[t]), cd = String(x.cd??'').trim();
@@ -6170,7 +6177,7 @@ function prompt(f){
     ? `{"nome": "nome em português", "original": "nome original, como está na fonte", "gatilho": "o que dispara a armadilha", "efeito": "o que acontece, com salvaguardas, CDs e dano", "cd": "CD para perceber e desarmar, só o número, ou vazio", "desarmar": "como desarmar, se a fonte disser, ou vazio", "temas": ["chaves dos temas"], ${fonteFmt}}`
     : mon
     ? `{"pt": "nome em português", "en": "nome original, como está na fonte", "cr": "Nível de Desafio só com o número: 0, 1/8, 1/4, 1/2, 1 a 30", "tipo": "Tamanho, tipo e tendência, ex.: Médio Morto-Vivo, Neutro e Mau", "ca": "16", "pv": "45 (6d10+12)", "desl": "9 m, voo 18 m", "ini": "+2 (12), ou vazio", "atr": [FOR, DES, CON, INT, SAB, CAR], "info": [["Salvaguardas", "..."], ["Perícias", "..."], ["Resistências", "..."], ["Imunidades", "..."], ["Sentidos", "..."], ["Idiomas", "..."]], "linhas": ["— Traços —", "Nome do traço. Texto.", "— Ações —", "Ataque Múltiplo. Texto.", "Nome do ataque. Corpo a corpo +5 (1,5 m). Acerto: 8 (1d10+3) Perfurante."], "temas": ["chaves dos temas"], "fonte": {"nome": "", "pagina": "", "certeza": "alta, media ou baixa", "como": "uma frase dizendo como identificou"}${imgFmt}}`
-    : `{"nome": "nome em português", "original": "nome original, como está na fonte", "raridade": "comum, incomum, rara, muitorara, lendaria ou artefato", "categoria": "ex.: Arma (espada longa), Anel, Poção, Item Maravilhoso", "sint": "Exige sintonia (e por quem), ou vazio se não exige", "linhas": ["Nome da propriedade. Texto.", "..."], "arma": null se o item não for uma arma; se for, {"base": "chave da arma comum em que ela se baseia (${Object.keys(X.armas().lista).join(', ')}) ou custom se não houver", "bonus": bônus mágico no ataque e no dano (0, 1, 2 ou 3), "dado": "dado de dano, ex.: 1d8 (só para custom)", "dano": "tipo de dano em português (só para custom)", "categoria": "simples ou marcial (só para custom)", "distancia": true se for arma à distância, "propriedades": ["propriedades em português, ex.: acuidade, leve, versátil (só para custom)"], "versatil": "dado com duas mãos, se versátil (só para custom)", "alcance": "alcance em pés, ex.: 80/320 (só para custom)"}, "fonte": {"nome": "", "pagina": "", "certeza": "alta, media ou baixa", "como": "uma frase dizendo como identificou"}}`;
+    : `{"nome": "nome em português", "original": "nome original, como está na fonte", "raridade": "comum, incomum, rara, muitorara, lendaria ou artefato", "categoria": "ex.: Arma (espada longa), Anel, Poção, Item Maravilhoso", "sint": "Exige sintonia (e por quem), ou vazio se não exige", "linhas": ["Nome da propriedade. Texto.", "..."], "usos": quantas vezes por dia o item pode ser usado (cargas que voltam ao amanhecer ou num descanso longo), só o número, 0 se não tiver, "arma": null se o item não for uma arma; se for, {"base": "chave da arma comum em que ela se baseia (${Object.keys(X.armas().lista).join(', ')}) ou custom se não houver", "bonus": bônus mágico no ataque e no dano (0, 1, 2 ou 3), "dado": "dado de dano, ex.: 1d8 (só para custom)", "dano": "tipo de dano em português (só para custom)", "categoria": "simples ou marcial (só para custom)", "distancia": true se for arma à distância, "propriedades": ["propriedades em português, ex.: acuidade, leve, versátil (só para custom)"], "versatil": "dado com duas mãos, se versátil (só para custom)", "alcance": "alcance em pés, ex.: 80/320 (só para custom)"}, "fonte": {"nome": "", "pagina": "", "certeza": "alta, media ou baixa", "como": "uma frase dizendo como identificou"}}`;
   const oQue = mon ? 'a ficha do monstro' : arm ? 'a descrição da armadilha' : per ? 'a descrição do perigo' : cls ? 'a descrição da classe' : scl ? 'a descrição da subclasse' : tal ? 'a descrição do talento' : 'a descrição do item', ser = mon ? 'a ficha de um monstro' : arm ? 'uma armadilha' : per ? 'um perigo' : cls ? 'uma classe' : scl ? 'uma subclasse' : tal ? 'um talento' : 'um item';
   const passo3 = cls ? 'Em "caracteristicas", ponha uma entrada para cada característica da tabela da classe, com o nível em que ela é ganha (inclua as que se repetem com nome diferente, mas não a escolha de subclasse nem as Melhorias de Atributo, que a Mesa já trata). Se a característica melhora em níveis mais altos, explique no próprio texto. Em "truques", use 0 se a classe não conhece truques.'
     : scl ? 'Em "caracteristicas", ponha uma entrada para cada característica da subclasse, com o nível em que ela é ganha. Se a característica melhora em níveis mais altos, explique no próprio texto.'
@@ -6250,7 +6257,7 @@ function revDe(r, f){
   if (rar.startsWith('artef')){ rar = 'lendaria'; tes = false; }
   rar = rar.startsWith('muito') ? 'muitorara' : rar.startsWith('lend') ? 'lendaria' : rar.startsWith('rar') ? 'rara' : rar.startsWith('incom') ? 'incomum' : rar.startsWith('com') ? 'comum' : '';
   return {tipo:'item', nome:str(r.nome), original:str(r.original), raridade:rar, categoria:str(r.categoria), sint:str(r.sint),
-    linhasTxt:arr(r.linhas).map(str).filter(Boolean).join('\n'), tesouro:tes, fonte:fonteDe(r, f), arma:armaLida(r)};
+    linhasTxt:arr(r.linhas).map(str).filter(Boolean).join('\n'), tesouro:tes, fonte:fonteDe(r, f), arma:armaLida(r), usos:String(Math.max(0, Math.min(20, Math.floor(+r.usos || 0))))};
 }
 /* arma do item lido: base pela chave, ou pelo nome da arma na categoria ("Arma (espada longa)"); bônus do campo ou do nome (+1) */
 function armaLida(r){
@@ -6385,6 +6392,7 @@ function montar(r){
   if (!RARS[r.raridade]) return {erro:'Escolha a raridade do item.'};
   if (!linhas(r.linhasTxt).length) return {erro:'Escreva o que o item faz.'};
   if (X.conflito('item', [nome], r.id)) return {erro:'Já existe um item chamado "' + h(nome) + '" na Mesa. Mude o nome.'};
+  const usos = Math.floor(+r.usos || 0); if (!(usos >= 0 && usos <= 20)) return {erro:'Usos por dia: use um número de 0 a 20.'};
   let arma = null; const A = r.arma || {};
   if (A.on){ const AX = X.armas(), bonus = Math.max(0, Math.min(3, Math.floor(+A.bonus || 0)));
     if (A.base !== 'custom'){ if (!AX.lista[A.base]) return {erro:'Escolha a arma base.'}; arma = {base:A.base, bonus}; }
@@ -6393,7 +6401,7 @@ function montar(r){
       if (vers && !/^\d+d\d+$/.test(vers)) return {erro:'Dado com 2 mãos inválido (use o formato 1d10).'};
       arma = {base:'custom', bonus, dado, dano:AX.danos.includes(A.dano) ? A.dano : 'cortante', cat:A.cat === 's' ? 's' : 'm', dist:!!A.dist,
         props:str(A.props).split(',').map(x => x.trim().toLowerCase()).filter(Boolean).slice(0, 8), vers, alc:str(A.alc).slice(0, 20)}; } }
-  return {doc:{tipo:'item', nome, original:str(r.original), raridade:r.raridade, categoria:str(r.categoria), sint:str(r.sint), linhas:linhas(r.linhasTxt), tesouro:!!r.tesouro, arma, fonte}};
+  return {doc:{tipo:'item', nome, original:str(r.original), raridade:r.raridade, categoria:str(r.categoria), sint:str(r.sint), linhas:linhas(r.linhasTxt), tesouro:!!r.tesouro, usos, arma, fonte}};
 }
 async function salvar(){
   const r = S.rev; if (!r || S.salvando) return;
@@ -6448,7 +6456,7 @@ function editar(id){
   else if (x.tipo === 'talento') S.rev = {id, tipo:'talento', nome:x.nome || '', original:x.original || '', categoria:x.categoria || 'geral', atributos:arr(x.atributos).slice(), reqAtr:arr(x.reqAtr).slice(),
     reqMin:x.reqMin ? String(x.reqMin) : '13', reqMagia:!!x.reqMagia, reqOutro:x.reqOutro || '', repetivel:!!x.repetivel, texto:x.texto || '', fonte:{...(x.fonte || {})}};
   else if (x.tipo === 'perigo') S.rev = {id, tipo:'perigo', nome:x.nome || '', original:x.original || '', descricao:x.descricao || '', efeito:x.efeito || '', cd:str(x.cd), lidar:x.lidar || '', nivelMin:str(x.nivelMin), nivelMax:str(x.nivelMax), temas:arr(x.temas).slice(), soSalas:!!x.soSalas, fonte:{...(x.fonte || {})}};
-  else S.rev = {id, tipo:'item', nome:x.nome || '', original:x.original || '', raridade:x.raridade || '', categoria:x.categoria || '', sint:x.sint || '', linhasTxt:arr(x.linhas).join('\n'), tesouro:x.tesouro !== false, arma:armaRev(x.arma), fonte:{...(x.fonte || {})}};
+  else S.rev = {id, tipo:'item', nome:x.nome || '', original:x.original || '', raridade:x.raridade || '', categoria:x.categoria || '', sint:x.sint || '', linhasTxt:arr(x.linhas).join('\n'), tesouro:x.tesouro !== false, usos:String(x.usos || 0), arma:armaRev(x.arma), fonte:{...(x.fonte || {})}};
   S.rev.fonte = {nome:'', pagina:'', link:'', certeza:'', como:'', ...S.rev.fonte};
   S.tela = 'revisar'; S.erro = ''; S.msg = ''; render(); window.scrollTo(0, 0);
 }
@@ -6489,7 +6497,7 @@ function fichaHtml(x){
     <p><b>Perceber.</b> ${x.cd ? 'CD ' + h(x.cd) : 'CD da faixa de nível do grupo'}</p>
     <p><b>Níveis.</b> ${niveisTxt(x)}</p>
     <p><b>Efeito.</b> ${h(x.efeito)}</p>${x.lidar ? `<p><b>Como lidar.</b> ${h(x.lidar)}</p>` : ''}</div>`;
-  if (x.tipo === 'item') return `<div class="ficha">${x.categoria || x.sint ? `<p class="muted small">${h([x.categoria, x.sint || 'Não exige sintonia'].filter(Boolean).join(' · '))}</p>` : ''}${x.arma && X.armas().txt(x.arma) ? `<p class="small"><b>Arma na ficha:</b> ${h(X.armas().txt(x.arma))}</p>` : ''}${arr(x.linhas).map(linhaHtml).join('')}</div>`;
+  if (x.tipo === 'item') return `<div class="ficha">${x.categoria || x.sint ? `<p class="muted small">${h([x.categoria, x.sint || 'Não exige sintonia'].filter(Boolean).join(' · '))}</p>` : ''}${+x.usos ? `<p class="small"><b>Usos por dia:</b> ${+x.usos} (o descanso longo recarrega)</p>` : ''}${x.arma && X.armas().txt(x.arma) ? `<p class="small"><b>Arma na ficha:</b> ${h(X.armas().txt(x.arma))}</p>` : ''}${arr(x.linhas).map(linhaHtml).join('')}</div>`;
   const f = x.ficha || {}, im = X.img.de(x.en || x.pt);
   const kv = [['CA', f.ca], ['PV', f.pv], ['Deslocamento', f.desl], ['Iniciativa', f.ini]].filter(([, v]) => str(v));
   return `<div class="ficha">${im ? `<img class="hb-img" src="${h(im.src)}" alt="Imagem de ${h(x.pt)}"><p class="small muted">${im.jogadores ? 'Os jogadores veem esta imagem.' : 'Só o mestre vê esta imagem.'}</p>` : ''}${f.tipo ? `<p class="muted small">${h(f.tipo)}</p>` : ''}
@@ -6692,7 +6700,7 @@ function revisar(){
     : `<div class="panel"><h3>Item mágico</h3><div class="form">
       ${inp('nome', 'Nome em português *', r.nome, 'half')}${inp('original', 'Nome original', r.original, 'half')}
       <div class="f"><label for="hb-r-raridade">Raridade *</label><select id="hb-r-raridade" data-hbf="raridade"><option value="">—</option>${Object.entries(RARS).map(([k, l]) => `<option value="${k}"${k === r.raridade ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
-      ${inp('categoria', 'Categoria', r.categoria)}${inp('sint', 'Sintonia', r.sint, 'half')}
+      ${inp('categoria', 'Categoria', r.categoria)}${inp('sint', 'Sintonia', r.sint, 'half')}${inp('usos', 'Usos por dia (0 = não tem)', r.usos || '0', 'half')}
       ${ta('linhasTxt', 'O que o item faz *', r.linhasTxt, 'Uma propriedade por linha. O trecho até o primeiro ponto aparece em destaque.')}
     </div>
     <label class="hb-check"><input type="checkbox" data-hbc="rev.tesouro" ${r.tesouro ? 'checked' : ''}> <span><b>Pode aparecer nos tesouros das masmorras</b><br><span class="muted small">Entra no sorteio de tesouros da raridade escolhida.</span></span></label></div>
