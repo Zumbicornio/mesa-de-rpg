@@ -2258,7 +2258,8 @@ function renderChrome(){
     const menu = S.vozAberta ? `<div class="voz-menu">
       ${vz.canal ? `<a class="btn sm pri" href="${h(vz.canal)}" target="_blank" rel="noopener">Entrar no canal de voz</a>` : ''}
       ${vz.convite ? `<a class="btn sm" href="${h(vz.convite)}" target="_blank" rel="noopener">${vz.canal ? 'Primeira vez? Entrar no servidor' : 'Entrar no servidor do Discord'}</a>` : ''}
-      <span class="muted small">Abre o Discord numa aba nova (ou no app, se estiver instalado).</span></div>` : '';
+      <span class="muted small">Abre o Discord numa aba nova (ou no app, se estiver instalado).</span>
+      <span class="small" style="color:var(--gold2)"><b>No celular:</b> a voz só funciona no app do Discord, não pelo navegador. Instale o app e entre no canal por ele.</span></div>` : '';
     b.push(`<span class="voz"><button class="btn sm" data-voz="1" aria-expanded="${S.vozAberta}">🎙️ Voz</button>${menu}</span>`);
   }
   if (podeMestrar() && S.mode!=='carregando'){
