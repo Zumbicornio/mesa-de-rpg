@@ -529,8 +529,10 @@ const hbArmaDe = nome => { const n=String(nome||'').trim().toLowerCase(); return
 const DANO_TIPOS = ['cortante','perfurante','concussão','ácido','elétrico','fogo','frio','necrótico','psíquico','radiante','trovejante','veneno','energia'];
 /* proficiência com armas por classe: sm = simples e marciais, s = simples, monge/ladino = simples + marciais específicas */
 const CLASS_ARMAS = {barbaro:'sm',bardo:'s',bruxo:'s',clerigo:'s',druida:'s',feiticeiro:'s',guerreiro:'sm',ladino:'ladino',mago:'s',monge:'monge',paladino:'sm',patrulheiro:'sm'};
-function weaponProf(classe,w){
+function weaponProf(classe,w,c){
   const k=CLASS_ARMAS[classe]; if (k==='sm' || w.cat==='s') return true;
+  /* armas marciais pela Ordem (Protetor, Guardião) ou pelo talento Treinamento com Armas Marciais */
+  if (c && (ordemDe(c)?.op?.marciais || (c.talentos||[]).some(t=>FEATS[ruleKey(t)]?.nome==='Treinamento com Armas Marciais'))) return true;
   if (k==='monge') return w.props.includes('leve');
   if (k==='ladino') return w.props.includes('leve') || w.props.includes('acuidade');
   return false;
@@ -811,6 +813,19 @@ const LINHAGENS = {
 RULES['resistencia do legado'] = ['Traço de espécie · Tiefling','Você tem resistência ao tipo de dano do seu Legado Ínfero: veneno (Abissal), necrótico (Ctônico) ou fogo (Infernal).'];
 Object.entries(LINHAGENS).forEach(([e,L])=>Object.values(L.ops).forEach(o=>{ RULES[ruleKey(o.nome)+'|traco'] = [`${L.rot} · ${SPECIES[e].nome}`, o.txt]; }));
 const linhagemDe = c => { const L=LINHAGENS[c.especie]; return L ? {L, op:L.ops[c.linhagem]||null} : null; };
+/* Ordem Divina (Clérigo) e Ordem Primal (Druida), escolhidas no nível 1: a ficha guarda a chave em c.ordem.
+   marciais = treino com armas marciais; armadura = treino extra; truque = truques a mais; per = bônus de SAB (mín. +1) nessas perícias */
+const ORDENS = {
+  clerigo:{rot:'Ordem Divina', ops:{
+    protetor:{nome:'Protetor', marciais:true, armadura:'pesadas', txt:'Treinado para o combate: você ganha proficiência com armas marciais e treino com armadura pesada.'},
+    taumaturgo:{nome:'Taumaturgo', truque:1, per:['arcanismo','religiao'], txt:'Você conhece um truque de Clérigo a mais. Também soma seu modificador de Sabedoria (mínimo +1) aos testes de Inteligência (Arcanismo ou Religião).'}}},
+  druida:{rot:'Ordem Primal', ops:{
+    guardiao:{nome:'Guardião', marciais:true, armadura:'médias', txt:'Treinado para a batalha: você ganha proficiência com armas marciais e treino com armadura média.'},
+    magico:{nome:'Mágico', truque:1, per:['arcanismo','natureza'], txt:'Você conhece um truque de Druida a mais. Também soma seu modificador de Sabedoria (mínimo +1) aos testes de Inteligência (Arcanismo ou Natureza).'}}}
+};
+const ordemDe = c => { const O=c && ORDENS[c.classe]; return O ? {O, op:O.ops[c.ordem]||null} : null; };
+const ordemOptions = (classe, cur) => Object.entries(ORDENS[classe]?.ops||{}).map(([k,o])=>opt(k,o.nome,cur)).join('');
+const ordemNome = (classe, k) => ORDENS[classe]?.ops[k]?.nome || k || '?';
 const linNome = k => { for (const L of Object.values(LINHAGENS)) if (L.ops[k]) return L.ops[k].nome; return k||''; };
 const linOptions = (especie, sel) => Object.entries(LINHAGENS[especie]?.ops||{}).map(([k,o])=>`<option value="${k}" ${k===sel?'selected':''}>${h(o.nome)}</option>`).join('');
 
@@ -1541,7 +1556,8 @@ function derive(c){
   const alerta = (c.talentos||[]).some(t=>/alerta/i.test(t));
   const resil = (c.talentos||[]).map(t=>/^ *(?:resiliente|resilient)[^(]*[(](?:[+]1 *)?(FOR|DES|CON|INT|SAB|CAR)[)]/i.exec(t)).filter(Boolean).map(x=>x[1].toUpperCase());
   const saves = AB.map(a=>{ const prof=cls.saves.includes(a)||resil.includes(a); return {a, prof, v:m[a]+(prof?P:0)}; });
-  const skills = SKILLS.map(([k,n,a])=>{ const prof=(c.pericias||[]).includes(k); return {k,n,a,prof,v:m[a]+(prof?P:0)}; });
+  const ord = ordemDe(c), oop = ord?.op;
+  const skills = SKILLS.map(([k,n,a])=>{ const prof=(c.pericias||[]).includes(k); const ex = oop?.per?.includes(k) ? Math.max(1,m.SAB) : 0; return {k,n,a,prof,v:m[a]+(prof?P:0)+ex, ordem:ex?oop.nome:''}; });
   const perc = skills.find(s=>s.k==='percepcao').v;
   let magia=null;
   if (cls.magia){
@@ -1549,7 +1565,7 @@ function derive(c){
     const slots = cls.magia.tipo==='total' ? FULL_SLOTS[c.nivel] : cls.magia.tipo==='meia' ? FULL_SLOTS[Math.ceil(c.nivel/2)] : null;
     const pacto = cls.magia.tipo==='pacto' ? PACT(c.nivel) : null;
     magia = {ab, cd:8+P+m[ab], atk:P+m[ab], tipo:cls.magia.tipo, slots, pacto,
-      truques: truquesDe(c.classe,c.nivel), preparadas: (PREP[c.classe]||PREP_A)[c.nivel-1], maxCirc: pacto ? pacto.circ : slots.length};
+      truques: truquesDe(c.classe,c.nivel) + (oop?.truque||0), preparadas: (PREP[c.classe]||PREP_A)[c.nivel-1], maxCirc: pacto ? pacto.circ : slots.length};
   }
   /* traço de espécie marcado com (nível N) só aparece a partir desse nível */
   const lin = linhagemDe(c), op = lin?.op;
@@ -1557,7 +1573,7 @@ function derive(c){
   const tracos = [...(sp.tracos||[]).map(t=> lin && ruleKey(t)===ruleKey(lin.L.rot) ? linTraco : (op?.troca?.[t] || t)), ...(op?.mais||[])]
     .filter(t=>{ const x=/[(]nível (\d+)[)]/.exec(t); return !x || c.nivel>=+x[1]; });
   const linMagias = (op?.magias||[]).filter(([l])=>c.nivel>=l).map(x=>x[1]);
-  const d = {cls, sp, tracos, linTraco, linMagias, m, P, max:hpMax(c), ac, init:m.DES+(alerta?P:0), desl:op?.desl||sp.desl, saves, skills, passiva:10+perc, magia};
+  const d = {cls, sp, tracos, linTraco, linMagias, ordem:ord, m, P, max:hpMax(c), ac, init:m.DES+(alerta?P:0), desl:op?.desl||sp.desl, saves, skills, passiva:10+perc, magia};
   d.ataques = attacks(c,d);
   return d;
 }
@@ -1585,7 +1601,7 @@ function attacks(c,d){
     const mongeArma = monge && !w.dist && (w.cat==='s' || w.props.includes('leve'));
     let ab = w.dist ? 'DES' : 'FOR';
     if ((fin || mongeArma) && d.m.DES > d.m.FOR) ab='DES';
-    const prof = w.base==='custom' ? !!w.prof : weaponProf(c.classe,w);
+    const prof = w.base==='custom' ? !!w.prof : weaponProf(c.classe,w,c);
     const b = +w.bonus||0;
     let dado = w.dado;
     if (mongeArma && artes && avgDie(artes)>avgDie(w.dado)) dado=artes;
@@ -1632,7 +1648,7 @@ function newDraft(){
   return {nome:'', especie:'humano', classe:'guerreiro', antecedente:'soldado', bonusModo:'2-1', b2:'', b1:'',
     customAbs:['','',''], customSkills:['',''], customTalento:'', metodo:'padrao', padrao:z(''), compra:z(8), manual:z(10),
     classSkills:[], extraSkill:'', armadura:'nenhuma', escudo:false, arma1:'', arma2:'', ouro:0, alinhamento:'', historia:'', retrato:'', campanha:'',
-    nivel:1, hpModo:'media', hpRolls:{}, subclasse:'', melhorias:{}, linhagem:''};
+    nivel:1, hpModo:'media', hpRolls:{}, subclasse:'', melhorias:{}, linhagem:'', ordem:''};
 }
 function draftCompute(d){
   const cls=CLASSES[d.classe], sp=SPECIES[d.especie], bg=BACKGROUNDS[d.antecedente];
@@ -1670,6 +1686,7 @@ function draftCompute(d){
   const talentos=[]; const t = bg.custom ? String(d.customTalento).trim() : bg.talento; if (t) talentos.push(t);
   if (d.especie==='humano') talentos.push('Talento de origem extra (Versátil): definir com o mestre');
   if (LINHAGENS[d.especie] && !LINHAGENS[d.especie].ops[d.linhagem]) errors.push(`Escolha a ${LINHAGENS[d.especie].rot}.`);
+  if (ORDENS[d.classe] && !ORDENS[d.classe].ops[d.ordem]) errors.push(`Escolha a ${ORDENS[d.classe].rot}.`);
   if (estiloNivel(d.classe)===1){ try { estiloAplicar({classe:d.classe, talentos}, d.estilo); } catch(e){ errors.push(e.message); } }
   const r={cls,sp,bg,base,bonus,final,skills,errors,spent,bgAbs,bgSkills,talentos,nivel:draftLevel(d),sim:null};
   if (!errors.length && r.nivel>1){ try { r.sim=applyLevels(baseCharacter(d,r,'x'), d); } catch(e){ errors.push(e.message); } }
@@ -1693,7 +1710,7 @@ function buildCharacter(d, ownerId){
 }
 function baseCharacter(d, r, ownerId){
   const c = {
-    id:newId(), ownerId, nome:String(d.nome).trim().slice(0,60), especie:d.especie, linhagem:LINHAGENS[d.especie]?.ops[d.linhagem] ? d.linhagem : '', classe:d.classe, subclasse:'',
+    id:newId(), ownerId, nome:String(d.nome).trim().slice(0,60), especie:d.especie, linhagem:LINHAGENS[d.especie]?.ops[d.linhagem] ? d.linhagem : '', classe:d.classe, ordem:ORDENS[d.classe]?.ops[d.ordem] ? d.ordem : '', subclasse:'',
     antecedente:d.antecedente, antecedenteNome: r.bg.nome, nivel:1, atributos:r.final, pericias:[...r.skills], talentos:r.talentos,
     pvBase:r.cls.dado, armadura:d.armadura, escudo:!!d.escudo, caBonus:0,
     armas:[d.arma1,d.arma2].filter(k=>WEAPONS[k]).map(k=>newWeapon(k)), magias:[],
@@ -1729,7 +1746,7 @@ function newWeapon(base, p={}){
 const atrPares = p => [[p.a1,p.v1,p.d1],[p.a2,p.v2,p.d2]].map(([a,v,d])=>{ let n=Math.max(-10,Math.min(10,Math.floor(+v)||0)); if(d==='menos') n=-Math.abs(n); else if(d==='mais') n=Math.abs(n); return [a,n]; }).filter(([a,n])=>AB.includes(a) && n);
 const ACTIONS = {item:'Adicionar item', item_rem:'Remover item', moedas:'Dinheiro e tesouro', arma_add:'Adicionar arma', arma_rem:'Remover arma',
   magia_nova:'Aprender magia', magia_prep:'Preparar / despreparar magia', magia_rem:'Esquecer magia',
-  sintonia:'Sintonização de item mágico', talento_add:'Adicionar talento', talento_rem:'Remover talento', estilo:'Escolher Estilo de Luta', linhagem:'Escolher linhagem da espécie',
+  sintonia:'Sintonização de item mágico', talento_add:'Adicionar talento', talento_rem:'Remover talento', estilo:'Escolher Estilo de Luta', linhagem:'Escolher linhagem da espécie', ordem:'Escolher Ordem (Divina ou Primal)',
   nivel:'Subir de nível', atributo:'Alterar atributo', equip:'Armadura e escudo', status:'Status e campanha', nota:'Anotação'};
 /* status do personagem na mesa; fichas antigas sem o campo contam como "Ativo" */
 const STATUS = {ativo:{nome:'Ativo'}, espera:{nome:'Em espera'}, aposentado:{nome:'Aposentado'}, falecido:{nome:'Falecido'}};
@@ -1766,6 +1783,7 @@ function describe(type,p,c){
     case 'nota': return `Anotação: ${p.texto}`;
     case 'estilo': return `Escolher Estilo de Luta: ${p.estilo}`;
     case 'linhagem': return `Linhagem da espécie: ${linNome(p.linhagem)}`;
+    case 'ordem': return `${ORDENS[c?.classe]?.rot||'Ordem'}: ${ordemNome(c?.classe, p.ordem)}`;
     case 'status': return `Status: ${STATUS[p.tipo]?.nome||'?'}${String(p.campanha||'').trim()?`, campanha ${String(p.campanha).trim()}`:', sem campanha'}`;
     case 'retrato': return p.acao==='remover' ? 'Remover a imagem do personagem' : 'Nova imagem do personagem';
     case 'clonar': return `Clonar a ficha${c?` de ${c.nome}`:''} como "${p.nome}"`;
@@ -1808,6 +1826,11 @@ function applyChange(c0, type, p){
       const L=LINHAGENS[c.especie]; if(!L) throw new Error('A espécie desta ficha não tem linhagem para escolher.');
       if(!L.ops[p.linhagem]) throw new Error(`Escolha a ${L.rot}.`);
       c.linhagem=p.linhagem; break;
+    }
+    case 'ordem': {
+      const O=ORDENS[c.classe]; if(!O) throw new Error('A classe desta ficha não tem Ordem para escolher.');
+      if(!O.ops[p.ordem]) throw new Error(`Escolha a ${O.rot}.`);
+      c.ordem=p.ordem; break;
     }
     case 'estilo': {
       if (!faltaEstilo(c)) throw new Error('Esta ficha já tem Estilo de Luta, ou a classe ainda não ganhou essa característica.');
@@ -2308,10 +2331,10 @@ function viewList(){
 function opt(v,l,sel){ return `<option value="${h(v)}" ${String(sel)===String(v)?'selected':''}>${h(l)}</option>`; }
 function subOpts(classe,cur){ cur=cur||''; const l=(SUB_RES[classe]||[]).map(x=>x.n); const extra=cur&&cur!=='__outra'&&!l.includes(cur)?[cur]:[]; return `<option value="">— escolha a subclasse —</option>`+l.map(n=>opt(n,n,cur)).join('')+extra.map(n=>opt(n,n+' (atual)',cur)).join('')+opt('__outra','Outra (combinada com o mestre)',cur); }
 function subNome(p){ return String((p.subclasse==='__outra' ? p.subclasseOutra : p.subclasse)||'').trim(); }
-function weaponOptions(classe,sel){
-  const grp=(cat,dist,label)=>`<optgroup label="${label}">${Object.entries(WEAPONS).filter(([k,w])=>w.cat===cat&&w.dist===dist).map(([k,w])=>opt(k,`${w.nome} (${w.dado} ${w.dano})${weaponProf(classe,w)?'':' · sem proficiência'}`,sel)).join('')}</optgroup>`;
+function weaponOptions(classe,sel,c){
+  const grp=(cat,dist,label)=>`<optgroup label="${label}">${Object.entries(WEAPONS).filter(([k,w])=>w.cat===cat&&w.dist===dist).map(([k,w])=>opt(k,`${w.nome} (${w.dado} ${w.dano})${weaponProf(classe,w,c)?'':' · sem proficiência'}`,sel)).join('')}</optgroup>`;
   const hbs = Object.entries(HB_WEAP).sort((a,b)=>a[0].localeCompare(b[0]));
-  return (hbs.length?`<optgroup label="Homebrew">${hbs.map(([k,w])=>opt('hb:'+k,`${w.nome} (${w.dado} ${w.dano}${w.hbBonus?`, +${w.hbBonus}`:''})${weaponProf(classe,w)?'':' · sem proficiência'}`,sel)).join('')}</optgroup>`:'')
+  return (hbs.length?`<optgroup label="Homebrew">${hbs.map(([k,w])=>opt('hb:'+k,`${w.nome} (${w.dado} ${w.dano}${w.hbBonus?`, +${w.hbBonus}`:''})${weaponProf(classe,w,c)?'':' · sem proficiência'}`,sel)).join('')}</optgroup>`:'')
     + grp('s',0,'Simples corpo a corpo')+grp('s',1,'Simples à distância')+grp('m',0,'Marciais corpo a corpo')+grp('m',1,'Marciais à distância');
 }
 function levelPanel(d, r){
@@ -2354,7 +2377,7 @@ function viewCreate(){
     return `<label class="${fromBg||full?'dis':''}"><input type="checkbox" data-skill="${k}" ${on?'checked':''} ${fromBg||full?'disabled':''}> ${SKILL_NOME[k]}${fromBg?' <span class="small">(antecedente)</span>':''}</label>`; }).join('');
   const extra = sp.extraSkill ? `<div class="f"><label>Perícia extra (${h(sp.nome)})</label><select data-f="extraSkill">${opt('','—',d.extraSkill)}${sp.extraSkill.map(k=>opt(k,SKILL_NOME[k],d.extraSkill)).join('')}</select></div>` : '';
   // pré-visualização
-  const prev = {nivel:1, linhagem:d.linhagem, armas:[d.arma1,d.arma2].filter(k=>WEAPONS[k]).map(k=>({...WEAPONS[k],id:k,base:k,bonus:0})), especie:d.especie, classe:d.classe, atributos:Object.fromEntries(AB.map(a=>[a,r.final[a]||10])), pericias:[...r.skills], talentos:r.talentos, pvBase:cls.dado, armadura:d.armadura, escudo:d.escudo, caBonus:0};
+  const prev = {nivel:1, linhagem:d.linhagem, ordem:d.ordem, armas:[d.arma1,d.arma2].filter(k=>WEAPONS[k]).map(k=>({...WEAPONS[k],id:k,base:k,bonus:0})), especie:d.especie, classe:d.classe, atributos:Object.fromEntries(AB.map(a=>[a,r.final[a]||10])), pericias:[...r.skills], talentos:r.talentos, pvBase:cls.dado, armadura:d.armadura, escudo:d.escudo, caBonus:0};
   const pd=derive(r.sim||prev);
   return `<form data-form="criar" class="create">
     <div class="stack">
@@ -2376,6 +2399,7 @@ function viewCreate(){
           <div class="f"><label>Antecedente</label><select data-f="antecedente">${Object.entries(BACKGROUNDS).map(([k,v])=>opt(k,v.nome,d.antecedente)).join('')}</select></div>
         </div>
         ${LINHAGENS[d.especie]?`<div class="f" style="margin-top:8px"><label>${h(LINHAGENS[d.especie].rot)}</label><select data-f="linhagem"><option value="">Escolha…</option>${linOptions(d.especie,d.linhagem)}</select>${LINHAGENS[d.especie].ops[d.linhagem]?`<div class="small muted" style="margin-top:4px">${h(LINHAGENS[d.especie].ops[d.linhagem].txt)}</div>`:''}</div>`:''}
+        ${ORDENS[d.classe]?`<div class="f" style="margin-top:8px"><label>${h(ORDENS[d.classe].rot)} (${h(cls.nome)}, nível 1)</label><select data-f="ordem"><option value="">Escolha…</option>${ordemOptions(d.classe,d.ordem)}</select>${ORDENS[d.classe].ops[d.ordem]?`<div class="small muted" style="margin-top:4px">${h(ORDENS[d.classe].ops[d.ordem].txt)}</div>`:''}</div>`:''}
         <div class="small muted">${h(sp.nome)}: ${sp.tracos.map(h).join(' · ')}</div>
       </div>
       <div class="panel"><h3>Antecedente</h3>${bgAbsSel}
@@ -2400,7 +2424,7 @@ function viewCreate(){
           <div class="f"><label>&nbsp;</label><label style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" data-f="escudo" ${d.escudo?'checked':''}> Escudo (+2 CA)</label></div>
           <div class="f"><label>Ouro inicial (PO)</label><input type="number" min="0" data-f="ouro" value="${h(d.ouro)}"></div>
         </div>
-        <div class="cols2">${['arma1','arma2'].map((k,i)=>`<div class="f"><label>Arma ${i?'secundária':'principal'}</label><select data-f="${k}">${opt('','Nenhuma',d[k])}${weaponOptions(d.classe,d[k])}</select></div>`).join('')}</div>
+        <div class="cols2">${['arma1','arma2'].map((k,i)=>`<div class="f"><label>Arma ${i?'secundária':'principal'}</label><select data-f="${k}">${opt('','Nenhuma',d[k])}${weaponOptions(d.classe,d[k],{classe:d.classe,ordem:d.ordem,talentos:r.talentos})}</select></div>`).join('')}</div>
         <div class="f"><label>História e anotações</label><textarea data-f="historia" data-live maxlength="4000">${h(d.historia)}</textarea></div>
       </div>
     </div>
@@ -2449,6 +2473,8 @@ function actionForm(c,d){
       <div class="f"><label>Observação</label><input name="obs" maxlength="120" placeholder="Ex.: usada no combate, vendida, perdida"></div>`; }
   else if (t==='linhagem'){ const L=LINHAGENS[c.especie]; if(!L){ body='<div class="muted">A espécie desta ficha não tem linhagem para escolher.</div>'; bloqueia=true; }
     else body=`<div class="f"><label>${h(L.rot)}</label><select name="linhagem" required><option value="">Escolha…</option>${linOptions(c.especie,c.linhagem)}</select></div><div class="small muted">Clique no traço na ficha para ler o que cada opção faz.</div>`; }
+  else if (t==='ordem'){ const O=ORDENS[c.classe]; if(!O){ body='<div class="muted">A classe desta ficha não tem Ordem para escolher (só Clérigo e Druida).</div>'; bloqueia=true; }
+    else body=`<div class="f"><label>${h(O.rot)}</label><select name="ordem" required><option value="">Escolha…</option>${ordemOptions(c.classe,c.ordem)}</select></div><div class="small muted">${Object.values(O.ops).map(o=>`<div><b>${h(o.nome)}:</b> ${h(o.txt)}</div>`).join('')}</div>`; }
   else if (t==='estilo'){ if(!faltaEstilo(c)){ body='<div class="muted">Esta ficha já tem um Estilo de Luta, ou a classe ainda não ganhou essa característica.</div>'; bloqueia=true; }
     else body=`<div class="small muted" style="margin-bottom:8px">A característica Estilo de Luta (nível ${estiloNivel(c.classe)} de ${h(d.cls.nome)}) dá um talento de estilo de luta.</div><div class="f"><label>Estilo de Luta</label><select name="estilo" required>${estiloOptions(c,'')}</select></div>`; }
   else if (t==='talento_add') body=`<div class="small muted" style="margin-bottom:8px">Para talentos ganhos fora da subida de nível: recompensa, treinamento, dádiva etc. Na subida de nível, use "Subir de nível".</div>
@@ -2464,7 +2490,7 @@ function actionForm(c,d){
     else body=`<div class="f"><label>Talento</label><select name="ref">${ts.map(x=>opt(x,x,'')).join('')}</select></div>
       ${chk('desfaz','Desfazer o +1 de atributo que o talento deu (se houver)',true)}
       <div class="small muted" style="margin-bottom:8px">Proficiências e outros benefícios automáticos do talento (Resiliente, Defesa, Vigoroso etc.) saem junto.</div>`; }
-  else if (t==='arma_add') body=`<div class="f"><label>Arma</label><select name="base">${weaponOptions(c.classe,'espada_longa')}<option value="custom">Personalizada…</option></select></div>
+  else if (t==='arma_add') body=`<div class="f"><label>Arma</label><select name="base">${weaponOptions(c.classe,'espada_longa',c)}<option value="custom">Personalizada…</option></select></div>
       <div class="cols2"><div class="f"><label>Nome próprio (opcional)</label><input name="nome" maxlength="60" placeholder="Ex.: Lâmina da Aurora"></div><div class="f"><label>Bônus mágico</label><select name="bonus"><option value="0">Nenhum</option><option value="1">+1</option><option value="2">+2</option><option value="3">+3</option></select></div></div>
       <div class="f"><label>Observação</label><input name="obs" maxlength="120" placeholder="Ex.: +1d6 de fogo contra mortos-vivos"></div>
       <details class="small" style="margin-bottom:10px"><summary class="muted" style="cursor:pointer">Campos da arma personalizada</summary>
@@ -2675,7 +2701,7 @@ function viewSheet(){
         <div class="cols2">
           <div class="stack">
             ${spellPanel(c,d)}
-            <div class="panel"><h3>Traços e talentos</h3>${LINHAGENS[c.especie]&&!LINHAGENS[c.especie].ops[c.linhagem]&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher a ${h(LINHAGENS[c.especie].rot)} de ${h(d.sp.nome)}. <button class="btn sm" data-act="linhagem-open">Escolher</button></div>`:''}${faltaEstilo(c)&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher o Estilo de Luta (nível ${estiloNivel(c.classe)} de ${h(d.cls.nome)}). <button class="btn sm" data-act="estilo-open">Escolher</button></div>`:''}<div class="small">${d.tracos.map(t=>`<div>• ${ruleLink(t,'traco')}${t===d.linTraco&&d.linMagias.length?` <span class="muted">· ${h(d.linMagias.join(', '))}</span>`:''}</div>`).join('')}${(c.talentos||[]).map(t=>`<div>• ${ruleLink(t,'talento')}</div>`).join('')}${(()=>{ const cf=clsFeats(c); return cf.length?`<div class="muted" style="margin-top:8px">Classe · ${h(d.cls.nome)}</div>${cf.map(([l,n])=>`<div>• ${ruleLink(n,'classe-'+c.classe)} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}${(()=>{ const sf=subFeats(c); return sf.length?`<div class="muted" style="margin-top:8px">Subclasse · ${h(subInfo(c).n)}</div>${sf.map(([l,n])=>`<div>• ${ruleLink(n,'subclasse')} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}</div></div>
+            <div class="panel"><h3>Traços e talentos</h3>${LINHAGENS[c.especie]&&!LINHAGENS[c.especie].ops[c.linhagem]&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher a ${h(LINHAGENS[c.especie].rot)} de ${h(d.sp.nome)}. <button class="btn sm" data-act="linhagem-open">Escolher</button></div>`:''}${d.ordem&&!d.ordem.op&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher a ${h(d.ordem.O.rot)} (nível 1 de ${h(d.cls.nome)}). <button class="btn sm" data-act="ordem-open">Escolher</button></div>`:''}${d.ordem?.op?`<div class="small" style="margin-bottom:6px">• <b>${h(d.ordem.O.rot)}:</b> ${h(d.ordem.op.nome)} <span class="muted">· ${h(d.ordem.op.txt)}</span></div>`:''}${faltaEstilo(c)&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher o Estilo de Luta (nível ${estiloNivel(c.classe)} de ${h(d.cls.nome)}). <button class="btn sm" data-act="estilo-open">Escolher</button></div>`:''}<div class="small">${d.tracos.map(t=>`<div>• ${ruleLink(t,'traco')}${t===d.linTraco&&d.linMagias.length?` <span class="muted">· ${h(d.linMagias.join(', '))}</span>`:''}</div>`).join('')}${(c.talentos||[]).map(t=>`<div>• ${ruleLink(t,'talento')}</div>`).join('')}${(()=>{ const cf=clsFeats(c); return cf.length?`<div class="muted" style="margin-top:8px">Classe · ${h(d.cls.nome)}</div>${cf.map(([l,n])=>`<div>• ${ruleLink(n,'classe-'+c.classe)} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}${(()=>{ const sf=subFeats(c); return sf.length?`<div class="muted" style="margin-top:8px">Subclasse · ${h(subInfo(c).n)}</div>${sf.map(([l,n])=>`<div>• ${ruleLink(n,'subclasse')} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}</div></div>
           </div>
           <div class="stack">
             <div class="panel"><h3>Equipamento</h3><div class="small">${ARMORS[c.armadura]?ruleLink(ARMORS[c.armadura].nome,'armadura',` data-arm="${h(c.armadura)}"`):''}${c.escudo?` · ${ruleLink('Escudo','armadura')}`:''}${+c.caBonus?` · bônus ${sg(+c.caBonus)} CA`:''}${(c.talentos||[]).some(t=>/^ *(?:defesa|defense) *$/i.test(t))?` · ${ruleLink('Defesa','talento')} ${c.armadura!=='nenhuma'?'+1 CA':'(sem armadura, não soma)'}`:''}</div></div>
@@ -2688,7 +2714,7 @@ function viewSheet(){
       </div>
       <div class="stack c3">${ro?`<div class="panel small muted">Esta ficha é de ${h(nameOf(c.ownerId))}. Você pode consultá-la, mas só o dono pede mudanças.</div>`:`
         <div class="panel"><h3>${S.isMaster?'Alterar ficha':'Propor mudança'}</h3>
-          <div class="f"><select data-act-type>${Object.entries(ACTIONS).filter(([k])=>(k!=='estilo'||faltaEstilo(c)||S.actionType==='estilo') && (k!=='linhagem'||LINHAGENS[c.especie])).map(([k,l])=>opt(k,l,S.actionType)).join('')}</select></div>
+          <div class="f"><select data-act-type>${Object.entries(ACTIONS).filter(([k])=>(k!=='estilo'||faltaEstilo(c)||S.actionType==='estilo') && (k!=='linhagem'||LINHAGENS[c.especie]) && (k!=='ordem'||ORDENS[c.classe])).map(([k,l])=>opt(k,l,S.actionType)).join('')}</select></div>
           ${actionForm(c,d)}
           ${!S.isMaster?`<div class="small muted" style="margin-top:8px">${S.actionType==='moedas'?'Dinheiro entra na ficha na hora, sem aprovação do mestre.':S.actionType==='item'?'Itens, inclusive os mágicos, entram na ficha na hora, sem aprovação do mestre.':'Essas mudanças só entram na ficha depois que o mestre aprovar.'}</div>`:''}
         </div>
@@ -2740,9 +2766,24 @@ function viewMine(){
 /* ============ EXPORTAR FICHA ============ */
 /* Gera um HTML independente com as seções da ficha do jogador do Livro do Jogador 2024 (duas páginas A4, pronto para imprimir/salvar em PDF).
    Os dados da ficha vão embutidos no arquivo (bloco JSON) para servir de backup. */
-const TREINO_ARMADURA = {barbaro:'Leves, médias e escudos', bardo:'Leves', bruxo:'Leves', clerigo:'Leves, médias e escudos', druida:'Leves, médias e escudos',
+const TREINO_ARMADURA = {barbaro:'Leves, médias e escudos', bardo:'Leves', bruxo:'Leves', clerigo:'Leves, médias e escudos', druida:'Leves e escudos',
   feiticeiro:'Nenhuma', guerreiro:'Leves, médias, pesadas e escudos', ladino:'Leves', mago:'Nenhuma', monge:'Nenhuma', paladino:'Leves, médias, pesadas e escudos', patrulheiro:'Leves, médias e escudos'};
 const TREINO_ARMAS = {sm:'Simples e marciais', s:'Simples', ladino:'Simples e marciais com Acuidade ou Leve', monge:'Simples e marciais com a propriedade Leve'};
+/* treino somando a Ordem (Protetor: pesadas; Guardião: médias) e os talentos de armadura e de armas marciais */
+function treinoArmadura(c){
+  const base = TREINO_ARMADURA[c.classe]||'', extra = [];
+  const op = ordemDe(c)?.op; if (op?.armadura && !base.includes(op.armadura)) extra.push(op.armadura+` (${op.nome})`);
+  const tal = n => (c.talentos||[]).some(t=>FEATS[ruleKey(t)]?.nome===n);
+  if (tal('Treinado em Armadura Média') && !/médias/.test(base) && !extra.length) extra.push('médias (talento)');
+  if (tal('Treinado em Armadura Pesada') && !/pesadas/.test(base)) extra.push('pesadas (talento)');
+  return extra.length ? (base==='Nenhuma' ? '' : base+' + ')+extra.join(', ') : base;
+}
+function treinoArmas(c){
+  const k = CLASS_ARMAS[c.classe], op = ordemDe(c)?.op;
+  if (k!=='sm' && op?.marciais) return `Simples e marciais (${op.nome})`;
+  if (k!=='sm' && temTalento(c,'Treinamento com Armas Marciais')) return 'Simples e marciais (talento)';
+  return TREINO_ARMAS[k]||'';
+}
 function sheetHtml(c){
   const d=derive(c), e=est(c), s=statusOf(c), pv=pvAtual(c,d);
   const box=(label,val,cls='')=>`<div class="bx ${cls}"><div class="v">${val}</div><div class="l">${label}</div></div>`;
@@ -2819,8 +2860,8 @@ td{padding:2.5px 3px;border-bottom:1px solid #d3cbc1;font-size:9.5px;vertical-al
     <div style="display:flex;flex-direction:column;gap:7px">
       <div class="abgrid">${AB.map(abil).join('')}</div>
       <div class="sec"><h3>Treinamento e proficiências em equipamentos</h3>
-        <div class="sk"><b style="min-width:0">Armaduras:</b> ${TREINO_ARMADURA[c.classe]||''}</div>
-        <div class="sk"><b style="min-width:0">Armas:</b> ${TREINO_ARMAS[CLASS_ARMAS[c.classe]]||''}</div>
+        <div class="sk"><b style="min-width:0">Armaduras:</b> ${treinoArmadura(c)}</div>
+        <div class="sk"><b style="min-width:0">Armas:</b> ${treinoArmas(c)}</div>
         <div class="sk"><b style="min-width:0">Ferramentas:</b></div><div class="blank"></div></div>
     </div>
     <div style="display:flex;flex-direction:column;gap:7px">
@@ -3043,6 +3084,7 @@ document.addEventListener('click', async e=>{
     await changeEstado(c,(e,d)=>{ if(i==='pacto'){ e.pacto=Math.max(0,Math.min(d.magia.pacto.qtd,e.pacto+(gastar?1:-1))); } else { const k=+i; const tot=d.magia.slots[k]||0; e.espacos[k]=Math.max(0,Math.min(tot,(e.espacos[k]||0)+(gastar?1:-1))); } }); }
   else if (a==='nome-rand'){ if(!S.draft) return; S.draft.nome=nomeAleatorio(S.draft.especie); const inp=document.querySelector('input[data-f="nome"]'); if(inp) inp.value=S.draft.nome; render(true); }
   else if (a==='linhagem-open'){ S.actionType='linhagem'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
+  else if (a==='ordem-open'){ S.actionType='ordem'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
   else if (a==='estilo-open'){ S.actionType='estilo'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
   else if (a==='sint-open'){ S.actionType='sintonia'; S.sintRef=t.dataset.ref; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
   else if (a==='item-uso'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const k=t.dataset.k;
@@ -3093,7 +3135,7 @@ document.addEventListener('change', async e=>{
   const f=el.dataset.f; if(!f) return;
   const val = el.type==='checkbox' ? el.checked : el.value;
   setPath(S.draft,f,val);
-  if (f==='classe'){ S.draft.classSkills=[]; S.draft.subclasse=''; S.draft.subclasseOutra=''; }
+  if (f==='classe'){ S.draft.classSkills=[]; S.draft.subclasse=''; S.draft.subclasseOutra=''; S.draft.ordem=''; }
   if (f==='especie'){ S.draft.extraSkill=''; S.draft.linhagem=''; }
   if (f==='antecedente'){ S.draft.b2=''; S.draft.b1=''; }
   if (f==='metodo' && val==='padrao') AB.forEach(a=>S.draft.padrao[a]='');
