@@ -3398,7 +3398,19 @@ const TEMAS = {
   chefe:['Quarto de {n}','Adega secreta de {n}','Salão de {n}'],
   entrada:['Uma placa de madeira balança sobre a porta; lá dentro, o barulho para quando o grupo entra.','O pátio do estábulo está vazio, e a porta dos fundos da cozinha está aberta.','Uma escada externa sobe direto para o corredor dos quartos.'],
   detalhes:['Mesas pegajosas de cerveja derramada.','Um bardo afina o alaúde num canto.','Canecos pendurados em ganchos sobre o balcão.','Um javali assa num espeto na lareira.','Camas de palha e baús de viajantes.','Barris empilhados até o teto.','Um quadro de avisos com pedidos de trabalho.','Cartas de baralho espalhadas sobre uma mesa virada.','Uma cabeça de urso empalhada vigia a sala.','Manchas de vinho, ou de algo pior, no assoalho.'],
-  sentidos:['Cheiro de cerveja, fumaça e ensopado.','Risadas e uma canção desafinada.','O assoalho range sob as botas.','Moscas zumbem sobre os restos de comida.','Um cavalo relincha no estábulo.','Sussurros param quando o grupo se aproxima.']}
+  sentidos:['Cheiro de cerveja, fumaça e ensopado.','Risadas e uma canção desafinada.','O assoalho range sob as botas.','Moscas zumbem sobre os restos de comida.','Um cavalo relincha no estábulo.','Sussurros param quando o grupo se aproxima.']},
+ docas:{nome:'Armazéns e docas', tag:'u', urbano:true,
+  pool:['Commoner','Crab','Giant Rat','Swarm of Rats','Cranium Rat','Giant Crab','Bandit','Guard','Cultist','Merfolk Skirmisher','Tough','Scout','Spy','Constrictor Snake','Kuo-toa','Reef Shark','Sahuagin Warrior','Crocodile','Gray Ooze','Pirate','Giant Octopus','Wererat','Bandit Captain','Mimic','Ochre Jelly','Sea Hag','Merrow','Sahuagin Priest','Hunter Shark','Doppelganger','Water Weird','Tough Boss','Chuul','Otyugh','Swarm of Cranium Rats','Gladiator','Water Elemental','Giant Shark','Sahuagin Baron','Pirate Captain','Kuo-toa Archpriest','Assassin','Mage','Blackguard','Champion','Aboleth'],
+  titulos:['Os Armazéns de {n}','O Cais de {n}','As Docas de {n}'],
+  titulo:'pessoa', viloes:['Capitã Morgana Sal-Negro','o Mestre do Porto Velasco','Gorlak, o Estivador','a Viúva do Farol','Silas Rede-Rota','o Contramestre Brann'],
+  lugares:['o Cais Sete','o Porto Cinzento','o Armazém da Companhia Real','a Doca dos Afogados','o Molhe Velho'], apelidos:['a Coisa do Porão','o Terror da Maré','a Boca do Cais','o Rei dos Ratos-do-Porto'],
+  ganchos:{pessoa:['Navios descarregam à noite no armazém de {V}, {b}, e as caixas fazem barulho por dentro.','Estivadores somem nas docas. Os que sobram trabalham calados para {V}, {b}.','A guarda do porto pede ajuda para pegar {V}, {b}, que usa os armazéns para contrabando de armas.'],
+   fera:['Algo sobe da água e arrasta os vigias d{L}. Os pescadores chamam a criatura de {Vs}; pelos relatos, é {b}.','Um navio atracou n{L} sem tripulação. No porão estava {b}, que agora os estivadores chamam de {Vs}.','Os ratos fugiram dos armazéns d{L}: lá dentro mora {b} conhecido como {Vs}.']},
+  salas:['Armazém de grãos','Depósito de barris','Galpão de cordas e velas','Cais de carga','Escritório do mestre do porto','Doca seca','Estaleiro','Pátio de guindastes','Casa de pesagem','Porão alagado','Taverna do cais','Depósito alfandegário'],
+  chefe:['Navio de {n}','Escritório secreto de {n}','Armazém particular de {n}'],
+  entrada:['O portão do cais está trancado, mas uma tábua solta na cerca deixa passar uma pessoa de cada vez.','Um barco a remo encosta numa escada de ferro coberta de cracas que sobe para o cais.','O portão de carga de um armazém está entreaberto; lá dentro, só escuridão e cheiro de peixe.'],
+  detalhes:['Caixas empilhadas até o teto, marcadas com selos de outros reinos.','Redes de pesca penduradas para secar.','Um guindaste de madeira range com o vento.','Barris de rum com a tampa arrombada.','Tábuas podres deixam ver a água escura lá embaixo.','Cordas grossas enroladas no chão.','Uma âncora enorme encostada na parede.','Gaiolas vazias com penas e escamas no fundo.','Um livro de cargas aberto sobre um balcão, com páginas arrancadas.','Gaivotas brigam por restos de peixe.'],
+  sentidos:['Cheiro de sal, alcatrão e peixe podre.','Ondas batendo nas estacas do cais.','O ranger das tábuas e das cordas.','Um sino de navio toca na neblina.','Gritos de gaivotas e de estivadores.','A neblina do mar deixa tudo úmido e frio.']}
 };
 /* tabelas dos cenários urbanos (cidade e prédios); {k} = número de outra área/sala */
 const ARMADILHAS_URB = [
@@ -4301,7 +4313,8 @@ const TEX = {
   ermos:    {tipo:'estrada',  det:['#b9a671','#a8945f'], mancha:'rgba(120,100,60,.18)'},
   cidade:   {tipo:'blocos',   rocha:'#1a1a1c', hach:'#3a3a40', parede:'#2a2a30', grade:'rgba(40,40,48,.10)', tons:['#b9b6ae','#aeaba3','#c3c0b8','#a5a29a'], risco:'rgba(60,60,66,.45)', quebra:'rgba(90,80,60,.25)'},
   mansao:   {tipo:'ladrilhos',rocha:'#161210', hach:'#3a2c22', parede:'#2a1f18', grade:'rgba(60,45,35,.18)', tons:['#d9d3c6','#a99f90'], det:['#7a5a3a','#c9a64f']},
-  estalagem:{tipo:'tabuas',   rocha:'#17110b', hach:'#3d2c1a', parede:'#2b1f13', grade:'rgba(70,48,22,.12)', tons:['#b48a5c','#aa8152','#bd9466','#a17a4d'], risco:'rgba(70,45,20,.55)'}
+  estalagem:{tipo:'tabuas',   rocha:'#17110b', hach:'#3d2c1a', parede:'#2b1f13', grade:'rgba(70,48,22,.12)', tons:['#b48a5c','#aa8152','#bd9466','#a17a4d'], risco:'rgba(70,45,20,.55)'},
+  docas:    {tipo:'tabuas',   rocha:'#0f1719', hach:'#22363b', parede:'#18262a', grade:'rgba(30,48,52,.14)', tons:['#9d927f','#948a77','#a69b88','#8b816f'], risco:'rgba(45,50,48,.55)'}
 };
 /* faixa em volta das salas e corredores (estilo hachura de mapa desenhado à mão), uma variação por ambiente */
 const BORDA = {
@@ -4318,7 +4331,8 @@ const BORDA = {
   ermos:    {tipo:'arbustos',  hach:false, cor:'#22200f', cor2:'#5e5e2e', cor3:'#76733a'},
   cidade:   {tipo:'alvenaria', cor:'#55555c', cor2:'#2d2d33'},
   mansao:   {tipo:'alvenaria', cor:'#5e4a3a', cor2:'#33271e'},
-  estalagem:{tipo:'alvenaria', cor:'#5c442a', cor2:'#33251a'}
+  estalagem:{tipo:'alvenaria', cor:'#5c442a', cor2:'#33251a'},
+  docas:    {tipo:'limo',      cor:'#2f4a50', cor2:'#4f7a72'}
 };
 Object.keys(BORDA).forEach(k => { if (TEX[k]) TEX[k].borda = BORDA[k]; });
 function texBorda(x, c, m, at, B){
