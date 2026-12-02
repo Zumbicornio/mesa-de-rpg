@@ -25,6 +25,10 @@ header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:s
 header h1{font-size:20px;color:var(--gold2)}
 header .sub{color:var(--muted);font-size:12px}
 .badges{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.voz{position:relative}
+.voz-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;display:flex;flex-direction:column;gap:8px;width:250px;max-width:calc(100vw - 32px);padding:10px;background:var(--panel);border:1px solid var(--line2);border-radius:var(--r);box-shadow:0 10px 28px rgba(0,0,0,.5)}
+.voz-menu .btn{text-align:center}
+@media (max-width:720px){header{position:relative} .voz{position:static} .voz-menu{left:16px;right:16px;width:auto;max-width:none;top:calc(100% - 6px)}}
 .badge{padding:3px 10px;border-radius:99px;border:1px solid var(--line2);font-size:12px;color:var(--muted);white-space:nowrap}
 .badge.gold{color:var(--gold2);border-color:var(--gold)}
 nav.tabs{display:flex;gap:4px;padding-top:6px;border-bottom:1px solid var(--line);overflow-x:auto}
@@ -1431,7 +1435,9 @@ const S = {
   chars:[], reqDocs:{}, estado:{}, rolls:[], tab:'personagens', charId:null, actionType:'item',
   draft:null, names:{}, namesPending:new Set(), notice:'', loaded:false, delArm:null, deferred:false, regras:{}, pop:null, filtro:{status:'',campanha:''}, people:[], registered:false, isOwner:false, mestres:[], donoId:null,
   /* casca da Mesa: aba de cima, "Ver como", pessoas registradas (para a aba Mestres) */
-  aba:lsGet('mesa-aba')||'', viewAs:'mestre', pessoas:[], busca:'', achados:[]
+  aba:lsGet('mesa-aba')||'', viewAs:'mestre', pessoas:[], busca:'', achados:[],
+  /* voz no Discord (config/voz): convite do servidor e link do canal; botão "Voz" no topo */
+  voz:{convite:'', canal:''}, vozAberta:false
 };
 let store = null;
 
@@ -1451,6 +1457,8 @@ function makeLocalStore(){
     onMestres(cb){ mc.push(cb); setTimeout(()=>cb({ids:[...mem.mestres], dono:'demo-mestre'})); },
     registrar(){ return Promise.resolve(); }, onPessoas(){ return ()=>{}; },
     async saveMestres(ids){ mem.mestres=[...ids]; mc.forEach(f=>f({ids:[...ids], dono:'demo-mestre'})); },
+    _vc:[], onVoz(cb){ this._vc.push(cb); setTimeout(()=>cb(clone(mem.voz||{convite:'',canal:''}))); },
+    async saveVoz(v){ mem.voz=clone(v); this._vc.forEach(f=>f(clone(v))); },
     async saveRegra(slug,r){ mem.regras[slug]=clone(r); emitG(); },
     async deleteRegra(slug){ delete mem.regras[slug]; emitG(); },
     async ensureEstado(){ if(!mem.est[S.myId]){ mem.est[S.myId]={chars:{}}; emitE(); } },
@@ -1503,6 +1511,8 @@ function makeDbStore(db){
     registrar(id){ return db.doc('pessoas/'+id).set({visto:Date.now()}); },
     onPessoas(cb,err){ return db.collection('pessoas').onSnapshot(s=>cb(s.docs.filter(d=>d.exists).map(d=>d.id)), err); },
     saveMestres(ids){ return q('config/mestres', ()=>db.doc('config/mestres').set({ids:[...ids], dono:S.myId})); },
+    onVoz(cb,err){ return db.doc('config/voz').onSnapshot(d => { const v=d.exists?d.data():{}; cb({convite:typeof v.convite==='string'?v.convite:'', canal:typeof v.canal==='string'?v.canal:''}); }, err); },
+    saveVoz(v){ return q('config/voz', ()=>db.doc('config/voz').set({convite:v.convite, canal:v.canal})); },
     onRegras(cb,err){ return db.collection('regras').onSnapshot(s => { const m={}; s.docs.forEach(d=>{ if(d.exists) m[d.id]=clone(d.data()); }); cb(m); }, err); },
     saveRegra(slug,r){ return q('regras/'+slug, ()=>db.doc('regras/'+slug).set(clone(r))); },
     deleteRegra(slug){ return q('regras/'+slug, ()=>db.doc('regras/'+slug).delete()); },
@@ -2121,6 +2131,26 @@ function viewMestres(){
     <div class="mlist" style="margin-top:8px">${cand.length ? cand.map(id=>{ const a = S.achados.find(p=>p.id===id); return `<div class="li"><span>${h(a ? a.name : nameOf(id))}${a && a.email ? ` <span class="muted small">· ${h(a.email)}</span>` : ''}</span><button class="btn sm pri" data-act="mestre-add" data-id="${h(id)}">Tornar mestre</button></div>`; }).join('') : '<div class="muted small">Ninguém para mostrar ainda.</div>'}</div>
     <p class="muted small" style="margin-bottom:0">A pessoa precisa ter acesso de <b>Editor</b> a este app (menu Compartilhar) e aparece nesta lista depois de abrir o app uma vez.</p></div>`;
 }
+/* voz no Discord: só aceita links do próprio Discord */
+const VOZ_CONVITE = /^https:\/\/(discord\.gg|(www\.)?discord\.com\/invite)\/[A-Za-z0-9-]+\/?$/;
+const VOZ_CANAL = /^https:\/\/((ptb|canary|www)\.)?discord\.com\/channels\/\d+\/\d+\/?$/;
+function vozLinks(){ const v=S.voz||{}; return {convite: VOZ_CONVITE.test(v.convite||'') ? v.convite : '', canal: VOZ_CANAL.test(v.canal||'') ? v.canal : ''}; }
+function viewVoz(){
+  return `<div class="panel" style="max-width:680px"><h3>Voz no Discord</h3>
+    <p class="muted small" style="margin-top:0">Com os links preenchidos, aparece um botão <b>🎙️ Voz</b> no topo da Mesa para todos (mestres e jogadores). O canal abre direto quem já está no servidor; o convite serve para quem entra pela primeira vez. Deixe os dois vazios para tirar o botão.</p>
+    <label for="voz-convite">Convite do servidor (sem expirar)</label>
+    <input type="url" id="voz-convite" value="${h(S.voz.convite)}" placeholder="https://discord.gg/…" autocomplete="off">
+    <label for="voz-canal">Link do canal de voz</label>
+    <input type="url" id="voz-canal" value="${h(S.voz.canal)}" placeholder="https://discord.com/channels/…/…" autocomplete="off">
+    <div style="margin-top:10px"><button class="btn pri" data-act="voz-salvar">Salvar</button></div></div>`;
+}
+document.addEventListener('click', e=>{
+  if (e.target.closest('[data-voz]')){ S.vozAberta=!S.vozAberta; renderChrome(); return; }
+  if (!S.vozAberta) return;
+  if (e.target.closest('.voz-menu a')){ S.vozAberta=false; setTimeout(renderChrome); }
+  else if (!e.target.closest('.voz-menu')){ S.vozAberta=false; renderChrome(); }
+});
+document.addEventListener('keydown', e=>{ if (e.key==='Escape' && S.vozAberta){ S.vozAberta=false; renderChrome(); } });
 let buscaT;
 function buscar(q){
   if (!S.user || !S.user.search) return;
@@ -2196,7 +2226,7 @@ function viewAba(){
     case 'aventuras': return AV.view();
     case 'homebrew': return HB.view();
     case 'eventos': return EV.view();
-    case 'mestres': return S.isOwner ? `<div class="stack">${viewMestres()}<div class="panel" style="max-width:680px"><h3>Andamento da união</h3>${etapas()}</div></div>` : '';
+    case 'mestres': return S.isOwner ? `<div class="stack">${viewMestres()}${viewVoz()}<div class="panel" style="max-width:680px"><h3>Andamento da união</h3>${etapas()}</div></div>` : '';
   }
   return '';
 }
@@ -2223,6 +2253,14 @@ function renderChrome(){
   normalizarAba();
   $('#sub').textContent = 'D&D 5.5 · ' + (S.mode==='carregando' ? 'carregando…' : S.isMaster ? 'visão do mestre' : 'visão do jogador');
   const b=[];
+  const vz = vozLinks();
+  if (vz.convite || vz.canal){
+    const menu = S.vozAberta ? `<div class="voz-menu">
+      ${vz.canal ? `<a class="btn sm pri" href="${h(vz.canal)}" target="_blank" rel="noopener">Entrar no canal de voz</a>` : ''}
+      ${vz.convite ? `<a class="btn sm" href="${h(vz.convite)}" target="_blank" rel="noopener">${vz.canal ? 'Primeira vez? Entrar no servidor' : 'Entrar no servidor do Discord'}</a>` : ''}
+      <span class="muted small">Abre o Discord numa aba nova (ou no app, se estiver instalado).</span></div>` : '';
+    b.push(`<span class="voz"><button class="btn sm" data-voz="1" aria-expanded="${S.vozAberta}">🎙️ Voz</button>${menu}</span>`);
+  }
   if (podeMestrar() && S.mode!=='carregando'){
     b.push(`<span class="muted small hide-cel">Ver como:</span><button class="btn sm ${S.viewAs==='mestre'?'pri':''}" data-act="ver-como" data-v="mestre" aria-pressed="${S.viewAs==='mestre'}">Mestre</button><button class="btn sm ${S.viewAs==='jogador'?'pri':''}" data-act="ver-como" data-v="jogador" aria-pressed="${S.viewAs==='jogador'}">Jogador</button>`);
   } else if (S.mode!=='carregando') b.push('<span class="badge">Jogador</span>');
@@ -2965,6 +3003,14 @@ document.addEventListener('click', async e=>{
     S.delArm=null; await submitPortrait(c,''); render(true); }
   else if (a==='del'){ const id=t.dataset.id; if(S.delArm!==id){ S.delArm=id; render(true); return; }
     try{ await store.deleteCharacter(id); S.delArm=null; S.tab='personagens'; toast('Personagem excluído.'); render(true); } catch(err){ toast('Não foi possível excluir ('+(err.code||'erro')+').'); } }
+  else if (a==='voz-salvar'){ if(!S.isOwner) return;
+    const convite=($('#voz-convite')?.value||'').trim(), canal=($('#voz-canal')?.value||'').trim();
+    if (convite && !VOZ_CONVITE.test(convite)){ toast('O convite precisa ser um link do Discord, como https://discord.gg/abc123.'); return; }
+    if (canal && !VOZ_CANAL.test(canal)){ toast('O canal precisa ser um link como https://discord.com/channels/123/456.'); return; }
+    t.disabled=true;
+    try { await store.saveVoz({convite, canal}); toast(convite||canal ? 'Links do Discord salvos.' : 'Botão de voz removido.'); }
+    catch(err){ toast(errTxt(err)||('Não foi possível salvar ('+(err.code||'erro')+').')); }
+    t.disabled=false; }
   else if (a==='mestre-add' || a==='mestre-rem'){ if(!S.isOwner) return;
     const id = t.dataset.id; if(!id || id===S.myId) return;
     const ids = a==='mestre-add' ? [...new Set([...S.mestres, id])] : S.mestres.filter(x=>x!==id);
@@ -7199,6 +7245,7 @@ function subscribe(){
     applyRole(); }, ()=>{});
   resubRoles();
   store.onRegras(m=>{ S.regras=m||{}; renderPop(); }, ()=>{});
+  store.onVoz(v=>{ S.voz=v||{convite:'',canal:''}; if (S.aba==='mestres') render(); else renderChrome(); }, ()=>{});
   if (S.mode==='db' && S.isOwner) store.onPessoas(ids=>{ S.pessoas=ids; loadNames(); render(); }, ()=>{});
   if (S.mode==='db' && S.myId && !S.isOwner) store.registrar(S.myId).catch(()=>{});
 }
