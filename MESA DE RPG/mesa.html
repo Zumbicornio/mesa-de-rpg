@@ -409,7 +409,7 @@ const NOMES = {"humano":[["Aldric","Bianca","Caio","Dália","Elias","Fiona","Gas
 const sorteia = a => a[Math.floor(Math.random()*a.length)];
 const nomeAleatorio = esp => { const n=NOMES[esp]||NOMES.humano; return sorteia(n[0])+' '+sorteia(n[1]); };
 const SPECIES = {
-  anao:{nome:'Anão',desl:30,pvExtra:1,tracos:['Visão no escuro (36 m)','Resiliência anã: resistência a veneno','Robustez anã: +1 PV por nível']},
+  anao:{nome:'Anão',desl:30,pvExtra:1,tracos:['Visão no escuro (36 m)','Resiliência anã: resistência a veneno','Robustez anã: +1 PV por nível','Conhecimento das pedras']},
   draconato:{nome:'Draconato',desl:30,tracos:['Ancestralidade dracônica','Arma de sopro','Resistência a dano do ancestral','Visão no escuro (18 m)','Voo dracônico (nível 5)']},
   elfo:{nome:'Elfo',desl:30,extraSkill:['intuicao','percepcao','sobrevivencia'],tracos:['Visão no escuro (18 m)','Ancestralidade feérica','Linhagem élfica','Sentidos aguçados (+1 perícia)','Transe']},
   gnomo:{nome:'Gnomo',desl:30,tracos:['Visão no escuro (18 m)','Astúcia gnômica','Linhagem gnômica']},
@@ -636,7 +636,27 @@ const clsFeats = c => (CLASSES[c.classe].feats || CLASS_FEATS[c.classe] || []).f
 /* o que o personagem ganha ao chegar no nível nl (classe + subclasse já escolhida) */
 const novasFeats = (c,nl) => { const si=subInfo(c); return [...clsFeats({...c,nivel:nl}), ...(si ? SUB_FEATS[si.n]||[] : [])].filter(([l])=>l===nl).map(f=>f[1]); };
 const subRes = c => { const e=subInfo(c); return e ? e.res.map(r=>({...r, sub:true})) : []; };
-const classRes = c => [...(CLASS_RES[c.classe]||[]), ...subRes(c)].map(r=>({...r, total:r.qtd(c.nivel,c), curto:typeof r.curto==='function'?r.curto(c.nivel):r.curto, txt:typeof r.txt==='function'?r.txt(c.nivel):r.txt})).filter(r=>r.total>0);
+/* recursos da espécie (e da linhagem): usos fixos, pelo bônus de proficiência ou liberados por nível. curto: 'nada' = só o descanso longo recarrega */
+function espRes(c){
+  const PB = n => profBonus(n), um = 'nada', L = [];
+  const op = (LINHAGENS[c.especie]||{ops:{}}).ops[c.linhagem];
+  const R = (k, nome, qtd, curto, txt) => L.push({k:'esp_'+k, nome, qtd, curto, txt, esp:true});
+  switch (c.especie){
+    case 'anao': R('pedras','Conhecimento das pedras', PB, um, 'Ação bônus: percepção sísmica de 18 m por 10 minutos (precisa estar sobre pedra ou tocando-a). Usos iguais ao bônus de proficiência; voltam no descanso longo.'); break;
+    case 'draconato': R('sopro','Arma de sopro', PB, um, 'Troca um ataque por uma baforada (cone de 4,5 m ou linha de 9 m). Usos iguais ao bônus de proficiência; voltam no descanso longo.');
+      R('voo','Voo dracônico', n=>n>=5?1:0, um, 'A partir do nível 5: ação bônus para ganhar deslocamento de voo por 10 minutos. Volta no descanso longo.'); break;
+    case 'golias': R('gigante', op ? op.nome : 'Ancestralidade gigante', PB, um, 'Benefício da Ancestralidade Gigante. Usos iguais ao bônus de proficiência; voltam no descanso longo.');
+      R('grande','Forma grande', n=>n>=5?1:0, um, 'A partir do nível 5: ação bônus para ficar Grande por 10 minutos. Volta no descanso longo.'); break;
+    case 'orc': R('adrenalina','Surto de adrenalina', PB, 'todos', 'Disparada como ação bônus e PV temporários iguais ao bônus de proficiência. Usos iguais ao bônus de proficiência; voltam no descanso curto ou longo.');
+      R('implacavel','Resistência implacável', ()=>1, um, 'Ao cair a 0 PV sem morrer, fica com 1 PV. Volta no descanso longo.'); break;
+    case 'gnomo': if (c.linhagem==='gnomo_floresta') R('animais','Falar com Animais (sem espaço)', PB, um, 'Conjura Falar com Animais sem gastar espaço. Usos iguais ao bônus de proficiência; voltam no descanso longo.'); break;
+  }
+  /* magias de 1º círculo ou maior da linhagem (Elfo, Tiefling): uma vez cada sem gastar espaço, a partir do nível em que são liberadas */
+  if (op && (c.especie==='elfo' || c.especie==='tiefling')) (op.magias||[]).filter(([l])=>l>1).forEach(([l,nm])=>
+    R('mag_'+ruleKey(nm).replace(/ /g,'_'), nm+' (sem espaço)', n=>n>=l?1:0, um, `Magia da linhagem (${op.nome}), liberada no nível ${l}: uma vez sem gastar espaço de magia. Volta no descanso longo.`));
+  return L;
+}
+const classRes = c => [...(CLASS_RES[c.classe]||[]), ...subRes(c), ...espRes(c)].map(r=>({...r, total:r.qtd(c.nivel,c), curto:typeof r.curto==='function'?r.curto(c.nivel):r.curto, txt:typeof r.txt==='function'?r.txt(c.nivel):r.txt})).filter(r=>r.total>0);
 /* munição: o inventário guarda o total; o estado do jogador guarda quantas foram gastas (chave = nome em minúsculas) */
 const AMMO_RE = /^(flechas?|virotes?|setas?|balas?|agulhas?|dardos? de zarabatana|muni[cç][aã]o|pedras? de funda|arrows?|bolts?|bullets?|needles?)([^a-zà-ú]|$)/i;
 /* item mágico: {desc, bonus:[[ATR,valor],...], usos:n}. O bônus entra nos atributos ao adicionar e sai ao remover o último. */
@@ -657,6 +677,7 @@ const ammoLeft = (i,e) => Math.max(0, i.qtd - Math.min(i.qtd, +(e.municao||{})[a
 const RULES = {
   'visao no escuro':['Traço de espécie','Você enxerga na penumbra, dentro do alcance indicado, como se fosse luz plena, e no escuro como se fosse penumbra. No escuro, porém, não distingue cores, só tons de cinza. Anões e orcs: 36 m. Draconatos, elfos, gnomos e tieflings: 18 m.'],
   'resiliencia ana':['Traço de espécie · Anão','Você tem resistência a dano de veneno. Também tem vantagem nos testes de resistência para evitar ou encerrar a condição Envenenado.'],
+  'conhecimento das pedras':['Traço de espécie · Anão','Como ação bônus, você ganha percepção sísmica de 18 m por 10 minutos. Precisa estar sobre uma superfície de pedra ou tocando nela. Pode usar este traço um número de vezes igual ao seu bônus de proficiência e recupera os usos num descanso longo.'],
   'robustez ana':['Traço de espécie · Anão','Seu máximo de pontos de vida aumenta em 1, e aumenta em mais 1 a cada nível que você ganha. A ficha já soma esse valor.'],
   'ancestralidade draconica':['Traço de espécie · Draconato','Escolha o tipo de dragão do seu ancestral. Ele define o tipo de dano da sua Arma de Sopro e da sua resistência: Azul ou Bronze, elétrico; Branco ou Prata, frio; Latão, Ouro ou Vermelho, fogo; Negro ou Cobre, ácido; Verde, veneno.'],
   'arma de sopro':['Traço de espécie · Draconato','Quando faz a ação de Ataque, você pode trocar um dos ataques por uma baforada em cone de 4,5 m ou em linha de 9 m por 1,5 m de largura. Cada criatura na área faz um teste de resistência de Destreza (CD 8 + mod. de Constituição + bônus de proficiência). Quem falha sofre 1d10 de dano do tipo do seu ancestral; quem passa sofre metade. O dano sobe para 2d10 no nível 5, 3d10 no 11 e 4d10 no 17. Você pode usar o sopro um número de vezes igual ao seu bônus de proficiência e recupera todos os usos num descanso longo.'],
@@ -2477,7 +2498,8 @@ function resPanel(c){
   const sub = rs.some(r=>r.sub); const si=subInfo(c);
   const subLinha = c.subclasse ? (si ? `<div class="small" style="margin-bottom:6px">Subclasse reconhecida: <b style="color:var(--gold2)">${h(si.n)}</b>${si.res.length?'':' <span class="muted">(sem recursos com usos)</span>'}</div>` : `<div class="small" style="margin-bottom:6px;color:var(--red)">Subclasse "${h(c.subclasse)}" não reconhecida: os recursos dela não aparecem. O app conhece as subclasses do Livro do Jogador 2024; confira o nome (ex.: Mestre de Batalha).</div>`) : '';
   const e=est(c); const pode=isMine(c); const g=r=>Math.min(r.total, +(e.recursos||{})[r.k]||0);
-  return `<div class="panel"><h3>Recursos da classe${sub?' e subclasse':''}</h3>${subLinha}${pode?'<div class="small muted" style="margin-bottom:6px">Clique para gastar ou recuperar.</div>':''}<div class="list">${rs.map(r=>{ const left=r.total-g(r);
+  const esp = rs.some(r=>r.esp), soEsp = rs.every(r=>r.esp);
+  return `<div class="panel"><h3>${soEsp?'Recursos da espécie':`Recursos da classe${sub?(esp?', subclasse':' e subclasse'):''}${esp?' e espécie':''}`}</h3>${subLinha}${pode?'<div class="small muted" style="margin-bottom:6px">Clique para gastar ou recuperar.</div>':''}<div class="list">${rs.map(r=>{ const left=r.total-g(r);
     if (r.total>20) return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>${h(r.nome)} <b style="margin-left:6px">${left}</b> <span class="muted small">de ${r.total}</span></span>${pode?`<span class="row" style="gap:4px"><input type="number" min="1" max="${r.total}" value="5" style="width:70px" data-res-n="${r.k}" aria-label="Quantidade de ${h(r.nome)}"><button class="btn sm danger" data-act="recurso" data-k="${r.k}" data-d="n" data-s="1" ${left?'':'disabled'}>Gastar</button><button class="btn sm ok" data-act="recurso" data-k="${r.k}" data-d="n" data-s="-1" ${left<r.total?'':'disabled'}>Recuperar</button></span>`:''}<div class="small muted" style="flex-basis:100%">${h(r.txt)}</div></div>`;
     return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>${h(r.nome)} <b style="margin-left:6px">${left}</b> <span class="muted small">de ${r.total}</span></span><span class="pips" style="flex-wrap:wrap">${Array.from({length:r.total},(_,j)=>{ const on=j<left; return `<i class="pip ${on?'on':''}" ${pode?`data-act="recurso" data-k="${r.k}" data-d="${on?1:-1}" style="cursor:pointer" title="${on?'Gastar':'Recuperar'}"`:''}></i>`; }).join('')}</span><div class="small muted" style="flex-basis:100%">${h(r.txt)}</div></div>`; }).join('')}</div></div>`;
 }
