@@ -3363,7 +3363,7 @@ const TEMAS = {
   sentidos:['Poeira seca no ar e cheiro de cavalo.','O vento leva o som de vozes distantes.','Moscas zumbem sobre algo morto no capim.','Cheiro de fumaça de lenha.','O sol forte faz o ar tremer no horizonte.','Um cão late longe e para de repente.']},
  /* ---- cidade e prédios: mesma geração das masmorras (áreas, passagens e portas); urbano:true usa as tabelas urbanas
     de armadilhas, mistérios, descansos e pistas; palavras = como o mapa chama as áreas e passagens ---- */
- cidade:{nome:'Ruas da cidade', tag:'u', urbano:true, palavras:{s:'área', S:'Área', p:'áreas', P:'Áreas', c:'rua', cs:'ruas'},
+ cidade:{nome:'Ruas da cidade', tag:'u', urbano:true, ruasLargas:1/3, palavras:{s:'área', S:'Área', p:'áreas', P:'Áreas', c:'rua', cs:'ruas'},
   pool:['Commoner','Noble','Giant Rat','Mastiff','Swarm of Rats','Cranium Rat','Bandit','Guard','Cultist','Warrior Infantry','Priest Acolyte','Tough','Scout','Spy','Imp','Shadow','Ghoul','Pirate','Bandit Captain','Cultist Fanatic','Priest','Wererat','Mage Apprentice','Berserker','Gargoyle','Swarm of Cranium Rats','Doppelganger','Knight','Warrior Veteran','Werewolf','Tough Boss','Guard Captain','Succubus','Incubus','Gladiator','Vampire Spawn','Cambion','Mage','Pirate Captain','Invisible Stalker','Oni','Assassin','Blackguard','Champion','Archmage','Archpriest','Rakshasa','Vampire'],
   titulos:['Os Becos de {n}','O Bairro de {n}','As Ruas de {n}'],
   titulo:'lugar', viloes:['Madame Corvina','o Mestre da Guilda Sombria','Lorde Valtiero','a Viúva Escarlate','Fenrick Dedos-Leves','o Magistrado Aurelius'],
@@ -3565,6 +3565,7 @@ const SIZES = {pequena:{w:80,h:60,n:[6,8],nome:'Pequena (6–8 salas)'}, media:{
 function genMap(rng, tamanho, tema, rngSec){
   const Z = SIZES[tamanho]||SIZES.media, W=Z.w, H=Z.h, alvo=rng.int(Z.n[0],Z.n[1]);
   const aberto = !!(TEMAS[tema] && TEMAS[tema].aberto); /* campo aberto: sem portas, clareiras arredondadas */
+  const largas = (TEMAS[tema] && TEMAS[tema].ruasLargas) || 0;
   const g = new Uint8Array(W*H); let rooms=[];
   for(let a=0; a<900 && rooms.length<alvo; a++){
     const w=rng.int(8,18), hh=rng.int(8,16), x=rng.int(1,W-w-1), y=rng.int(1,H-hh-1);
@@ -3653,6 +3654,9 @@ function genMap(rng, tamanho, tema, rngSec){
       if (prev<0 && ri>=0){ const [qx,qy]=path[k-1]; doors.set(qx+','+qy,{x:qx,y:qy}); }
       prev=ri;
     }
+    /* ruas largas (cidade): parte das passagens ganha 2 quadrados de largura; sem porta onde a rua larga encosta na área */
+    if (largas && rng.chance(largas)) for (let k=ini;k<=fim;k++){ if (salaK[k]>=0) continue; const [px,py]=path[k];
+      for (const [dx,dy] of [[1,0],[0,1],[1,1]]){ const i=px+dx, j=py+dy; if (i>0 && j>0 && i<W-1 && j<H-1 && g[j*W+i]===0 && roomAt(i,j)<0) g[j*W+i]=2; } }
   });
   conex.splice(0, conex.length, ...feitas);
   const at = (i,j) => (i<0||j<0||i>=W||j>=H) ? 0 : g[j*W+i];
