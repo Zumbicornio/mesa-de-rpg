@@ -1573,7 +1573,14 @@ function derive(c){
   const tracos = [...(sp.tracos||[]).map(t=> lin && ruleKey(t)===ruleKey(lin.L.rot) ? linTraco : (op?.troca?.[t] || t)), ...(op?.mais||[])]
     .filter(t=>{ const x=/[(]nível (\d+)[)]/.exec(t); return !x || c.nivel>=+x[1]; });
   const linMagias = (op?.magias||[]).filter(([l])=>c.nivel>=l).map(x=>x[1]);
-  const d = {cls, sp, tracos, linTraco, linMagias, ordem:ord, m, P, max:hpMax(c), ac, init:m.DES+(alerta?P:0), desl:op?.desl||sp.desl, saves, skills, passiva:10+perc, magia};
+  /* deslocamento (em pés): Movimento sem Armadura do Monge (sem armadura e sem escudo) e Movimento Rápido do Bárbaro (sem armadura pesada) */
+  const deslBase = op?.desl||sp.desl;
+  let deslExtra = 0, deslNota = '';
+  if (c.classe==='monge' && c.nivel>=2 && c.armadura==='nenhuma' && !c.escudo){ deslExtra = c.nivel>=18?30:c.nivel>=14?25:c.nivel>=10?20:c.nivel>=6?15:10; deslNota='Movimento sem Armadura'; }
+  else if (c.classe==='monge' && c.nivel>=2) deslNota='Movimento sem Armadura desligado (armadura ou escudo)';
+  if (c.classe==='barbaro' && c.nivel>=5 && ARMOR_INFO[c.armadura]?.cat!=='pesada'){ deslExtra += 10; deslNota='Movimento Rápido'; }
+  else if (c.classe==='barbaro' && c.nivel>=5) deslNota='Movimento Rápido desligado (armadura pesada)';
+  const d = {cls, sp, tracos, linTraco, linMagias, ordem:ord, m, P, max:hpMax(c), ac, init:m.DES+(alerta?P:0), desl:deslBase+deslExtra, deslExtra, deslNota, saves, skills, passiva:10+perc, magia};
   d.ataques = attacks(c,d);
   return d;
 }
@@ -2691,7 +2698,7 @@ function viewSheet(){
         <div class="stats">
           <div class="stat"><div class="v">${d.ac}</div><div class="l">CA</div></div>
           <div class="stat"><div class="v">${sg(d.init)}</div><div class="l">Iniciativa</div></div>
-          <div class="stat"><div class="v">${pesM(d.desl)}</div><div class="l">Desloc. (m)</div></div>
+          <div class="stat" ${d.deslNota?`title="${h(d.deslNota+(d.deslExtra?': +'+pesM(d.deslExtra)+' m':''))}"`:''}><div class="v">${pesM(d.desl)}</div><div class="l">Desloc. (m)${d.deslExtra?` <span style="color:var(--gold2)">+${pesM(d.deslExtra)}</span>`:''}</div></div>
           <div class="stat"><div class="v">+${d.P}</div><div class="l">Proficiência</div></div>
           <div class="stat"><div class="v">${d.passiva}</div><div class="l">Perc. passiva</div></div>
         </div>
