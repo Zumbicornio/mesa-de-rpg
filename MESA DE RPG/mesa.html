@@ -410,7 +410,7 @@ const sorteia = a => a[Math.floor(Math.random()*a.length)];
 const nomeAleatorio = esp => { const n=NOMES[esp]||NOMES.humano; return sorteia(n[0])+' '+sorteia(n[1]); };
 const SPECIES = {
   anao:{nome:'Anão',desl:30,pvExtra:1,tracos:['Visão no escuro (36 m)','Resiliência anã: resistência a veneno','Robustez anã: +1 PV por nível']},
-  draconato:{nome:'Draconato',desl:30,tracos:['Ancestralidade dracônica','Arma de sopro','Resistência a dano do ancestral','Visão no escuro (18 m)']},
+  draconato:{nome:'Draconato',desl:30,tracos:['Ancestralidade dracônica','Arma de sopro','Resistência a dano do ancestral','Visão no escuro (18 m)','Voo dracônico (nível 5)']},
   elfo:{nome:'Elfo',desl:30,extraSkill:['intuicao','percepcao','sobrevivencia'],tracos:['Visão no escuro (18 m)','Ancestralidade feérica','Linhagem élfica','Sentidos aguçados (+1 perícia)','Transe']},
   gnomo:{nome:'Gnomo',desl:30,tracos:['Visão no escuro (18 m)','Astúcia gnômica','Linhagem gnômica']},
   golias:{nome:'Golias',desl:35,tracos:['Ancestralidade gigante','Forma grande (nível 5)','Constituição poderosa']},
@@ -651,6 +651,7 @@ const RULES = {
   'astucia gnomica':['Traço de espécie · Gnomo','Você tem vantagem nos testes de resistência de Inteligência, Sabedoria e Carisma.'],
   'linhagem gnomica':['Traço de espécie · Gnomo','Escolha uma linhagem:\n• Gnomo da floresta: você conhece o truque Ilusão Menor e tem sempre preparada a magia Falar com Animais. Pode conjurá-la sem gastar espaço um número de vezes igual ao seu bônus de proficiência, e recupera esses usos num descanso longo.\n• Gnomo das rochas: você conhece os truques Consertar e Prestidigitação. Gastando 10 minutos conjurando Prestidigitação, cria um pequeno dispositivo mecânico Miúdo (CA 5, 1 PV) que produz um efeito simples desse truque, como luz, som ou cheiro. Pode ter até três dispositivos ao mesmo tempo, e cada um funciona por 8 horas.\nA habilidade de conjuração é Inteligência, Sabedoria ou Carisma, escolhida junto com a linhagem.'],
   'ancestralidade gigante':['Traço de espécie · Golias','Escolha um benefício. Você pode usá-lo um número de vezes igual ao seu bônus de proficiência e recupera os usos num descanso longo.\n• Nuvem: como ação bônus, teleporta-se até 9 m para um espaço desocupado que consiga ver.\n• Fogo: quando acerta um alvo com uma jogada de ataque, causa +1d10 de dano de fogo.\n• Gelo: quando acerta com uma jogada de ataque, causa +1d6 de dano de frio, e o deslocamento do alvo cai 3 m até o início do seu próximo turno.\n• Colina: quando acerta uma criatura Grande ou menor, você a derruba (condição Caído).\n• Pedra: quando sofre dano, usa sua reação para rolar 1d12 + mod. de Constituição e reduz o dano nesse valor.\n• Tempestade: quando uma criatura a até 18 m causa dano a você, usa sua reação para causar 1d8 de dano trovejante a ela.'],
+  'voo draconico':['Traço de espécie · Draconato','A partir do nível 5, você pode usar uma ação bônus para fazer surgir asas espectrais nas costas, que duram 10 minutos ou até você ficar Incapacitado ou encerrar o efeito (sem precisar de ação). Enquanto durarem, você tem deslocamento de voo igual ao seu deslocamento. Você só pode usar este traço uma vez por descanso longo.'],
   'forma grande':['Traço de espécie · Golias','A partir do nível 5, você pode usar uma ação bônus para ficar Grande, se houver espaço, por 10 minutos ou até encerrar o efeito (sem precisar de ação). Enquanto estiver Grande, tem vantagem em testes de Força e seu deslocamento aumenta em 3 m. Você só pode usar este traço uma vez por descanso longo.'],
   'constituicao poderosa':['Traço de espécie · Golias','Você tem vantagem nos testes de atributo para encerrar a condição Agarrado. Também conta como um tamanho maior para calcular quanto peso consegue carregar.'],
   'bravura':['Traço de espécie · Halfling','Você tem vantagem nos testes de resistência para evitar ou encerrar a condição Amedrontado.'],
@@ -1457,7 +1458,9 @@ function derive(c){
     magia = {ab, cd:8+P+m[ab], atk:P+m[ab], tipo:cls.magia.tipo, slots, pacto,
       truques: truquesDe(c.classe,c.nivel), preparadas: (PREP[c.classe]||PREP_A)[c.nivel-1], maxCirc: pacto ? pacto.circ : slots.length};
   }
-  const d = {cls, sp, m, P, max:hpMax(c), ac, init:m.DES+(alerta?P:0), desl:sp.desl, saves, skills, passiva:10+perc, magia};
+  /* traço de espécie marcado com (nível N) só aparece a partir desse nível */
+  const tracos = (sp.tracos||[]).filter(t=>{ const x=/[(]nível (\d+)[)]/.exec(t); return !x || c.nivel>=+x[1]; });
+  const d = {cls, sp, tracos, m, P, max:hpMax(c), ac, init:m.DES+(alerta?P:0), desl:sp.desl, saves, skills, passiva:10+perc, magia};
   d.ataques = attacks(c,d);
   return d;
 }
@@ -2527,7 +2530,7 @@ function viewSheet(){
         <div class="cols2">
           <div class="stack">
             ${spellPanel(c,d)}
-            <div class="panel"><h3>Traços e talentos</h3>${faltaEstilo(c)&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher o Estilo de Luta (nível ${estiloNivel(c.classe)} de ${h(d.cls.nome)}). <button class="btn sm" data-act="estilo-open">Escolher</button></div>`:''}<div class="small">${d.sp.tracos.map(t=>`<div>• ${ruleLink(t,'traco')}</div>`).join('')}${(c.talentos||[]).map(t=>`<div>• ${ruleLink(t,'talento')}</div>`).join('')}${(()=>{ const cf=clsFeats(c); return cf.length?`<div class="muted" style="margin-top:8px">Classe · ${h(d.cls.nome)}</div>${cf.map(([l,n])=>`<div>• ${ruleLink(n,'classe-'+c.classe)} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}${(()=>{ const sf=subFeats(c); return sf.length?`<div class="muted" style="margin-top:8px">Subclasse · ${h(subInfo(c).n)}</div>${sf.map(([l,n])=>`<div>• ${ruleLink(n,'subclasse')} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}</div></div>
+            <div class="panel"><h3>Traços e talentos</h3>${faltaEstilo(c)&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher o Estilo de Luta (nível ${estiloNivel(c.classe)} de ${h(d.cls.nome)}). <button class="btn sm" data-act="estilo-open">Escolher</button></div>`:''}<div class="small">${d.tracos.map(t=>`<div>• ${ruleLink(t,'traco')}</div>`).join('')}${(c.talentos||[]).map(t=>`<div>• ${ruleLink(t,'talento')}</div>`).join('')}${(()=>{ const cf=clsFeats(c); return cf.length?`<div class="muted" style="margin-top:8px">Classe · ${h(d.cls.nome)}</div>${cf.map(([l,n])=>`<div>• ${ruleLink(n,'classe-'+c.classe)} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}${(()=>{ const sf=subFeats(c); return sf.length?`<div class="muted" style="margin-top:8px">Subclasse · ${h(subInfo(c).n)}</div>${sf.map(([l,n])=>`<div>• ${ruleLink(n,'subclasse')} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}</div></div>
           </div>
           <div class="stack">
             <div class="panel"><h3>Equipamento</h3><div class="small">${ARMORS[c.armadura]?ruleLink(ARMORS[c.armadura].nome,'armadura',` data-arm="${h(c.armadura)}"`):''}${c.escudo?` · ${ruleLink('Escudo','armadura')}`:''}${+c.caBonus?` · bônus ${sg(+c.caBonus)} CA`:''}${(c.talentos||[]).some(t=>/^ *(?:defesa|defense) *$/i.test(t))?` · ${ruleLink('Defesa','talento')} ${c.armadura!=='nenhuma'?'+1 CA':'(sem armadura, não soma)'}`:''}</div></div>
@@ -2679,7 +2682,7 @@ td{padding:2.5px 3px;border-bottom:1px solid #d3cbc1;font-size:9.5px;vertical-al
       <div class="sec"><h3>Armas e truques de dano</h3><table><tr><th>Nome</th><th>Bônus / CD</th><th>Dano e tipo</th><th>Notas</th></tr>${armas}</table></div>
       <div class="sec grow"><h3>Características de classe</h3><div class="txt">${clsFeats(c).map(([l,n])=>h(n)+' ('+l+')').join(' · ')}${c.subclasse?`\nSubclasse: ${h(c.subclasse)}`:''}${subFeats(c).length?'\n'+subFeats(c).map(([l,n])=>h(n)+' ('+l+')').join(' · '):''}</div>${'<div class="blank"></div>'.repeat(clsFeats(c).length?2:6)}</div>
       <div class="row">
-        <div class="sec grow"><h3>Traços da espécie</h3><div class="txt">${d.sp.tracos.map(t=>'• '+h(t)).join('\n')}</div></div>
+        <div class="sec grow"><h3>Traços da espécie</h3><div class="txt">${d.tracos.map(t=>'• '+h(t)).join('\n')}</div></div>
         <div class="sec grow"><h3>Talentos</h3><div class="txt">${(c.talentos||[]).map(t=>'• '+h(t)).join('\n')||'&nbsp;'}</div></div>
       </div>
     </div>
