@@ -3380,7 +3380,7 @@ const TEMAS = {
   titulos:['A Mansão de {n}','O Casarão de {n}','A Residência de {n}'],
   titulo:'pessoa', viloes:['Lady Morvena Astrell','o Conde Valerian','a Baronesa Ilse Corvel','Sir Edmund Grey','o Mordomo Halbrecht','a Herdeira Selene'],
   lugares:['a Colina dos Nobres','a Avenida das Tílias','o Bairro Alto','a Rua dos Ourives'], apelidos:['a Coisa no Sótão','o Retrato que Respira','a Fome da Casa','o Hóspede Eterno'],
-  ganchos:{pessoa:['Convidados de um baile na casa de {V} nunca voltaram para casa. Dizem que {V} é {b}.','Um criado foge da mansão de {V} e jura que o patrão virou {b}.','Um herdeiro quer provar que {V}, {b}, falsificou o testamento guardado no escritório da mansão.'],
+  ganchos:{pessoa:['Convidados de um baile na casa de {V} nunca voltaram para casa. Dizem que {V} é {b}.','Um criado foge da mansão e jura que {V} virou {b}.','Um herdeiro quer provar que {V}, {b}, falsificou o testamento guardado no escritório da mansão.'],
    fera:['A mansão de {L} está fechada há anos, mas há luz nas janelas à noite. Os vizinhos falam de {b} que chamam de {Vs}.','A família que comprou o casarão de {L} sumiu na primeira semana. Os criados culpam {b} conhecido como {Vs}.','Um colecionador paga 500 PO por uma joia esquecida no casarão de {L}, onde mora {b} que chamam de {Vs}.']},
   salas:['Saguão de entrada','Salão de baile','Sala de jantar','Biblioteca','Galeria de retratos','Cozinha','Adega','Quarto principal','Sala de música','Estufa','Escritório','Aposentos dos criados','Sala de troféus','Capela da família'],
   chefe:['Aposentos de {n}','Salão nobre de {n}','Câmara secreta de {n}'],
@@ -3392,7 +3392,7 @@ const TEMAS = {
   titulos:['A Taverna de {n}','A Estalagem de {n}','O Pouso de {n}'],
   titulo:'lugar', viloes:['Bartolo, o Estalajadeiro','Mama Rosalva','Gerrick Barril-Fundo','a Cantora Lívia','o Contrabandista Orlo','Velha Hulda'],
   lugares:['o Javali Dourado','o Caneco Furado','a Sereia Bêbada','o Último Pouso','o Corvo e a Coroa'], apelidos:['o Hóspede do Quarto 7','a Coisa da Adega','o Bebedor de Sangue','o Visitante da Meia-Noite'],
-  ganchos:{pessoa:['Viajantes que dormem n{L} somem antes do amanhecer. A dona, {V}, é {b}.','O dono d{L} deve dinheiro a {V}, {b}, que tomou a taverna como pagamento.','Contrabandistas usam a adega d{L}; quem comanda o esquema é {V}, {b}.'],
+  ganchos:{pessoa:['Viajantes que dormem n{L} somem antes do amanhecer. Por trás disso está {V}, {b}.','O dono d{L} deve dinheiro a {V}, {b}, que tomou a taverna como pagamento.','Contrabandistas usam a adega d{L}; quem comanda o esquema é {V}, {b}.'],
    fera:['Algo na adega d{L} come os barris e, agora, os ajudantes. Os bêbados chamam a coisa de {Vs}; é {b}.','Os hóspedes d{L} acordam fracos e com marcas no pescoço. O cozinheiro culpa {b} que chama de {Vs}.','A estalagem d{L} está vazia há uma semana: {b} conhecido como {Vs} fez dela o seu covil.']},
   salas:['Salão da taverna','Balcão','Cozinha','Despensa','Adega','Quarto de hóspedes','Estábulo','Sala de jogos','Casa de banho','Sótão','Quarto do estalajadeiro','Sala reservada'],
   chefe:['Quarto de {n}','Adega secreta de {n}','Salão de {n}'],
@@ -3863,7 +3863,7 @@ const PRESENCA = {
 };
 PRESENCA.guardiao = ['{Vc}, {b}, guarda esta sala sem descanso.','Aqui fica {V}, {b}, imóvel como uma estátua até alguém entrar.','{Vc}, {b}, cumpre aqui a última ordem que recebeu: ninguém passa.'];
 const COMPORT_CHEFE = {
-  pessoa:'O chefe, {V}, lidera os defensores e luta até o fim, a menos que os personagens ofereçam algo que deseje mais do que a vitória.',
+  pessoa:'{Oc} chefe, {V}, lidera os defensores e luta até o fim, a menos que os personagens ofereçam algo que deseje mais do que a vitória.',
   inteligente:'{Vc} luta com astúcia, usa o terreno e os aliados e pode negociar se perceber que vai perder.',
   fera:'{Vc} ataca qualquer um que entre no covil e luta até a morte para defender seu território.',
   guardiao:'{Vc} ataca qualquer intruso e não recua, não negocia e não se rende.'
@@ -3872,10 +3872,24 @@ const COMPORT_CHEFE = {
 function montarChefe(rng, T, en){
   const ci = chefeInfo(en); if (!ci) return null;
   const V = ci.tipo==='fera' ? rng.pick(T.apelidos) : ci.tipo==='pessoa' ? rng.pick(T.viloes) : rng.pick(NOMES_MONSTRO);
-  return {...ci, nome:V, lugar:rng.pick(T.lugares)};
+  /* vilã: a descrição vai para o feminino ("uma capitã pirata", "uma maga") */
+  const vf = ci.tipo==='pessoa' && vilaFem(V);
+  return {...ci, nome:V, lugar:rng.pick(T.lugares), ...(vf ? {vfem:true, b:femB(ci.b)} : {})};
+}
+/* gênero do nome do vilão: começa com "a", tem título feminino ou aposto ", a …" */
+const VILAS_FEM = new Set(['Morwen do Musgo','Ilyra das Mil Chaves']);
+const vilaFem = n => /^(a |Lady |Madame |Mama |Mãe |Irmã |Velha |Capitã |Baronesa |Viúva |Rainha |Dama |Senhora )/.test(n) || /, a /.test(n) || VILAS_FEM.has(n);
+/* "um capitão pirata" → "uma capitã pirata"; criaturas (espectro, lich, fantasma…) ficam como estão */
+const FEM_PAL = {bandido:'bandida', 'acólito':'acólita', batedor:'batedora', 'espião':'espiã', 'capitão':'capitã', 'fanático':'fanática', sacerdote:'sacerdotisa', cavaleiro:'cavaleira',
+  guerreiro:'guerreira', veterano:'veterana', gladiador:'gladiadora', mago:'maga', assassino:'assassina', arquimago:'arquimaga', vampiro:'vampira', plebeu:'plebeia', bruxo:'bruxa', monge:'monja', 'campeão':'campeã', duque:'duquesa', conde:'condessa', rei:'rainha', lorde:'lady'};
+const FEM_IGUAL = new Set(['cultista','guarda','brutamontes','nobre','druida','pirata','berserker','chefe','espiã','agente','líder','xamã']);
+function femB(b){
+  const m = /^um (.+)$/.exec(b||''); if (!m) return b;
+  const ws = m[1].split(' '); if (!(FEM_PAL[ws[0]] || FEM_IGUAL.has(ws[0]))) return b;
+  return 'uma ' + ws.map(w => FEM_PAL[w] || w).join(' ');
 }
 const chefeForcado = d => d && d.chefe && MON_BY_EN[d.chefe.en] || null;
-const ctxChefe = c => ({V:c.nome, Vc:cap(c.nome), Vs:c.nome.replace(/^(o|a|os|as) /,''), b:c.b, L:c.lugar, Lc:cap(c.lugar)});
+const ctxChefe = c => ({V:c.nome, Vc:cap(c.nome), Oc:c.vfem ? 'A' : 'O', Vs:c.nome.replace(/^(o|a|os|as) /,''), b:c.b, L:c.lugar, Lc:cap(c.lugar)});
 /* sorteia um item mágico que ainda não está na masmorra (usados = Set de nomes sem raridade).
    Se a raridade esgotou, tenta as outras do mesmo tier e depois as menores; sem opção, devolve null. */
 const RAR_ORDEM = ['comum','incomum','rara','muitorara','lendaria'];
