@@ -1744,7 +1744,7 @@ function applyChange(c0, type, p){
       if (!cls.magia && !p.extra) throw new Error('Esta classe não conjura magias. Marque "não conta no limite" para magias vindas de talento ou item.');
       const nome=String(p.nome||'').trim().slice(0,60); if(!nome) throw new Error('Informe o nome da magia.');
       const circ=int(p.circ,0); if(circ>9) throw new Error('Círculo inválido.');
-      if (c.magias.some(s=>s.nome.toLowerCase()===nome.toLowerCase())) throw new Error('Essa magia já está na ficha.');
+      if (c.magias.some(s=>ruleKey(s.nome)===ruleKey(nome))) throw new Error('Essa magia já está na ficha (o nome é comparado sem acentos).');
       if (c.magias.length>=80) throw new Error('Limite de magias na ficha.');
       c.magias.push({id:newId(), nome, circ, prep: circ===0 || !!p.prep, extra:!!p.extra, obs:String(p.obs||'').slice(0,120)});
       c.magias.sort((a,b)=>a.circ-b.circ || a.nome.localeCompare(b.nome));
