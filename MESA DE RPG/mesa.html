@@ -3339,12 +3339,78 @@ const TEMAS = {
   chefe:['Tenda de comando de {n}','Covil de {n}','Forte improvisado de {n}'],
   entrada:['Marcas de rodas e cascos saem da estrada principal e seguem por um campo de capim alto.','Um marco de estrada derrubado aponta para uma trilha secundária, cheia de pegadas.','Uma carroça abandonada bloqueia a estrada; atrás dela, uma trilha desce para o vale.'],
   detalhes:['Capim alto esconde buracos e pedras.','Uma forca improvisada balança ao vento.','Restos de uma fogueira e ossos de galinha.','Flechas quebradas estão cravadas num poste.','Um cartaz de "procurado" rasgado ainda mostra um rosto.','Rastros de cavalos cruzam a área em todas as direções.','Um corvo bica algo brilhante no chão.','Uma cerca de madeira caída marca um antigo sítio.'],
-  sentidos:['Poeira seca no ar e cheiro de cavalo.','O vento leva o som de vozes distantes.','Moscas zumbem sobre algo morto no capim.','Cheiro de fumaça de lenha.','O sol forte faz o ar tremer no horizonte.','Um cão late longe e para de repente.']}
+  sentidos:['Poeira seca no ar e cheiro de cavalo.','O vento leva o som de vozes distantes.','Moscas zumbem sobre algo morto no capim.','Cheiro de fumaça de lenha.','O sol forte faz o ar tremer no horizonte.','Um cão late longe e para de repente.']},
+ /* ---- cidade e prédios: mesma geração das masmorras (áreas, passagens e portas); urbano:true usa as tabelas urbanas
+    de armadilhas, mistérios, descansos e pistas; palavras = como o mapa chama as áreas e passagens ---- */
+ cidade:{nome:'Ruas da cidade', tag:'u', urbano:true, palavras:{s:'área', S:'Área', p:'áreas', P:'Áreas', c:'rua', cs:'ruas'},
+  pool:['Commoner','Noble','Giant Rat','Mastiff','Swarm of Rats','Cranium Rat','Bandit','Guard','Cultist','Warrior Infantry','Priest Acolyte','Tough','Scout','Spy','Imp','Shadow','Ghoul','Pirate','Bandit Captain','Cultist Fanatic','Priest','Wererat','Mage Apprentice','Berserker','Gargoyle','Swarm of Cranium Rats','Doppelganger','Knight','Warrior Veteran','Werewolf','Tough Boss','Guard Captain','Succubus','Incubus','Gladiator','Vampire Spawn','Cambion','Mage','Pirate Captain','Invisible Stalker','Oni','Assassin','Blackguard','Champion','Archmage','Archpriest','Rakshasa','Vampire'],
+  titulos:['Os Becos de {n}','O Bairro de {n}','As Ruas de {n}'],
+  titulo:'lugar', viloes:['Madame Corvina','o Mestre da Guilda Sombria','Lorde Valtiero','a Viúva Escarlate','Fenrick Dedos-Leves','o Magistrado Aurelius'],
+  lugares:['o Bairro do Porto','a Cidade Baixa','o Mercado Velho','a Rua dos Curtumes','o Distrito das Lanternas','a Ponte dos Mendigos'], apelidos:['o Estrangulador das Vielas','a Sombra do Mercado','o Açougueiro da Ponte','a Coisa dos Telhados'],
+  ganchos:{pessoa:['Comerciantes de {L} pagam "proteção" a {V}, {b}. Quem se recusa amanhece boiando no canal.','A guarda de {L} foi comprada. Um capitão honesto pede ajuda para derrubar {V}, {b}, antes do festival.','Um nobre foi sequestrado em plena luz do dia em {L}. O bilhete de resgate é assinado por {V}, {b}.'],
+   fera:['Corpos aparecem nas vielas de {L} toda lua cheia. Os moradores falam de {b} que chamam de {Vs}.','A guarda fecha os portões de {L} ao anoitecer por medo de {b} conhecido como {Vs}.','Um alquimista de {L} paga bem pela captura viva de {b} que os moradores chamam de {Vs}.']},
+  salas:['Praça do mercado','Beco sem saída','Pátio de cortiço','Ponte sobre o canal','Feira noturna','Cemitério do bairro','Oficina de ferreiro','Estábulo público','Posto da guarda','Fonte da praça','Cais dos pescadores','Pátio de templo'],
+  chefe:['Esconderijo de {n}','Quartel-general de {n}','Casa de {n}'],
+  entrada:['A rua principal do bairro começa num arco de pedra com lanternas apagadas; ninguém olha nos olhos de quem passa.','Um portão da muralha interna está aberto pela metade, e o guarda dorme encostado nele.','Uma ponte sobre o canal leva ao bairro. Do outro lado, as janelas se fecham uma a uma.'],
+  detalhes:['Varais cruzam a rua de janela a janela.','Barracas de feira vazias, com toldos rasgados.','Um poço público com a corda cortada.','Cartazes de "procurado" cobrem uma parede inteira.','Lama e esterco cobrem o calçamento.','Uma carroça tombada bloqueia metade da passagem.','Lanternas penduradas balançam ao vento.','Uma estátua de um herói local, pichada com símbolos de gangue.','Crianças observam de uma janela e somem quando alguém olha.','Uma escada de madeira sobe para os telhados.'],
+  sentidos:['Cheiro de peixe, fumaça e esgoto.','Um sino de templo toca ao longe.','Gritos de vendedores e o barulho de rodas no calçamento.','Um cão vira-lata late para as sombras.','O silêncio de uma rua onde todo mundo está escondido.','Cheiro de pão saindo do forno de alguma casa.']},
+ mansao:{nome:'Mansão nobre', tag:'u', urbano:true,
+  pool:['Commoner','Noble','Cat','Mastiff','Swarm of Rats','Homunculus','Guard','Cultist','Flying Sword','Animated Armor','Imp','Spy','Shadow','Rug of Smothering','Mimic','Specter','Bandit Captain','Cultist Fanatic','Priest','Gargoyle','Wererat','Knight','Warrior Veteran','Doppelganger','Ghost','Banshee','Helmed Horror','Guard Captain','Succubus','Incubus','Flesh Golem','Wraith','Vampire Spawn','Cambion','Mage','Shield Guardian','Assassin','Clay Golem','Blackguard','Champion','Stone Golem','Archmage','Rakshasa','Vampire'],
+  titulos:['A Mansão de {n}','O Casarão de {n}','A Residência de {n}'],
+  titulo:'pessoa', viloes:['Lady Morvena Astrell','o Conde Valerian','a Baronesa Ilse Corvel','Sir Edmund Grey','o Mordomo Halbrecht','a Herdeira Selene'],
+  lugares:['a Colina dos Nobres','a Avenida das Tílias','o Bairro Alto','a Rua dos Ourives'], apelidos:['a Coisa no Sótão','o Retrato que Respira','a Fome da Casa','o Hóspede Eterno'],
+  ganchos:{pessoa:['Convidados de um baile na casa de {V} nunca voltaram para casa. Dizem que {V} é {b}.','Um criado foge da mansão de {V} e jura que o patrão virou {b}.','Um herdeiro quer provar que {V}, {b}, falsificou o testamento guardado no escritório da mansão.'],
+   fera:['A mansão de {L} está fechada há anos, mas há luz nas janelas à noite. Os vizinhos falam de {b} que chamam de {Vs}.','A família que comprou o casarão de {L} sumiu na primeira semana. Os criados culpam {b} conhecido como {Vs}.','Um colecionador paga 500 PO por uma joia esquecida no casarão de {L}, onde mora {b} que chamam de {Vs}.']},
+  salas:['Saguão de entrada','Salão de baile','Sala de jantar','Biblioteca','Galeria de retratos','Cozinha','Adega','Quarto principal','Sala de música','Estufa','Escritório','Aposentos dos criados','Sala de troféus','Capela da família'],
+  chefe:['Aposentos de {n}','Salão nobre de {n}','Câmara secreta de {n}'],
+  entrada:['O portão de ferro do jardim range ao abrir. A trilha de cascalho leva até uma porta dupla de carvalho.','Uma porta de serviço nos fundos, junto às latas de lixo da cozinha, está destrancada.','Uma janela do porão, meio escondida por arbustos, dá para a adega.'],
+  detalhes:['Lençóis brancos cobrem os móveis.','Um lustre de cristal pende torto do teto.','Retratos de família parecem acompanhar o grupo com os olhos.','Um tapete persa esconde uma mancha escura no assoalho.','Uma lareira de mármore ainda tem brasas.','Prataria arrumada para um jantar que nunca aconteceu.','Cortinas de veludo pesado bloqueiam toda a luz.','Um relógio de pêndulo parado às três horas.','Estantes de livros encadernados em couro, alguns rasgados.','Um piano coberto de poeira, com uma tecla manchada de sangue.'],
+  sentidos:['Cheiro de cera de vela e mofo.','O assoalho range a cada passo.','Um relógio bate as horas em algum cômodo distante.','Perfume doce e antigo no ar.','Passos no andar de cima, onde ninguém deveria estar.','Uma corrente de ar frio apaga as velas.']},
+ estalagem:{nome:'Taverna e estalagem', tag:'u', urbano:true,
+  pool:['Commoner','Cat','Giant Rat','Mastiff','Swarm of Rats','Bandit','Guard','Cultist','Tough','Spy','Pirate','Bandit Captain','Cultist Fanatic','Wererat','Mimic','Berserker','Mage Apprentice','Doppelganger','Warrior Veteran','Werewolf','Ghost','Tough Boss','Succubus','Incubus','Gladiator','Vampire Spawn','Cambion','Mage','Pirate Captain','Oni','Assassin','Blackguard','Champion','Rakshasa'],
+  titulos:['A Taverna de {n}','A Estalagem de {n}','O Pouso de {n}'],
+  titulo:'lugar', viloes:['Bartolo, o Estalajadeiro','Mama Rosalva','Gerrick Barril-Fundo','a Cantora Lívia','o Contrabandista Orlo','Velha Hulda'],
+  lugares:['o Javali Dourado','o Caneco Furado','a Sereia Bêbada','o Último Pouso','o Corvo e a Coroa'], apelidos:['o Hóspede do Quarto 7','a Coisa da Adega','o Bebedor de Sangue','o Visitante da Meia-Noite'],
+  ganchos:{pessoa:['Viajantes que dormem n{L} somem antes do amanhecer. A dona, {V}, é {b}.','O dono d{L} deve dinheiro a {V}, {b}, que tomou a taverna como pagamento.','Contrabandistas usam a adega d{L}; quem comanda o esquema é {V}, {b}.'],
+   fera:['Algo na adega d{L} come os barris e, agora, os ajudantes. Os bêbados chamam a coisa de {Vs}; é {b}.','Os hóspedes d{L} acordam fracos e com marcas no pescoço. O cozinheiro culpa {b} que chama de {Vs}.','A estalagem d{L} está vazia há uma semana: {b} conhecido como {Vs} fez dela o seu covil.']},
+  salas:['Salão da taverna','Balcão','Cozinha','Despensa','Adega','Quarto de hóspedes','Estábulo','Sala de jogos','Casa de banho','Sótão','Quarto do estalajadeiro','Sala reservada'],
+  chefe:['Quarto de {n}','Adega secreta de {n}','Salão de {n}'],
+  entrada:['Uma placa de madeira balança sobre a porta; lá dentro, o barulho para quando o grupo entra.','O pátio do estábulo está vazio, e a porta dos fundos da cozinha está aberta.','Uma escada externa sobe direto para o corredor dos quartos.'],
+  detalhes:['Mesas pegajosas de cerveja derramada.','Um bardo afina o alaúde num canto.','Canecos pendurados em ganchos sobre o balcão.','Um javali assa num espeto na lareira.','Camas de palha e baús de viajantes.','Barris empilhados até o teto.','Um quadro de avisos com pedidos de trabalho.','Cartas de baralho espalhadas sobre uma mesa virada.','Uma cabeça de urso empalhada vigia a sala.','Manchas de vinho, ou de algo pior, no assoalho.'],
+  sentidos:['Cheiro de cerveja, fumaça e ensopado.','Risadas e uma canção desafinada.','O assoalho range sob as botas.','Moscas zumbem sobre os restos de comida.','Um cavalo relincha no estábulo.','Sussurros param quando o grupo se aproxima.']}
 };
+/* tabelas dos cenários urbanos (cidade e prédios); {k} = número de outra área/sala */
+const ARMADILHAS_URB = [
+ {nome:'Alçapão no assoalho', gat:'Tábua solta no piso', ef:'O chão se abre sobre o porão. Destreza CD {sv}: falha, a criatura cai 3 m, sofre {leve} de dano Contundente e fica Caída.'},
+ {nome:'Besta armada', gat:'Fio preso à maçaneta', ef:'Um virote dispara de um móvel. Destreza CD {sv}: falha, {dano} de dano Perfurante.'},
+ {nome:'Veneno de contato', gat:'Tocar na maçaneta ou no corrimão', ef:'Uma pasta quase invisível cobre o metal. Constituição CD {sv}: falha, {leve} de dano Venenoso e a criatura fica Envenenada por 1 hora.'},
+ {nome:'Estante que tomba', gat:'Puxar o objeto errado da prateleira', ef:'Uma estante pesada desaba. Destreza CD {sv}: falha, {dano} de dano Contundente e a criatura fica Caída.'},
+ {nome:'Lustre que despenca', gat:'Pisar na tábua presa à corda do lustre', ef:'O lustre cai sobre um quadrado de 3 m. Destreza CD {sv}: falha, {dano} de dano Contundente; sucesso, metade.'},
+ {nome:'Barril de pólvora alquímica', gat:'Abrir a porta com uma chama acesa por perto', ef:'Uma explosão num raio de 3 m. Destreza CD {sv}: falha, {dano} de dano Ígneo; sucesso, metade.'},
+ {nome:'Sinos de alarme', gat:'Fio fino esticado na passagem', ef:'Sinos tocam por toda parte. Quem está no local {k} vem ver o que houve e chega em 1d4 rodadas.'},
+ {nome:'Agulha na fechadura', gat:'Tentar abrir a fechadura sem desarmar', ef:'Uma agulha espeta a mão. Constituição CD {sv}: falha, {leve} de dano Venenoso e Envenenado por 1 hora.'},
+ {nome:'Gás sonífero', gat:'Abrir a gaveta ou o baú', ef:'Um gás enche o cômodo. Constituição CD {sv}: falha, a criatura fica Inconsciente por 1 minuto ou até sofrer dano.'}
+];
+const MISTERIOS_URB = [
+ 'Um mendigo cego sabe tudo o que acontece por aqui. Por 1 PO, ou um gesto de bondade, ensina o caminho até o local {k} e conta um hábito de {n}.',
+ 'Um retrato tem olhos que seguem o grupo. Inteligência (Investigação) CD {det} encontra um compartimento atrás da moldura com {pouco}.',
+ 'Uma carta lacrada foi esquecida sobre a mesa. Ela revela um segredo de {n}; Destreza (Prestidigitação) CD {det} abre o lacre sem deixar marcas.',
+ 'Um papagaio repete frases que ouviu aqui. Com um petisco e Carisma (Persuasão) CD {det}, ele repete a senha usada no local {k}.',
+ 'Um baú com fechadura de três rodas com símbolos. A combinação está num livro de contas no local {k}. Com a combinação errada, uma agulha: Constituição CD {sv} ou {leve} de dano Venenoso.',
+ 'Uma criança perdida chora num canto. Se o grupo a levar para casa, a família conta onde {n} costuma se esconder.',
+ 'Um cravo toca sozinho uma melodia triste. Quem tocar a música até o fim (Carisma (Atuação) CD {det}) acalma o fantasma, que mostra onde escondeu {pouco}.',
+ 'Um quadro de avisos com cartazes de "procurado". Um deles mostra um capanga de {n}, visto pela última vez no local {k}.',
+ 'Um guarda oferece fazer vista grossa por 10 PO. Role 1d6: par, ele cumpre a palavra; ímpar, avisa os capangas de {n}.',
+ 'Uma passagem pelos telhados leva ao local {k}. Força (Atletismo) CD {det} para saltar entre os prédios; falha, a criatura cai e sofre {leve} de dano Contundente.'
+];
+const DESCANSOS_URB = ['Um quarto alugado com tranca na porta. O grupo pode fazer um Descanso Curto sem ser incomodado.','Uma capela de bairro com um sacerdote que não faz perguntas.','Um sótão empoeirado, esquecido pelos moradores.','A casa de um aliado, que oferece comida quente e 1d4 rações.'];
+const PISTAS_URB = ['Pegadas de lama levam para o local {k}.','Um bilhete amassado menciona um ponto fraco de {n}.','Uma bolsa esquecida atrás de um móvel guarda {pouco}.','Nada além de poeira e móveis velhos.','Um rabisco na parede avisa: "não vá ao local {k}".'];
+
 
 /* ================= tabelas genéricas ================= */
 const TIPOS = {entrada:'Entrada',subida:'Escada (sobe)',descida:'Escada (desce)',combate:'Combate',chefe:'Chefe',armadilha:'Armadilha',tesouro:'Tesouro',misterio:'Mistério',descanso:'Descanso',vazia:'Vazia',secreta:'Secreta'};
 const COMPORT = ['Estão dormindo; Destreza (Furtividade) CD {det} para passar sem acordá-los.','Montam guarda e atacam ao primeiro sinal de intrusos.','Discutem sobre a divisão de um saque; podem ser negociados.','Estão distraídos com outra coisa; os personagens têm Vantagem na Iniciativa.','Preparam uma emboscada perto da porta: Sabedoria (Percepção) CD {det} para notar.','Patrulham entre esta sala e a sala {k}.','Estão feridos por um combate recente (metade dos Pontos de Vida).','Guardam um prisioneiro acorrentado.','Executam um ritual; interrompê-lo é prioridade deles.','Fogem para avisar o chefe se a luta ficar ruim.'];
+const COMPORT_URB = COMPORT.map(x=>x.replace('esta sala e a sala','este local e o local'));
 const COMPORT_AB = COMPORT.map(x=>x.replace('perto da porta','atrás da vegetação ou das pedras').replace('esta sala e a sala','esta área e a área').replace('acorrentado','amarrado'));
 const ARMADILHAS = [
  {nome:'Fosso com estacas', gat:'Placa de pressão no meio da sala', ef:'O chão se abre. Destreza CD {sv}: sucesso, a criatura se agarra à borda; falha, cai sobre estacas e sofre {dano} de dano Perfurante.'},
@@ -3365,8 +3431,8 @@ const GAT_CORR = {'Fosso com estacas':'Placa de pressão no meio do corredor','D
 const ARMADILHAS_CORR = ARMADILHAS.filter(a=>GAT_CORR[a.nome]).map(a=>({...a, gat:GAT_CORR[a.nome]}));
 /* armadilhas do Homebrew (HB_ARM, preenchida por aplicarHb) entram no fim da lista dos temas escolhidos;
    as marcadas "só nas salas" não vão para os corredores. Sem homebrew, as listas são as de sempre (masmorras iguais pela semente). */
-const armSalas = tema => { const base = TEMAS[tema].aberto ? ARMADILHAS_AB : ARMADILHAS, hb = HB_ARM.filter(a=>a.temas.includes(tema)); return hb.length ? base.concat(hb) : base; };
-const armCorrDe = tema => { const base = TEMAS[tema].aberto ? ARMADILHAS_AB : ARMADILHAS_CORR, hb = HB_ARM.filter(a=>!a.soSalas && a.temas.includes(tema)); return hb.length ? base.concat(hb) : base; };
+const armSalas = tema => { const base = TEMAS[tema].aberto ? ARMADILHAS_AB : TEMAS[tema].urbano ? ARMADILHAS_URB : ARMADILHAS, hb = HB_ARM.filter(a=>a.temas.includes(tema)); return hb.length ? base.concat(hb) : base; };
+const armCorrDe = tema => { const base = TEMAS[tema].aberto ? ARMADILHAS_AB : TEMAS[tema].urbano ? ARMADILHAS_URB : ARMADILHAS_CORR, hb = HB_ARM.filter(a=>!a.soSalas && a.temas.includes(tema)); return hb.length ? base.concat(hb) : base; };
 /* armadilha sorteada: gatilho próprio (ou o pedido), efeito com {sv}/{dano}/{leve}/{det} trocados; CD do homebrew, se tiver, senão a da faixa de nível */
 const armDe = (a, ctx, gat) => ({nome:a.nome, gatilho:gat || a.gat, efeito:fill(a.ef, ctx), det:a.cd || ctx.det, ...(a.des ? {desarmar:a.des} : {})});
 /* perigos (bolor, limo, gelo fino...): só existem no Homebrew (HB_PER, preenchida por aplicarHb). Sorteados por último, com rng próprio,
@@ -3904,11 +3970,11 @@ function genSala(rng, d, i, tipo, nomeUsado){
   else { s.nome = nomeUsado || rng.pick(T.salas); s.desc = det[0] + (rng.chance(.5)?' '+det[1]:''); }
   const ritmo = {leve:{0:6,1:3,2:1}, padrao:{0:4,1:4,2:2}, pesado:{0:2,1:4,2:4}}[p.ritmo] || {0:4,1:4,2:2};
   const enc = chefe => { const e = buildEncounter(rng, p, chefe?2:+rng.weighted(ritmo), chefe, chefe ? chefeForcado(d) : null);
-    e.comport = chefe ? (d.chefe ? fill(COMPORT_CHEFE[d.chefe.papel||d.chefe.tipo], ctxChefe(d.chefe)) : fill('O chefe, {n}, lidera os defensores e luta até o fim, a menos que os personagens ofereçam algo que deseje mais do que a vitória.', ctx)) : fill(rng.pick(AB?COMPORT_AB:COMPORT), ctx); return e; };
+    e.comport = chefe ? (d.chefe ? fill(COMPORT_CHEFE[d.chefe.papel||d.chefe.tipo], ctxChefe(d.chefe)) : fill('O chefe, {n}, lidera os defensores e luta até o fim, a menos que os personagens ofereçam algo que deseje mais do que a vitória.', ctx)) : fill(rng.pick(AB?COMPORT_AB:T.urbano?COMPORT_URB:COMPORT), ctx); return e; };
   if (tipo==='descida' && rng.chance(.6)){ s.encontro = buildEncounter(rng,p,rng.chance(.5)?2:1,false); s.encontro.comport = fill(GUARDA_ESCADA, ctx); }
   if (tipo==='combate'){ s.encontro = enc(false); if (rng.chance(.5)) s.tesouro = genTesouro(rng,t,'individual',p.itens,US); }
   if (tipo==='chefe'){ s.encontro = enc(true); s.tesouro = genTesouro(rng,t,'chefe',p.itens,US); }
-  if (tipo==='entrada' && rng.chance(.35)){ s.encontro = buildEncounter(rng,p,0,false); s.encontro.comport = 'Vigiam a entrada; um deles corre para dar o alarme na '+(AB?'área ':'sala ')+Math.min(2,ns)+'.'; }
+  if (tipo==='entrada' && rng.chance(.35)){ s.encontro = buildEncounter(rng,p,0,false); s.encontro.comport = 'Vigiam a entrada; um deles corre para dar o alarme na '+(AB?'área ':T.palavras?T.palavras.s+' ':'sala ')+Math.min(2,ns)+'.'; }
   if (tipo==='armadilha'){ s.armadilha = armDe(rng.pick(ARM), ctx); if (rng.chance(.35)) s.tesouro = genTesouro(rng,t,'individual',p.itens,US); }
   if (tipo==='tesouro'){ s.tesouro = genTesouro(rng,t,'tesouro',p.itens,US); if (rng.chance(.4)) s.armadilha = armDe(rng.pick(ARM), ctx, 'Mexer no tesouro'); }
   if (tipo==='secreta'){
@@ -3920,13 +3986,13 @@ function genSala(rng, d, i, tipo, nomeUsado){
   if (tipo==='misterio'){
     const outras = sec.filter(x=>x.sala!==i), alvo = outras.length ? rng.pick(outras) : (sec.length ? rng.pick(sec) : null);
     if (alvo){ ctx.ks = alvo.sala+1; ctx.sdir = alvo.dir; }
-    s.misterio = fill(rng.pick(AB ? MISTERIOS_AB : alvo ? MISTERIOS : MISTERIOS.filter(x=>!x.includes('{ks}'))), ctx);
+    s.misterio = fill(rng.pick(AB ? MISTERIOS_AB : T.urbano ? MISTERIOS_URB : alvo ? MISTERIOS : MISTERIOS.filter(x=>!x.includes('{ks}'))), ctx);
   }
-  if (tipo==='descanso') s.descanso = rng.pick(AB?DESCANSOS_AB:DESCANSOS);
+  if (tipo==='descanso') s.descanso = rng.pick(AB?DESCANSOS_AB:T.urbano?DESCANSOS_URB:DESCANSOS);
   if (tipo==='vazia'){
     const aqui = sec.filter(x=>x.sala===i);
     if (aqui.length){ ctx.sdir = rng.pick(aqui).dir; s.pista = fill(PISTA_SECRETA, ctx); }
-    else s.pista = fill(rng.pick(AB?PISTAS_AB:PISTAS), ctx);
+    else s.pista = fill(rng.pick(AB?PISTAS_AB:T.urbano?PISTAS_URB:PISTAS), ctx);
   }
   return s;
 }
@@ -4207,7 +4273,10 @@ const TEX = {
   floresta: {tipo:'grama',    det:['#7d8a4c','#8f9a55','#6c7a40'], flor:['#d9c45a','#c97a8a']},
   pantano:  {tipo:'lama',     det:['#7c7c55','#6b6e4a'], agua:'rgba(60,88,78,.55)'},
   montanha: {tipo:'cascalho', det:['#9f9580','#b3a990','#857c68']},
-  ermos:    {tipo:'estrada',  det:['#b9a671','#a8945f'], mancha:'rgba(120,100,60,.18)'}
+  ermos:    {tipo:'estrada',  det:['#b9a671','#a8945f'], mancha:'rgba(120,100,60,.18)'},
+  cidade:   {tipo:'blocos',   rocha:'#1a1a1c', hach:'#3a3a40', parede:'#2a2a30', grade:'rgba(40,40,48,.10)', tons:['#b9b6ae','#aeaba3','#c3c0b8','#a5a29a'], risco:'rgba(60,60,66,.45)', quebra:'rgba(90,80,60,.25)'},
+  mansao:   {tipo:'ladrilhos',rocha:'#161210', hach:'#3a2c22', parede:'#2a1f18', grade:'rgba(60,45,35,.18)', tons:['#d9d3c6','#a99f90'], det:['#7a5a3a','#c9a64f']},
+  estalagem:{tipo:'tabuas',   rocha:'#17110b', hach:'#3d2c1a', parede:'#2b1f13', grade:'rgba(70,48,22,.12)', tons:['#b48a5c','#aa8152','#bd9466','#a17a4d'], risco:'rgba(70,45,20,.55)'}
 };
 /* faixa em volta das salas e corredores (estilo hachura de mapa desenhado à mão), uma variação por ambiente */
 const BORDA = {
@@ -4221,7 +4290,10 @@ const BORDA = {
   floresta: {tipo:'arvores',   hach:false, cor:'#121c0c', cor2:'#3a5a2a', cor3:'#4d7336'},
   pantano:  {tipo:'juncos',    hach:false, cor:'#2c3a2a', cor2:'#7c8650', cor3:'rgba(140,170,160,.45)'},
   montanha: {tipo:'rochedo',   cor:'#615a52', cor2:'#3f3a35'},
-  ermos:    {tipo:'arbustos',  hach:false, cor:'#22200f', cor2:'#5e5e2e', cor3:'#76733a'}
+  ermos:    {tipo:'arbustos',  hach:false, cor:'#22200f', cor2:'#5e5e2e', cor3:'#76733a'},
+  cidade:   {tipo:'alvenaria', cor:'#55555c', cor2:'#2d2d33'},
+  mansao:   {tipo:'alvenaria', cor:'#5e4a3a', cor2:'#33271e'},
+  estalagem:{tipo:'alvenaria', cor:'#5c442a', cor2:'#33251a'}
 };
 Object.keys(BORDA).forEach(k => { if (TEX[k]) TEX[k].borda = BORDA[k]; });
 function texBorda(x, c, m, at, B){
@@ -4300,6 +4372,13 @@ function texCelula(x, c, i, j, T, v){
       if (j&1){ x.moveTo(px+c/2, py+c/2); x.lineTo(px+c/2, py+c); } else { x.moveTo(px+c/2, py); x.lineTo(px+c/2, py+c/2); }
       x.stroke();
       if (k%13===0){ x.fillStyle = T.quebra; x.fillRect(px+(k&2?c/2:0), py+(k&4?c/2:0), c/2, c/2); }
+      break;
+    case 'tabuas':
+      x.strokeStyle = T.risco; x.lineWidth = lw; x.beginPath();
+      x.moveTo(px, py+c/2); x.lineTo(px+c, py+c/2); x.moveTo(px, py+c); x.lineTo(px+c, py+c);
+      if (k%3===0){ const jx = px+c*(.2+r(5)*.6), jy = k%2 ? py : py+c/2; x.moveTo(jx, jy); x.lineTo(jx, jy+c/2); }
+      x.stroke();
+      if (k%17===0) ponto(T.risco, c*.05);
       break;
     case 'ladrilhos':
       if (k%6===0){ x.fillStyle = T.det[k%11===0?1:0]; const cx = px+c/2, cy = py+c/2, s = c*.16; x.beginPath(); x.moveTo(cx, cy-s); x.lineTo(cx+s, cy); x.lineTo(cx, cy+s); x.lineTo(cx-s, cy); x.closePath(); x.fill(); }
@@ -4489,10 +4568,10 @@ function grupoHtml(d, edit){
   return `<div class="panel"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Grupo · pontos de vida</h3>${sel}</div><div class="pvlist">${lista}</div>${incluir}</div>`;
 }
 /* palavras do mapa: masmorra (sala, corredor) ou campo aberto (área, trilha) */
-const palavras = d => TEMAS[d.params.tema] && TEMAS[d.params.tema].aberto ? {s:'área', S:'Área', p:'áreas', P:'Áreas', c:'trilha', cs:'trilhas'} : {s:'sala', S:'Sala', p:'salas', P:'Salas', c:'corredor', cs:'corredores'};
+const palavras = d => TEMAS[d.params.tema]?.palavras || (TEMAS[d.params.tema] && TEMAS[d.params.tema].aberto ? {s:'área', S:'Área', p:'áreas', P:'Áreas', c:'trilha', cs:'trilhas'} : {s:'sala', S:'Sala', p:'salas', P:'Salas', c:'corredor', cs:'corredores'});
 function temaOpts(cur){
-  const g = ab => Object.entries(TEMAS).filter(([,t])=>!!t.aberto===ab).map(([k,t])=>opt(k,cur,t.nome)).join('');
-  return `<optgroup label="Masmorras">${g(false)}</optgroup><optgroup label="Campo aberto">${g(true)}</optgroup>`;
+  const g = (ab, urb) => Object.entries(TEMAS).filter(([,t])=>!!t.aberto===ab && !!t.urbano===urb).map(([k,t])=>opt(k,cur,t.nome)).join('');
+  return `<optgroup label="Masmorras">${g(false,false)}</optgroup><optgroup label="Cidade e prédios">${g(false,true)}</optgroup><optgroup label="Campo aberto">${g(true,false)}</optgroup>`;
 }
 function legenda(d, edit){
   const W_ = palavras(d), arm = (edit && ((d.armCorr||[]).length || d.salas.some(s=>s.armadilha)) ? ' · ▲ = armadilha (só você vê)' : '')
@@ -4500,7 +4579,7 @@ function legenda(d, edit){
     + (d.grupoEm ? ' · G = onde o grupo está' : '') + (edit && d.nevoa===true ? ` · ${W_.s} escurecida = os jogadores ainda não veem` : '');
   return TEMAS[d.params.tema] && TEMAS[d.params.tema].aberto
     ? `1 quadrado = 1,5 m · toque numa ${W_.s} para ver os detalhes${arm}`
-    : `1 quadrado = 1,5 m · toque numa sala para ver os detalhes${edit?' · S = porta secreta':''} · porta escura = trancada${arm}`;
+    : `1 quadrado = 1,5 m · toque numa ${W_.s} para ver os detalhes${edit?' · S = porta secreta':''} · porta escura = trancada${arm}`;
 }
 /* armadilhas nos corredores/trilhas: todas (visão geral) ou só as que encostam na sala i */
 function armCorrHtml(d, i){
