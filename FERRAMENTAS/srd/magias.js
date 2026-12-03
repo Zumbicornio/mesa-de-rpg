@@ -1,8 +1,8 @@
-// Gera magias.json (nome inglês -> nome em português) a partir do SPELL_DB do mesa.html.
-// Uso: node magias.js "../../MESA DE RPG/mesa.html" magias.json
+// Gera magias.json (nome inglês -> nome em português) a partir do SPELL_DB do dados-magias.js (antes ficava no mesa.html).
+// Uso: node magias.js "../../MESA DE RPG/dados-magias.js" magias.json
 const fs = require('fs');
 const [html, saida] = process.argv.slice(2);
-if (!html || !saida) { console.error('Uso: node magias.js "../../MESA DE RPG/mesa.html" magias.json'); process.exit(1); }
+if (!html || !saida) { console.error('Uso: node magias.js "../../MESA DE RPG/dados-magias.js" magias.json'); process.exit(1); }
 const s = fs.readFileSync(html, 'utf8');
 const ini = s.indexOf('const SPELL_DB = [');
 if (ini < 0) { console.error('não achei "const SPELL_DB = [" no ' + html); process.exit(1); }
