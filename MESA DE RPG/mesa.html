@@ -4643,10 +4643,20 @@ function drawMap(d){
       if (showSecret){ x.fillStyle = col('--sel'); x.font = `700 ${Math.max(8,c*.7)}px ${col('--display')}`; x.textAlign='center'; x.textBaseline='middle'; x.fillText('S', cx + (horiz? c*.32:0), cy + (horiz?0:-c*.32)); }
       return;
     }
-    x.fillStyle = dr.t==='trancada' ? cor('--wall') : (TX && TX.tons ? TX.tons[0] : col('--floor'));
+    x.fillStyle = TX && TX.tons ? TX.tons[0] : col('--floor');
     x.fillRect(cx-dw/2, cy-dh/2, dw, dh);
     x.strokeStyle = cor('--wall'); x.lineWidth = Math.max(1, c*.08); x.strokeRect(cx-dw/2, cy-dh/2, dw, dh);
     if (dr.t==='emperrada'){ x.beginPath(); x.moveTo(cx-dw/2,cy-dh/2); x.lineTo(cx+dw/2,cy+dh/2); x.stroke(); }
+    /* trancada: cadeado dourado em cima da porta */
+    if (dr.t==='trancada'){
+      const k = Math.max(11, c*.85), bw = k*.78, bh = k*.58, by = cy - bh*.25;
+      x.lineWidth = Math.max(1.5, k*.16); x.strokeStyle = '#2a1d10';
+      x.beginPath(); x.arc(cx, by, bw*.3, Math.PI, 0); x.stroke();
+      x.strokeStyle = '#e0b555'; x.lineWidth = Math.max(1, k*.09); x.beginPath(); x.arc(cx, by, bw*.3, Math.PI, 0); x.stroke();
+      x.fillStyle = '#e0b555'; x.fillRect(cx-bw/2, by, bw, bh);
+      x.strokeStyle = '#2a1d10'; x.lineWidth = Math.max(1, k*.08); x.strokeRect(cx-bw/2, by, bw, bh);
+      x.fillStyle = '#2a1d10'; x.fillRect(cx-k*.05, by+bh*.3, k*.1, bh*.4);
+    }
   });
   /* escada na entrada */
   const esc = [m.rooms[0], ...m.rooms.filter((r,i)=>ehEscada(d.salas[i],'descida'))];
@@ -4755,7 +4765,7 @@ function legenda(d, edit){
     + (d.grupoEm ? ' · G = onde o grupo está' : '') + (edit && d.nevoa===true ? ` · ${W_.s} escurecida = os jogadores ainda não veem` : '');
   return TEMAS[d.params.tema] && TEMAS[d.params.tema].aberto
     ? `1 quadrado = 1,5 m · toque numa ${W_.s} para ver os detalhes${arm}`
-    : `1 quadrado = 1,5 m · toque numa ${W_.s} para ver os detalhes${edit?' · S = porta secreta':''} · porta escura = trancada${arm}`;
+    : `1 quadrado = 1,5 m · toque numa ${W_.s} para ver os detalhes${edit?' · S = porta secreta':''} · cadeado = porta trancada · traço = porta emperrada${arm}`;
 }
 /* armadilhas nos corredores/trilhas: todas (visão geral) ou só as que encostam na sala i */
 function armCorrHtml(d, i){
