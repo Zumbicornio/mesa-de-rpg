@@ -4256,6 +4256,21 @@ function reveladaJog(d, i){
 const salaVisivel = (d,i) => isMestre() || reveladaJog(d,i);
 const ehEscada = (s, k) => !!s && (s.tipo===k || s.escada===k);
 const grupoAqui = (d,i) => !!d.grupoEm && (d.grupoEm.andar||0)===(d.andar||0) && d.grupoEm.sala===i;
+/* corredores da planta compacta: cada quadrado de passagem (fora de sala, porta e vão desabado) ganha o número do
+   seu corredor = o menor índice de quadrado do trecho ligado. Corredores que se cruzam formam um só. */
+const CORR_CACHE = new WeakMap();
+function corredoresPlanta(m){
+  if (CORR_CACHE.has(m)) return CORR_CACHE.get(m);
+  const W=m.w, H=m.h, G=m.grid, comp = new Int32Array(W*H).fill(-1), ids = [];
+  const sala = new Uint8Array(W*H); m.rooms.forEach(r=>{ for(let y=r.y;y<r.y+r.h;y++) for(let x=r.x;x<r.x+r.w;x++) sala[y*W+x]=1; });
+  const fora = new Set([...m.doors.map(p=>p.y*W+p.x), ...(m.escombros||[])]);
+  const passa = n => G[n]!=='0' && !sala[n] && !fora.has(n);
+  for (let n=0;n<W*H;n++){ if (!passa(n) || comp[n]>=0) continue;
+    ids.push(n); comp[n]=n; const f=[n];
+    while (f.length){ const c=f.pop(), x=c%W, y=(c-x)/W;
+      for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const i=x+dx, j=y+dy, k=j*W+i; if (i<0||j<0||i>=W||j>=H||comp[k]>=0||!passa(k)) continue; comp[k]=n; f.push(k); } } }
+  const out = {comp, ids}; CORR_CACHE.set(m, out); return out;
+}
 function celulasOcultas(d){
   if (isMestre()) return null;
   const m = d.mapa, W=m.w, H=m.h, G=m.grid, V4=[[1,0],[-1,0],[0,1],[0,-1]];
@@ -4265,19 +4280,17 @@ function celulasOcultas(d){
   const bloq = new Set(m.doors.filter(x=>x.t==='secreta').map(x=>x.y*W+x.x));
   (m.secretas||[]).forEach(x=>{ if (vis[x.sala]) bloq.delete(x.y*W+x.x); });
   const corredor = n => G[n]!=='0' && salaDe[n]<0 && !bloq.has(n);
-  /* planta compacta: cada corredor (com suas portas e vãos) fica inteiro escondido até uma sala ligada direto a ele ficar visível */
+  /* planta compacta: com névoa, cada corredor fica escondido até o mestre revelar (m.corrRev). Portas e vãos desabados
+     aparecem junto de uma sala ou corredor visível; porta secreta fechada nunca aparece */
   if (m.planta){
-    const outP = new Set(), seen = new Uint8Array(W*H);
+    const fog = d.nevoa===true, rev = new Set(m.corrRev||[]), comp = corredoresPlanta(m).comp;
+    const vivo = n => salaDe[n]>=0 ? vis[salaDe[n]] : comp[n]>=0 ? (!fog || rev.has(comp[n])) : false;
+    const outP = new Set();
     for (let n=0;n<W*H;n++){
       if (G[n]==='0') continue;
-      if (salaDe[n]>=0){ if (!vis[salaDe[n]]) outP.add(n); continue; }
-      if (seen[n]) continue;
-      const cells=[], f=[n], salas=new Set(); seen[n]=1;
-      while (f.length){ const c=f.pop(), x=c%W, y=(c-x)/W; cells.push(c);
-        if (bloq.has(c)) continue; /* porta secreta fechada: não liga o corredor ao outro lado */
-        for (const [dx,dy] of V4){ const i=x+dx, j=y+dy, k=j*W+i; if (i<0||j<0||i>=W||j>=H||G[k]==='0') continue;
-          if (salaDe[k]>=0) salas.add(salaDe[k]); else if (!seen[k] && !bloq.has(k)){ seen[k]=1; f.push(k); } } }
-      if (![...salas].some(r=>vis[r])) cells.forEach(c=>outP.add(c));
+      if (salaDe[n]>=0 || comp[n]>=0){ if (!vivo(n)) outP.add(n); continue; }
+      const x=n%W, y=(n-x)/W;
+      if (bloq.has(n) || !V4.some(([dx,dy])=>{ const i=x+dx, j=y+dy; return i>=0 && j>=0 && i<W && j<H && vivo(j*W+i); })) outP.add(n);
     }
     return outP.size ? outP : null;
   }
@@ -4937,6 +4950,12 @@ function drawMap(d){
   /* névoa: para o mestre, as salas que os jogadores ainda não veem ficam escurecidas */
   const fo = m.planta ? .5 : 0; /* planta: a névoa cobre até o meio da parede */
   if (isMestre() && d.nevoa===true) m.rooms.forEach((r,i)=>{ if (!reveladaJog(d,i)){ x.fillStyle = 'rgba(12,10,8,.5)'; x.fillRect((r.x-fo)*c, (r.y-fo)*c, (r.w+2*fo)*c, (r.h+2*fo)*c); } });
+  /* corredores ainda escondidos dos jogadores também ficam escurecidos para o mestre */
+  if (isMestre() && d.nevoa===true && m.planta){ const cp = corredoresPlanta(m).comp, rev = new Set(m.corrRev||[]); x.fillStyle = 'rgba(12,10,8,.5)';
+    const pw = (i,j) => i<0||j<0||i>=m.w||j>=m.h||m.grid[j*m.w+i]==='0'; /* até o meio da parede, como nas salas */
+    for (let n=0;n<m.w*m.h;n++) if (cp[n]>=0 && !rev.has(cp[n])){ const i=n%m.w, j=(n-i)/m.w;
+      const l = pw(i-1,j)?.5:0, r = pw(i+1,j)?.5:0, t = pw(i,j-1)?.5:0, b = pw(i,j+1)?.5:0;
+      x.fillRect((i-l)*c, (j-t)*c, (1+l+r)*c, (1+t+b)*c); } }
   /* números das salas */
   x.textAlign='center'; x.textBaseline='middle';
   m.rooms.forEach((r,i)=>{
@@ -4957,7 +4976,13 @@ function mapClick(e, d){
   const cv = e.currentTarget, rc = cv.getBoundingClientRect(), m = d.mapa;
   const i = Math.floor((e.clientX-rc.left)/rc.width*m.w), j = Math.floor((e.clientY-rc.top)/rc.height*m.h);
   const idx = m.rooms.findIndex(r => i>=r.x && i<r.x+r.w && j>=r.y && j<r.y+r.h);
-  if (idx>=0 && salaVisivel(d,idx)){ S.sel = S.sel===idx ? null : idx; render(); const side=document.querySelector('.side'); if (side && window.innerWidth<=920) side.scrollIntoView({behavior:'smooth', block:'start'}); }
+  if (idx>=0 && salaVisivel(d,idx)){ S.sel = S.sel===idx ? null : idx; render(); const side=document.querySelector('.side'); if (side && window.innerWidth<=920) side.scrollIntoView({behavior:'smooth', block:'start'}); return; }
+  /* planta compacta com névoa: o mestre toca num corredor para revelar ou esconder dos jogadores */
+  if (idx<0 && m.planta && isMestre() && d.nevoa===true && i>=0 && j>=0 && i<m.w && j<m.h){
+    const id = corredoresPlanta(m).comp[j*m.w+i]; if (id<0) return;
+    const rev = new Set(m.corrRev||[]); if (rev.has(id)) rev.delete(id); else rev.add(id);
+    m.corrRev = [...rev]; mudouVisao();
+  }
 }
 
 /* ================= telas ================= */
@@ -5137,6 +5162,8 @@ function nevoaHtml(d){
   return `<div class="panel"><h3>O que os jogadores veem</h3>
     <div class="row" style="justify-content:space-between"><span>Névoa de guerra: <b>${on?'ligada':'desligada'}</b>${on?` · ${rev} de ${comuns.length} ${W_.p} reveladas${d.andares?' neste andar':''}`:''}</span><button class="btn sm" data-act="nevoa">${on?'Desligar':'Ligar'}</button></div>
     ${on ? `<div class="row" style="margin-top:8px"><button class="btn sm" data-act="revelar-todas">Revelar todas</button><button class="btn sm" data-act="esconder-todas">Esconder todas</button></div>` : ''}
+    ${on && d.mapa.planta && corredoresPlanta(d.mapa).ids.length ? (()=>{ const ids = corredoresPlanta(d.mapa).ids, rv = new Set(d.mapa.corrRev||[]), n = ids.filter(x=>rv.has(x)).length;
+      return `<p class="small" style="margin:8px 0 0">Corredores: <b>${n} de ${ids.length}</b> revelados. Toque num corredor no mapa para revelar ou esconder; os escondidos ficam escurecidos para você. "Revelar todas" e "Esconder todas" valem também para eles.</p>`; })() : ''}
     <p class="muted small" style="margin:8px 0 0">Monstros e tesouros ficam escondidos dos jogadores até você mostrar, no painel de cada ${W_.s}. Armadilhas, perigos, monstros errantes e anotações nunca aparecem para eles.${d.publicada?' Com a masmorra à vista dos jogadores, o que você revela é salvo na hora.':''}</p></div>`;
 }
 function overview(d, edit){
@@ -5456,7 +5483,9 @@ document.addEventListener('click', e=>{
       if (d.grupoEm){ const A = d.andares ? d.andares[d.grupoEm.andar||0] : d; if (A && A.salas[d.grupoEm.sala]) A.salas[d.grupoEm.sala].revelada = true; } }
     mudouVisao(); }
   else if (a==='revelar-todas' || a==='esconder-todas'){ const d = S.cur; if (!d) return; const sec = new Set((d.mapa.secretas||[]).map(x=>x.sala));
-    d.salas.forEach((x,i)=>{ if (sec.has(i)) return; x.revelada = a==='revelar-todas' || grupoAqui(d,i); }); mudouVisao(); }
+    d.salas.forEach((x,i)=>{ if (sec.has(i)) return; x.revelada = a==='revelar-todas' || grupoAqui(d,i); });
+    if (d.mapa.planta) d.mapa.corrRev = a==='revelar-todas' ? [...corredoresPlanta(d.mapa).ids] : [];
+    mudouVisao(); }
   else if (a==='salvar') salvar();
   else if (a==='publicar'){ if (!S.cur) return; S.cur.publicada = !S.cur.publicada; S.dirty = true; salvar(); }
   else if (a==='reroll-sala' || a==='reroll-enc'){
