@@ -187,8 +187,11 @@ textarea{min-height:70px;resize:vertical}
 @media (max-width:720px){
   header{padding-block:12px}
   header h1{font-size:18px}
-  nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:7;gap:0;padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);border-bottom:0;border-top:1px solid var(--line);background:var(--panel);overflow:visible}
-  nav.tabs button{flex:1 1 0;flex-direction:column;gap:3px;padding:10px 4px 12px;border-bottom:0;border-top:2px solid transparent;font-size:12px;min-height:56px;justify-content:center;position:relative}
+  nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:7;gap:0;padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);border-bottom:0;border-top:1px solid var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;
+    /* rolagem para o lado quando as abas não cabem; sombra dourada nas bordas avisa que há mais abas */
+    background:linear-gradient(to right,var(--panel) 40%,rgba(28,24,20,0)) left center/36px 100% no-repeat local,linear-gradient(to left,var(--panel) 40%,rgba(28,24,20,0)) right center/36px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,rgba(209,168,78,.45),rgba(209,168,78,0)) left center/16px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,rgba(209,168,78,.45),rgba(209,168,78,0)) right center/16px 100% no-repeat scroll,var(--panel)}
+  nav.tabs::-webkit-scrollbar{display:none}
+  nav.tabs button{flex:1 0 auto;min-width:64px;flex-direction:column;gap:3px;padding:10px 8px 12px;border-bottom:0;border-top:2px solid transparent;font-size:12px;min-height:56px;justify-content:center;position:relative}
   nav.tabs button.on{border-color:var(--gold);font-weight:600}
   nav.tabs svg{width:22px;height:22px}
   nav.tabs .count{position:absolute;top:6px;left:calc(50% + 6px)}
@@ -1957,7 +1960,11 @@ function renderChrome(){
   if (S.mode==='local') b.push('<span class="badge hide-cel">Demonstração: dados só nesta aba</span>');
   else if (S.mode==='db') b.push(`<span class="badge hide-cel">${S.loaded?'Sincronizado':'Conectando…'}</span>`);
   $('#badges').innerHTML=b.join('');
-  $('#nav').innerHTML = abas().map(([k,l,ic,c])=>`<button class="${S.aba===k?'on':''}" data-act="aba" data-aba="${k}" ${S.aba===k?'aria-current="page"':''}>${icon(ic)}<span>${l}</span>${c?`<span class="count">${c}</span>`:''}</button>`).join('');
+  const nav=$('#nav'), navX=nav.scrollLeft;
+  nav.innerHTML = abas().map(([k,l,ic,c])=>`<button class="${S.aba===k?'on':''}" data-act="aba" data-aba="${k}" ${S.aba===k?'aria-current="page"':''}>${icon(ic)}<span>${l}</span>${c?`<span class="count">${c}</span>`:''}</button>`).join('');
+  /* a barra é redesenhada a cada render: mantém a rolagem e mostra a aba aberta inteira quando ela muda */
+  nav.scrollLeft=navX;
+  if (S.aba!==S.abaNav){ S.abaNav=S.aba; const on=nav.querySelector('button.on'); if (on){ const a=on.getBoundingClientRect().left-nav.getBoundingClientRect().left+nav.scrollLeft, b=a+on.offsetWidth; if (a<nav.scrollLeft) nav.scrollLeft=a-8; else if (b>nav.scrollLeft+nav.clientWidth) nav.scrollLeft=b-nav.clientWidth+8; } }
 }
 /* Jogadores veem as próprias fichas e as dos outros jogadores, mas não as dos mestres (dono do app e lista de mestres). */
 const isMasterId = id => !!id && (id===S.donoId || S.mestres.includes(id));
