@@ -4265,6 +4265,22 @@ function celulasOcultas(d){
   const bloq = new Set(m.doors.filter(x=>x.t==='secreta').map(x=>x.y*W+x.x));
   (m.secretas||[]).forEach(x=>{ if (vis[x.sala]) bloq.delete(x.y*W+x.x); });
   const corredor = n => G[n]!=='0' && salaDe[n]<0 && !bloq.has(n);
+  /* planta compacta: cada corredor (com suas portas e vãos) fica inteiro escondido até uma sala ligada direto a ele ficar visível */
+  if (m.planta){
+    const outP = new Set(), seen = new Uint8Array(W*H);
+    for (let n=0;n<W*H;n++){
+      if (G[n]==='0') continue;
+      if (salaDe[n]>=0){ if (!vis[salaDe[n]]) outP.add(n); continue; }
+      if (seen[n]) continue;
+      const cells=[], f=[n], salas=new Set(); seen[n]=1;
+      while (f.length){ const c=f.pop(), x=c%W, y=(c-x)/W; cells.push(c);
+        if (bloq.has(c)) continue; /* porta secreta fechada: não liga o corredor ao outro lado */
+        for (const [dx,dy] of V4){ const i=x+dx, j=y+dy, k=j*W+i; if (i<0||j<0||i>=W||j>=H||G[k]==='0') continue;
+          if (salaDe[k]>=0) salas.add(salaDe[k]); else if (!seen[k] && !bloq.has(k)){ seen[k]=1; f.push(k); } } }
+      if (![...salas].some(r=>vis[r])) cells.forEach(c=>outP.add(c));
+    }
+    return outP.size ? outP : null;
+  }
   const ver = new Uint8Array(W*H), dist = new Int32Array(W*H).fill(-1), fila = [];
   for (let n=0;n<W*H;n++) if (G[n]!=='0' && salaDe[n]>=0 && vis[salaDe[n]]){ ver[n]=1; dist[n]=0; fila.push(n); }
   const LIM = d.nevoa===true ? 6 : 1e9;
@@ -4763,14 +4779,18 @@ function desenhaPlanta(x, c, m, at, TX, cor, col){
   const W=m.w, H=m.h, P=m.planta, G=m.grid;
   const dentro = (i,j) => i>=0 && j>=0 && i<W && j<H && P[j*W+i]==='1';
   const V8 = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
-  const parede = (i,j) => dentro(i,j) && G[j*W+i]==='0' && V8.some(([dx,dy])=>at(i+dx,j+dy)>0);
-  const externa = (i,j) => parede(i,j) && V8.some(([dx,dy])=>!dentro(i+dx,j+dy));
   const portasM = new Set(m.doors.map(d=>d.y*W+d.x));
+  /* parede: quadrado de parede do prédio junto de algo visível; porta escondida do jogador (secreta) conta como parede */
+  const parede = (i,j) => dentro(i,j) && (G[j*W+i]==='0' || (portasM.has(j*W+i) && !(at(i,j)>0))) && V8.some(([dx,dy])=>at(i+dx,j+dy)>0);
+  const externa = (i,j) => parede(i,j) && V8.some(([dx,dy])=>!dentro(i+dx,j+dy));
   const porta = (i,j) => i>=0 && j>=0 && i<W && j<H && portasM.has(j*W+i) && at(i,j)>0;
   /* fim de parede: o quadrado ao lado é passagem aberta e do outro lado a parede continua (corredor que encontra corredor) */
   const fimParede = (i,j,dx,dy) => at(i+dx,j+dy)>0 && !porta(i+dx,j+dy) && dentro(i-dx,j-dy) && G[(j-dy)*W+(i-dx)]==='0' && at(i+dy,j+dx)>0 && at(i-dy,j-dx)>0;
   /* faixa do ambiente em volta do prédio (por fora da parede externa) */
   if (TX && TX.borda) texBorda(x, c, m, (i,j) => dentro(i,j) && (at(i,j)>0 || parede(i,j)) ? 1 : 0, TX.borda);
+  /* jogador: dentro do prédio, o que ainda está escondido fica liso (sem a faixa de fora) */
+  x.fillStyle = cor('--rock');
+  for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (dentro(i,j) && !(at(i,j)>0) && !parede(i,j)) x.fillRect(i*c, j*c, c+.5, c+.5);
   /* água (docas): por cima da faixa, com marolas */
   const agua = (i,j) => i>=0 && j>=0 && i<W && j<H && P[j*W+i]==='2';
   if (P.includes('2')){
