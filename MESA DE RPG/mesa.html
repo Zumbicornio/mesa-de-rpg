@@ -3522,7 +3522,7 @@ const TEMAS = {
   entrada:['Uma placa de madeira balança sobre a porta; lá dentro, o barulho para quando o grupo entra.','O pátio do estábulo está vazio, e a porta dos fundos da cozinha está aberta.','Uma escada externa sobe direto para o corredor dos quartos.'],
   detalhes:['Mesas pegajosas de cerveja derramada.','Um bardo afina o alaúde num canto.','Canecos pendurados em ganchos sobre o balcão.','Um javali assa num espeto na lareira.','Camas de palha e baús de viajantes.','Barris empilhados até o teto.','Um quadro de avisos com pedidos de trabalho.','Cartas de baralho espalhadas sobre uma mesa virada.','Uma cabeça de urso empalhada vigia a sala.','Manchas de vinho, ou de algo pior, no assoalho.'],
   sentidos:['Cheiro de cerveja, fumaça e ensopado.','Risadas e uma canção desafinada.','O assoalho range sob as botas.','Moscas zumbem sobre os restos de comida.','Um cavalo relincha no estábulo.','Sussurros param quando o grupo se aproxima.']},
- docas:{nome:'Armazéns e docas', tag:'u', urbano:true, predio:{lado:9, min:5, anexos:[0,2], atalhos:.3},
+ docas:{nome:'Armazéns e docas', tag:'u', urbano:true, predio:{lado:9, min:5, anexos:[0,2], atalhos:.3, pieres:[1,3]},
   pool:['Commoner','Crab','Giant Rat','Swarm of Rats','Cranium Rat','Giant Crab','Bandit','Guard','Cultist','Merfolk Skirmisher','Tough','Scout','Spy','Constrictor Snake','Kuo-toa','Reef Shark','Sahuagin Warrior','Crocodile','Gray Ooze','Pirate','Giant Octopus','Wererat','Bandit Captain','Mimic','Ochre Jelly','Sea Hag','Merrow','Sahuagin Priest','Hunter Shark','Doppelganger','Water Weird','Tough Boss','Chuul','Otyugh','Swarm of Cranium Rats','Gladiator','Water Elemental','Giant Shark','Sahuagin Baron','Pirate Captain','Kuo-toa Archpriest','Assassin','Mage','Blackguard','Champion','Aboleth'],
   titulos:['Os Armazéns de {n}','O Cais de {n}','As Docas de {n}'],
   titulo:'pessoa', viloes:['Capitã Morgana Sal-Negro','o Mestre do Porto Velasco','Gorlak, o Estivador','a Viúva do Farol','Silas Rede-Rota','o Contramestre Brann'],
@@ -3704,15 +3704,28 @@ const SIZES = {pequena:{w:80,h:60,n:[6,8],nome:'Pequena (6–8 salas)'}, media:{
 function genPredio(rng, tamanho, tema, rngSec){
   const Z = SIZES[tamanho]||SIZES.media, P = TEMAS[tema].predio, alvo = rng.int(Z.n[0], Z.n[1]);
   const MIN = P.min||4, LADO = P.lado||7;
-  const nAnexo = Math.max(0, Math.min(alvo-4, rng.int(P.anexos[0], P.anexos[1]))), nMain = alvo-nAnexo;
+  /* docas: água de um lado do prédio (sul ou leste), com píeres saindo para ela */
+  const agua = P.pieres ? rng.pick(['s','l']) : null;
+  const nPier = P.pieres ? rng.int(P.pieres[0], P.pieres[1]) : 0;
+  const nAnexo = Math.max(0, Math.min(alvo-4-nPier, rng.int(P.anexos[0], P.anexos[1]))), nMain = alvo-nAnexo-nPier;
   const area = nMain*(LADO+1)*(LADO+1)*1.15, asp = 1.3+rng.f()*.4;
   const FW = Math.max(2*MIN+3, Math.round(Math.sqrt(area*asp))), FH = Math.max(2*MIN+3, Math.round(area/Math.sqrt(area*asp)));
   /* retângulos com as paredes: x0 e x1 são colunas de parede; o cômodo fica entre elas */
   const iw = r => r.x1-r.x0-1, ih = r => r.y1-r.y0-1, ar = r => iw(r)*ih(r);
-  /* anexos: cômodos que saem das paredes de fora (deixam o contorno do prédio irregular) */
+  /* píeres: tablados estreitos e compridos sobre a água, sem paredes (só o lado que encosta no prédio) */
+  const PI = [];
+  for (let t=0; PI.length<nPier && t<60; t++){
+    const pw = rng.int(2,3), len = rng.int(9,13);
+    let a;
+    if (agua==='s'){ if (pw+4>FW) continue; const x0 = rng.int(1, FW-pw-2); a = {x0, x1:x0+pw+1, y0:FH, y1:FH+len+1}; }
+    else { if (pw+4>FH) continue; const y0 = rng.int(1, FH-pw-2); a = {x0:FW, x1:FW+len+1, y0, y1:y0+pw+1}; }
+    if (PI.some(b => a.x0<b.x1+3 && a.x1+3>b.x0 && a.y0<b.y1+3 && a.y1+3>b.y0)) continue;
+    PI.push({...a, pier:true});
+  }
+  /* anexos: cômodos que saem das paredes de fora (deixam o contorno do prédio irregular); nunca do lado da água */
   const AX = [];
   for (let t=0; AX.length<nAnexo && t<80; t++){
-    const lado = rng.pick(['n','s','l','o']), aw = rng.int(MIN+1, MIN+4), ad = rng.int(MIN, MIN+2);
+    const lado = rng.pick(['n','s','l','o'].filter(l=>l!==agua)), aw = rng.int(MIN+1, MIN+4), ad = rng.int(MIN, MIN+2);
     let a;
     if (lado==='n' || lado==='s'){ if (aw+2>FW) continue; const x0 = rng.int(0, FW-aw-1); a = lado==='n' ? {x0, x1:x0+aw+1, y0:-ad-1, y1:0} : {x0, x1:x0+aw+1, y0:FH, y1:FH+ad+1}; }
     else { if (aw+2>FH) continue; const y0 = rng.int(0, FH-aw-1); a = lado==='o' ? {x0:-ad-1, x1:0, y0, y1:y0+aw+1} : {x0:FW, x1:FW+ad+1, y0, y1:y0+aw+1}; }
@@ -3720,9 +3733,10 @@ function genPredio(rng, tamanho, tema, rngSec){
     AX.push(a);
   }
   /* o prédio principal é dividido até completar o número de cômodos (se não couber, o salão também se divide) */
-  const R = [{x0:0, y0:0, x1:FW, y1:FH}], media = (FW-1)*(FH-1)/(alvo-AX.length);
+  const nFora = AX.length+PI.length;
+  const R = [{x0:0, y0:0, x1:FW, y1:FH}], media = (FW-1)*(FH-1)/(alvo-nFora);
   let salao = -1;
-  for (let t=0; R.length<alvo-AX.length && t<400; t++){
+  for (let t=0; R.length<alvo-nFora && t<400; t++){
     let cand = R.map((_,i)=>i).filter(i=>i!==salao && (iw(R[i])>=2*MIN+1 || ih(R[i])>=2*MIN+1));
     if (!cand.length && salao>=0){ salao = -2; continue; }
     if (!cand.length) break;
@@ -3738,7 +3752,7 @@ function genPredio(rng, tamanho, tema, rngSec){
     if (salao>i) salao++;
   }
   if (salao<0) salao = -1;
-  const nPrinc = R.length; R.push(...AX);
+  const nPrinc = R.length; R.push(...AX, ...PI);
   /* vizinhos: dividem um trecho de parede com pelo menos 1 quadrado livre dos dois lados */
   const viz = [];
   for (let a=0; a<R.length; a++) for (let b=a+1; b<R.length; b++){
@@ -3753,8 +3767,8 @@ function genPredio(rng, tamanho, tema, rngSec){
   const usa = [];
   for (const e of ordem){ const A=raiz(e.a), B=raiz(e.b); if (A!==B){ pai[A]=B; usa.push(e); } }
   rng.shuffle(ordem.filter(e=>!usa.includes(e) && e.hi>e.lo)).slice(0, Math.round(R.length*(P.atalhos||.2))).forEach(e=>usa.push(e));
-  /* entrada: cômodo do prédio principal na parede de baixo (a frente) */
-  const frente = R.map((r,i)=>i).filter(i=>i<nPrinc && R[i].y1===FH), ent = rng.pick(frente.filter(i=>i!==salao).length ? frente.filter(i=>i!==salao) : frente);
+  /* entrada: cômodo do prédio principal na frente (parede de baixo; de cima, se a água estiver embaixo) */
+  const frente = R.map((r,i)=>i).filter(i=>i<nPrinc && (agua==='s' ? R[i].y0===0 : R[i].y1===FH)), ent = rng.pick(frente.filter(i=>i!==salao).length ? frente.filter(i=>i!==salao) : frente);
   const adj = R.map(()=>[]); usa.forEach(e=>{ adj[e.a].push(e.b); adj[e.b].push(e.a); });
   const order=[ent], depth={[ent]:0}; for (let q=0;q<order.length;q++){ const u=order[q]; for (const v of adj[u]) if (depth[v]===undefined){ depth[v]=depth[u]+1; order.push(v); } }
   const maxD = Math.max(...order.map(i=>depth[i]));
@@ -3764,12 +3778,16 @@ function genPredio(rng, tamanho, tema, rngSec){
   const mx = Math.min(...R.map(r=>r.x0)), my = Math.min(...R.map(r=>r.y0)), ox = 2-mx, oy = 2-my;
   const W = Math.max(...R.map(r=>r.x1))+ox+3, H = Math.max(...R.map(r=>r.y1))+oy+3;
   const g = new Uint8Array(W*H), planta = new Uint8Array(W*H);
-  let rooms = ord.map(i=>{ const r=R[i]; return {x:r.x0+ox+1, y:r.y0+oy+1, w:iw(r), h:ih(r)}; });
-  ord.forEach(i=>{ const r=R[i]; for (let y=r.y0+oy; y<=r.y1+oy; y++) for (let x=r.x0+ox; x<=r.x1+ox; x++) planta[y*W+x]=1; });
+  const PIER_NOMES = ['Píer de carga','Píer dos pescadores','Píer velho','Atracadouro','Píer da alfândega'];
+  let rooms = ord.map(i=>{ const r=R[i], o={x:r.x0+ox+1, y:r.y0+oy+1, w:iw(r), h:ih(r)}; if (r.pier) o.nome = rng.pick(PIER_NOMES); return o; });
+  /* planta: 1 = prédio (cômodos e paredes; do píer, só o tablado), 2 = água */
+  ord.forEach(i=>{ const r=R[i], d = r.pier ? 1 : 0; for (let y=r.y0+oy+d; y<=r.y1+oy-d; y++) for (let x=r.x0+ox+d; x<=r.x1+ox-d; x++) planta[y*W+x]=1; });
+  if (agua) for (let y=0; y<H; y++) for (let x=0; x<W; x++) if (!planta[y*W+x] && (agua==='s' ? y>FH+oy : x>FW+ox)) planta[y*W+x]=2;
   rooms.forEach(r=>{ for (let y=r.y; y<r.y+r.h; y++) for (let x=r.x; x<r.x+r.w; x++) g[y*W+x]=1; });
   const portas = usa.map(e=>{ const k = e.hi-e.lo>=2 ? rng.int(e.lo+1, e.hi-1) : rng.int(e.lo, e.hi);
     const x = (e.o==='h' ? e.x : k)+ox, y = (e.o==='h' ? k : e.y)+oy; g[y*W+x]=2;
-    return {x, y, o:e.o, t:rng.weighted({normal:70,trancada:14,secreta:8,emperrada:8}), a:remap[e.a], b:remap[e.b]}; });
+    const t = rng.weighted({normal:70,trancada:14,secreta:8,emperrada:8});
+    return {x, y, o:e.o, t: R[e.a].pier || R[e.b].pier ? 'normal' : t, a:remap[e.a], b:remap[e.b]}; });
   const conex = portas.map(p=>({a:p.a, b:p.b}));
   /* alcance pelos cômodos, sem as portas bloqueadas */
   const alcance = (bloq, de=0) => { const vis = new Set([de]), f=[de];
@@ -3788,7 +3806,7 @@ function genPredio(rng, tamanho, tema, rngSec){
       const cand = [];
       portas.forEach((p,k)=>{ if (p.t==='secreta') return; bloq.add(k); const vis = alcance(bloq); bloq.delete(k);
         const fora = rooms.map((_,i)=>i).filter(i=>!vis.has(i) && !secretas.some(x=>x.sala===i));
-        if (fora.length===1 && fora[0]!==0 && fora[0]!==ultima) cand.push({k, sala:fora[0]}); });
+        if (fora.length===1 && fora[0]!==0 && fora[0]!==ultima && !rooms[fora[0]].nome) cand.push({k, sala:fora[0]}); });
       const c = rngSec.pick(cand); if (!c) break;
       portas[c.k].t='secreta'; bloq.add(c.k); secretas.push({sala:c.sala, x:portas[c.k].x, y:portas[c.k].y});
     }
@@ -3800,7 +3818,21 @@ function genPredio(rng, tamanho, tema, rngSec){
       secretas = secretas.map(x=>({...x, sala:novo[x.sala]}));
     }
   }
-  return {w:W, h:H, grid:Array.from(g).join(''), planta:Array.from(planta).join(''), doors:portas.map(({x,y,o,t})=>({x,y,o,t})), rooms, conex, secretas};
+  /* paredes em diagonal (cantos cortados, como as janelas salientes): nos dois cantos de fora de parte dos anexos
+     e, às vezes, num canto do prédio. x,y = quadrado de parede do canto; q = qual canto (no, ne, so, se); s = tamanho do corte */
+  const chanfros = [], ent0 = ord[0];
+  AX.forEach(a=>{ if (!rng.chance(.65)) return;
+    const s = Math.max(2, Math.min(4, Math.round(Math.min(iw(a), ih(a))*.55)));
+    const qs = a.y1===0 ? ['no','ne'] : a.y0===FH ? ['so','se'] : a.x1===0 ? ['no','so'] : ['ne','se'];
+    qs.forEach(q=>chanfros.push({x:(q[1]==='o' ? a.x0 : a.x1)+ox, y:(q[0]==='n' ? a.y0 : a.y1)+oy, q, s})); });
+  [['no',0,0],['ne',FW,0],['so',0,FH],['se',FW,FH]].forEach(([q,x,y])=>{
+    if (!rng.chance(.3)) return; const s = rng.int(2,3);
+    if ((agua==='s' && q[0]==='s') || (agua==='l' && q[1]==='e')) return;
+    if (R.slice(nPrinc).some(b => x>=b.x0-s-2 && x<=b.x1+s+2 && y>=b.y0-s-2 && y<=b.y1+s+2)) return;
+    const k = R.findIndex((r,i)=>i<nPrinc && (q[1]==='o' ? r.x0===0 : r.x1===FW) && (q[0]==='n' ? r.y0===0 : r.y1===FH));
+    if (k<0 || k===ent0 || iw(R[k])<s+3 || ih(R[k])<s+3) return;
+    chanfros.push({x:x+ox, y:y+oy, q, s}); });
+  return {w:W, h:H, grid:Array.from(g).join(''), planta:Array.from(planta).join(''), chanfros, doors:portas.map(({x,y,o,t})=>({x,y,o,t})), rooms, conex, secretas};
 }
 function genMap(rng, tamanho, tema, rngSec){
   if (TEMAS[tema] && TEMAS[tema].predio) return genPredio(rng, tamanho, tema, rngSec);
@@ -4437,7 +4469,7 @@ function genDungeon(params){
   if (nA>1){ d.params.andares = nA; d.andar = 0; d.andares = [{mapa:d.mapa, salas:d.salas}]; }
   const gerarSalas = (r, m, primeiro, ultimo) => {
     const tipos = tiposAndar(r, m, primeiro, ultimo), nomes = r.shuffle(T.salas); let ni=0;
-    tipos.forEach((tp,i)=>{ d.salas.push(genSala(r, d, i, tp, nomes[(ni++)%nomes.length])); });
+    tipos.forEach((tp,i)=>{ d.salas.push(genSala(r, d, i, tp, d.mapa.rooms[i].nome || nomes[(ni++)%nomes.length])); });
   };
   gerarSalas(rng, mapa, 'entrada', nA>1 ? 'descida' : 'chefe');
   for (let k=1; k<nA; k++){ /* cada andar com rng próprio: o 1º andar não muda */
@@ -4706,6 +4738,14 @@ function desenhaPlanta(x, c, m, at, TX, cor, col){
   const porta = (i,j) => i>=0 && j>=0 && i<W && j<H && G[j*W+i]==='2' && at(i,j)>0;
   /* faixa do ambiente em volta do prédio (por fora da parede externa) */
   if (TX && TX.borda) texBorda(x, c, m, (i,j) => dentro(i,j) && (at(i,j)>0 || parede(i,j)) ? 1 : 0, TX.borda);
+  /* água (docas): por cima da faixa, com marolas */
+  const agua = (i,j) => i>=0 && j>=0 && i<W && j<H && P[j*W+i]==='2';
+  if (P.includes('2')){
+    x.fillStyle = '#1b3640'; for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (agua(i,j)) x.fillRect(i*c, j*c, c+.5, c+.5);
+    x.strokeStyle = 'rgba(150,200,210,.28)'; x.lineWidth = Math.max(1, c*.08); x.beginPath();
+    for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (agua(i,j) && (i*7+j*13)%5===0){ const px=i*c, py=j*c; x.moveTo(px+c*.1, py+c*.6); x.quadraticCurveTo(px+c*.5, py+c*.25, px+c*.9, py+c*.6); }
+    x.stroke();
+  }
   x.fillStyle = col('--floor');
   const chao = (i,j) => at(i,j)>0 || (parede(i,j) && !externa(i,j));
   for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (chao(i,j)){ if (TX) texCelula(x, c, i, j, TX, 1); else x.fillRect(i*c, j*c, c+.5, c+.5); }
@@ -4725,6 +4765,26 @@ function desenhaPlanta(x, c, m, at, TX, cor, col){
   /* parede de fora, cheia */
   x.fillStyle = cor('--wall');
   for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (externa(i,j)) x.fillRect(i*c, j*c, c+.5, c+.5);
+  /* píeres: borda escura do tablado onde encosta na água, com estacas */
+  if (P.includes('2')){
+    const borda = [];
+    for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (at(i,j)>0) for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) if (agua(i+dx,j+dy)){
+      const ax = dx>0 ? (i+1)*c : i*c, ay = dy>0 ? (j+1)*c : j*c;
+      borda.push(dx ? [ax, j*c, ax, (j+1)*c] : [i*c, ay, (i+1)*c, ay]); }
+    x.strokeStyle = '#3a2816'; x.lineWidth = Math.max(1.5, c*.16); x.lineCap='square'; x.beginPath();
+    borda.forEach(([a,b,cc,dd])=>{ x.moveTo(a,b); x.lineTo(cc,dd); }); x.stroke();
+    x.fillStyle = '#2a1c0f'; const e = Math.max(3, c*.3);
+    borda.forEach(([a,b,cc,dd],k)=>{ if (k%2) return; x.fillRect(a-e/2, b-e/2, e, e); x.fillRect(cc-e/2, dd-e/2, e, e); });
+  }
+  /* paredes em diagonal: apaga o canto e desenha a parede cortando na diagonal */
+  const poli = pts => { x.beginPath(); pts.forEach(([a,b],k)=>k ? x.lineTo(a,b) : x.moveTo(a,b)); x.closePath(); x.fill(); };
+  (m.chanfros||[]).forEach(ch=>{
+    const dx = ch.q[1]==='o' ? 1 : -1, dy = ch.q[0]==='n' ? 1 : -1;
+    if (!(at(ch.x+dx*ch.s, ch.y+dy*ch.s)>0)) return;
+    const X = (ch.x+(dx<0?1:0))*c, Y = (ch.y+(dy<0?1:0))*c, s = ch.s*c, b = c*Math.SQRT2;
+    x.fillStyle = cor('--rock'); poli([[X,Y],[X+dx*s,Y],[X,Y+dy*s]]);
+    x.fillStyle = cor('--wall'); poli([[X+dx*s,Y],[X,Y+dy*s],[X,Y+dy*(s+b)],[X+dx*(s+b),Y]]);
+  });
 }
 function drawMap(d){
   const cv = document.getElementById('mapa'); if (!cv || !d) return;
