@@ -13,6 +13,10 @@ Não aponte o inject.js para o mesa.html: lá só fica "const SRD = window.MESA_
 fora para a página caber na revisão de compartilhamento).
 Testado em 2026-11-24: a sequência acima reproduz o dados-srd.js atual byte a byte.
 
+Classes de cada magia (filtro da aba Magias): depois do pdftotext, rodar
+  node classes-magias.js raw.txt "../../MESA DE RPG/dados-magias.js"
+que regrava o bloco window.MESA_MAGIAS_CLASSES no fim do dados-magias.js (magias fora do SRD ficam na lista EXTRA do script).
+
 magias.json = mapa nome inglês -> nome em português, tirado do SPELL_DB do dados-magias.js (pelo magias.js).
 A tradução dos traços e ações fica em traducao/pt-01.txt ... pt-12.txt (um bloco "@@ Nome em inglês"
 por monstro, seções "## Traços/Ações/...", uma linha por traço). Nomes de magia ficam em inglês nesses

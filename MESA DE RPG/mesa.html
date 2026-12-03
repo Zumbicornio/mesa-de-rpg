@@ -381,6 +381,7 @@ textarea{min-height:70px;resize:vertical}
 <script src="dados-eventos.js"></script>
 <script src="mesa-aventuras.js"></script>
 <script src="mesa-homebrew.js"></script>
+<script src="mesa-magias.js"></script>
 <script src="mapa-mundo.js"></script>
 <script>
 /* ============ DADOS DE REGRAS (mecânicas do D&D 5.5 / SRD 5.2) ============ */
@@ -1846,6 +1847,7 @@ const ICON = {
   coroa:'<path d="M3 8l4 4 5-7 5 7 4-4-2 11H5z"/>',
   livro:'<path d="M4 5c3-1.5 5.5-1.5 8 0v15c-2.5-1.5-5-1.5-8 0z"/><path d="M12 5c2.5-1.5 5-1.5 8 0v15c-3-1.5-5.5-1.5-8 0"/>',
   frasco:'<path d="M9 3h6M10 3v6L5 18a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/><path d="M7.5 14h9"/>',
+  magia:'<path d="M4 20L14 10"/><path d="M15 3l1.2 2.8L19 7l-2.8 1.2L15 11l-1.2-2.8L11 7l2.8-1.2z"/><path d="M6 6v3M4.5 7.5h3"/>',
   mapa:'<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
   dado:'<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.2" fill="currentColor"/><circle cx="15" cy="15" r="1.2" fill="currentColor"/><circle cx="15" cy="9" r="1.2" fill="currentColor"/><circle cx="9" cy="15" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>'
 };
@@ -1855,11 +1857,11 @@ const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 function podeMestrar(){ return S.isOwner || (!!S.myId && S.mestres.includes(S.myId)); }
 function abas(){
   if (S.isMaster){
-    const t = [['fichas','Fichas','ficha',pendingList().length],['masmorras','Masmorras','masmorra'],['aventuras','Aventuras','livro'],['homebrew','Homebrew','frasco'],['eventos','Eventos','dado'],['mundo','Mundo','mapa']];
+    const t = [['fichas','Fichas','ficha',pendingList().length],['magias','Magias','magia'],['masmorras','Masmorras','masmorra'],['aventuras','Aventuras','livro'],['homebrew','Homebrew','frasco'],['eventos','Eventos','dado'],['mundo','Mundo','mapa']];
     if (S.isOwner && S.mode==='db') t.push(['mestres','Mestres','coroa',0]);
     return t;
   }
-  const j = [['minha','Minha ficha','ficha'],['grupo','Grupo','grupo'],['masmorra','Masmorra','masmorra']];
+  const j = [['minha','Minha ficha','ficha'],['grupo','Grupo','grupo'],['magias','Magias','magia'],['masmorra','Masmorra','masmorra']];
   if (MUNDO.temPub()) j.push(['mundo','Mundo','mapa']);
   return j;
 }
@@ -1911,6 +1913,7 @@ function viewAba(){
     case 'homebrew': return HB.view();
     case 'eventos': return EV.view();
     case 'mundo': return MUNDO.view();
+    case 'magias': return MAGIAS_ABA.view();
     case 'mestres': return S.isOwner ? `<div class="stack">${viewMestres()}${viewVoz()}<div class="panel" style="max-width:680px"><h3>Andamento da união</h3>${etapas()}</div></div>` : '';
   }
   return '';
@@ -2670,7 +2673,7 @@ function setPath(obj,path,val){ const ks=path.split('.'); let o=obj; ks.slice(0,
 document.addEventListener('click', async e=>{
   const t=e.target.closest('[data-act]'); if(!t || t.tagName==='SELECT') return;
   const a=t.dataset.act;
-  if ((MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='mundo') && a!=='aba' && a!=='ver-como') return;
+  if ((MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='mundo' || S.aba==='magias') && a!=='aba' && a!=='ver-como') return;
   if (a==='regra'){ openPop(t); return; }
   if (a==='pop-close'){ closePop(); return; }
   if (a==='pop-edit'){ S.pop.edit=true; renderPop(true); $('#pop-txt')?.focus(); return; }
@@ -2867,7 +2870,12 @@ const MESA_API = {
   candidatos: (camp, extras) => candidatosGrupo(camp||'', extras||[]),
   mudarPv: (id, modo, n) => { const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, modo, n); },
   abrirFicha: id => abrirFicha(id), toast: m => toast(m), fichas: () => S.chars,
-  abaAv: () => S.aba==='aventuras', abaHb: () => S.aba==='homebrew', abaEv: () => S.aba==='eventos', abaMundo: () => S.aba==='mundo', irAba: k => { entrarAba(k); render(true); window.scrollTo(0,0); }
+  abaAv: () => S.aba==='aventuras', abaHb: () => S.aba==='homebrew', abaEv: () => S.aba==='eventos', abaMundo: () => S.aba==='mundo', abaMagias: () => S.aba==='magias', magias: () => SPELL_DB,
+  fichasMagia: () => (S.isMaster ? S.chars : S.chars.filter(c=>c.ownerId===S.myId)).map(c=>({id:c.id, nome:c.nome, classe:c.classe, classeNome:(CLASSES[c.classe]||{}).nome||''})),
+  addMagia: (id, nome, circ) => { if (!S.chars.some(c=>c.id===id)) return; abrirFicha(id); S.actionType='magia_nova'; render(true);
+    const f=document.querySelector('form[data-form="acao"]'); if (!f) return;
+    if (f.elements.nome) f.elements.nome.value=nome; if (f.elements.circ) f.elements.circ.value=String(circ);
+    f.scrollIntoView({behavior:'smooth',block:'center'}); toast('Confira e envie: '+nome); }, irAba: k => { entrarAba(k); render(true); window.scrollTo(0,0); }
 };
 const MAS = (function(M){
 'use strict';
@@ -5626,6 +5634,8 @@ function start(db){
 return {view, start};
 })(MESA_API, {dados:MAS.av.dados, pop:() => MAS.pop()});
 
+/* aba Magias: módulo no arquivo mesa-magias.js */
+const MAGIAS_ABA = window.MESA_MAGIAS_ABA ? window.MESA_MAGIAS_ABA(MESA_API) : {view:()=>'<div class="empty">A lista de magias não carregou.</div>'};
 /* mapa do mundo: módulo no arquivo mapa-mundo.js */
 const MUNDO = window.MESA_MUNDO ? window.MESA_MUNDO(MESA_API) : {view:()=>'<div class="empty">O mapa do mundo não carregou.</div>', depois(){}, start(){}, papel(){}, temPub:()=>false};
 
