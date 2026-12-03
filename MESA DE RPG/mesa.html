@@ -3334,6 +3334,8 @@ const MON = [
 ].map(([pt,en,cr,tags]) => ({pt,en,cr,xp:CRXP[cr],tags}));
 const MON_BY_EN = Object.fromEntries(MON.map(m=>[m.en,m]));
 const MON_BY_PT = Object.fromEntries(MON.map(m=>[m.pt,m]));
+/* monstros sem ficha (fora do SRD, sem ficha própria, não homebrew) de ND 10 ou menos: ficam fora dos sorteios; o nome continua com link */
+const foraSorteio = m => !m.hb && !SRD[m.en] && !STATS[m.en] && m.xp <= CRXP['10'];
 
 /* ================= fichas resumidas dos monstros =================
    Resumo baseado no SRD (valores do SRD 5.1, com ajustes do 5.2 onde conhecidos). O mestre pode substituir o texto.
@@ -4066,12 +4068,12 @@ function genMap(rng, tamanho, tema, rngSec){
 }
 
 /* ================= gerador de conteúdo ================= */
-const MON_DG = MON.filter(m=>m.tags!=='x'); /* reserva quando o tema não tem opções: só criaturas de masmorra */
+const MON_DG = MON.filter(m=>m.tags!=='x' && !foraSorteio(m)); /* reserva quando o tema não tem opções: só criaturas de masmorra */
 /* reserva do campo aberto: criaturas de ar livre e as dos cenários abertos */
-const MON_AB = MON.filter(m=>m.tags.includes('x') || Object.values(TEMAS).some(t=>t.aberto && t.pool.includes(m.en)));
+const MON_AB = MON.filter(m=>!foraSorteio(m) && (m.tags.includes('x') || Object.values(TEMAS).some(t=>t.aberto && t.pool.includes(m.en))));
 /* homebrew entra no fim da lista (sem homebrew as masmorras saem iguais); "só chefe" só entra quando a lista é para o chefe */
 function poolFor(tema, chefe){ const T=TEMAS[tema];
-  const base = T.pool ? MON.filter(m=>!m.hb && T.pool.includes(m.en)) : MON.filter(m=>!m.hb && m.tags.includes(T.tag));
+  const base = (T.pool ? MON.filter(m=>!m.hb && T.pool.includes(m.en)) : MON.filter(m=>!m.hb && m.tags.includes(T.tag))).filter(m=>!foraSorteio(m));
   const hb = MON.filter(m=>m.hb && m.temas.includes(tema) && (chefe || !m.soChefe));
   return hb.length ? base.concat(hb) : base; }
 function buildEncounter(rng, p, dif, chefe, forcar){
@@ -5880,7 +5882,7 @@ function promptCapitulo(A, n){
   const ant = [];
   for (let k = 1; k < n; k++){ const c = caps[k]; ant.push(c ? `- Capítulo ${k}, ${c.titulo}: ${c.resumo} Evento: ${c.evento} Gancho: ${c.gancho}` : `- Capítulo ${k}, ${P.capitulos[k-1].titulo} (ainda não escrito): ${P.capitulos[k-1].resumo}`); }
   const fichas = arr(A.fichas).map(f => `- ${f.nome} · ND ${f.nd} · ${fmt(crXp(f.nd)||0)} XP`).join('\n') || '- nenhum';
-  const mons = MON.filter(m => m.xp <= B[2]).map(m => `${m.en} · ${m.pt} · ND ${m.cr} · ${m.xp} XP${m.soChefe ? ' · só como chefe' : ''}`).join('\n');
+  const mons = MON.filter(m => m.xp <= B[2] && !foraSorteio(m)).map(m => `${m.en} · ${m.pt} · ND ${m.cr} · ${m.xp} XP${m.soChefe ? ' · só como chefe' : ''}`).join('\n');
   const em = P.escolha, extra = [];
   if (em.capitulo === n) extra.push(`- Este capítulo apresenta a escolha moral do plano: ${em.descricao}`);
   if (em.consequencia_capitulo === n) extra.push(`- Neste capítulo aparece a consequência da escolha moral: ${em.consequencia}`);
