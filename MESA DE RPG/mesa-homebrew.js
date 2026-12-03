@@ -1,0 +1,744 @@
+/* Mesa de RPG — aba Homebrew (só mestres). Carregado antes do script principal (separado para a página caber na revisão de compartilhamento).
+   Aqui só fica a função; o mesa.html a chama no mesmo lugar de antes: const HB = window.MESA_HB(MESA_API, MAS.hb, AV); */
+/* ================= HOMEBREW (aba só de mestres) =================
+   O mestre manda prints (vários), texto colado ou o link da fonte; o Claude lê a ficha, traduz e diz de onde ela veio.
+   O mestre revisa e salva na coleção "homebrew". Os monstros e itens entram nas listas da Mesa (MAS.hb.aplicar):
+   monstros nos temas escolhidos (ou só como chefe), itens nos tesouros da raridade. Todo item do catálogo tem fonte. */
+window.MESA_HB = function(M, X, AVm){
+const $ = s => document.querySelector(s);
+const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const arr = x => Array.isArray(x) ? x : [];
+const str = x => (x === null || x === undefined) ? '' : String(x).trim();
+const fmt = n => Number(n || 0).toLocaleString('pt-BR');
+const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const slug = s => norm(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'x';
+const render = () => M.render();
+const RARS = {comum:'Comum', incomum:'Incomum', rara:'Rara', muitorara:'Muito rara', lendaria:'Lendária'};
+const RAR_PL = {comum:'comuns', incomum:'incomuns', rara:'raros', muitorara:'muito raros', lendaria:'lendários'};
+const CRS = Object.keys(X.CRXP);
+const ATR = ['FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR'];
+const mod = v => { const m = Math.floor((v - 10) / 2); return (m >= 0 ? '+' : '−') + Math.abs(m); };
+const DEMO = 'mesa-homebrew-demo';
+
+const formVazio = () => ({tipo:'monstro', imgs:[], texto:'', link:'', fonte:'', soChefe:false, soSalas:false});
+const UM = {monstro:'um monstro', item:'um item mágico', armadilha:'uma armadilha', perigo:'um perigo (de ambiente ou de masmorra)', classe:'uma classe de personagem', subclasse:'uma subclasse de personagem', talento:'um talento de personagem'};
+const ORDEM = {monstro:0, item:1, armadilha:2, perigo:3, classe:4, subclasse:5, talento:6};
+/* classes, subclasses e talentos: vão para as fichas (aplicarHbRegras) */
+const REGRA_T = {classe:1, subclasse:1, talento:1};
+const CLS_EN = {barbaro:'barbarian', bardo:'bard', bruxo:'warlock', clerigo:'cleric', druida:'druid', feiticeiro:'sorcerer', guerreiro:'fighter', ladino:'rogue', mago:'wizard', monge:'monk', paladino:'paladin', patrulheiro:'ranger'};
+const classesLista = () => Object.entries(CLASSES).map(([k, c]) => ({k, nome:c.nome, hb:!!c.hb}));
+const classeDe = v => { const n = norm(v).replace(/^classe\s+(d[eo]\s+)?/, ''); if (!n) return ''; const L = classesLista();
+  return (L.find(c => c.k === str(v)) || L.find(c => norm(c.nome) === n) || L.find(c => CLS_EN[c.k] === n) || L.find(c => n.includes(norm(c.nome))) || {}).k || ''; };
+const classeNome = k => (CLASSES[k] && !(CLASSES[k] === HB_CLS_VAZIA)) ? CLASSES[k].nome : 'classe que não existe mais';
+const periciaDe = v => { const n = norm(v); return (SKILLS.find(s => norm(s[1]) === n || s[0] === n) || [])[0] || ''; };
+const MAGIA_T = {'':'Não conjura', total:'Conjurador completo (como Mago)', meia:'Meio conjurador (como Paladino)', pacto:'Magia de Pacto (como Bruxo)'};
+const CAT_T = {origem:'Origem', geral:'Geral (nível 4+)', estilo:'Estilo de luta', epica:'Dádiva épica (nível 19+)'};
+const featTxt = L => arr(L).map(f => f[0] + ' · ' + f[1] + (f[2] ? '. ' + f[2] : '')).join('\n');
+function featLinhas(t){
+  const ruins = [], fs = [];
+  String(t || '').split('\n').map(s => s.trim()).filter(Boolean).forEach(l => {
+    const m = l.match(/^(?:n[ií]vel\s*)?(\d{1,2})\s*(?:º|°)?\s*[·:\-–—|.)]\s*(.+)$/i);
+    if (!m || +m[1] < 1 || +m[1] > 20){ ruins.push(l); return; }
+    const r = m[2].trim(), i = r.indexOf('. ');
+    fs.push(i > 0 ? [+m[1], r.slice(0, i).trim(), r.slice(i + 2).trim()] : [+m[1], r.replace(/\.$/, '').trim(), '']);
+  });
+  return {fs, ruins};
+}
+const nomeDe = x => x.tipo === 'monstro' ? x.pt : x.nome;
+const S = {tela:'catalogo', filtro:'todos', lista:{}, carregou:false, aviso:'', msg:'', erro:'', db:null, sample:null, lim:null,
+  form:formVazio(), ger:null, rev:null, apagar:null, aberto:null, salvando:false};
+
+/* ---------- dados ---------- */
+function aplicar(){ X.aplicar(S.lista); if (AVm && AVm.reindexar) AVm.reindexar(); }
+function lerDemo(){ try { return JSON.parse(localStorage.getItem(DEMO) || '{}') || {}; } catch { return {}; } }
+function gravarDemo(){ try { const o = {}; Object.values(S.lista).forEach(x => { const {id, ...r} = x; o[id] = r; }); localStorage.setItem(DEMO, JSON.stringify(o)); } catch {} }
+async function salvarDoc(id, doc){
+  S.lista = {...S.lista, [id]:{id, ...doc}};
+  if (S.db) await S.db.collection('homebrew').doc(id).set(doc); else gravarDemo();
+  aplicar();
+}
+async function excluirDoc(id){
+  const novo = {...S.lista}; delete novo[id]; S.lista = novo;
+  if (S.db) await S.db.collection('homebrew').doc(id).delete(); else gravarDemo();
+  aplicar();
+}
+
+/* ---------- Claude ---------- */
+const ERROS = {
+  not_granted:'O Claude não foi liberado para esta página. Permita o uso do Claude no menu de permissões da Mesa, ou preencha à mão.',
+  sampling_disabled:'O Claude não está disponível nesta conta. Use Preencher à mão.',
+  rate_limited:'Limite de uso do Claude atingido por agora. Espere um pouco e tente de novo.',
+  refused:'O Claude recusou o pedido. Confira o material enviado e tente de novo.',
+  invalid_json:'A resposta veio num formato que a página não entendeu. Tente de novo.',
+  prompt_too_large:'O texto colado é grande demais. Mande só a ficha do monstro ou do item.',
+  images_unavailable:'Esta visualização não consegue enviar imagens ao Claude. Cole o texto da ficha no campo de texto.',
+  image_rejected:'O Claude não aceitou uma das imagens (formato, tamanho ou quantidade). Use PNG, JPG ou WebP.',
+  session_expired:'Sua sessão expirou. Entre de novo no claude.ai e recarregue a página.',
+  empty_completion:'O Claude não respondeu nada. Tente de novo.'
+};
+const msgErro = e => ERROS[e && e.code] || (e && e.code === 'cancelled' ? 'Leitura parada.' : 'Falha ao falar com o Claude (' + h((e && (e.code || e.message)) || 'erro') + '). Tente de novo.');
+
+function prompt(f){
+  const temas = Object.entries(X.temas()).map(([k, t]) => `${k} (${t.nome}${t.aberto ? ', ao ar livre' : ''})`).join(', ');
+  const mat = [];
+  if (f.imgs.length) mat.push(`- ${f.imgs.length === 1 ? '1 imagem anexada (print da ficha)' : f.imgs.length + ' imagens anexadas, na ordem em que o mestre enviou; podem ser partes da mesma ficha (continue de uma para a outra)'}`);
+  if (str(f.texto)) mat.push('- Texto colado pelo mestre:\n"""\n' + str(f.texto).slice(0, 12000) + '\n"""');
+  if (str(f.link)) mat.push('- Link de onde o conteúdo veio (você não consegue abrir; use só o endereço como pista da fonte): ' + str(f.link).slice(0, 500));
+  if (str(f.fonte)) mat.push('- Fonte informada pelo mestre: ' + str(f.fonte).slice(0, 200));
+  const mon = f.tipo === 'monstro', arm = f.tipo === 'armadilha', per = f.tipo === 'perigo';
+  const imgFmt = mon && f.imgs.length ? ', "imagem": {"print": 1, "caixa": [0.05, 0.1, 0.5, 0.6]}' : '';
+  const fonteFmt = '"fonte": {"nome": "", "pagina": "", "certeza": "alta, media ou baixa", "como": "uma frase dizendo como identificou"}';
+  const cls = f.tipo === 'classe', scl = f.tipo === 'subclasse', tal = f.tipo === 'talento';
+  const feitos = '"caracteristicas": [[nível de 1 a 20, "Nome da característica", "o que ela faz, completo"], ...]';
+  const formato = cls
+    ? `{"nome": "nome em português", "original": "nome original, como está na fonte", "dado": dado de vida só o número (6, 8, 10 ou 12), "saves": ["os dois atributos de salvaguarda, em siglas FOR DES CON INT SAB CAR"], "pericias": ["perícias que a classe pode escolher, com os nomes oficiais em português"], "nPericias": quantas perícias escolhe, "armaduras": "treino com armaduras, ex.: Leves, médias e escudos (ou Nenhuma)", "armas": "simples ou marciais (marciais = simples e marciais)", "magia": {"tipo": "nenhuma, total, meia ou pacto", "atributo": "sigla do atributo de conjuração, ou vazio"}, "truques": [truques conhecidos no nível 1, no nível 4 e no nível 10], ${feitos}, ${fonteFmt}}`
+    : scl
+    ? `{"nome": "nome em português", "original": "nome original, como está na fonte", "classe": "nome da classe base em português, ex.: Mago", ${feitos}, ${fonteFmt}}`
+    : tal
+    ? `{"nome": "nome em português", "original": "nome original, como está na fonte", "categoria": "origem, geral, estilo ou epica", "atributos": ["siglas dos atributos que o talento pode aumentar em +1, ou vazio"], "prereq": {"atributos": ["siglas, se o pré-requisito for um atributo mínimo"], "minimo": 13, "conjurador": false, "outro": "outro pré-requisito, em texto, ou vazio"}, "repetivel": false, "texto": "o que o talento faz, completo; um benefício por linha, começando com •", ${fonteFmt}}`
+    : per
+    ? `{"nome": "nome em português", "original": "nome original, como está na fonte", "descricao": "como o perigo é e onde costuma estar", "efeito": "o que acontece com quem entra em contato, com salvaguardas, CDs e dano", "cd": "CD para perceber ou identificar o perigo, só o número, ou vazio", "lidar": "como evitar, destruir ou remover, se a fonte disser, ou vazio", "niveis": [nível mínimo, nível máximo do grupo, de 1 a 20], "temas": ["chaves dos temas"], ${fonteFmt}}`
+    : arm
+    ? `{"nome": "nome em português", "original": "nome original, como está na fonte", "gatilho": "o que dispara a armadilha", "efeito": "o que acontece, com salvaguardas, CDs e dano", "cd": "CD para perceber e desarmar, só o número, ou vazio", "desarmar": "como desarmar, se a fonte disser, ou vazio", "temas": ["chaves dos temas"], ${fonteFmt}}`
+    : mon
+    ? `{"pt": "nome em português", "en": "nome original, como está na fonte", "cr": "Nível de Desafio só com o número: 0, 1/8, 1/4, 1/2, 1 a 30", "tipo": "Tamanho, tipo e tendência, ex.: Médio Morto-Vivo, Neutro e Mau", "ca": "16", "pv": "45 (6d10+12)", "desl": "9 m, voo 18 m", "ini": "+2 (12), ou vazio", "atr": [FOR, DES, CON, INT, SAB, CAR], "info": [["Salvaguardas", "..."], ["Perícias", "..."], ["Resistências", "..."], ["Imunidades", "..."], ["Sentidos", "..."], ["Idiomas", "..."]], "linhas": ["— Traços —", "Nome do traço. Texto.", "— Ações —", "Ataque Múltiplo. Texto.", "Nome do ataque. Corpo a corpo +5 (1,5 m). Acerto: 8 (1d10+3) Perfurante."], "temas": ["chaves dos temas"], "fonte": {"nome": "", "pagina": "", "certeza": "alta, media ou baixa", "como": "uma frase dizendo como identificou"}${imgFmt}}`
+    : `{"nome": "nome em português", "original": "nome original, como está na fonte", "raridade": "comum, incomum, rara, muitorara, lendaria ou artefato", "categoria": "ex.: Arma (espada longa), Anel, Poção, Item Maravilhoso", "sint": "Exige sintonia (e por quem), ou vazio se não exige", "linhas": ["Nome da propriedade. Texto.", "..."], "usos": quantas vezes por dia o item pode ser usado (cargas que voltam ao amanhecer ou num descanso longo), só o número, 0 se não tiver, "arma": null se o item não for uma arma; se for, {"base": "chave da arma comum em que ela se baseia (${Object.keys(X.armas().lista).join(', ')}) ou custom se não houver", "bonus": bônus mágico no ataque e no dano (0, 1, 2 ou 3), "dado": "dado de dano, ex.: 1d8 (só para custom)", "dano": "tipo de dano em português (só para custom)", "categoria": "simples ou marcial (só para custom)", "distancia": true se for arma à distância, "propriedades": ["propriedades em português, ex.: acuidade, leve, versátil (só para custom)"], "versatil": "dado com duas mãos, se versátil (só para custom)", "alcance": "alcance em pés, ex.: 80/320 (só para custom)"}, "fonte": {"nome": "", "pagina": "", "certeza": "alta, media ou baixa", "como": "uma frase dizendo como identificou"}}`;
+  const oQue = mon ? 'a ficha do monstro' : arm ? 'a descrição da armadilha' : per ? 'a descrição do perigo' : cls ? 'a descrição da classe' : scl ? 'a descrição da subclasse' : tal ? 'a descrição do talento' : 'a descrição do item', ser = mon ? 'a ficha de um monstro' : arm ? 'uma armadilha' : per ? 'um perigo' : cls ? 'uma classe' : scl ? 'uma subclasse' : tal ? 'um talento' : 'um item';
+  const passo3 = cls ? 'Em "caracteristicas", ponha uma entrada para cada característica da tabela da classe, com o nível em que ela é ganha (inclua as que se repetem com nome diferente, mas não a escolha de subclasse nem as Melhorias de Atributo, que a Mesa já trata). Se a característica melhora em níveis mais altos, explique no próprio texto. Em "truques", use 0 se a classe não conhece truques.'
+    : scl ? 'Em "caracteristicas", ponha uma entrada para cada característica da subclasse, com o nível em que ela é ganha. Se a característica melhora em níveis mais altos, explique no próprio texto.'
+    : tal ? 'Em "categoria": origem (talentos de antecedente, nível 1), geral (pré-requisito nível 4), estilo (Estilo de Luta) ou epica (Dádiva Épica, nível 19). Em "atributos", só os que o próprio talento aumenta; se for qualquer um, ponha as seis siglas. Não repita o aumento de atributo nem o pré-requisito no "texto".' : '';
+  return `Você ajuda um mestre de D&D 5ª edição (regras de 2024) a cadastrar ${UM[f.tipo] || UM.monstro} na Mesa de RPG dele.
+
+## Material
+${mat.join('\n')}
+
+## O que fazer
+1. Leia ${oQue} e transcreva todo o conteúdo em português do Brasil, com os termos oficiais do D&D 2024 em português (Classe de Armadura, Pontos de Vida, Vantagem, Ação Bônus, Reação, salvaguarda, Força, Destreza, Constituição, Inteligência, Sabedoria, Carisma, condições e tipos de dano com inicial maiúscula). Converta distâncias para metros (5 pés = 1,5 m).
+2. Não invente nada. Se uma parte estiver ilegível ou cortada, escreva [ilegível] no lugar. Se o material não for ${ser}, devolva os campos vazios e explique em fonte.como.
+3. ${passo3 ? passo3 : per ? 'Em "descricao", diga como o perigo é (aparência, onde fica). Em "efeito", escreva em texto corrido o que acontece (salvaguardas, CDs, dano, condições, duração). Em "cd", ponha só o número da CD para perceber ou identificar o perigo; as outras CDs ficam no efeito. Se a fonte disser como evitar, destruir ou remover (ex.: fogo, luz do sol, frio), explique em "lidar". Em "niveis", ponha a faixa de níveis do grupo para a qual a fonte indica o perigo (se ela disser como escalar para níveis mais altos, vá até 20; se não disser nada, use [1, 20]); se houver tabela de níveis mais altos, inclua os valores dela no efeito.' : arm ? 'Em "efeito", escreva em texto corrido o que acontece (salvaguardas, CDs, dano, condições, duração). Em "cd", ponha só o número da CD para perceber ou desarmar a armadilha; as outras CDs ficam no efeito. Se a fonte disser como desarmar, explique em "desarmar".' : 'Cada linha de "linhas" começa com o nome do traço, ação ou propriedade seguido de ponto. Use linhas de seção como "— Ações —" quando a ficha tiver seções.'}
+4. Fonte: diga de onde o conteúdo foi tirado (livro, suplemento, revista, site ou autor). Use logotipos, rodapé, número de página, marca d'água, o estilo da diagramação, o endereço do link e o seu conhecimento. Dê a página só se ela aparecer no material ou se você tiver certeza. Se não conseguir identificar, use o nome do site do link; sem link, escreva "Homebrew (fonte não identificada)" com certeza baixa. Se o mestre informou a fonte, use a dele.
+${mon || arm || per ? `5. Escolha de 1 a 3 temas de masmorra em que ${mon ? 'esta criatura' : arm ? 'esta armadilha' : 'este perigo'} faz sentido, usando só estas chaves: ${temas}.\n` : ''}${mon && f.imgs.length ? `6. Se algum print mostrar a ilustração da criatura (desenho ou arte), diga em qual print ela está (1 = o primeiro) e a caixa que contém só a ilustração, em frações da largura e da altura da imagem: [esquerda, topo, direita, base], de 0 a 1. Sem ilustração, use "print": 0.\n` : ''}
+## Formato
+Responda somente com um objeto JSON, sem texto antes ou depois:
+${formato}`;
+}
+const crDe = v => { const m = str(v).replace(/^nd\s*/i, '').match(/^(\d+\/\d+|\d+)/); return m && X.CRXP[m[1]] != null ? m[1] : ''; };
+const certeza = v => { const n = norm(v); return n.startsWith('alt') ? 'alta' : n.startsWith('med') ? 'media' : n.startsWith('baix') ? 'baixa' : ''; };
+function fonteDe(r, f){
+  const o = r && typeof r.fonte === 'object' && r.fonte ? r.fonte : {};
+  return {nome:str(o.nome) || str(f.fonte), pagina:str(o.pagina), link:str(f.link), certeza:certeza(o.certeza), como:str(o.como)};
+}
+/* imagem do monstro na revisão: modo recorte (de um print), arquivo, atual (já salva) ou nenhuma */
+function imgInicial(r, f){
+  const im = r && r.imagem && typeof r.imagem === 'object' ? r.imagem : null, n = parseInt(im && im.print, 10);
+  const cx = im && Array.isArray(im.caixa) && im.caixa.length === 4 && im.caixa.every(v => Number.isFinite(+v)) ? im.caixa.map(Number) : null;
+  if (f.imgs.length && n >= 1 && n <= f.imgs.length && cx && cx[2] > cx[0] && cx[3] > cx[1]){
+    const m = .02; /* folga para não cortar a borda da arte */
+    return {modo:'recorte', i:n - 1, caixa:[Math.max(0, cx[0] - m), Math.max(0, cx[1] - m), Math.min(1, cx[2] + m), Math.min(1, cx[3] + m)], achou:true, jogadores:false, arquivo:null};
+  }
+  return {modo:'nenhuma', i:0, caixa:[0, 0, 1, 1], achou:false, jogadores:false, arquivo:null};
+}
+function revDe(r, f){
+  r = r && typeof r === 'object' ? r : {};
+  const sigla = L => ATR.filter(a => arr(L).map(v => str(v).toUpperCase()).includes(a));
+  const feitas = L => featTxt(arr(L).filter(x => Array.isArray(x) && parseInt(x[0], 10) >= 1 && str(x[1])).map(x => [parseInt(x[0], 10), str(x[1]), str(x[2])]));
+  if (f.tipo === 'classe'){
+    const mt = norm(r.magia && r.magia.tipo), tipo = mt.startsWith('tot') || mt.startsWith('comp') ? 'total' : mt.startsWith('mei') ? 'meia' : mt.startsWith('pac') ? 'pacto' : '';
+    const ab = str(r.magia && r.magia.atributo).toUpperCase(), tr = arr(r.truques).map(v => parseInt(v, 10) || 0);
+    return {tipo:'classe', nome:str(r.nome), original:str(r.original), dado:[6, 8, 10, 12].includes(+r.dado) ? String(+r.dado) : '', saves:sigla(r.saves).slice(0, 2),
+      pericias:[...new Set(arr(r.pericias).map(periciaDe).filter(Boolean))], nPericias:str(r.nPericias).match(/^\d$/) ? str(r.nPericias) : '2',
+      armaduras:str(r.armaduras), armas:/marcia/i.test(str(r.armas)) ? 'sm' : 's', magia:tipo, magiaAb:ATR.includes(ab) ? ab : '',
+      truques:tr.length === 3 && tr.some(Boolean) ? tr.join('/') : '', featsTxt:feitas(r.caracteristicas), fonte:fonteDe(r, f)};
+  }
+  if (f.tipo === 'subclasse') return {tipo:'subclasse', nome:str(r.nome), original:str(r.original), classe:classeDe(r.classe), featsTxt:feitas(r.caracteristicas), fonte:fonteDe(r, f)};
+  if (f.tipo === 'talento'){
+    const c = norm(r.categoria), p = r.prereq && typeof r.prereq === 'object' ? r.prereq : {};
+    return {tipo:'talento', nome:str(r.nome), original:str(r.original), categoria:c.startsWith('orig') ? 'origem' : c.startsWith('est') ? 'estilo' : c.startsWith('ep') ? 'epica' : 'geral',
+      atributos:sigla(r.atributos), reqAtr:sigla(p.atributos), reqMin:parseInt(p.minimo, 10) >= 1 ? String(parseInt(p.minimo, 10)) : '13', reqMagia:!!p.conjurador, reqOutro:str(p.outro),
+      repetivel:!!r.repetivel, texto:str(r.texto), fonte:fonteDe(r, f)};
+  }
+  if (f.tipo === 'armadilha'){
+    const cd = str(r.cd).match(/\d{1,2}/);
+    return {tipo:'armadilha', nome:str(r.nome), original:str(r.original), gatilho:str(r.gatilho), efeito:str(r.efeito), cd:cd ? cd[0] : '', desarmar:str(r.desarmar),
+      temas:arr(r.temas).map(str).filter(t => X.temas()[t]).slice(0, 4), soSalas:!!f.soSalas, fonte:fonteDe(r, f)};
+  }
+  if (f.tipo === 'perigo'){
+    const cd = str(r.cd).match(/\d{1,2}/);
+    const nv = arr(r.niveis).map(v => parseInt(v, 10)).filter(n => n >= 1 && n <= 20);
+    return {tipo:'perigo', nome:str(r.nome), original:str(r.original), descricao:str(r.descricao), efeito:str(r.efeito), cd:cd ? cd[0] : '', lidar:str(r.lidar),
+      nivelMin:nv.length === 2 ? String(Math.min(...nv)) : '', nivelMax:nv.length === 2 ? String(Math.max(...nv)) : '',
+      temas:arr(r.temas).map(str).filter(t => X.temas()[t]).slice(0, 4), soSalas:!!f.soSalas, fonte:fonteDe(r, f)};
+  }
+  if (f.tipo === 'monstro'){
+    const atr = arr(r.atr).length === 6 ? arr(r.atr).map(v => str(v)) : ['', '', '', '', '', ''];
+    const temas = arr(r.temas).map(str).filter(t => X.temas()[t]).slice(0, 4);
+    return {tipo:'monstro', pt:str(r.pt), en:str(r.en), cr:crDe(r.cr), soChefe:!!f.soChefe, temas,
+      ficha:{tipo:str(r.tipo), ca:str(r.ca), pv:str(r.pv), desl:str(r.desl), ini:str(r.ini), atr,
+        infoTxt:arr(r.info).filter(x => Array.isArray(x) && str(x[0]) && str(x[1])).map(x => str(x[0]) + ': ' + str(x[1])).join('\n'),
+        linhasTxt:arr(r.linhas).map(str).filter(Boolean).join('\n')},
+      fonte:fonteDe(r, f), img:imgInicial(r, f)};
+  }
+  let rar = norm(r.raridade).replace(/\s+/g, ''), tes = true;
+  if (rar.startsWith('artef')){ rar = 'lendaria'; tes = false; }
+  rar = rar.startsWith('muito') ? 'muitorara' : rar.startsWith('lend') ? 'lendaria' : rar.startsWith('rar') ? 'rara' : rar.startsWith('incom') ? 'incomum' : rar.startsWith('com') ? 'comum' : '';
+  return {tipo:'item', nome:str(r.nome), original:str(r.original), raridade:rar, categoria:str(r.categoria), sint:str(r.sint),
+    linhasTxt:arr(r.linhas).map(str).filter(Boolean).join('\n'), tesouro:tes, fonte:fonteDe(r, f), arma:armaLida(r), usos:String(Math.max(0, Math.min(20, Math.floor(+r.usos || 0))))};
+}
+/* arma do item lido: base pela chave, ou pelo nome da arma na categoria ("Arma (espada longa)"); bônus do campo ou do nome (+1) */
+function armaLida(r){
+  const A = r.arma && typeof r.arma === 'object' ? r.arma : null, AX = X.armas(), cat = norm(r.categoria);
+  let base = A && AX.lista[str(A.base)] ? str(A.base) : '';
+  const custom = !!(A && norm(A.base) === 'custom' && str(A.dado));
+  if (!base && !custom && (A || cat.startsWith('arma'))){ const hit = Object.entries(AX.lista).sort((a, b) => b[1].length - a[1].length).find(([, n]) => cat.includes(norm(n))); if (hit) base = hit[0]; }
+  const on = !!(base || (A && str(A.dado)));
+  const bn = A && +A.bonus ? +A.bonus : +((/[+]([123])\b/.exec(str(r.nome) + ' ' + str(r.categoria)) || [])[1] || 0);
+  return armaRev(on ? {base:base || 'custom', bonus:bn, dado:str(A && A.dado), dano:(AX.danos.find(d => norm(d) === norm(A && A.dano)) || 'cortante'),
+    cat:/simples/.test(norm(A && A.categoria)) ? 's' : 'm', dist:!!(A && A.distancia), props:arr(A && A.propriedades).map(x => norm(x)).filter(Boolean), vers:str(A && A.versatil), alc:str(A && A.alcance)} : null);
+}
+const armaRev = a => ({on:!!a, base:a ? a.base : 'espada_longa', bonus:String(a ? a.bonus || 0 : 0), dado:a && a.dado || '', dano:a && a.dano || 'cortante', cat:a && a.cat || 'm', dist:!!(a && a.dist), props:arr(a && a.props).join(', '), vers:a && a.vers || '', alc:a && a.alc || ''});
+async function ler(){
+  const f = S.form;
+  if (!S.sample || S.ger) return;
+  if (!f.imgs.length && !str(f.texto) && !str(f.link)){ S.erro = 'Mande pelo menos um print, o texto da ficha ou o link.'; render(); return; }
+  if (f.imgs.length && !(S.lim && S.lim.images)){ S.erro = ERROS.images_unavailable; render(); return; }
+  const ctl = new AbortController();
+  S.erro = ''; S.ger = {chars:0, ctl}; render();
+  try {
+    const op = {modelTier:'default', cache:false, signal:ctl.signal,
+      onText:({text}) => { if (S.ger){ S.ger.chars = text.length; const el = $('#hb-chars'); if (el) el.textContent = fmt(text.length) + ' caracteres recebidos'; } }};
+    if (f.imgs.length) op.images = f.imgs.map(i => i.blob);
+    const r = await S.sample.json(prompt(f), op);
+    S.rev = revDe(r, f); S.tela = 'revisar';
+    if (!S.rev.fonte.nome) S.rev.fonte.nome = str(f.link) ? siteDe(f.link) : 'Homebrew (fonte não identificada)';
+  } catch (e){
+    S.erro = msgErro(e);
+    if (e && e.code === 'not_granted') S.negado = true;
+  }
+  S.ger = null; render(); window.scrollTo(0, 0);
+}
+const siteDe = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+
+/* ---------- prints ---------- */
+async function miniatura(blob){
+  const bmp = await createImageBitmap(blob);
+  const k = Math.min(1, 220 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); if (bmp.close) bmp.close();
+  return c.toDataURL('image/jpeg', .8);
+}
+async function addImgs(files){
+  const tipos = S.lim && S.lim.images && arr(S.lim.images.mediaTypes).length ? S.lim.images.mediaTypes : ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+  const max = S.lim && S.lim.images && S.lim.images.maxCount ? S.lim.images.maxCount : 5;
+  const ruins = [];
+  for (const file of Array.from(files || [])){
+    if (!file || !String(file.type).startsWith('image/')) continue;
+    if (!tipos.includes(file.type)){ ruins.push(file.name || file.type); continue; }
+    if (S.form.imgs.length >= max){ S.erro = 'Cabem até ' + max + ' prints por leitura. Os outros ficaram de fora.'; break; }
+    let mini = ''; try { mini = await miniatura(file); } catch { ruins.push(file.name || 'imagem'); continue; }
+    S.form.imgs.push({id:Math.random().toString(36).slice(2), blob:file, mini, nome:file.name || 'print colado'});
+  }
+  if (ruins.length) S.erro = 'Não consegui usar: ' + ruins.map(h).join(', ') + '. Use PNG, JPG ou WebP (fotos HEIC do iPhone: tire um print da tela).';
+  render();
+}
+
+/* ---------- revisão: validar e salvar ---------- */
+const linhas = t => String(t || '').split('\n').map(s => s.trim()).filter(Boolean);
+function montar(r){
+  const fonte = {nome:str(r.fonte.nome), pagina:str(r.fonte.pagina), link:str(r.fonte.link), certeza:r.fonte.certeza || '', como:str(r.fonte.como)};
+  if (!fonte.nome) return {erro:'Diga de onde veio o conteúdo (campo Fonte). Se foi você que criou, escreva "Criação do mestre".'};
+  if (fonte.link && !/^https?:\/\//i.test(fonte.link)) return {erro:'O link precisa começar com http:// ou https://.'};
+  const feitas = (t, oQue) => { const {fs, ruins} = featLinhas(t); return ruins.length ? {erro:'Nas características, cada linha começa com o nível, assim: "3 · Nome. O que faz." Confira: ' + h(ruins[0].slice(0, 80))} : !fs.length ? {erro:'Escreva pelo menos uma característica d' + oQue + '.'} : {fs}; };
+  if (r.tipo === 'classe'){
+    const nome = str(r.nome);
+    if (!nome) return {erro:'Dê um nome à classe.'};
+    if (!r.dado) return {erro:'Escolha o dado de vida da classe.'};
+    if (r.saves.length !== 2) return {erro:'Marque os dois atributos de salvaguarda da classe.'};
+    if (!/^\d$/.test(str(r.nPericias))) return {erro:'Diga quantas perícias a classe escolhe (0 a 8).'};
+    if (r.magia && !r.magiaAb) return {erro:'Escolha o atributo de conjuração da classe.'};
+    const tr = str(r.truques) ? str(r.truques).split(/[\/,; ]+/).filter(Boolean).map(Number) : [];
+    if (tr.length && !(tr.length === 3 && tr.every(n => Number.isInteger(n) && n >= 0 && n <= 10))) return {erro:'Truques: escreva três números, nos níveis 1, 4 e 10 (ex.: 2/3/4), ou deixe vazio.'};
+    const ft = feitas(r.featsTxt, 'a classe'); if (ft.erro) return ft;
+    if (X.conflito('classe', [nome], r.id)) return {erro:'Já existe uma classe chamada "' + h(nome) + '" na Mesa. Mude o nome.'};
+    return {doc:{tipo:'classe', nome, original:str(r.original), dado:+r.dado, saves:r.saves, pericias:r.pericias, nPericias:+r.nPericias, armaduras:str(r.armaduras), armas:r.armas === 'sm' ? 'sm' : 's',
+      magia:r.magia ? {tipo:r.magia, ab:r.magiaAb} : null, truques:tr.length ? tr : null, caracteristicas:ft.fs, fonte}};
+  }
+  if (r.tipo === 'subclasse'){
+    const nome = str(r.nome);
+    if (!nome) return {erro:'Dê um nome à subclasse.'};
+    if (!r.classe || !CLASSES[r.classe] || CLASSES[r.classe] === HB_CLS_VAZIA) return {erro:'Escolha a classe da subclasse.'};
+    const ft = feitas(r.featsTxt, 'a subclasse'); if (ft.erro) return ft;
+    if (X.conflito('subclasse', [nome], r.id)) return {erro:'Já existe uma subclasse chamada "' + h(nome) + '" na Mesa. Mude o nome.'};
+    return {doc:{tipo:'subclasse', nome, original:str(r.original), classe:r.classe, caracteristicas:ft.fs, fonte}};
+  }
+  if (r.tipo === 'talento'){
+    const nome = str(r.nome), min = str(r.reqMin);
+    if (!nome) return {erro:'Dê um nome ao talento.'};
+    if (!str(r.texto)) return {erro:'Escreva o que o talento faz.'};
+    if (r.reqAtr.length && !(/^\d{1,2}$/.test(min) && +min >= 1 && +min <= 30)) return {erro:'O valor mínimo do atributo precisa ser um número de 1 a 30.'};
+    if (X.conflito('talento', [nome, str(r.original)].filter(Boolean), r.id)) return {erro:'Já existe um talento chamado "' + h(nome) + '"' + (str(r.original) ? ' ou "' + h(r.original) + '"' : '') + ' na Mesa. Mude o nome.'};
+    return {doc:{tipo:'talento', nome, original:str(r.original), categoria:r.categoria, atributos:r.atributos, reqAtr:r.reqAtr, reqMin:r.reqAtr.length ? +min : null, reqMagia:!!r.reqMagia, reqOutro:str(r.reqOutro),
+      repetivel:!!r.repetivel, texto:str(r.texto), fonte}};
+  }
+  if (r.tipo === 'armadilha'){
+    const nome = str(r.nome), cd = str(r.cd);
+    if (!nome) return {erro:'Dê um nome à armadilha.'};
+    if (!str(r.efeito)) return {erro:'Escreva o efeito da armadilha (o que acontece quando ela dispara).'};
+    if (cd && !(/^\d{1,2}$/.test(cd) && +cd >= 1 && +cd <= 30)) return {erro:'A CD precisa ser um número de 1 a 30, ou fique vazia (aí a Mesa usa a CD do nível do grupo).'};
+    if (!r.temas.length) return {erro:'Escolha pelo menos um tema de masmorra.'};
+    if (X.conflito('armadilha', [nome], r.id)) return {erro:'Já existe uma armadilha chamada "' + h(nome) + '" na Mesa. Mude o nome.'};
+    return {doc:{tipo:'armadilha', nome, original:str(r.original), gatilho:str(r.gatilho), efeito:str(r.efeito), cd, desarmar:str(r.desarmar), temas:r.temas, soSalas:!!r.soSalas, fonte}};
+  }
+  if (r.tipo === 'perigo'){
+    const nome = str(r.nome), cd = str(r.cd);
+    if (!nome) return {erro:'Dê um nome ao perigo.'};
+    if (!str(r.efeito)) return {erro:'Escreva o efeito do perigo (o que acontece com quem entra em contato).'};
+    if (cd && !(/^\d{1,2}$/.test(cd) && +cd >= 1 && +cd <= 30)) return {erro:'A CD precisa ser um número de 1 a 30, ou fique vazia (aí a Mesa usa a CD do nível do grupo).'};
+    const nMin = str(r.nivelMin), nMax = str(r.nivelMax), okN = v => !v || (/^\d{1,2}$/.test(v) && +v >= 1 && +v <= 20);
+    if (!okN(nMin) || !okN(nMax)) return {erro:'Os níveis precisam ser números de 1 a 20 (ou fiquem vazios: de 1 até 20).'};
+    if ((+nMin || 1) > (+nMax || 20)) return {erro:'O nível mínimo não pode ser maior que o máximo.'};
+    if (!r.temas.length) return {erro:'Escolha pelo menos um tema de masmorra.'};
+    if (X.conflito('perigo', [nome], r.id)) return {erro:'Já existe um perigo chamado "' + h(nome) + '" no catálogo. Mude o nome.'};
+    return {doc:{tipo:'perigo', nome, original:str(r.original), descricao:str(r.descricao), efeito:str(r.efeito), cd, lidar:str(r.lidar), nivelMin:nMin ? +nMin : 1, nivelMax:nMax ? +nMax : 20, temas:r.temas, soSalas:!!r.soSalas, fonte}};
+  }
+  if (r.tipo === 'monstro'){
+    const pt = str(r.pt), en = str(r.en) || pt;
+    if (!pt) return {erro:'Dê um nome em português ao monstro.'};
+    if (X.CRXP[r.cr] == null) return {erro:'Escolha o Nível de Desafio (ND).'};
+    if (!r.temas.length) return {erro:'Escolha pelo menos um tema de masmorra' + (r.soChefe ? ' (o monstro só vai ser chefe nas masmorras desses temas).' : '.')};
+    const a = r.ficha.atr.map(str), algum = a.some(Boolean);
+    if (algum && !a.every(v => /^\d{1,2}$/.test(v))) return {erro:'Preencha os seis atributos com números (ex.: 14) ou deixe todos vazios.'};
+    if (X.conflito('monstro', [pt, en], r.id)) return {erro:'Já existe um monstro com o nome "' + h(pt) + '" ou "' + h(en) + '" na Mesa. Mude o nome.'};
+    const info = linhas(r.ficha.infoTxt).map(l => { const i = l.indexOf(':'); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : ['Outros', l]; });
+    return {doc:{tipo:'monstro', pt, en, cr:r.cr, soChefe:!!r.soChefe, temas:r.temas,
+      ficha:{tipo:str(r.ficha.tipo), ca:str(r.ficha.ca), pv:str(r.ficha.pv), desl:str(r.ficha.desl), ini:str(r.ficha.ini), atr:algum ? a.map(Number) : null, info, linhas:linhas(r.ficha.linhasTxt)}, fonte}};
+  }
+  const nome = str(r.nome);
+  if (!nome) return {erro:'Dê um nome ao item.'};
+  if (!RARS[r.raridade]) return {erro:'Escolha a raridade do item.'};
+  if (!linhas(r.linhasTxt).length) return {erro:'Escreva o que o item faz.'};
+  if (X.conflito('item', [nome], r.id)) return {erro:'Já existe um item chamado "' + h(nome) + '" na Mesa. Mude o nome.'};
+  const usos = Math.floor(+r.usos || 0); if (!(usos >= 0 && usos <= 20)) return {erro:'Usos por dia: use um número de 0 a 20.'};
+  let arma = null; const A = r.arma || {};
+  if (A.on){ const AX = X.armas(), bonus = Math.max(0, Math.min(3, Math.floor(+A.bonus || 0)));
+    if (A.base !== 'custom'){ if (!AX.lista[A.base]) return {erro:'Escolha a arma base.'}; arma = {base:A.base, bonus}; }
+    else { const dado = str(A.dado), vers = str(A.vers);
+      if (!/^(\d+d\d+|\d+)$/.test(dado)) return {erro:'Dado de dano da arma inválido (use o formato 1d8).'};
+      if (vers && !/^\d+d\d+$/.test(vers)) return {erro:'Dado com 2 mãos inválido (use o formato 1d10).'};
+      arma = {base:'custom', bonus, dado, dano:AX.danos.includes(A.dano) ? A.dano : 'cortante', cat:A.cat === 's' ? 's' : 'm', dist:!!A.dist,
+        props:str(A.props).split(',').map(x => x.trim().toLowerCase()).filter(Boolean).slice(0, 8), vers, alc:str(A.alc).slice(0, 20)}; } }
+  return {doc:{tipo:'item', nome, original:str(r.original), raridade:r.raridade, categoria:str(r.categoria), sint:str(r.sint), linhas:linhas(r.linhasTxt), tesouro:!!r.tesouro, usos, arma, fonte}};
+}
+async function salvar(){
+  const r = S.rev; if (!r || S.salvando) return;
+  const m = montar(r); if (m.erro){ S.erro = m.erro; render(); return; }
+  const antigo = r.id && S.lista[r.id];
+  const id = r.id || ({item:'i-', armadilha:'a-', perigo:'p-', classe:'c-', subclasse:'s-', talento:'t-'}[r.tipo] || 'm-') + slug(nomeDe(m.doc)) + '-' + Math.random().toString(36).slice(2, 6);
+  const doc = {...m.doc, autor:(antigo && antigo.autor) || M.myId() || '', criado:(antigo && antigo.criado) || Date.now(), atualizado:Date.now()};
+  S.salvando = true; S.erro = ''; render();
+  try {
+    await salvarDoc(id, doc);
+    const avisoImg = doc.tipo === 'monstro' ? await gravarImg(r, antigo, doc) : '';
+    const nome = nomeDe(doc), temasTxt = () => arr(doc.temas).map(t => (X.temas()[t] || {}).nome || t).join(', ');
+    const fem = doc.tipo === 'armadilha' || doc.tipo === 'classe' || doc.tipo === 'subclasse';
+    S.msg = h(nome) + (antigo ? (fem ? ' foi atualizada.' : ' foi atualizado.') : ' entrou no catálogo.') + ' ' + (REGRA_T[doc.tipo]
+      ? (doc.tipo === 'classe' ? 'Ela já aparece na lista de classes ao criar uma ficha.' : doc.tipo === 'subclasse' ? 'Ela já aparece na escolha de subclasse (nível 3) de ' + h(classeNome(doc.classe)) + '.' : 'Ele já aparece na escolha de talentos das fichas' + (doc.categoria === 'origem' ? '' : ' (na subida de nível)') + '.')
+        + (!antigo ? '' : doc.tipo === 'classe' ? ' As fichas desta classe já pegam a mudança.' : antigo.nome !== doc.nome ? ' Atenção: as fichas que usavam o nome antigo ("' + h(antigo.nome) + '") deixam de reconhecer ' + (doc.tipo === 'talento' ? 'o talento' : 'a subclasse') + '; troque o nome nelas.' : ' As fichas que usam este nome já pegam a mudança.')
+      : doc.tipo === 'armadilha' || doc.tipo === 'perigo'
+      ? (doc.tipo === 'perigo' ? 'Ele' : 'Ela') + ' já pode aparecer ' + (doc.soSalas ? 'nas salas' : 'nas salas e nos corredores') + ' das masmorras novas de ' + temasTxt() + (doc.tipo === 'perigo' && niveisTxt(doc) !== 'qualquer nível' ? ', para grupos de ' + niveisTxt(doc) : '') + '.'
+      : doc.tipo === 'monstro'
+      ? (doc.soChefe ? 'Ele só aparece como chefe, nas masmorras novas de ' : 'Ele já pode aparecer nas masmorras novas de ') + doc.temas.map(t => (X.temas()[t] || {}).nome || t).join(', ') + '.'
+      : (doc.tesouro ? 'Ele já pode aparecer nos tesouros das masmorras novas (itens ' + RAR_PL[doc.raridade] + ').' : 'Ele fica só no catálogo, fora dos tesouros sorteados.')) + avisoImg;
+    S.rev = null; S.form = formVazio(); S.tela = 'catalogo'; S.aberto = id;
+  } catch (e){ S.erro = 'Não foi possível salvar (' + h((e && (e.code || e.message)) || 'erro') + ').'; }
+  S.salvando = false; render(); window.scrollTo(0, 0);
+}
+/* grava a imagem escolhida na revisão (depois do monstro salvo); devolve um aviso se falhar */
+async function gravarImg(r, antigo, doc){
+  const I = X.img, im = r.img; if (!im || !I.pode()) return '';
+  const enVelho = antigo && antigo.tipo === 'monstro' ? (antigo.en || antigo.pt) : null, en = doc.en;
+  try {
+    if (enVelho && enVelho !== en && I.de(enVelho)) await I.mover(enVelho, en);
+    if (im.modo === 'recorte'){ const p = S.form.imgs[im.i]; if (p) await I.salvar(en, await I.recortar(p.blob, im.caixa), im.jogadores); }
+    else if (im.modo === 'arquivo'){ if (im.arquivo) await I.salvar(en, await I.recortar(im.arquivo, null), im.jogadores); }
+    else if (im.modo === 'atual'){ const a = I.de(en); if (a && a.jogadores !== !!im.jogadores) await I.jogadores(en, im.jogadores); }
+    else if (I.de(en)) await I.remover(en);
+    return '';
+  } catch (e){ return ' A imagem não foi salva: ' + I.erro(e); }
+}
+function editar(id){
+  const x = S.lista[id]; if (!x) return;
+  if (x.tipo === 'monstro'){ const f = x.ficha || {};
+    S.rev = {id, tipo:'monstro', pt:x.pt || '', en:x.en || '', cr:x.cr || '', soChefe:!!x.soChefe, temas:arr(x.temas).slice(),
+      ficha:{tipo:f.tipo || '', ca:f.ca || '', pv:f.pv || '', desl:f.desl || '', ini:f.ini || '', atr:arr(f.atr).length === 6 ? f.atr.map(String) : ['', '', '', '', '', ''],
+        infoTxt:arr(f.info).map(i => i[0] + ': ' + i[1]).join('\n'), linhasTxt:arr(f.linhas).join('\n')}, fonte:{...(x.fonte || {})}};
+    const a = X.img.de(x.en || x.pt);
+    S.rev.img = {modo:a ? 'atual' : 'nenhuma', i:0, caixa:[0, 0, 1, 1], achou:false, jogadores:!!(a && a.jogadores), arquivo:null};
+  } else if (x.tipo === 'armadilha') S.rev = {id, tipo:'armadilha', nome:x.nome || '', original:x.original || '', gatilho:x.gatilho || '', efeito:x.efeito || '', cd:str(x.cd), desarmar:x.desarmar || '', temas:arr(x.temas).slice(), soSalas:!!x.soSalas, fonte:{...(x.fonte || {})}};
+  else if (x.tipo === 'classe') S.rev = {id, tipo:'classe', nome:x.nome || '', original:x.original || '', dado:x.dado ? String(x.dado) : '', saves:arr(x.saves).slice(), pericias:arr(x.pericias).slice(),
+    nPericias:str(x.nPericias) || '2', armaduras:x.armaduras || '', armas:x.armas === 'sm' ? 'sm' : 's', magia:x.magia ? x.magia.tipo : '', magiaAb:x.magia ? x.magia.ab : '',
+    truques:arr(x.truques).length === 3 ? x.truques.join('/') : '', featsTxt:featTxt(x.caracteristicas), fonte:{...(x.fonte || {})}};
+  else if (x.tipo === 'subclasse') S.rev = {id, tipo:'subclasse', nome:x.nome || '', original:x.original || '', classe:x.classe || '', featsTxt:featTxt(x.caracteristicas), fonte:{...(x.fonte || {})}};
+  else if (x.tipo === 'talento') S.rev = {id, tipo:'talento', nome:x.nome || '', original:x.original || '', categoria:x.categoria || 'geral', atributos:arr(x.atributos).slice(), reqAtr:arr(x.reqAtr).slice(),
+    reqMin:x.reqMin ? String(x.reqMin) : '13', reqMagia:!!x.reqMagia, reqOutro:x.reqOutro || '', repetivel:!!x.repetivel, texto:x.texto || '', fonte:{...(x.fonte || {})}};
+  else if (x.tipo === 'perigo') S.rev = {id, tipo:'perigo', nome:x.nome || '', original:x.original || '', descricao:x.descricao || '', efeito:x.efeito || '', cd:str(x.cd), lidar:x.lidar || '', nivelMin:str(x.nivelMin), nivelMax:str(x.nivelMax), temas:arr(x.temas).slice(), soSalas:!!x.soSalas, fonte:{...(x.fonte || {})}};
+  else S.rev = {id, tipo:'item', nome:x.nome || '', original:x.original || '', raridade:x.raridade || '', categoria:x.categoria || '', sint:x.sint || '', linhasTxt:arr(x.linhas).join('\n'), tesouro:x.tesouro !== false, usos:String(x.usos || 0), arma:armaRev(x.arma), fonte:{...(x.fonte || {})}};
+  S.rev.fonte = {nome:'', pagina:'', link:'', certeza:'', como:'', ...S.rev.fonte};
+  S.tela = 'revisar'; S.erro = ''; S.msg = ''; render(); window.scrollTo(0, 0);
+}
+function manual(){
+  const f = S.form;
+  S.rev = revDe({}, f); S.rev.fonte.nome = str(f.fonte) || (str(f.link) ? siteDe(f.link) : '');
+  S.tela = 'revisar'; S.erro = ''; render(); window.scrollTo(0, 0);
+}
+
+/* ---------- telas ---------- */
+const fonteHtml = f => { f = f || {}; const t = h(X.fonteTxt(f)); return f.link ? `<a href="${h(f.link)}" target="_blank" rel="noopener noreferrer">${t} ↗</a>` : t; };
+const featsHtml = L => arr(L).map(f => `<p><b>Nível ${h(f[0])} · ${h(f[1])}.</b> ${h(f[2])}</p>`).join('');
+const linhasTxtHtml = t => String(t || '').split('\n').filter(s => s.trim()).map(l => `<p>${h(l)}</p>`).join('');
+function fichaHtml(x){
+  const orig = x.original && x.original !== x.nome ? `<p class="muted small">${h(x.original)}</p>` : '';
+  if (x.tipo === 'classe'){
+    const pr = arr(x.pericias).map(k => SKILL_NOME[k] || k);
+    return `<div class="ficha">${orig}
+    <p><b>Dado de vida</b> d${h(x.dado)} · <b>Salvaguardas</b> ${arr(x.saves).map(a => AB_NOME[a] || a).join(' e ')}</p>
+    <p><b>Perícias.</b> Escolha ${h(x.nPericias)} entre ${pr.length ? h(pr.join(', ')) : 'todas'}.</p>
+    <p><b>Armaduras.</b> ${h(x.armaduras || 'Nenhuma')} · <b>Armas.</b> ${x.armas === 'sm' ? 'Simples e marciais' : 'Simples'}</p>
+    <p><b>Magia.</b> ${x.magia ? h(MAGIA_T[x.magia.tipo]) + ', com ' + h(AB_NOME[x.magia.ab]) + (arr(x.truques).length === 3 ? ' · truques ' + x.truques.join('/') + ' (níveis 1, 4 e 10)' : '') : 'Não conjura.'}</p>
+    <h5>Características</h5>${featsHtml(x.caracteristicas)}</div>`;
+  }
+  if (x.tipo === 'subclasse') return `<div class="ficha">${orig}<p><b>Classe.</b> ${h(classeNome(x.classe))}</p><h5>Características</h5>${featsHtml(x.caracteristicas)}</div>`;
+  if (x.tipo === 'talento'){
+    const pre = [x.categoria === 'geral' ? 'nível 4+' : x.categoria === 'epica' ? 'nível 19+' : '', arr(x.reqAtr).length ? x.reqAtr.map(a => AB_NOME[a]).join(' ou ') + ' ' + x.reqMin + '+' : '', x.reqMagia ? 'conjuração ou Magia de Pacto' : '', x.reqOutro].filter(Boolean);
+    return `<div class="ficha">${orig}<p class="muted small">${h(CAT_T[x.categoria] || '')}${x.repetivel ? ' · pode ser escolhido mais de uma vez' : ''}</p>
+    ${pre.length ? `<p><b>Pré-requisito.</b> ${h(pre.join(', '))}</p>` : ''}${arr(x.atributos).length ? `<p><b>Aumento de atributo.</b> +1 em ${x.atributos.length === 6 ? 'um atributo à escolha' : h(x.atributos.map(a => AB_NOME[a]).join(' ou '))}</p>` : ''}
+    ${linhasTxtHtml(x.texto)}</div>`;
+  }
+  if (x.tipo === 'armadilha') return `<div class="ficha">${x.original && x.original !== x.nome ? `<p class="muted small">${h(x.original)}</p>` : ''}
+    <p><b>Gatilho.</b> ${h(x.gatilho || 'A critério do mestre.')}</p>
+    <p><b>Perceber e desarmar.</b> ${x.cd ? 'CD ' + h(x.cd) : 'CD da faixa de nível do grupo'}${x.desarmar ? '. ' + h(x.desarmar) : ''}</p>
+    <p><b>Efeito.</b> ${h(x.efeito)}</p></div>`;
+  if (x.tipo === 'perigo') return `<div class="ficha">${x.original && x.original !== x.nome ? `<p class="muted small">${h(x.original)}</p>` : ''}
+    ${x.descricao ? `<p><b>Como é.</b> ${h(x.descricao)}</p>` : ''}
+    <p><b>Perceber.</b> ${x.cd ? 'CD ' + h(x.cd) : 'CD da faixa de nível do grupo'}</p>
+    <p><b>Níveis.</b> ${niveisTxt(x)}</p>
+    <p><b>Efeito.</b> ${h(x.efeito)}</p>${x.lidar ? `<p><b>Como lidar.</b> ${h(x.lidar)}</p>` : ''}</div>`;
+  if (x.tipo === 'item') return `<div class="ficha">${x.categoria || x.sint ? `<p class="muted small">${h([x.categoria, x.sint || 'Não exige sintonia'].filter(Boolean).join(' · '))}</p>` : ''}${+x.usos ? `<p class="small"><b>Usos por dia:</b> ${+x.usos} (o descanso longo recarrega)</p>` : ''}${x.arma && X.armas().txt(x.arma) ? `<p class="small"><b>Arma na ficha:</b> ${h(X.armas().txt(x.arma))}</p>` : ''}${arr(x.linhas).map(linhaHtml).join('')}</div>`;
+  const f = x.ficha || {}, im = X.img.de(x.en || x.pt);
+  const kv = [['CA', f.ca], ['PV', f.pv], ['Deslocamento', f.desl], ['Iniciativa', f.ini]].filter(([, v]) => str(v));
+  return `<div class="ficha">${im ? `<img class="hb-img" src="${h(im.src)}" alt="Imagem de ${h(x.pt)}"><p class="small muted">${im.jogadores ? 'Os jogadores veem esta imagem.' : 'Só o mestre vê esta imagem.'}</p>` : ''}${f.tipo ? `<p class="muted small">${h(f.tipo)}</p>` : ''}
+    ${kv.length ? `<p>${kv.map(([k, v]) => `<b>${k}</b> ${h(v)}`).join(' · ')}</p>` : ''}
+    ${arr(f.atr).length === 6 ? `<div class="attrs">${f.atr.map((v, i) => `<div><b>${ATR[i]}</b>${h(v)} (${mod(+v)})</div>`).join('')}</div>` : ''}
+    ${arr(f.info).map(([k, v]) => `<p><b>${h(k)}.</b> ${h(v)}</p>`).join('')}
+    ${arr(f.linhas).map(linhaHtml).join('')}</div>`;
+}
+const niveisTxt = x => { const a = +x.nivelMin || 1, b = +x.nivelMax || 20; return a === 1 && b === 20 ? 'qualquer nível' : a === b ? 'nível ' + a : 'níveis ' + a + ' a ' + b; };
+const linhaHtml = l => { l = String(l); if (/^—.*—$/.test(l.trim())) return `<h5>${h(l.replace(/—/g, '').trim())}</h5>`; const i = l.indexOf('. '); return i > 0 && i < 70 ? `<p><b>${h(l.slice(0, i + 1))}</b> ${h(l.slice(i + 2))}</p>` : `<p>${h(l)}</p>`; };
+const sub = n => `<div class="subnav" role="group" aria-label="Homebrew">${[['catalogo', 'Catálogo' + (n ? ' (' + n + ')' : '')], ['novo', 'Adicionar']].map(([k, l]) => { const on = S.tela === k || (k === 'novo' && S.tela === 'revisar'); return `<button class="${on ? 'on' : ''}" data-act="hb-${k}" ${on ? 'aria-current="page"' : ''}>${h(l)}</button>`; }).join('')}</div>`;
+function catalogo(){
+  const todos = Object.values(S.lista).sort((a, b) => ((ORDEM[a.tipo] ?? 9) - (ORDEM[b.tipo] ?? 9)) || String(nomeDe(a) || '').localeCompare(String(nomeDe(b) || ''), 'pt'));
+  const nM = todos.filter(x => x.tipo === 'monstro').length, nI = todos.filter(x => x.tipo === 'item').length, nA = todos.filter(x => x.tipo === 'armadilha').length, nP = todos.filter(x => x.tipo === 'perigo').length;
+  const nC = todos.filter(x => x.tipo === 'classe').length, nS = todos.filter(x => x.tipo === 'subclasse').length, nT = todos.filter(x => x.tipo === 'talento').length;
+  const FT = {monstros:'monstro', itens:'item', armadilhas:'armadilha', perigos:'perigo', classes:'classe', subclasses:'subclasse', talentos:'talento'};
+  const lista = todos.filter(x => S.filtro === 'todos' || x.tipo === FT[S.filtro]);
+  if (!S.carregou) return `<div class="panel muted">Carregando o catálogo…</div>`;
+  if (!todos.length) return `<div class="panel empty"><h2>Nenhum homebrew ainda</h2><p>Mande prints de uma ficha de monstro, de um item mágico, de uma armadilha, de um perigo, de uma classe, de uma subclasse ou de um talento (de um livro, de um site ou criado por você). O Claude lê, traduz e anota de onde veio; você revisa e salva. Os monstros, as armadilhas e os perigos entram no sorteio das masmorras dos temas escolhidos, os itens nos tesouros, e as classes, subclasses e talentos nas fichas dos personagens.</p><button class="btn pri" data-act="hb-novo">Adicionar o primeiro</button></div>`;
+  const temas = X.temas();
+  const card = x => {
+    const mon = x.tipo === 'monstro', ehArm = x.tipo === 'armadilha', ehPer = x.tipo === 'perigo', ehRegra = !!REGRA_T[x.tipo], nome = nomeDe(x), ok = X.ativo(x.id), aberto = S.aberto === x.id, arm = S.apagar === x.id;
+    const uso = arm ? X.emUso(x) : 0;
+    const linha2 = x.tipo === 'classe' ? `Classe · d${h(x.dado)}${x.magia ? ' · conjura com ' + h(AB_NOME[x.magia.ab]) : ''}${x.original && x.original !== x.nome ? ' · ' + h(x.original) : ''}`
+      : x.tipo === 'subclasse' ? `Subclasse de ${h(classeNome(x.classe))}${x.original && x.original !== x.nome ? ' · ' + h(x.original) : ''}`
+      : x.tipo === 'talento' ? `Talento · ${h(CAT_T[x.categoria] || '')}${x.original && x.original !== x.nome ? ' · ' + h(x.original) : ''}`
+      : mon ? `Monstro · ND ${h(x.cr)} · ${fmt(X.CRXP[x.cr])} XP${x.en && x.en !== x.pt ? ' · ' + h(x.en) : ''}`
+      : ehArm || ehPer ? `${ehPer ? 'Perigo' : 'Armadilha'} · ${x.cd ? 'CD ' + h(x.cd) : 'CD pelo nível'}${x.original && x.original !== x.nome ? ' · ' + h(x.original) : ''}`
+      : `Item mágico · ${h((RARS[x.raridade] || '').toLowerCase())}${x.categoria ? ' · ' + h(x.categoria) : ''}`;
+    const chips = [];
+    if (!ok) chips.push(`<span class="chip bad" title="Outro conteúdo da Mesa já usa este nome">${ehArm || ehPer ? 'Fora do sorteio: nome repetido ou campos faltando' : x.tipo === 'subclasse' && !(CLASSES[x.classe] && CLASSES[x.classe] !== HB_CLS_VAZIA) ? 'Fora das fichas: a classe dela não existe mais' : ehRegra ? 'Fora das fichas: nome repetido' : 'Fora das listas: nome repetido'}</span>`);
+    if (ehRegra && ok) chips.push('<span class="chip">Nas fichas</span>');
+    if (mon && x.soChefe) chips.push('<span class="chip gold">Só chefe de masmorra</span>');
+    if (ehPer) chips.push(`<span class="chip gold">${h(niveisTxt(x).replace(/^./, c => c.toUpperCase()))}</span>`);
+    if (ehArm || ehPer) chips.push(x.soSalas ? '<span class="chip gold">Só nas salas</span>' : '<span class="chip">Salas e corredores</span>');
+    if (mon || ehArm || ehPer) arr(x.temas).forEach(t => chips.push(`<span class="chip">${h((temas[t] || {}).nome || t)}</span>`));
+    if (x.tipo === 'item' && x.arma) chips.push('<span class="chip">Arma</span>');
+    if (x.tipo === 'item') chips.push(x.tesouro !== false ? '<span class="chip">Nos tesouros</span>' : '<span class="chip">Fora dos tesouros</span>');
+    return `<div class="panel hb-card" data-busca="${h(norm([nome, x.en, x.original, x.fonte && x.fonte.nome].join(' ')))}">
+      <div class="row between" style="align-items:flex-start"><div style="min-width:0"><h3>${h(nome)}</h3><p class="muted small" style="margin:2px 0 0">${linha2}</p></div></div>
+      ${chips.length ? `<div class="row" style="gap:6px">${chips.join('')}</div>` : ''}
+      <p class="small" style="margin:0"><span class="muted">Fonte:</span> ${fonteHtml(x.fonte)}</p>
+      ${aberto ? fichaHtml(x) : ''}
+      <div class="row"><button class="btn sm" data-act="hb-ver" data-id="${h(x.id)}" aria-expanded="${aberto}">${aberto ? 'Fechar ficha' : 'Ver ficha'}</button><button class="btn sm" data-act="hb-editar" data-id="${h(x.id)}">Editar</button>
+        <button class="btn sm danger" data-act="hb-excluir" data-id="${h(x.id)}">${arm ? 'Confirmar exclusão' : 'Excluir'}</button>${arm ? `<button class="btn sm" data-act="hb-nao">Cancelar</button>` : ''}</div>
+      ${arm ? `<p class="small" style="margin:0;color:var(--orange)">${ehRegra ? (uso ? `${uso} ${uso === 1 ? 'ficha usa' : 'fichas usam'} ${x.tipo === 'talento' ? 'este talento' : 'esta ' + x.tipo}. ${x.tipo === 'classe' ? 'Sem a classe, essas fichas ficam com dado d8, sem salvaguardas e sem magia de classe até você salvar a classe de novo.' : 'O nome continua nas fichas, mas o texto e os recursos somem.'}` : 'Sai do catálogo e das fichas novas. Nenhuma ficha usa agora.') : uso ? (ehArm || ehPer ? `Está em ${uso} ${uso === 1 ? 'lugar' : 'lugares'} de masmorras salvas: lá ${ehPer ? 'ele' : 'ela'} continua como está; só sai das masmorras novas.` : `Está em ${uso} ${uso === 1 ? 'sala' : 'salas'} de masmorras salvas: o nome continua lá, mas a ficha some.`) : 'Sai do catálogo e das masmorras novas.'}</p>` : ''}
+    </div>`;
+  };
+  const f = (k, l) => `<button class="btn sm${S.filtro === k ? ' pri' : ''}" data-act="hb-filtro" data-f="${k}" aria-pressed="${S.filtro === k}">${l}</button>`;
+  return `<div class="row between"><div class="row" style="gap:6px">${f('todos', 'Todos (' + todos.length + ')')}${f('monstros', 'Monstros (' + nM + ')')}${f('itens', 'Itens (' + nI + ')')}${f('armadilhas', 'Armadilhas (' + nA + ')')}${f('perigos', 'Perigos (' + nP + ')')}${f('classes', 'Classes (' + nC + ')')}${f('subclasses', 'Subclasses (' + nS + ')')}${f('talentos', 'Talentos (' + nT + ')')}</div>
+      <div class="f" style="flex:1 1 200px;max-width:320px"><input id="hb-busca" data-hb-busca type="search" placeholder="Buscar por nome ou fonte" aria-label="Buscar no catálogo"></div></div>
+    ${lista.length ? `<div class="cards" id="hb-cards">${lista.map(card).join('')}</div><p class="muted small" id="hb-nada" hidden>Nada encontrado.</p>` : '<p class="muted">Nada nesta categoria.</p>'}`;
+}
+const soSalasChk = (k, on, ele) => `<label class="hb-check"><input type="checkbox" data-hbc="${k}" ${on ? 'checked' : ''}> <span><b>Só nas salas</b><br><span class="muted small">${ele ? 'Ele nunca é sorteado' : 'Ela nunca é sorteada'} nos corredores (nem nas trilhas, nos temas ao ar livre): só dentro das salas.</span></span></label>`;
+function novo(){
+  const f = S.form, mon = f.tipo === 'monstro', podeImg = !!(S.lim && S.lim.images), max = podeImg && S.lim.images.maxCount ? S.lim.images.maxCount : 5;
+  const semIa = !S.sample || S.negado;
+  const tipoBtn = (k, l) => `<button class="btn${f.tipo === k ? ' pri' : ''}" data-act="hb-tipo" data-t="${k}" aria-pressed="${f.tipo === k}">${l}</button>`;
+  const ger = S.ger ? `<div class="row" aria-live="polite"><span class="st run">Lendo</span><span class="small muted" id="hb-chars">${S.ger.chars ? fmt(S.ger.chars) + ' caracteres recebidos' : 'o Claude está lendo a ficha…'}</span><button class="btn sm" data-act="hb-parar">Parar</button></div>` : '';
+  return `<div class="stack">
+    <div class="panel"><h3>1. O que você vai adicionar</h3><div class="row">${tipoBtn('monstro', 'Monstro')}${tipoBtn('item', 'Item mágico')}${tipoBtn('armadilha', 'Armadilha')}${tipoBtn('perigo', 'Perigo')}${tipoBtn('classe', 'Classe')}${tipoBtn('subclasse', 'Subclasse')}${tipoBtn('talento', 'Talento')}</div>
+      ${REGRA_T[f.tipo] ? `<p class="small muted" style="margin:8px 0 0">${f.tipo === 'classe' ? 'A classe entra na lista de classes da criação de ficha, com dado de vida, salvaguardas, perícias, treino e magia. As características aparecem na ficha conforme o nível.' : f.tipo === 'subclasse' ? 'A subclasse entra na escolha do nível 3 da classe dela. As características aparecem na ficha conforme o nível.' : 'O talento entra na escolha de talentos das fichas, com pré-requisito e aumento de atributo.'}</p>` : ''}
+      ${mon ? `<label class="hb-check"><input type="checkbox" data-hbc="soChefe" ${f.soChefe ? 'checked' : ''}> <span><b>Só chefe de masmorra</b><br><span class="muted small">Ele nunca aparece como monstro comum: só pode ser sorteado para a sala do chefe.</span></span></label>` : ''}
+      ${f.tipo === 'armadilha' || f.tipo === 'perigo' ? soSalasChk('soSalas', f.soSalas, f.tipo === 'perigo') : ''}</div>
+    <div class="panel"><h3>2. Material</h3>
+      ${podeImg ? `<label class="hb-drop" id="hb-drop"><input type="file" data-hb-file multiple accept="${h(arr(S.lim.images.mediaTypes).join(',') || 'image/*')}">
+        <b>Escolher prints</b><span class="muted small">ou arraste para cá, ou cole com Ctrl+V · até ${max} imagens, podem ser partes da mesma ficha</span></label>${AVISO_APP}
+        ${f.imgs.length ? `<div class="hb-thumbs">${f.imgs.map((im, i) => `<figure><img src="${im.mini}" alt="Print ${i + 1}: ${h(im.nome)}"><button class="btn sm" data-act="hb-img-del" data-i="${i}" aria-label="Tirar o print ${i + 1}">✕</button><figcaption class="small muted">${i + 1}</figcaption></figure>`).join('')}</div>` : ''}`
+        : `<p class="notice">${S.lim ? 'Esta visualização não consegue enviar imagens ao Claude.' : 'Prints ficam disponíveis quando o Claude estiver liberado nesta página.'} Cole o texto da ficha abaixo.</p>`}
+      <div class="form" style="margin-top:12px">
+        <div class="f wide"><label for="hb-texto">Texto da ficha (opcional)</label><textarea id="hb-texto" data-hbm="texto" placeholder="Cole aqui o texto, se tiver">${h(f.texto)}</textarea></div>
+        <div class="f half"><label for="hb-link">Link de onde veio (opcional)</label><input id="hb-link" data-hbm="link" type="url" inputmode="url" value="${h(f.link)}" placeholder="https://…"><span class="hint">O Claude não abre o link; ele vira a referência da fonte.</span></div>
+        <div class="f half"><label for="hb-fonte">Fonte, se você souber (opcional)</label><input id="hb-fonte" data-hbm="fonte" value="${h(f.fonte)}" placeholder="ex.: Livro dos Monstros 2024, p. 120"><span class="hint">Se ficar vazio, o Claude identifica de onde veio.</span></div>
+      </div></div>
+    ${S.erro ? `<p class="notice bad" role="alert">${S.erro}</p>` : ''}
+    <div class="row"><button class="btn pri" data-act="hb-ler" ${semIa || S.ger ? 'disabled' : ''}>Ler com o Claude</button><button class="btn" data-act="hb-manual" ${S.ger ? 'disabled' : ''}>Preencher à mão</button>
+      ${semIa ? `<span class="small muted">${S.negado ? 'O Claude não foi liberado nesta página.' : 'O Claude não está disponível nesta visualização.'}</span>` : '<span class="small muted">A leitura gasta um pedido ao Claude.</span>'}</div>
+    ${ger}</div>`;
+}
+/* painel "Imagem do monstro" na revisão: recorte de um print (com bordas ajustáveis), outro arquivo, a atual ou nenhuma */
+function imgPainel(r){
+  const im = r.img, orig = r.id && S.lista[r.id], atual = orig ? X.img.de(orig.en || orig.pt) : null, prints = S.form.imgs;
+  if (im.modo === 'recorte' && !prints[im.i]) im.modo = 'nenhuma';
+  const bt = (m, l) => `<button class="btn sm${im.modo === m ? ' pri' : ''}" data-act="hb-img-modo" data-m="${m}" aria-pressed="${im.modo === m}">${l}</button>`;
+  let corpo = '';
+  if (im.modo === 'recorte'){
+    corpo = `${prints.length > 1 ? `<div class="row" style="gap:6px"><span class="small muted">Print</span>${prints.map((p, i) => `<button class="btn sm${im.i === i ? ' pri' : ''}" data-act="hb-img-print" data-i="${i}" aria-pressed="${im.i === i}">${i + 1}</button>`).join('')}</div>` : ''}
+      <div class="hb-crop"><img id="hb-crop-prev" alt="Prévia do recorte"><div class="hb-sliders">${['Esquerda', 'Topo', 'Direita', 'Base'].map((l, k) => `<label><span>${l}</span><input type="range" min="0" max="100" step="1" value="${Math.round(im.caixa[k] * 100)}" data-hb-caixa="${k}" aria-label="Borda ${l.toLowerCase()} do recorte"></label>`).join('')}</div></div>
+      <p class="small muted" style="margin:0">${im.achou ? 'O Claude marcou onde está a ilustração. Se o recorte não ficou bom, ajuste as bordas.' : 'Ajuste as bordas para deixar só a ilustração.'}</p>`;
+    queueMicrotask(desenharRecorte);
+  } else if (im.modo === 'arquivo'){
+    corpo = `<label class="hb-drop"><input type="file" data-hb-imgfile accept="image/png,image/jpeg,image/webp,image/gif"><b>${im.arquivo ? 'Trocar arquivo' : 'Escolher imagem'}</b><span class="muted small">PNG, JPG ou WebP</span></label>${AVISO_APP}${im.mini ? `<img class="hb-img" src="${im.mini}" alt="Imagem escolhida">` : ''}`;
+  } else if (im.modo === 'atual' && atual) corpo = `<img class="hb-img" src="${h(atual.src)}" alt="Imagem atual">`;
+  return `<div class="panel"><h3>Imagem do monstro</h3><div class="stack" style="gap:10px">
+    <div class="row" style="gap:6px">${atual ? bt('atual', 'Manter a atual') : ''}${prints.length ? bt('recorte', 'Recorte do print') : ''}${bt('arquivo', atual ? 'Trocar por outro arquivo' : 'Outro arquivo')}${bt('nenhuma', atual ? 'Remover a imagem' : 'Sem imagem')}</div>
+    ${corpo}
+    ${im.modo !== 'nenhuma' ? `<label class="hb-check" style="margin-top:0"><input type="checkbox" data-hbc="rev.img.jogadores" ${im.jogadores ? 'checked' : ''}> <span><b>Mostrar aos jogadores</b><br><span class="muted small">Eles veem a imagem na ficha do monstro. Dá para mudar depois, na própria ficha.</span></span></label>` : ''}
+  </div></div>`;
+}
+async function desenharRecorte(){
+  const r = S.rev, im = r && r.img, el = $('#hb-crop-prev'); if (!im || im.modo !== 'recorte' || !el) return;
+  const p = S.form.imgs[im.i]; if (!p) return;
+  try {
+    const bmp = await (p.bmp ||= createImageBitmap(p.blob));
+    const [l, t, rr, b] = im.caixa, sx = l * bmp.width, sy = t * bmp.height, sw = Math.max(4, (rr - l) * bmp.width), sh = Math.max(4, (b - t) * bmp.height);
+    const k = Math.min(1, 420 / Math.max(sw, sh)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
+    c.getContext('2d').drawImage(bmp, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    el.src = c.toDataURL('image/jpeg', .85);
+  } catch {}
+}
+function revisar(){
+  const r = S.rev, mon = r.tipo === 'monstro', fo = r.fonte;
+  const inp = (path, rot, val, extra = '') => `<div class="f${extra.includes('wide') ? ' wide' : extra.includes('half') ? ' half' : ''}"><label for="hb-r-${path}">${rot}</label><input id="hb-r-${path}" data-hbf="${path}" value="${h(val)}"></div>`;
+  const ta = (path, rot, val, hint) => `<div class="f wide"><label for="hb-r-${path}">${rot}</label><textarea id="hb-r-${path}" data-hbf="${path}" rows="${Math.min(18, Math.max(4, String(val).split('\n').length + 1))}">${h(val)}</textarea>${hint ? `<span class="hint">${hint}</span>` : ''}</div>`;
+  const cert = fo.certeza ? `<span class="chip ${fo.certeza === 'alta' ? 'ok' : fo.certeza === 'media' ? 'warn' : 'bad'}">certeza ${fo.certeza === 'media' ? 'média' : fo.certeza}</span>` : '';
+  const temas = X.temas();
+  const temaBtns = () => `<div class="row" style="gap:6px">${Object.entries(temas).map(([k, t]) => `<button class="btn sm${r.temas.includes(k) ? ' pri' : ''}" data-act="hb-tema" data-t="${k}" aria-pressed="${r.temas.includes(k)}">${h(t.nome)}</button>`).join('')}</div>`;
+  const tog = (k, v, l, max) => { const on = r[k].includes(v); return `<button class="btn sm${on ? ' pri' : ''}" data-act="hb-tog" data-k="${k}" data-v="${h(v)}"${max ? ` data-max="${max}"` : ''} aria-pressed="${on}">${h(l)}</button>`; };
+  const togs = (k, L, max) => `<div class="row" style="gap:6px">${L.map(([v, l]) => tog(k, v, l, max)).join('')}</div>`;
+  const armaPainel = r => { const A = r.arma || (r.arma = armaRev(null)), AX = X.armas();
+    return `<div class="panel"><h3>Arma</h3>
+      <label class="hb-check"><input type="checkbox" data-hbc="rev.arma.on" ${A.on ? 'checked' : ''}> <span><b>É uma arma</b><br><span class="muted small">Vira ataque na ficha: aparece no pedido "Adicionar arma" e entra nos ataques quando o personagem recebe este item.</span></span></label>
+      ${A.on ? `<div class="form">${sel('arma.base', 'Arma base', A.base, [['custom', 'Personalizada (digitar os números)'], ...Object.entries(AX.lista)])}${sel('arma.bonus', 'Bônus mágico', A.bonus, [['0', 'Nenhum'], ['1', '+1'], ['2', '+2'], ['3', '+3']])}
+        ${A.base === 'custom' ? `${inp('arma.dado', 'Dado de dano *', A.dado, 'half')}${sel('arma.dano', 'Tipo de dano', A.dano, AX.danos.map(d => [d, d]))}${sel('arma.cat', 'Categoria', A.cat, [['s', 'Simples'], ['m', 'Marcial']])}${inp('arma.vers', 'Dado com 2 mãos (versátil)', A.vers, 'half')}${inp('arma.alc', 'Alcance em pés, ex.: 80/320', A.alc, 'half')}${inp('arma.props', 'Propriedades, separadas por vírgula (acuidade, leve, pesada, duas mãos, versátil, arremesso, alcance, munição)', A.props, 'wide')}
+          <label class="hb-check"><input type="checkbox" data-hbc="rev.arma.dist" ${A.dist ? 'checked' : ''}> <span><b>Arma à distância</b></span></label>` : `<p class="small muted" style="margin:0">${h(AX.resumo[A.base] || '')}</p>`}</div>` : ''}</div>`; };
+  const sel = (path, rot, val, ops) => `<div class="f"><label for="hb-r-${path}">${rot}</label><select id="hb-r-${path}" data-hbf="${path}">${ops.map(([v, l]) => `<option value="${h(v)}"${String(v) === String(val) ? ' selected' : ''}>${h(l)}</option>`).join('')}</select></div>`;
+  const chk = (path, on, tit, txt) => `<label class="hb-check"><input type="checkbox" data-hbc="rev.${path}" ${on ? 'checked' : ''}> <span><b>${tit}</b>${txt ? `<br><span class="muted small">${txt}</span>` : ''}</span></label>`;
+  const atrs = ATR.map(a => [a, AB_NOME[a]]);
+  const featsHint = 'Uma por linha, começando pelo nível: "3 · Nome. O que faz." O nome vira um link na ficha, com o texto.';
+  const corpo = r.tipo === 'classe' ? `<div class="panel"><h3>Classe</h3><div class="form">
+      ${inp('nome', 'Nome em português *', r.nome, 'half')}${inp('original', 'Nome original', r.original, 'half')}
+      ${sel('dado', 'Dado de vida *', r.dado, [['', '—'], ['6', 'd6'], ['8', 'd8'], ['10', 'd10'], ['12', 'd12']])}
+      ${sel('armas', 'Treino com armas', r.armas, [['s', 'Simples'], ['sm', 'Simples e marciais']])}
+      ${inp('armaduras', 'Treino com armaduras', r.armaduras, 'half')}
+      <div class="f wide"><span class="small muted">Salvaguardas * (duas)</span>${togs('saves', atrs, 2)}</div>
+      <div class="f"><label for="hb-r-nPericias">Perícias a escolher *</label><input id="hb-r-nPericias" data-hbf="nPericias" inputmode="numeric" value="${h(r.nPericias)}"></div>
+      <div class="f wide"><span class="small muted">Lista de perícias da classe (nenhuma marcada = todas)</span>${togs('pericias', SKILLS.map(s => [s[0], s[1]]))}</div>
+    </div></div>
+    <div class="panel"><h3>Magia</h3><div class="form">
+      ${sel('magia', 'Conjuração', r.magia, Object.entries(MAGIA_T))}
+      ${r.magia ? sel('magiaAb', 'Atributo de conjuração *', r.magiaAb, [['', '—'], ...atrs]) : ''}
+      ${r.magia ? `<div class="f"><label for="hb-r-truques">Truques (níveis 1, 4 e 10)</label><input id="hb-r-truques" data-hbf="truques" value="${h(r.truques)}" placeholder="${r.magia === 'meia' ? '0/0/0' : '2/3/4'}"><span class="hint">Vazio = ${r.magia === 'meia' ? 'nenhum' : '2/3/4'}.</span></div>` : ''}
+      ${r.magia ? `<p class="small muted" style="flex-basis:100%;margin:0">Espaços de magia e magias preparadas seguem a tabela ${r.magia === 'total' ? 'do Mago/Clérigo (conjurador completo)' : r.magia === 'meia' ? 'do Paladino (meio conjurador)' : 'do Bruxo (Magia de Pacto)'}.</p>` : ''}
+    </div></div>
+    <div class="panel"><h3>Características *</h3><div class="form">${ta('featsTxt', 'Características por nível', r.featsTxt, featsHint + ' A escolha de subclasse (nível 3) e as Melhorias de Atributo (4, 8, 12, 16 e 19) a Mesa já faz.')}</div></div>`
+    : r.tipo === 'subclasse' ? `<div class="panel"><h3>Subclasse</h3><div class="form">
+      ${inp('nome', 'Nome em português *', r.nome, 'half')}${inp('original', 'Nome original', r.original, 'half')}
+      ${sel('classe', 'Classe *', r.classe, [['', '—'], ...classesLista().map(c => [c.k, c.nome + (c.hb ? ' (Homebrew)' : '')])])}
+      ${ta('featsTxt', 'Características por nível *', r.featsTxt, featsHint)}
+    </div></div>`
+    : r.tipo === 'talento' ? `<div class="panel"><h3>Talento</h3><div class="form">
+      ${inp('nome', 'Nome em português *', r.nome, 'half')}${inp('original', 'Nome original', r.original, 'half')}
+      ${sel('categoria', 'Categoria *', r.categoria, Object.entries(CAT_T))}
+      <div class="f wide"><span class="small muted">Aumento de atributo (+1): quais o talento pode aumentar (nenhum = não aumenta; todos = qualquer um)</span>${togs('atributos', atrs)}</div>
+      ${ta('texto', 'O que o talento faz *', r.texto, 'Um benefício por linha. Não precisa repetir o aumento de atributo nem o pré-requisito.')}
+    </div></div>
+    <div class="panel"><h3>Pré-requisito</h3><div class="form">
+      <div class="f wide"><span class="small muted">Atributo mínimo (basta um dos marcados)</span>${togs('reqAtr', atrs)}</div>
+      ${r.reqAtr.length ? `<div class="f"><label for="hb-r-reqMin">Valor mínimo</label><input id="hb-r-reqMin" data-hbf="reqMin" inputmode="numeric" value="${h(r.reqMin)}"></div>` : ''}
+      ${inp('reqOutro', 'Outro pré-requisito (opcional)', r.reqOutro, 'half')}
+    </div>${chk('reqMagia', r.reqMagia, 'Exige conjuração', 'Só personagens de classe que conjura podem pegar.')}${chk('repetivel', r.repetivel, 'Pode ser escolhido mais de uma vez')}
+      <p class="small muted" style="margin:8px 0 0">${r.categoria === 'geral' ? 'Talentos gerais já exigem nível 4.' : r.categoria === 'epica' ? 'Dádivas épicas já exigem nível 19.' : r.categoria === 'estilo' ? 'Talentos de estilo exigem a característica Estilo de Luta.' : 'Talentos de origem não têm nível mínimo.'}</p></div>`
+    : r.tipo === 'perigo' ? `<div class="panel"><h3>Perigo</h3><div class="form">
+      ${inp('nome', 'Nome em português *', r.nome, 'half')}${inp('original', 'Nome original', r.original, 'half')}
+      ${ta('descricao', 'Como é', r.descricao, 'Aparência e onde costuma estar (ex.: manchas marrons no teto e nas paredes).')}
+      ${ta('efeito', 'Efeito *', r.efeito, 'O que acontece com quem entra em contato. Para o dano e as CDs acompanharem o nível do grupo, escreva {dano} (dano forte), {leve} (dano leve) e {sv} (CD da salvaguarda); números escritos ficam fixos.')}
+      <div class="f"><label for="hb-r-cd">CD para perceber</label><input id="hb-r-cd" data-hbf="cd" inputmode="numeric" value="${h(r.cd)}" placeholder="pelo nível"><span class="hint">Vazio = CD da faixa de nível do grupo.</span></div>
+      ${inp('lidar', 'Como lidar (opcional)', r.lidar, 'half')}
+    </div></div>
+    <div class="panel"><h3>Onde ele aparece</h3>
+      <div class="form" style="margin-bottom:10px"><div class="f"><label for="hb-r-nivelMin">Nível do grupo: de</label><input id="hb-r-nivelMin" data-hbf="nivelMin" inputmode="numeric" value="${h(r.nivelMin)}" placeholder="1"></div>
+        <div class="f"><label for="hb-r-nivelMax">até</label><input id="hb-r-nivelMax" data-hbf="nivelMax" inputmode="numeric" value="${h(r.nivelMax)}" placeholder="20"></div>
+        <span class="hint" style="flex-basis:100%">Ele só é sorteado quando o nível do grupo (ou do andar) está nesta faixa. Vazio = de 1 até 20.</span></div>
+      <p class="small muted" style="margin:0 0 8px">Temas de masmorra *</p>${temaBtns()}
+      ${soSalasChk('rev.soSalas', r.soSalas, true)}</div>`
+    : r.tipo === 'armadilha' ? `<div class="panel"><h3>Armadilha</h3><div class="form">
+      ${inp('nome', 'Nome em português *', r.nome, 'half')}${inp('original', 'Nome original', r.original, 'half')}
+      ${ta('gatilho', 'Gatilho', r.gatilho, 'O que dispara a armadilha. Nas armadilhas sobre um tesouro, a Mesa troca por "Mexer no tesouro".')}
+      ${ta('efeito', 'Efeito *', r.efeito, 'O que acontece quando dispara. Para o dano e as CDs acompanharem o nível do grupo, escreva {dano} (dano forte), {leve} (dano leve) e {sv} (CD da salvaguarda); números escritos ficam fixos.')}
+      <div class="f"><label for="hb-r-cd">CD para perceber e desarmar</label><input id="hb-r-cd" data-hbf="cd" inputmode="numeric" value="${h(r.cd)}" placeholder="pelo nível"><span class="hint">Vazio = CD da faixa de nível do grupo.</span></div>
+      ${inp('desarmar', 'Como desarmar (opcional)', r.desarmar, 'half')}
+    </div></div>
+    <div class="panel"><h3>Onde ela aparece</h3>
+      <p class="small muted" style="margin:0 0 8px">Temas de masmorra *</p>${temaBtns()}
+      ${soSalasChk('rev.soSalas', r.soSalas)}</div>`
+    : mon ? `<div class="panel"><h3>Monstro</h3><div class="form">
+      ${inp('pt', 'Nome em português *', r.pt, 'half')}${inp('en', 'Nome original', r.en, 'half')}
+      <div class="f"><label for="hb-r-cr">Nível de Desafio *</label><select id="hb-r-cr" data-hbf="cr"><option value="">—</option>${CRS.map(c => `<option value="${c}"${c === r.cr ? ' selected' : ''}>ND ${c} (${fmt(X.CRXP[c])} XP)</option>`).join('')}</select></div>
+      ${inp('ficha.tipo', 'Tamanho, tipo e tendência', r.ficha.tipo, 'half')}${inp('ficha.ca', 'Classe de Armadura', r.ficha.ca)}
+      ${inp('ficha.pv', 'Pontos de Vida', r.ficha.pv)}${inp('ficha.desl', 'Deslocamento', r.ficha.desl, 'half')}${inp('ficha.ini', 'Iniciativa', r.ficha.ini)}
+      <div class="f wide"><span class="small muted">Atributos</span><div class="hb-atr">${ATR.map((a, i) => `<label><b>${a}</b><input id="hb-r-atr${i}" data-hbf="ficha.atr.${i}" inputmode="numeric" value="${h(r.ficha.atr[i])}" aria-label="${a}"></label>`).join('')}</div></div>
+      ${ta('ficha.infoTxt', 'Salvaguardas, perícias, resistências, sentidos, idiomas', r.ficha.infoTxt, 'Uma por linha, no formato "Sentidos: Visão no Escuro 18 m".')}
+      ${ta('ficha.linhasTxt', 'Traços e ações', r.ficha.linhasTxt, 'Uma por linha. O trecho até o primeiro ponto aparece em destaque. Linhas como "— Ações —" viram títulos.')}
+    </div></div>
+    <div class="panel"><h3>Onde ele aparece</h3>
+      <p class="small muted" style="margin:0 0 8px">Temas de masmorra *</p>
+      <div class="row" style="gap:6px">${Object.entries(temas).map(([k, t]) => `<button class="btn sm${r.temas.includes(k) ? ' pri' : ''}" data-act="hb-tema" data-t="${k}" aria-pressed="${r.temas.includes(k)}">${h(t.nome)}</button>`).join('')}</div>
+      <label class="hb-check"><input type="checkbox" data-hbc="rev.soChefe" ${r.soChefe ? 'checked' : ''}> <span><b>Só chefe de masmorra</b><br><span class="muted small">Só pode ser sorteado para a sala do chefe, nunca como monstro comum.</span></span></label></div>`
+    : `<div class="panel"><h3>Item mágico</h3><div class="form">
+      ${inp('nome', 'Nome em português *', r.nome, 'half')}${inp('original', 'Nome original', r.original, 'half')}
+      <div class="f"><label for="hb-r-raridade">Raridade *</label><select id="hb-r-raridade" data-hbf="raridade"><option value="">—</option>${Object.entries(RARS).map(([k, l]) => `<option value="${k}"${k === r.raridade ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+      ${inp('categoria', 'Categoria', r.categoria)}${inp('sint', 'Sintonia', r.sint, 'half')}${inp('usos', 'Usos por dia (0 = não tem)', r.usos || '0', 'half')}
+      ${ta('linhasTxt', 'O que o item faz *', r.linhasTxt, 'Uma propriedade por linha. O trecho até o primeiro ponto aparece em destaque.')}
+    </div>
+    <label class="hb-check"><input type="checkbox" data-hbc="rev.tesouro" ${r.tesouro ? 'checked' : ''}> <span><b>Pode aparecer nos tesouros das masmorras</b><br><span class="muted small">Entra no sorteio de tesouros da raridade escolhida.</span></span></label></div>
+    ${armaPainel(r)}`;
+  return `<div class="stack">
+    <p class="notice">${r.id ? 'Editando um homebrew do catálogo.' : 'Confira o que o Claude leu. Corrija o que precisar antes de salvar.'}</p>
+    ${corpo}${mon && r.img && X.img.pode() ? imgPainel(r) : ''}
+    <div class="panel"><h3>Fonte *</h3><div class="form">
+      ${inp('fonte.nome', 'De onde veio (livro, site, autor)', fo.nome, 'half')}${inp('fonte.pagina', 'Página', fo.pagina)}${inp('fonte.link', 'Link', fo.link)}
+    </div>${fo.como || cert ? `<p class="small muted" style="margin:10px 0 0">${cert} ${fo.como ? 'Como o Claude identificou: ' + h(fo.como) : ''}</p>` : ''}</div>
+    ${S.erro ? `<p class="notice bad" role="alert">${S.erro}</p>` : ''}
+    <div class="row"><button class="btn pri" data-act="hb-salvar" ${S.salvando ? 'disabled' : ''}>${S.salvando ? 'Salvando…' : r.id ? 'Salvar alterações' : 'Salvar no catálogo'}</button>
+      ${r.id ? '' : '<button class="btn" data-act="hb-voltar">Voltar ao material</button>'}<button class="btn" data-act="hb-descartar">${r.id ? 'Cancelar' : 'Descartar'}</button></div></div>`;
+}
+function view(){
+  if (!M.isMestre()) return '';
+  const n = Object.keys(S.lista).length;
+  const corpo = S.tela === 'novo' ? novo() : S.tela === 'revisar' && S.rev ? revisar() : catalogo();
+  return `<div class="av hb">${sub(n)}<div class="stack">
+    ${S.aviso ? `<p class="notice bad">${h(S.aviso)}</p>` : ''}${S.msg && S.tela === 'catalogo' ? `<p class="notice" role="status">${S.msg}</p>` : ''}${corpo}</div></div>`;
+}
+
+/* ---------- eventos (só nesta aba) ---------- */
+function setPath(o, path, v){ const ks = path.split('.'); let x = o; ks.slice(0, -1).forEach(k => { x = x[k]; }); x[ks[ks.length - 1]] = v; }
+document.addEventListener('click', e => {
+  if (!M.abaHb()) return;
+  const t = e.target.closest('[data-act^="hb-"]'); if (!t) return;
+  const a = t.dataset.act.slice(3), id = t.dataset.id;
+  if (a === 'catalogo'){ S.tela = 'catalogo'; S.erro = ''; render(); return; }
+  if (a === 'novo'){ S.tela = S.rev && !S.rev.id ? 'revisar' : 'novo'; if (S.rev && S.rev.id){ S.rev = null; S.tela = 'novo'; } S.msg = ''; S.erro = ''; render(); return; }
+  if (a === 'filtro'){ S.filtro = t.dataset.f; render(); return; }
+  if (a === 'tipo'){ S.form.tipo = t.dataset.t; render(); return; }
+  if (a === 'img-del'){ S.form.imgs.splice(+t.dataset.i, 1); S.erro = ''; render(); return; }
+  if (a === 'ler'){ ler(); return; }
+  if (a === 'parar'){ if (S.ger) S.ger.ctl.abort(); return; }
+  if (a === 'manual'){ manual(); return; }
+  if (a === 'img-modo' && S.rev && S.rev.img){ S.rev.img.modo = t.dataset.m; render(); return; }
+  if (a === 'img-print' && S.rev && S.rev.img){ const im = S.rev.img, i = +t.dataset.i; if (im.i !== i){ im.i = i; im.caixa = [0, 0, 1, 1]; im.achou = false; } render(); return; }
+  if (a === 'tog' && S.rev){ const L = S.rev[t.dataset.k], v = t.dataset.v, i = L.indexOf(v), max = +t.dataset.max || 0;
+    if (i >= 0) L.splice(i, 1); else { if (max && L.length >= max) L.shift(); L.push(v); } render(); return; }
+  if (a === 'tema'){ const k = t.dataset.t, L = S.rev.temas; const i = L.indexOf(k); if (i >= 0) L.splice(i, 1); else L.push(k); render(); return; }
+  if (a === 'salvar'){ salvar(); return; }
+  if (a === 'voltar'){ S.tela = 'novo'; S.erro = ''; render(); return; }
+  if (a === 'descartar'){ const ed = S.rev && S.rev.id; S.rev = null; S.erro = ''; if (!ed) S.form = formVazio(); S.tela = ed ? 'catalogo' : 'novo'; render(); return; }
+  if (a === 'ver'){ S.aberto = S.aberto === id ? null : id; render(); return; }
+  if (a === 'editar'){ editar(id); return; }
+  if (a === 'nao'){ S.apagar = null; render(); return; }
+  if (a === 'excluir'){
+    if (S.apagar !== id){ S.apagar = id; render(); return; }
+    const x = S.lista[id], nome = x ? x.pt || x.nome : '';
+    S.apagar = null;
+    excluirDoc(id).then(() => { S.msg = h(nome) + ' saiu do catálogo.'; if (x && x.tipo === 'monstro' && X.img.de(x.en || x.pt)) X.img.remover(x.en || x.pt).catch(() => {}); render(); }, err => { S.msg = 'Não foi possível excluir (' + h((err && (err.code || err.message)) || 'erro') + ').'; render(); });
+    return;
+  }
+});
+document.addEventListener('input', e => {
+  if (!M.abaHb()) return;
+  const el = e.target;
+  if (el.dataset.hbm){ S.form[el.dataset.hbm] = el.value; return; }
+  if (el.dataset.hbf && S.rev){ setPath(S.rev, el.dataset.hbf, el.value); return; }
+  if (el.dataset.hbCaixa != null && S.rev && S.rev.img){
+    const c = S.rev.img.caixa, k = +el.dataset.hbCaixa, v = +el.value / 100, min = .04;
+    c[k] = k < 2 ? Math.min(v, c[k + 2] - min) : Math.max(v, c[k - 2] + min);
+    c[k] = Math.max(0, Math.min(1, c[k])); if (Math.round(c[k] * 100) !== +el.value) el.value = Math.round(c[k] * 100);
+    desenharRecorte(); return;
+  }
+  if (el.hasAttribute('data-hb-busca')){
+    const q = norm(el.value); let vis = 0;
+    document.querySelectorAll('#hb-cards .hb-card').forEach(c => { const ok = !q || c.dataset.busca.includes(q); c.hidden = !ok; if (ok) vis++; });
+    const n = $('#hb-nada'); if (n) n.hidden = vis > 0;
+  }
+});
+document.addEventListener('change', e => {
+  if (!M.abaHb()) return;
+  const el = e.target;
+  if (el.dataset.hbc){ const k = el.dataset.hbc; if (k.startsWith('rev.')){ if (S.rev){ setPath(S.rev, k.slice(4), el.checked); if (k === 'rev.arma.on') render(); } } else S.form[k] = el.checked; return; }
+  if (el.hasAttribute('data-hb-imgfile') && S.rev && S.rev.img){
+    const f = el.files && el.files[0]; el.value = ''; if (!f) return;
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)){ S.erro = 'Formato de imagem não aceito. Use PNG, JPG ou WebP.'; render(); return; }
+    miniatura(f).then(mini => { S.rev.img.arquivo = f; S.rev.img.mini = mini; S.erro = ''; render(); }, () => { S.erro = 'Não consegui abrir esta imagem.'; render(); });
+    return;
+  }
+  if (el.dataset.hbf && S.rev){ setPath(S.rev, el.dataset.hbf, el.value); if (el.dataset.hbf === 'magia' || el.dataset.hbf === 'categoria' || el.dataset.hbf === 'arma.base') render(); return; }
+  if (el.hasAttribute('data-hb-file')){ const fs = Array.from(el.files || []); el.value = ''; addImgs(fs); }
+});
+document.addEventListener('paste', e => {
+  if (!M.abaHb() || S.tela !== 'novo' || !(S.lim && S.lim.images)) return;
+  const fs = Array.from((e.clipboardData && e.clipboardData.files) || []).filter(f => String(f.type).startsWith('image/'));
+  if (fs.length){ e.preventDefault(); addImgs(fs); }
+});
+document.addEventListener('dragover', e => { if (M.abaHb() && e.target.closest && e.target.closest('#hb-drop')){ e.preventDefault(); e.target.closest('#hb-drop').classList.add('sobre'); } });
+document.addEventListener('dragleave', e => { const d = e.target.closest && e.target.closest('#hb-drop'); if (d) d.classList.remove('sobre'); });
+document.addEventListener('drop', e => { if (!M.abaHb()) return; const d = e.target.closest && e.target.closest('#hb-drop'); if (!d) return; e.preventDefault(); d.classList.remove('sobre'); addImgs(e.dataTransfer && e.dataTransfer.files); });
+
+/* ---------- início ---------- */
+function start(db){
+  S.db = db || null;
+  if (!db){ const o = lerDemo(); S.lista = Object.fromEntries(Object.entries(o).map(([id, x]) => [id, {id, ...x}])); S.carregou = true; aplicar(); }
+  else {
+    const t = setTimeout(() => { if (!S.carregou){ S.aviso = 'Ainda não consegui ler o catálogo de homebrew. Ele aparece assim que a conexão responder.'; render(); } }, 10000);
+    db.collection('homebrew').onSnapshot(snap => {
+      const novo = {}; snap.docs.forEach(d => { const v = d.data(); if (v && v.tipo === 'eventos') return; /* eventos (aba Eventos) moram nesta coleção */ novo[d.id] = {id:d.id, ...v}; });
+      S.lista = novo; if (!snap.metadata || !snap.metadata.fromCache){ clearTimeout(t); S.carregou = true; S.aviso = ''; }
+      aplicar(); render();
+    }, err => { clearTimeout(t); S.carregou = true; S.aviso = 'Não consegui ler o catálogo de homebrew (' + ((err && err.code) || 'erro') + ').'; render(); });
+  }
+  if (window.claude && typeof window.claude.use === 'function'){
+    Promise.resolve(window.claude.use('sample')).then(async x => {
+      S.sample = x || null;
+      if (x && typeof x.limits === 'function'){ try { S.lim = await x.limits(); } catch { S.lim = {}; } } else S.lim = {};
+      render();
+    }, () => {});
+  }
+}
+return {view, start};
+};
