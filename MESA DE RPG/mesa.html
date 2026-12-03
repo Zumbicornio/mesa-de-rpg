@@ -3376,7 +3376,7 @@ const TEMAS = {
   entrada:['Uma boca de caverna se abre na encosta, escondida atrás de uma cortina de raízes.','Uma fenda no fundo de um barranco desce em espiral para a escuridão.','A galeria de uma mina abandonada termina numa parede quebrada que dá para cavernas naturais.'],
   detalhes:['Estalactites pingam sobre poças rasas e geladas.','Cogumelos azulados emitem uma luz fraca (Penumbra).','O chão é irregular e escorregadio (Terreno Difícil em metade da sala).','Ossos roídos de animais se espalham pelo chão.','Um riacho subterrâneo corta a sala.','Cristais nas paredes refletem qualquer luz em mil pontos.','Uma coluna de pedra natural vai do chão ao teto.','Rachaduras no teto deixam cair poeira a cada tremor.','Restos de um acampamento antigo: tochas e uma mochila podre.','Marcas de garras profundas riscam a rocha.'],
   sentidos:['Cheiro de mofo e minerais.','O eco devolve cada som com atraso.','Um vento frio sopra de uma fenda.','Ruído distante de água corrente.','Estalos de pedras se acomodando.','Cheiro forte de amônia.']},
- fortaleza:{nome:'Fortaleza em ruínas', tag:'f',
+ fortaleza:{nome:'Fortaleza em ruínas', tag:'f', predio:{lado:7, min:4, anexos:[2,4], atalhos:.15, corredores:.35, torres:true, desabadas:.15},
   titulos:['A Fortaleza de {n}','O Forte Caído de {n}','A Cidadela de {n}'],
   titulo:'lugar', viloes:['o Barão Aldemar','a Comandante Rhessa','Lorde Vorgan','a Capitã Maren Ferro-Frio','Sir Odric, o Traidor','Grimwald, o Usurpador'],
   lugares:['a Torre Cinzenta','a Guarda do Vale','a Sentinela do Norte','o Forte Corvo','Rochafria'], apelidos:['a Fera do Pátio','o Horror da Torre','o Cão do Barão','a Coisa no Fosso'],
@@ -3387,7 +3387,7 @@ const TEMAS = {
   entrada:['O portão principal está caído; a ponte levadiça apodrecida ainda aguenta peso com cuidado.','Uma poterna escondida pela hera dá acesso aos porões.','A muralha desabou num trecho, abrindo uma passagem entre escombros.'],
   detalhes:['Estandartes rasgados pendem das vigas.','Camas de palha e cobertores sujos se alinham junto à parede.','Uma mesa longa ainda tem restos de uma refeição.','Armas quebradas estão empilhadas num canto.','Uma lareira grande guarda brasas ainda mornas.','Seteiras deixam entrar faixas de luz.','Um mapa da região, cheio de marcações, está pregado na parede.','Barris de cerveja, alguns furados.','Um boneco de treino retalhado por golpes.','Grades de ferro dividem a sala ao meio.'],
   sentidos:['Cheiro de fumaça e suor.','Vozes abafadas vindas de outro cômodo.','Vento assobiando pelas seteiras.','Cheiro de cerveja azeda.','Ruído de metal batendo em metal.','Ratos correndo nas vigas.']},
- templo:{nome:'Templo profano', tag:'t',
+ templo:{nome:'Templo profano', tag:'t', predio:{lado:6, min:3, anexos:[1,2], atalhos:.12, corredores:.45, salaoP:1, salaoMax:4},
   titulos:['O Templo de {n}','O Santuário Profano de {n}','O Altar Afundado de {n}'],
   titulo:'lugar', viloes:['o Sumo Sacerdote Velkor','a Profetisa Ilvaine','o Irmão Cassius','a Mãe Serafa','o Arauto Sem Rosto','Draven, o Ungido'],
   lugares:['Zhar’uul','a Serpente de Olhos Fechados','Morvath','o Deus Sem Nome','Ysgrath','a Chama Negra'], apelidos:['a Prole do Altar','o Escolhido','a Coisa Invocada','o Faminto'],
@@ -3420,7 +3420,7 @@ const TEMAS = {
   entrada:['Uma boca de caverna guardada por estacas com crânios.','Uma paliçada mal construída esconde a entrada de uma toca na colina.','Um tronco oco gigante leva para túneis cavados à mão.'],
   detalhes:['Peles fedorentas cobrem o chão.','Saque de caravana: tecidos, barris, uma roda de carroça.','Totens grosseiros pintados com sangue.','Ossos roídos e restos de comida.','Uma fogueira central enche a sala de fumaça.','Armadilhas de caça penduradas para secar.','Desenhos de batalhas riscados na parede.','Gaiolas de madeira vazias.','Um gongo improvisado feito de escudo.','Montes de lixo usados como camas.'],
   sentidos:['Cheiro de fumaça e carne queimada.','Risadas agudas e brigas ao longe.','Latidos e uivos.','Tambores de guerra irregulares.','Cheiro de animal molhado.','O silêncio de alguém prendendo a respiração.']},
- arcana:{nome:'Ruínas arcanas', tag:'a',
+ arcana:{nome:'Ruínas arcanas', tag:'a', predio:{lado:6, min:3, anexos:[1,3], atalhos:.15, corredores:.5, desabadas:.2},
   titulos:['As Ruínas Arcanas de {n}','O Laboratório de {n}','A Torre Submersa de {n}'],
   titulo:'pessoa', viloes:['Mestre Elandor','a Arquimaga Sevrine','Quorrin, o Insone','Magnus Vael','Ilyra das Mil Chaves','o Alquimista Dornn'],
   lugares:['o Colégio Esquecido','a Torre de Vidro','o Observatório de Ardel','a Academia Partida'], apelidos:['o Experimento Treze','a Criatura do Frasco','o Guardião Esquecido','o Erro do Mestre'],
@@ -3725,10 +3725,11 @@ function genPredio(rng, tamanho, tema, rngSec){
   /* anexos: cômodos que saem das paredes de fora (deixam o contorno do prédio irregular); nunca do lado da água */
   const AX = [];
   for (let t=0; AX.length<nAnexo && t<80; t++){
-    const lado = rng.pick(['n','s','l','o'].filter(l=>l!==agua)), aw = rng.int(MIN+1, MIN+4), ad = rng.int(MIN, MIN+2);
+    const lado = rng.pick(['n','s','l','o'].filter(l=>l!==agua)), aw = rng.int(MIN+1, MIN+4), ad = P.torres ? aw-1 : rng.int(MIN, MIN+2);
     let a;
-    if (lado==='n' || lado==='s'){ if (aw+2>FW) continue; const x0 = rng.int(0, FW-aw-1); a = lado==='n' ? {x0, x1:x0+aw+1, y0:-ad-1, y1:0} : {x0, x1:x0+aw+1, y0:FH, y1:FH+ad+1}; }
-    else { if (aw+2>FH) continue; const y0 = rng.int(0, FH-aw-1); a = lado==='o' ? {x0:-ad-1, x1:0, y0, y1:y0+aw+1} : {x0:FW, x1:FW+ad+1, y0, y1:y0+aw+1}; }
+    /* torres (fortaleza): anexos quase quadrados, encostados nas pontas de um lado do prédio */
+    if (lado==='n' || lado==='s'){ if (aw+2>FW) continue; const x0 = P.torres ? rng.pick([0, FW-aw-1]) : rng.int(0, FW-aw-1); a = lado==='n' ? {x0, x1:x0+aw+1, y0:-ad-1, y1:0} : {x0, x1:x0+aw+1, y0:FH, y1:FH+ad+1}; }
+    else { if (aw+2>FH) continue; const y0 = P.torres ? rng.pick([0, FH-aw-1]) : rng.int(0, FH-aw-1); a = lado==='o' ? {x0:-ad-1, x1:0, y0, y1:y0+aw+1} : {x0:FW, x1:FW+ad+1, y0, y1:y0+aw+1}; }
     if (AX.some(b => a.x0<b.x1+2 && a.x1+2>b.x0 && a.y0<b.y1+2 && a.y1+2>b.y0)) continue;
     AX.push(a);
   }
@@ -3744,7 +3745,7 @@ function genPredio(rng, tamanho, tema, rngSec){
     cand.sort((a,b)=>ar(R[b])-ar(R[a]));
     const i = rng.chance(.7) ? cand[0] : rng.pick(cand.slice(0, Math.max(1, Math.ceil(cand.length/2)))), r = R[i];
     /* salão: o primeiro cômodo com perto de 2x o tamanho médio fica inteiro */
-    if (salao===-1 && ar(r)<=media*2.6 && ar(r)>=media*1.5 && rng.chance(.6)){ salao = i; continue; }
+    if (salao===-1 && ar(r)<=media*(P.salaoMax||2.6) && ar(r)>=media*1.5 && rng.chance(P.salaoP||.6)){ salao = i; continue; }
     const podeV = iw(r)>=2*MIN+1, podeH = ih(r)>=2*MIN+1;
     const vert = podeV && (!podeH || (iw(r)>ih(r)*1.15 ? true : ih(r)>iw(r)*1.15 ? false : rng.chance(.5)));
     const corte = (a, b, e=0) => Math.max(a+MIN+1, Math.min(b-MIN-1-e, Math.round(a+(b-a-e)*(.35+rng.f()*.3))));
@@ -3779,6 +3780,9 @@ function genPredio(rng, tamanho, tema, rngSec){
   const usa = [];
   for (const e of ordem){ const A=raiz(e.a), B=raiz(e.b); if (A!==B){ pai[A]=B; usa.push(e); } }
   rng.shuffle(ordem.filter(e=>!usa.includes(e) && e.hi>e.lo)).slice(0, Math.round(R.length*(P.atalhos||.2))).forEach(e=>usa.push(e));
+  /* paredes desabadas (ruínas): trechos de 2 ou 3 quadrados abertos entre vizinhos, cheios de escombros */
+  const desab = P.desabadas ? rng.shuffle(ordem.filter(e=>!usa.includes(e) && e.hi>e.lo && !R[e.a].pier && !R[e.b].pier)).slice(0, Math.round(alvo*P.desabadas)) : [];
+  abertos.push(...desab);
   /* entrada: cômodo do prédio principal na frente (parede de baixo; de cima, se a água estiver embaixo) */
   const frente = R.map((r,i)=>i).filter(i=>i<nPrinc && !R[i].corr && (agua==='s' ? R[i].y0===0 : R[i].y1===FH));
   const ent = rng.pick(frente.filter(i=>i!==salao).length ? frente.filter(i=>i!==salao) : frente.length ? frente : R.map((r,i)=>i).filter(i=>i<nPrinc && !R[i].corr));
@@ -3801,7 +3805,10 @@ function genPredio(rng, tamanho, tema, rngSec){
   rooms.forEach(r=>{ for (let y=r.y; y<r.y+r.h; y++) for (let x=r.x; x<r.x+r.w; x++) g[y*W+x]=1; });
   /* corredores: quadrados de passagem (2), como nas masmorras; onde um corredor encontra outro, a parede se abre */
   corrs.forEach(i=>{ const r=R[i]; for (let y=r.y0+oy+1; y<r.y1+oy; y++) for (let x=r.x0+ox+1; x<r.x1+ox; x++) g[y*W+x]=2; });
-  abertos.forEach(e=>{ for (let k=e.lo; k<=e.hi; k++){ const x = (e.o==='h' ? e.x : k)+ox, y = (e.o==='h' ? k : e.y)+oy; g[y*W+x]=2; } });
+  const escombros = [];
+  abertos.forEach(e=>{ let lo = e.lo, hi = e.hi;
+    if (desab.includes(e)){ const L = Math.min(hi-lo+1, rng.int(2,3)); lo = rng.int(e.lo, e.hi-L+1); hi = lo+L-1; }
+    for (let k=lo; k<=hi; k++){ const x = (e.o==='h' ? e.x : k)+ox, y = (e.o==='h' ? k : e.y)+oy; g[y*W+x]=2; if (desab.includes(e)) escombros.push(y*W+x); } });
   const livres = abertos.map(e=>[remap[e.a], remap[e.b]]);
   const portas = usa.map(e=>{ const k = e.hi-e.lo>=2 ? rng.int(e.lo+1, e.hi-1) : rng.int(e.lo, e.hi);
     const x = (e.o==='h' ? e.x : k)+ox, y = (e.o==='h' ? k : e.y)+oy; g[y*W+x]=2;
@@ -3844,7 +3851,7 @@ function genPredio(rng, tamanho, tema, rngSec){
   /* paredes em diagonal (cantos cortados, como as janelas salientes): nos dois cantos de fora de parte dos anexos
      e, às vezes, num canto do prédio. x,y = quadrado de parede do canto; q = qual canto (no, ne, so, se); s = tamanho do corte */
   const chanfros = [], ent0 = ord[0];
-  AX.forEach(a=>{ if (!rng.chance(.65)) return;
+  AX.forEach(a=>{ if (!rng.chance(P.torres ? 1 : .65)) return;
     const s = Math.max(2, Math.min(4, Math.round(Math.min(iw(a), ih(a))*.55)));
     const qs = a.y1===0 ? ['no','ne'] : a.y0===FH ? ['so','se'] : a.x1===0 ? ['no','so'] : ['ne','se'];
     qs.forEach(q=>chanfros.push({x:(q[1]==='o' ? a.x0 : a.x1)+ox, y:(q[0]==='n' ? a.y0 : a.y1)+oy, q, s})); });
@@ -3855,7 +3862,7 @@ function genPredio(rng, tamanho, tema, rngSec){
     const k = R.findIndex((r,i)=>i<nPrinc && !r.corr && (q[1]==='o' ? r.x0===0 : r.x1===FW) && (q[0]==='n' ? r.y0===0 : r.y1===FH));
     if (k<0 || k===ent0 || iw(R[k])<s+3 || ih(R[k])<s+3) return;
     chanfros.push({x:x+ox, y:y+oy, q, s}); });
-  return {w:W, h:H, grid:Array.from(g).join(''), planta:Array.from(planta).join(''), chanfros, doors:portas.map(({x,y,o,t})=>({x,y,o,t})), rooms, conex, secretas};
+  return {w:W, h:H, grid:Array.from(g).join(''), planta:Array.from(planta).join(''), chanfros, escombros, doors:portas.map(({x,y,o,t})=>({x,y,o,t})), rooms, conex, secretas};
 }
 function genMap(rng, tamanho, tema, rngSec){
   if (TEMAS[tema] && TEMAS[tema].predio) return genPredio(rng, tamanho, tema, rngSec);
@@ -4803,6 +4810,10 @@ function desenhaPlanta(x, c, m, at, TX, cor, col){
     x.fillStyle = '#2a1c0f'; const e = Math.max(3, c*.3);
     borda.forEach(([a,b,cc,dd],k)=>{ if (k%2) return; x.fillRect(a-e/2, b-e/2, e, e); x.fillRect(cc-e/2, dd-e/2, e, e); });
   }
+  /* paredes desabadas: pedras soltas no vão */
+  (m.escombros||[]).forEach(n=>{ const i=n%W, j=(n-i)/W; if (!(at(i,j)>0)) return;
+    [[.25,.3,.16],[.62,.22,.12],[.45,.62,.18],[.78,.7,.11],[.2,.78,.1]].forEach(([u,v,r],k)=>{
+      x.fillStyle = k%2 ? cor('--wall') : 'rgba(110,104,96,.9)'; x.beginPath(); x.arc((i+u)*c, (j+v)*c, Math.max(1.5, r*c), 0, Math.PI*2); x.fill(); }); });
   /* paredes em diagonal: apaga o canto e desenha a parede cortando na diagonal */
   const poli = pts => { x.beginPath(); pts.forEach(([a,b],k)=>k ? x.lineTo(a,b) : x.moveTo(a,b)); x.closePath(); x.fill(); };
   (m.chanfros||[]).forEach(ch=>{
