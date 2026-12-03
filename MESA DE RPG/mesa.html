@@ -3354,7 +3354,7 @@ const linkMon = txt => h(txt).replace(MON_RE, n => MON_BY_PT[n] ? `<button class
 
 /* ================= temas ================= */
 const TEMAS = {
- cripta:{nome:'Cripta', tag:'c',
+ cripta:{nome:'Cripta', tag:'c', predio:{lado:6, min:3, anexos:[0,2], atalhos:.12, corredores:.6},
   titulos:['A Cripta de {n}','As Catacumbas de {n}','O Mausoléu de {n}'],
   titulo:'pessoa', viloes:['Valdren, o Esquecido','Lady Isembra Corvalto','Orsik Mão-de-Ferro','o Abade Morcant','a Rainha Cinzenta','Theodric Velanor'],
   lugares:['o Vale dos Corvos','o Morro das Lápides','a Colina Cinzenta','Pedravelha','o Bosque dos Salgueiros'], apelidos:['a Coisa Pálida','o Devorador de Ossos','a Fome da Tumba','o Guardião Sem Rosto'],
@@ -3736,8 +3736,9 @@ function genPredio(rng, tamanho, tema, rngSec){
   const nFora = AX.length+PI.length;
   const R = [{x0:0, y0:0, x1:FW, y1:FH}], media = (FW-1)*(FH-1)/(alvo-nFora);
   let salao = -1;
-  for (let t=0; R.length<alvo-nFora && t<400; t++){
-    let cand = R.map((_,i)=>i).filter(i=>i!==salao && (iw(R[i])>=2*MIN+1 || ih(R[i])>=2*MIN+1));
+  const nSalas = () => R.filter(r=>!r.corr).length;
+  for (let t=0; nSalas()<alvo-nFora && t<400; t++){
+    let cand = R.map((_,i)=>i).filter(i=>i!==salao && !R[i].corr && (iw(R[i])>=2*MIN+1 || ih(R[i])>=2*MIN+1));
     if (!cand.length && salao>=0){ salao = -2; continue; }
     if (!cand.length) break;
     cand.sort((a,b)=>ar(R[b])-ar(R[a]));
@@ -3746,7 +3747,15 @@ function genPredio(rng, tamanho, tema, rngSec){
     if (salao===-1 && ar(r)<=media*2.6 && ar(r)>=media*1.5 && rng.chance(.6)){ salao = i; continue; }
     const podeV = iw(r)>=2*MIN+1, podeH = ih(r)>=2*MIN+1;
     const vert = podeV && (!podeH || (iw(r)>ih(r)*1.15 ? true : ih(r)>iw(r)*1.15 ? false : rng.chance(.5)));
-    const corte = (a, b) => Math.max(a+MIN+1, Math.min(b-MIN-1, Math.round(a+(b-a)*(.35+rng.f()*.3))));
+    const corte = (a, b, e=0) => Math.max(a+MIN+1, Math.min(b-MIN-1-e, Math.round(a+(b-a-e)*(.35+rng.f()*.3))));
+    /* corredor (cripta): em áreas grandes, o corte vira um corredor de 1 ou 2 quadrados entre as duas metades */
+    const cw = rng.chance(.55) ? 1 : 2;
+    if (P.corredores && ar(r)>media*2.2 && (vert ? iw(r) : ih(r))>=2*MIN+cw+2 && rng.chance(P.corredores)){
+      if (vert){ const s = corte(r.x0, r.x1, cw+1); R.splice(i, 1, {...r, x1:s}, {...r, x0:s, x1:s+cw+1, corr:true}, {...r, x0:s+cw+1}); }
+      else { const s = corte(r.y0, r.y1, cw+1); R.splice(i, 1, {...r, y1:s}, {...r, y0:s, y1:s+cw+1, corr:true}, {...r, y0:s+cw+1}); }
+      if (salao>i) salao+=2;
+      continue;
+    }
     if (vert){ const s = corte(r.x0, r.x1); R.splice(i, 1, {...r, x1:s}, {...r, x0:s}); }
     else { const s = corte(r.y0, r.y1); R.splice(i, 1, {...r, y1:s}, {...r, y0:s}); }
     if (salao>i) salao++;
@@ -3760,20 +3769,26 @@ function genPredio(rng, tamanho, tema, rngSec){
     if (A.x1===B.x0 || B.x1===A.x0){ const lo=Math.max(A.y0,B.y0)+1, hi=Math.min(A.y1,B.y1)-1; if (hi>=lo) viz.push({a, b, o:'h', x:A.x1===B.x0?A.x1:A.x0, lo, hi}); }
     if (A.y1===B.y0 || B.y1===A.y0){ const lo=Math.max(A.x0,B.x0)+1, hi=Math.min(A.x1,B.x1)-1; if (hi>=lo) viz.push({a, b, o:'v', y:A.y1===B.y0?A.y1:A.y0, lo, hi}); }
   }
-  /* portas: árvore (o salão abre para os vizinhos primeiro) + alguns atalhos */
+  /* corredor com corredor: passagem aberta (sem porta) */
   const pai = R.map((_,i)=>i), raiz = i => pai[i]===i ? i : (pai[i] = raiz(pai[i]));
-  const doSalao = e => e.a===salao || e.b===salao;
-  const ordem = rng.shuffle(viz).sort((p,q)=>(doSalao(q)?1:0)-(doSalao(p)?1:0));
+  const abertos = viz.filter(e=>R[e.a].corr && R[e.b].corr);
+  abertos.forEach(e=>{ const A=raiz(e.a), B=raiz(e.b); if (A!==B) pai[A]=B; });
+  /* portas: árvore (corredores e salão abrem para os vizinhos primeiro) + alguns atalhos */
+  const prio = e => (R[e.a].corr || R[e.b].corr ? 2 : 0) + (e.a===salao || e.b===salao ? 1 : 0);
+  const ordem = rng.shuffle(viz.filter(e=>!abertos.includes(e))).sort((p,q)=>prio(q)-prio(p));
   const usa = [];
   for (const e of ordem){ const A=raiz(e.a), B=raiz(e.b); if (A!==B){ pai[A]=B; usa.push(e); } }
   rng.shuffle(ordem.filter(e=>!usa.includes(e) && e.hi>e.lo)).slice(0, Math.round(R.length*(P.atalhos||.2))).forEach(e=>usa.push(e));
   /* entrada: cômodo do prédio principal na frente (parede de baixo; de cima, se a água estiver embaixo) */
-  const frente = R.map((r,i)=>i).filter(i=>i<nPrinc && (agua==='s' ? R[i].y0===0 : R[i].y1===FH)), ent = rng.pick(frente.filter(i=>i!==salao).length ? frente.filter(i=>i!==salao) : frente);
-  const adj = R.map(()=>[]); usa.forEach(e=>{ adj[e.a].push(e.b); adj[e.b].push(e.a); });
+  const frente = R.map((r,i)=>i).filter(i=>i<nPrinc && !R[i].corr && (agua==='s' ? R[i].y0===0 : R[i].y1===FH));
+  const ent = rng.pick(frente.filter(i=>i!==salao).length ? frente.filter(i=>i!==salao) : frente.length ? frente : R.map((r,i)=>i).filter(i=>i<nPrinc && !R[i].corr));
+  const adj = R.map(()=>[]); [...usa, ...abertos].forEach(e=>{ adj[e.a].push(e.b); adj[e.b].push(e.a); });
   const order=[ent], depth={[ent]:0}; for (let q=0;q<order.length;q++){ const u=order[q]; for (const v of adj[u]) if (depth[v]===undefined){ depth[v]=depth[u]+1; order.push(v); } }
-  const maxD = Math.max(...order.map(i=>depth[i]));
-  const boss = order.filter(i=>depth[i]===maxD).sort((a,b)=>ar(R[b])-ar(R[a]))[0];
-  const ord = order.filter(i=>i!==boss).concat([boss]), remap = {}; ord.forEach((old,nw)=>remap[old]=nw);
+  const salasOrd = order.filter(i=>!R[i].corr), maxD = Math.max(...salasOrd.map(i=>depth[i]));
+  const boss = salasOrd.filter(i=>depth[i]===maxD).sort((a,b)=>ar(R[b])-ar(R[a]))[0];
+  const ord = salasOrd.filter(i=>i!==boss).concat([boss]), remap = {}; ord.forEach((old,nw)=>remap[old]=nw);
+  /* corredores ganham números depois das salas (só para o alcance) */
+  const corrs = R.map((r,i)=>i).filter(i=>R[i].corr); corrs.forEach((old,k)=>remap[old]=ord.length+k);
   /* coordenadas do mapa: o prédio com 2 quadrados de folga em volta (para a faixa do lado de fora) */
   const mx = Math.min(...R.map(r=>r.x0)), my = Math.min(...R.map(r=>r.y0)), ox = 2-mx, oy = 2-my;
   const W = Math.max(...R.map(r=>r.x1))+ox+3, H = Math.max(...R.map(r=>r.y1))+oy+3;
@@ -3781,23 +3796,31 @@ function genPredio(rng, tamanho, tema, rngSec){
   const PIER_NOMES = ['Píer de carga','Píer dos pescadores','Píer velho','Atracadouro','Píer da alfândega'];
   let rooms = ord.map(i=>{ const r=R[i], o={x:r.x0+ox+1, y:r.y0+oy+1, w:iw(r), h:ih(r)}; if (r.pier) o.nome = rng.pick(PIER_NOMES); return o; });
   /* planta: 1 = prédio (cômodos e paredes; do píer, só o tablado), 2 = água */
-  ord.forEach(i=>{ const r=R[i], d = r.pier ? 1 : 0; for (let y=r.y0+oy+d; y<=r.y1+oy-d; y++) for (let x=r.x0+ox+d; x<=r.x1+ox-d; x++) planta[y*W+x]=1; });
+  R.forEach(r=>{ const d = r.pier ? 1 : 0; for (let y=r.y0+oy+d; y<=r.y1+oy-d; y++) for (let x=r.x0+ox+d; x<=r.x1+ox-d; x++) planta[y*W+x]=1; });
   if (agua) for (let y=0; y<H; y++) for (let x=0; x<W; x++) if (!planta[y*W+x] && (agua==='s' ? y>FH+oy : x>FW+ox)) planta[y*W+x]=2;
   rooms.forEach(r=>{ for (let y=r.y; y<r.y+r.h; y++) for (let x=r.x; x<r.x+r.w; x++) g[y*W+x]=1; });
+  /* corredores: quadrados de passagem (2), como nas masmorras; onde um corredor encontra outro, a parede se abre */
+  corrs.forEach(i=>{ const r=R[i]; for (let y=r.y0+oy+1; y<r.y1+oy; y++) for (let x=r.x0+ox+1; x<r.x1+ox; x++) g[y*W+x]=2; });
+  abertos.forEach(e=>{ for (let k=e.lo; k<=e.hi; k++){ const x = (e.o==='h' ? e.x : k)+ox, y = (e.o==='h' ? k : e.y)+oy; g[y*W+x]=2; } });
+  const livres = abertos.map(e=>[remap[e.a], remap[e.b]]);
   const portas = usa.map(e=>{ const k = e.hi-e.lo>=2 ? rng.int(e.lo+1, e.hi-1) : rng.int(e.lo, e.hi);
     const x = (e.o==='h' ? e.x : k)+ox, y = (e.o==='h' ? k : e.y)+oy; g[y*W+x]=2;
     const t = rng.weighted({normal:70,trancada:14,secreta:8,emperrada:8});
     return {x, y, o:e.o, t: R[e.a].pier || R[e.b].pier ? 'normal' : t, a:remap[e.a], b:remap[e.b]}; });
-  const conex = portas.map(p=>({a:p.a, b:p.b}));
-  /* alcance pelos cômodos, sem as portas bloqueadas */
+  /* ligações entre salas: porta direta ou pelo mesmo corredor */
+  const NS = ord.length, conex = portas.filter(p=>p.a<NS && p.b<NS).map(p=>({a:p.a, b:p.b}));
+  /* alcance pelos cômodos e corredores, sem as portas bloqueadas */
+  const vizinhos = (bloq, u) => { const out = []; portas.forEach((p,k)=>{ if (!bloq.has(k)){ if (p.a===u) out.push(p.b); else if (p.b===u) out.push(p.a); } });
+    livres.forEach(([a,b])=>{ if (a===u) out.push(b); else if (b===u) out.push(a); }); return out; };
   const alcance = (bloq, de=0) => { const vis = new Set([de]), f=[de];
-    while (f.length){ const u=f.pop(); portas.forEach((p,k)=>{ if (bloq.has(k)) return; const v = p.a===u ? p.b : p.b===u ? p.a : -1; if (v>=0 && !vis.has(v)){ vis.add(v); f.push(v); } }); }
+    while (f.length){ const u=f.pop(); for (const v of vizinhos(bloq,u)) if (!vis.has(v)){ vis.add(v); f.push(v); } }
     return vis; };
   const saltos = (bloq, a, b) => { const dist={[a]:0}, f=[a]; for (let q=0;q<f.length;q++){ const u=f[q]; if (u===b) return dist[u];
-    portas.forEach((p,k)=>{ if (bloq.has(k)) return; const v = p.a===u ? p.b : p.b===u ? p.a : -1; if (v>=0 && dist[v]===undefined){ dist[v]=dist[u]+1; f.push(v); } }); } return Infinity; };
+    for (const v of vizinhos(bloq,u)) if (dist[v]===undefined){ dist[v]=dist[u]+1; f.push(v); } } return Infinity; };
+  const nVis = vis => [...vis].filter(v=>v<NS).length;
   const bloq = new Set();
   /* porta secreta só em atalho de verdade: sem ela tudo continua alcançável e o outro caminho dá pelo menos 3 cômodos */
-  portas.forEach((p,k)=>{ if (p.t!=='secreta') return; bloq.add(k); if (alcance(bloq).size<rooms.length || saltos(bloq,p.a,p.b)<3){ bloq.delete(k); p.t='normal'; } });
+  portas.forEach((p,k)=>{ if (p.t!=='secreta') return; bloq.add(k); if (nVis(alcance(bloq))<NS || saltos(bloq,p.a,p.b)<3){ bloq.delete(k); p.t='normal'; } });
   let secretas = [];
   if (rngSec){
     const ultima = rooms.length-1;
@@ -3829,7 +3852,7 @@ function genPredio(rng, tamanho, tema, rngSec){
     if (!rng.chance(.3)) return; const s = rng.int(2,3);
     if ((agua==='s' && q[0]==='s') || (agua==='l' && q[1]==='e')) return;
     if (R.slice(nPrinc).some(b => x>=b.x0-s-2 && x<=b.x1+s+2 && y>=b.y0-s-2 && y<=b.y1+s+2)) return;
-    const k = R.findIndex((r,i)=>i<nPrinc && (q[1]==='o' ? r.x0===0 : r.x1===FW) && (q[0]==='n' ? r.y0===0 : r.y1===FH));
+    const k = R.findIndex((r,i)=>i<nPrinc && !r.corr && (q[1]==='o' ? r.x0===0 : r.x1===FW) && (q[0]==='n' ? r.y0===0 : r.y1===FH));
     if (k<0 || k===ent0 || iw(R[k])<s+3 || ih(R[k])<s+3) return;
     chanfros.push({x:x+ox, y:y+oy, q, s}); });
   return {w:W, h:H, grid:Array.from(g).join(''), planta:Array.from(planta).join(''), chanfros, doors:portas.map(({x,y,o,t})=>({x,y,o,t})), rooms, conex, secretas};
@@ -4735,7 +4758,10 @@ function desenhaPlanta(x, c, m, at, TX, cor, col){
   const V8 = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
   const parede = (i,j) => dentro(i,j) && G[j*W+i]==='0' && V8.some(([dx,dy])=>at(i+dx,j+dy)>0);
   const externa = (i,j) => parede(i,j) && V8.some(([dx,dy])=>!dentro(i+dx,j+dy));
-  const porta = (i,j) => i>=0 && j>=0 && i<W && j<H && G[j*W+i]==='2' && at(i,j)>0;
+  const portasM = new Set(m.doors.map(d=>d.y*W+d.x));
+  const porta = (i,j) => i>=0 && j>=0 && i<W && j<H && portasM.has(j*W+i) && at(i,j)>0;
+  /* fim de parede: o quadrado ao lado é passagem aberta e do outro lado a parede continua (corredor que encontra corredor) */
+  const fimParede = (i,j,dx,dy) => at(i+dx,j+dy)>0 && !porta(i+dx,j+dy) && dentro(i-dx,j-dy) && G[(j-dy)*W+(i-dx)]==='0' && at(i+dy,j+dx)>0 && at(i-dy,j-dx)>0;
   /* faixa do ambiente em volta do prédio (por fora da parede externa) */
   if (TX && TX.borda) texBorda(x, c, m, (i,j) => dentro(i,j) && (at(i,j)>0 || parede(i,j)) ? 1 : 0, TX.borda);
   /* água (docas): por cima da faixa, com marolas */
@@ -4759,6 +4785,7 @@ function desenhaPlanta(x, c, m, at, TX, cor, col){
     for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
       if (parede(i+dx,j+dy) && (dx>0 || dy>0 || externa(i+dx,j+dy))){ x.moveTo(cx,cy); x.lineTo(cx+dx*c, cy+dy*c); }
       else if (porta(i+dx,j+dy)){ x.moveTo(cx,cy); x.lineTo(cx+dx*c*.57, cy+dy*c*.57); }
+      else if (fimParede(i,j,dx,dy)){ x.moveTo(cx,cy); x.lineTo(cx+dx*c*.5, cy+dy*c*.5); }
     }
   }
   x.stroke();
