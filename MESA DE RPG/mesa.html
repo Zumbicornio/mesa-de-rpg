@@ -3498,7 +3498,7 @@ const TEMAS = {
   entrada:['A rua principal do bairro começa num arco de pedra com lanternas apagadas; ninguém olha nos olhos de quem passa.','Um portão da muralha interna está aberto pela metade, e o guarda dorme encostado nele.','Uma ponte sobre o canal leva ao bairro. Do outro lado, as janelas se fecham uma a uma.'],
   detalhes:['Varais cruzam a rua de janela a janela.','Barracas de feira vazias, com toldos rasgados.','Um poço público com a corda cortada.','Cartazes de "procurado" cobrem uma parede inteira.','Lama e esterco cobrem o calçamento.','Uma carroça tombada bloqueia metade da passagem.','Lanternas penduradas balançam ao vento.','Uma estátua de um herói local, pichada com símbolos de gangue.','Crianças observam de uma janela e somem quando alguém olha.','Uma escada de madeira sobe para os telhados.'],
   sentidos:['Cheiro de peixe, fumaça e esgoto.','Um sino de templo toca ao longe.','Gritos de vendedores e o barulho de rodas no calçamento.','Um cão vira-lata late para as sombras.','O silêncio de uma rua onde todo mundo está escondido.','Cheiro de pão saindo do forno de alguma casa.']},
- mansao:{nome:'Mansão nobre', tag:'u', urbano:true,
+ mansao:{nome:'Mansão nobre', tag:'u', urbano:true, predio:{lado:7, min:4, anexos:[2,3], atalhos:.2},
   pool:['Commoner','Noble','Cat','Mastiff','Swarm of Rats','Homunculus','Guard','Cultist','Flying Sword','Animated Armor','Imp','Spy','Shadow','Rug of Smothering','Mimic','Specter','Bandit Captain','Cultist Fanatic','Priest','Gargoyle','Wererat','Knight','Warrior Veteran','Doppelganger','Ghost','Banshee','Helmed Horror','Guard Captain','Succubus','Incubus','Flesh Golem','Wraith','Vampire Spawn','Cambion','Mage','Shield Guardian','Assassin','Clay Golem','Blackguard','Champion','Stone Golem','Archmage','Rakshasa','Vampire'],
   titulos:['A Mansão de {n}','O Casarão de {n}','A Residência de {n}'],
   titulo:'pessoa', viloes:['Lady Morvena Astrell','o Conde Valerian','a Baronesa Ilse Corvel','Sir Edmund Grey','o Mordomo Halbrecht','a Herdeira Selene'],
@@ -3510,7 +3510,7 @@ const TEMAS = {
   entrada:['O portão de ferro do jardim range ao abrir. A trilha de cascalho leva até uma porta dupla de carvalho.','Uma porta de serviço nos fundos, junto às latas de lixo da cozinha, está destrancada.','Uma janela do porão, meio escondida por arbustos, dá para a adega.'],
   detalhes:['Lençóis brancos cobrem os móveis.','Um lustre de cristal pende torto do teto.','Retratos de família parecem acompanhar o grupo com os olhos.','Um tapete persa esconde uma mancha escura no assoalho.','Uma lareira de mármore ainda tem brasas.','Prataria arrumada para um jantar que nunca aconteceu.','Cortinas de veludo pesado bloqueiam toda a luz.','Um relógio de pêndulo parado às três horas.','Estantes de livros encadernados em couro, alguns rasgados.','Um piano coberto de poeira, com uma tecla manchada de sangue.'],
   sentidos:['Cheiro de cera de vela e mofo.','O assoalho range a cada passo.','Um relógio bate as horas em algum cômodo distante.','Perfume doce e antigo no ar.','Passos no andar de cima, onde ninguém deveria estar.','Uma corrente de ar frio apaga as velas.']},
- estalagem:{nome:'Taverna e estalagem', tag:'u', urbano:true,
+ estalagem:{nome:'Taverna e estalagem', tag:'u', urbano:true, predio:{lado:6, min:4, anexos:[1,2], atalhos:.15},
   pool:['Commoner','Cat','Giant Rat','Mastiff','Swarm of Rats','Bandit','Guard','Cultist','Tough','Spy','Pirate','Bandit Captain','Cultist Fanatic','Wererat','Mimic','Berserker','Mage Apprentice','Doppelganger','Warrior Veteran','Werewolf','Ghost','Tough Boss','Succubus','Incubus','Gladiator','Vampire Spawn','Cambion','Mage','Pirate Captain','Oni','Assassin','Blackguard','Champion','Rakshasa'],
   titulos:['A Taverna de {n}','A Estalagem de {n}','O Pouso de {n}'],
   titulo:'lugar', viloes:['Bartolo, o Estalajadeiro','Mama Rosalva','Gerrick Barril-Fundo','a Cantora Lívia','o Contrabandista Orlo','Velha Hulda'],
@@ -3522,7 +3522,7 @@ const TEMAS = {
   entrada:['Uma placa de madeira balança sobre a porta; lá dentro, o barulho para quando o grupo entra.','O pátio do estábulo está vazio, e a porta dos fundos da cozinha está aberta.','Uma escada externa sobe direto para o corredor dos quartos.'],
   detalhes:['Mesas pegajosas de cerveja derramada.','Um bardo afina o alaúde num canto.','Canecos pendurados em ganchos sobre o balcão.','Um javali assa num espeto na lareira.','Camas de palha e baús de viajantes.','Barris empilhados até o teto.','Um quadro de avisos com pedidos de trabalho.','Cartas de baralho espalhadas sobre uma mesa virada.','Uma cabeça de urso empalhada vigia a sala.','Manchas de vinho, ou de algo pior, no assoalho.'],
   sentidos:['Cheiro de cerveja, fumaça e ensopado.','Risadas e uma canção desafinada.','O assoalho range sob as botas.','Moscas zumbem sobre os restos de comida.','Um cavalo relincha no estábulo.','Sussurros param quando o grupo se aproxima.']},
- docas:{nome:'Armazéns e docas', tag:'u', urbano:true,
+ docas:{nome:'Armazéns e docas', tag:'u', urbano:true, predio:{lado:9, min:5, anexos:[0,2], atalhos:.3},
   pool:['Commoner','Crab','Giant Rat','Swarm of Rats','Cranium Rat','Giant Crab','Bandit','Guard','Cultist','Merfolk Skirmisher','Tough','Scout','Spy','Constrictor Snake','Kuo-toa','Reef Shark','Sahuagin Warrior','Crocodile','Gray Ooze','Pirate','Giant Octopus','Wererat','Bandit Captain','Mimic','Ochre Jelly','Sea Hag','Merrow','Sahuagin Priest','Hunter Shark','Doppelganger','Water Weird','Tough Boss','Chuul','Otyugh','Swarm of Cranium Rats','Gladiator','Water Elemental','Giant Shark','Sahuagin Baron','Pirate Captain','Kuo-toa Archpriest','Assassin','Mage','Blackguard','Champion','Aboleth'],
   titulos:['Os Armazéns de {n}','O Cais de {n}','As Docas de {n}'],
   titulo:'pessoa', viloes:['Capitã Morgana Sal-Negro','o Mestre do Porto Velasco','Gorlak, o Estivador','a Viúva do Farol','Silas Rede-Rota','o Contramestre Brann'],
@@ -3697,7 +3697,113 @@ const RAR_TIER = {1:{comum:6,incomum:4},2:{incomum:6,rara:4},3:{rara:6,muitorara
 /* ================= gerador de mapa ================= */
 /* v18: salas com o dobro de quadrados de cada lado (8–18 × 8–16); a grade dobrou junto. Cada quadrado = 1,5 m. */
 const SIZES = {pequena:{w:80,h:60,n:[6,8],nome:'Pequena (6–8 salas)'}, media:{w:108,h:76,n:[10,13],nome:'Média (10–13 salas)'}, grande:{w:136,h:96,n:[15,19],nome:'Grande (15–19 salas)'}};
+/* ---- prédios (tema com predio:{...}): planta compacta, sem corredores. O retângulo do prédio é dividido em cômodos
+   (divisão binária), com um salão grande que não se divide e alguns anexos saindo das paredes de fora. Cômodos vizinhos
+   dividem a parede (1 quadrado) e se ligam por portas nela. O mapa tem o mesmo formato das masmorras (salas, portas,
+   conexões, secretas) e mais "planta": os quadrados que são do prédio (cômodos e paredes), para o desenho. ---- */
+function genPredio(rng, tamanho, tema, rngSec){
+  const Z = SIZES[tamanho]||SIZES.media, P = TEMAS[tema].predio, alvo = rng.int(Z.n[0], Z.n[1]);
+  const MIN = P.min||4, LADO = P.lado||7;
+  const nAnexo = Math.max(0, Math.min(alvo-4, rng.int(P.anexos[0], P.anexos[1]))), nMain = alvo-nAnexo;
+  const area = nMain*(LADO+1)*(LADO+1)*1.15, asp = 1.3+rng.f()*.4;
+  const FW = Math.max(2*MIN+3, Math.round(Math.sqrt(area*asp))), FH = Math.max(2*MIN+3, Math.round(area/Math.sqrt(area*asp)));
+  /* retângulos com as paredes: x0 e x1 são colunas de parede; o cômodo fica entre elas */
+  const iw = r => r.x1-r.x0-1, ih = r => r.y1-r.y0-1, ar = r => iw(r)*ih(r);
+  /* anexos: cômodos que saem das paredes de fora (deixam o contorno do prédio irregular) */
+  const AX = [];
+  for (let t=0; AX.length<nAnexo && t<80; t++){
+    const lado = rng.pick(['n','s','l','o']), aw = rng.int(MIN+1, MIN+4), ad = rng.int(MIN, MIN+2);
+    let a;
+    if (lado==='n' || lado==='s'){ if (aw+2>FW) continue; const x0 = rng.int(0, FW-aw-1); a = lado==='n' ? {x0, x1:x0+aw+1, y0:-ad-1, y1:0} : {x0, x1:x0+aw+1, y0:FH, y1:FH+ad+1}; }
+    else { if (aw+2>FH) continue; const y0 = rng.int(0, FH-aw-1); a = lado==='o' ? {x0:-ad-1, x1:0, y0, y1:y0+aw+1} : {x0:FW, x1:FW+ad+1, y0, y1:y0+aw+1}; }
+    if (AX.some(b => a.x0<b.x1+2 && a.x1+2>b.x0 && a.y0<b.y1+2 && a.y1+2>b.y0)) continue;
+    AX.push(a);
+  }
+  /* o prédio principal é dividido até completar o número de cômodos (se não couber, o salão também se divide) */
+  const R = [{x0:0, y0:0, x1:FW, y1:FH}], media = (FW-1)*(FH-1)/(alvo-AX.length);
+  let salao = -1;
+  for (let t=0; R.length<alvo-AX.length && t<400; t++){
+    let cand = R.map((_,i)=>i).filter(i=>i!==salao && (iw(R[i])>=2*MIN+1 || ih(R[i])>=2*MIN+1));
+    if (!cand.length && salao>=0){ salao = -2; continue; }
+    if (!cand.length) break;
+    cand.sort((a,b)=>ar(R[b])-ar(R[a]));
+    const i = rng.chance(.7) ? cand[0] : rng.pick(cand.slice(0, Math.max(1, Math.ceil(cand.length/2)))), r = R[i];
+    /* salão: o primeiro cômodo com perto de 2x o tamanho médio fica inteiro */
+    if (salao===-1 && ar(r)<=media*2.6 && ar(r)>=media*1.5 && rng.chance(.6)){ salao = i; continue; }
+    const podeV = iw(r)>=2*MIN+1, podeH = ih(r)>=2*MIN+1;
+    const vert = podeV && (!podeH || (iw(r)>ih(r)*1.15 ? true : ih(r)>iw(r)*1.15 ? false : rng.chance(.5)));
+    const corte = (a, b) => Math.max(a+MIN+1, Math.min(b-MIN-1, Math.round(a+(b-a)*(.35+rng.f()*.3))));
+    if (vert){ const s = corte(r.x0, r.x1); R.splice(i, 1, {...r, x1:s}, {...r, x0:s}); }
+    else { const s = corte(r.y0, r.y1); R.splice(i, 1, {...r, y1:s}, {...r, y0:s}); }
+    if (salao>i) salao++;
+  }
+  if (salao<0) salao = -1;
+  const nPrinc = R.length; R.push(...AX);
+  /* vizinhos: dividem um trecho de parede com pelo menos 1 quadrado livre dos dois lados */
+  const viz = [];
+  for (let a=0; a<R.length; a++) for (let b=a+1; b<R.length; b++){
+    const A=R[a], B=R[b];
+    if (A.x1===B.x0 || B.x1===A.x0){ const lo=Math.max(A.y0,B.y0)+1, hi=Math.min(A.y1,B.y1)-1; if (hi>=lo) viz.push({a, b, o:'h', x:A.x1===B.x0?A.x1:A.x0, lo, hi}); }
+    if (A.y1===B.y0 || B.y1===A.y0){ const lo=Math.max(A.x0,B.x0)+1, hi=Math.min(A.x1,B.x1)-1; if (hi>=lo) viz.push({a, b, o:'v', y:A.y1===B.y0?A.y1:A.y0, lo, hi}); }
+  }
+  /* portas: árvore (o salão abre para os vizinhos primeiro) + alguns atalhos */
+  const pai = R.map((_,i)=>i), raiz = i => pai[i]===i ? i : (pai[i] = raiz(pai[i]));
+  const doSalao = e => e.a===salao || e.b===salao;
+  const ordem = rng.shuffle(viz).sort((p,q)=>(doSalao(q)?1:0)-(doSalao(p)?1:0));
+  const usa = [];
+  for (const e of ordem){ const A=raiz(e.a), B=raiz(e.b); if (A!==B){ pai[A]=B; usa.push(e); } }
+  rng.shuffle(ordem.filter(e=>!usa.includes(e) && e.hi>e.lo)).slice(0, Math.round(R.length*(P.atalhos||.2))).forEach(e=>usa.push(e));
+  /* entrada: cômodo do prédio principal na parede de baixo (a frente) */
+  const frente = R.map((r,i)=>i).filter(i=>i<nPrinc && R[i].y1===FH), ent = rng.pick(frente.filter(i=>i!==salao).length ? frente.filter(i=>i!==salao) : frente);
+  const adj = R.map(()=>[]); usa.forEach(e=>{ adj[e.a].push(e.b); adj[e.b].push(e.a); });
+  const order=[ent], depth={[ent]:0}; for (let q=0;q<order.length;q++){ const u=order[q]; for (const v of adj[u]) if (depth[v]===undefined){ depth[v]=depth[u]+1; order.push(v); } }
+  const maxD = Math.max(...order.map(i=>depth[i]));
+  const boss = order.filter(i=>depth[i]===maxD).sort((a,b)=>ar(R[b])-ar(R[a]))[0];
+  const ord = order.filter(i=>i!==boss).concat([boss]), remap = {}; ord.forEach((old,nw)=>remap[old]=nw);
+  /* coordenadas do mapa: o prédio com 2 quadrados de folga em volta (para a faixa do lado de fora) */
+  const mx = Math.min(...R.map(r=>r.x0)), my = Math.min(...R.map(r=>r.y0)), ox = 2-mx, oy = 2-my;
+  const W = Math.max(...R.map(r=>r.x1))+ox+3, H = Math.max(...R.map(r=>r.y1))+oy+3;
+  const g = new Uint8Array(W*H), planta = new Uint8Array(W*H);
+  let rooms = ord.map(i=>{ const r=R[i]; return {x:r.x0+ox+1, y:r.y0+oy+1, w:iw(r), h:ih(r)}; });
+  ord.forEach(i=>{ const r=R[i]; for (let y=r.y0+oy; y<=r.y1+oy; y++) for (let x=r.x0+ox; x<=r.x1+ox; x++) planta[y*W+x]=1; });
+  rooms.forEach(r=>{ for (let y=r.y; y<r.y+r.h; y++) for (let x=r.x; x<r.x+r.w; x++) g[y*W+x]=1; });
+  const portas = usa.map(e=>{ const k = e.hi-e.lo>=2 ? rng.int(e.lo+1, e.hi-1) : rng.int(e.lo, e.hi);
+    const x = (e.o==='h' ? e.x : k)+ox, y = (e.o==='h' ? k : e.y)+oy; g[y*W+x]=2;
+    return {x, y, o:e.o, t:rng.weighted({normal:70,trancada:14,secreta:8,emperrada:8}), a:remap[e.a], b:remap[e.b]}; });
+  const conex = portas.map(p=>({a:p.a, b:p.b}));
+  /* alcance pelos cômodos, sem as portas bloqueadas */
+  const alcance = (bloq, de=0) => { const vis = new Set([de]), f=[de];
+    while (f.length){ const u=f.pop(); portas.forEach((p,k)=>{ if (bloq.has(k)) return; const v = p.a===u ? p.b : p.b===u ? p.a : -1; if (v>=0 && !vis.has(v)){ vis.add(v); f.push(v); } }); }
+    return vis; };
+  const saltos = (bloq, a, b) => { const dist={[a]:0}, f=[a]; for (let q=0;q<f.length;q++){ const u=f[q]; if (u===b) return dist[u];
+    portas.forEach((p,k)=>{ if (bloq.has(k)) return; const v = p.a===u ? p.b : p.b===u ? p.a : -1; if (v>=0 && dist[v]===undefined){ dist[v]=dist[u]+1; f.push(v); } }); } return Infinity; };
+  const bloq = new Set();
+  /* porta secreta só em atalho de verdade: sem ela tudo continua alcançável e o outro caminho dá pelo menos 3 cômodos */
+  portas.forEach((p,k)=>{ if (p.t!=='secreta') return; bloq.add(k); if (alcance(bloq).size<rooms.length || saltos(bloq,p.a,p.b)<3){ bloq.delete(k); p.t='normal'; } });
+  let secretas = [];
+  if (rngSec){
+    const ultima = rooms.length-1;
+    const qtd = tamanho==='grande' ? rngSec.int(1,2) : tamanho==='pequena' ? (rngSec.chance(.5)?1:0) : (rngSec.chance(.75)?1:0);
+    for (let q=0; q<qtd; q++){
+      const cand = [];
+      portas.forEach((p,k)=>{ if (p.t==='secreta') return; bloq.add(k); const vis = alcance(bloq); bloq.delete(k);
+        const fora = rooms.map((_,i)=>i).filter(i=>!vis.has(i) && !secretas.some(x=>x.sala===i));
+        if (fora.length===1 && fora[0]!==0 && fora[0]!==ultima) cand.push({k, sala:fora[0]}); });
+      const c = rngSec.pick(cand); if (!c) break;
+      portas[c.k].t='secreta'; bloq.add(c.k); secretas.push({sala:c.sala, x:portas[c.k].x, y:portas[c.k].y});
+    }
+    if (secretas.length){
+      const sec = secretas.map(x=>x.sala), o2 = rooms.map((_,i)=>i).filter(i=>!sec.includes(i)).concat(sec);
+      const novo = {}; o2.forEach((old,nw)=>novo[old]=nw);
+      rooms = o2.map(i=>rooms[i]);
+      conex.forEach(c=>{ c.a=novo[c.a]; c.b=novo[c.b]; });
+      secretas = secretas.map(x=>({...x, sala:novo[x.sala]}));
+    }
+  }
+  return {w:W, h:H, grid:Array.from(g).join(''), planta:Array.from(planta).join(''), doors:portas.map(({x,y,o,t})=>({x,y,o,t})), rooms, conex, secretas};
+}
 function genMap(rng, tamanho, tema, rngSec){
+  if (TEMAS[tema] && TEMAS[tema].predio) return genPredio(rng, tamanho, tema, rngSec);
   const Z = SIZES[tamanho]||SIZES.media, W=Z.w, H=Z.h, alvo=rng.int(Z.n[0],Z.n[1]);
   const aberto = !!(TEMAS[tema] && TEMAS[tema].aberto); /* campo aberto: sem portas, clareiras arredondadas */
   const largas = (TEMAS[tema] && TEMAS[tema].ruasLargas) || 0;
@@ -4589,6 +4695,37 @@ function texCelula(x, c, i, j, T, v){
       break;
   }
 }
+/* planta de prédio: chão em tudo o que é do prédio; paredes internas viram uma linha no meio do quadrado de parede
+   (os cômodos parecem encostados), e a parede de fora fica cheia. Com névoa, só aparece a parede junto de um quadrado visível. */
+function desenhaPlanta(x, c, m, at, TX, cor, col){
+  const W=m.w, H=m.h, P=m.planta, G=m.grid;
+  const dentro = (i,j) => i>=0 && j>=0 && i<W && j<H && P[j*W+i]==='1';
+  const V8 = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+  const parede = (i,j) => dentro(i,j) && G[j*W+i]==='0' && V8.some(([dx,dy])=>at(i+dx,j+dy)>0);
+  const externa = (i,j) => parede(i,j) && V8.some(([dx,dy])=>!dentro(i+dx,j+dy));
+  const porta = (i,j) => i>=0 && j>=0 && i<W && j<H && G[j*W+i]==='2' && at(i,j)>0;
+  /* faixa do ambiente em volta do prédio (por fora da parede externa) */
+  if (TX && TX.borda) texBorda(x, c, m, (i,j) => dentro(i,j) && (at(i,j)>0 || parede(i,j)) ? 1 : 0, TX.borda);
+  x.fillStyle = col('--floor');
+  const chao = (i,j) => at(i,j)>0 || (parede(i,j) && !externa(i,j));
+  for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (chao(i,j)){ if (TX) texCelula(x, c, i, j, TX, 1); else x.fillRect(i*c, j*c, c+.5, c+.5); }
+  x.strokeStyle = cor('--floorgrid'); x.lineWidth = 1; x.beginPath();
+  if (c >= 5) for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (chao(i,j)) x.rect(i*c+.5, j*c+.5, c-1, c-1);
+  x.stroke();
+  /* paredes internas: linha de centro a centro entre quadrados de parede; perto de porta, até a borda da porta */
+  x.strokeStyle = cor('--wall'); x.lineWidth = Math.max(2, c*.3); x.lineCap='square'; x.beginPath();
+  for (let j=0;j<H;j++) for (let i=0;i<W;i++){
+    if (!parede(i,j) || externa(i,j)) continue; const cx=(i+.5)*c, cy=(j+.5)*c;
+    for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      if (parede(i+dx,j+dy) && (dx>0 || dy>0 || externa(i+dx,j+dy))){ x.moveTo(cx,cy); x.lineTo(cx+dx*c, cy+dy*c); }
+      else if (porta(i+dx,j+dy)){ x.moveTo(cx,cy); x.lineTo(cx+dx*c*.57, cy+dy*c*.57); }
+    }
+  }
+  x.stroke();
+  /* parede de fora, cheia */
+  x.fillStyle = cor('--wall');
+  for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (externa(i,j)) x.fillRect(i*c, j*c, c+.5, c+.5);
+}
 function drawMap(d){
   const cv = document.getElementById('mapa'); if (!cv || !d) return;
   const wrap = cv.parentElement, m = d.mapa;
@@ -4604,6 +4741,8 @@ function drawMap(d){
   else {
   const cor = n => TX ? TX[{'--rock':'rocha','--hatch':'hach','--wall':'parede','--floorgrid':'grade'}[n]] || col(n) : col(n);
   x.fillStyle = cor('--rock'); x.fillRect(0,0,cssW,cssH);
+  if (m.planta) desenhaPlanta(x, c, m, at, TX, cor, col);
+  else {
   /* hachura da rocha junto às paredes (com textura: faixa própria do ambiente) */
   if (TX && TX.borda) texBorda(x, c, m, at, TX.borda);
   else {
@@ -4631,6 +4770,7 @@ function drawMap(d){
     if (!at(i+1,j)){ x.moveTo(px+c,py); x.lineTo(px+c,py+c); }
   }
   x.stroke();
+  }
   /* portas */
   const showSecret = isMestre();
   m.doors.forEach(dr=>{
@@ -4638,7 +4778,7 @@ function drawMap(d){
     const revelada = !showSecret && dr.t==='secreta' && (m.secretas||[]).some(x=>x.x===dr.x&&x.y===dr.y);
     const cx=dr.x*c+c/2, cy=dr.y*c+c/2, horiz = dr.o==='h'; const dw = horiz? c*.32 : c*.86, dh = horiz? c*.86 : c*.32;
     if (dr.t==='secreta' && !revelada){
-      x.strokeStyle = cor('--wall'); x.lineWidth = Math.max(2,c*.18); x.beginPath();
+      x.strokeStyle = cor('--wall'); x.lineWidth = Math.max(2,c*(m.planta?.3:.18)); x.beginPath();
       if (horiz){ x.moveTo(cx,dr.y*c); x.lineTo(cx,dr.y*c+c); } else { x.moveTo(dr.x*c,cy); x.lineTo(dr.x*c+c,cy); } x.stroke();
       if (showSecret){ x.fillStyle = col('--sel'); x.font = `700 ${Math.max(8,c*.7)}px ${col('--display')}`; x.textAlign='center'; x.textBaseline='middle'; x.fillText('S', cx + (horiz? c*.32:0), cy + (horiz?0:-c*.32)); }
       return;
@@ -4667,7 +4807,8 @@ function drawMap(d){
     m.rooms.forEach((r,i)=>{ if (d.salas[i] && d.salas[i].perigo && salaVisivel(d,i)) dia(r.x, r.y); });
   }
   /* névoa: para o mestre, as salas que os jogadores ainda não veem ficam escurecidas */
-  if (isMestre() && d.nevoa===true) m.rooms.forEach((r,i)=>{ if (!reveladaJog(d,i)){ x.fillStyle = 'rgba(12,10,8,.5)'; x.fillRect(r.x*c, r.y*c, r.w*c, r.h*c); } });
+  const fo = m.planta ? .5 : 0; /* planta: a névoa cobre até o meio da parede */
+  if (isMestre() && d.nevoa===true) m.rooms.forEach((r,i)=>{ if (!reveladaJog(d,i)){ x.fillStyle = 'rgba(12,10,8,.5)'; x.fillRect((r.x-fo)*c, (r.y-fo)*c, (r.w+2*fo)*c, (r.h+2*fo)*c); } });
   /* números das salas */
   x.textAlign='center'; x.textBaseline='middle';
   m.rooms.forEach((r,i)=>{
