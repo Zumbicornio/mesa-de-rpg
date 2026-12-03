@@ -3335,7 +3335,8 @@ const MON = [
 const MON_BY_EN = Object.fromEntries(MON.map(m=>[m.en,m]));
 const MON_BY_PT = Object.fromEntries(MON.map(m=>[m.pt,m]));
 /* monstros sem ficha (fora do SRD, sem ficha própria, não homebrew) de ND 10 ou menos: ficam fora dos sorteios; o nome continua com link */
-const foraSorteio = m => !m.hb && !SRD[m.en] && !STATS[m.en] && m.xp <= CRXP['10'];
+const semFicha = m => !m.hb && !SRD[m.en] && !STATS[m.en];
+const foraSorteio = m => semFicha(m) && m.xp <= CRXP['10'];
 
 /* ================= fichas resumidas dos monstros =================
    Resumo baseado no SRD (valores do SRD 5.1, com ajustes do 5.2 onde conhecidos). O mestre pode substituir o texto.
@@ -5575,13 +5576,15 @@ function hbConflito(tipo, nomes, ignorar){
   if (tipo==='classe') return alvo.some(n => Object.values(CLASSES).some(c => ruleKey(c.nome)===ruleKey(n) && c.id!==ignorar));
   if (tipo==='talento') return alvo.some(n => { const f = FEATS[ruleKey(n)]; return f && f.id!==ignorar; });
   if (tipo==='subclasse') return alvo.some(n => Object.values(SUB_RES).some(L => L.some(e => ruleKey(e.n)===ruleKey(n) && e.id!==ignorar)));
-  return alvo.some(n => MON.some(m => (lim(m.pt)===n || lim(m.en)===n) && !(m.hb && HB_MON[m.en] && HB_MON[m.en].id===ignorar)));
+  /* um monstro da lista que não tem ficha pode ganhar uma ficha homebrew com o mesmo nome */
+  return alvo.some(n => MON.some(m => (lim(m.pt)===n || lim(m.en)===n) && !semFicha(m) && !(m.hb && HB_MON[m.en] && HB_MON[m.en].id===ignorar)));
 }
 function aplicarHb(lista){
   HB_ARM.length = 0; HB_PER.length = 0;
-  hbFeitos.forEach(x => {
+  hbFeitos.slice().reverse().forEach(x => { /* de trás para frente: o monstro da lista que a homebrew substituiu volta ao mesmo lugar */
     if (x.arm || x.per) return;
-    if (x.m){ const i = MON.indexOf(x.m); if (i>=0) MON.splice(i,1); delete MON_BY_EN[x.m.en]; delete MON_BY_PT[x.m.pt]; delete STATS[x.m.en]; delete HB_MON[x.m.en]; }
+    if (x.m){ const i = MON.indexOf(x.m); if (i>=0) MON.splice(i,1); delete MON_BY_EN[x.m.en]; delete MON_BY_PT[x.m.pt]; delete STATS[x.m.en]; delete HB_MON[x.m.en];
+      if (x.base){ MON.splice(Math.min(x.base.i, MON.length), 0, x.base.m); MON_BY_EN[x.base.m.en] = x.base.m; MON_BY_PT[x.base.m.pt] = x.base.m; } }
     else { if (x.rar){ const L = ITENS[x.rar], i = L.indexOf(x.nome); if (i>=0) L.splice(i,1); } delete ITEM_DESC[x.nome]; delete HB_ITEM[x.nome]; delete HB_WEAP[x.nome]; delete HB_ITEMF[x.nome]; }
   });
   hbFeitos = [];
@@ -5589,13 +5592,17 @@ function aplicarHb(lista){
   for (const x of docs){
     if (x.tipo==='monstro'){
       const pt = String(x.pt||'').trim(), en = String(x.en||'').trim() || pt, cr = String(x.cr||'').trim();
-      if (!pt || CRXP[cr]==null || MON_BY_EN[en] || MON_BY_PT[pt]) continue;
+      if (!pt || CRXP[cr]==null) continue;
+      /* mesmo nome de um monstro da lista sem ficha: a homebrew toma o lugar dele (nas masmorras salvas o nome passa a abrir esta ficha) */
+      const ant = MON_BY_EN[en] || MON_BY_PT[pt]; let base = null;
+      if (ant){ if (!semFicha(ant) || [MON_BY_EN[en], MON_BY_PT[pt]].some(o => o && o!==ant)) continue;
+        base = {m:ant, i:MON.indexOf(ant)}; MON.splice(base.i, 1); delete MON_BY_EN[ant.en]; delete MON_BY_PT[ant.pt]; }
       const f = x.ficha || {};
       const m = {pt, en, cr, xp:CRXP[cr], tags:'', hb:true, soChefe:!!x.soChefe, temas:(Array.isArray(x.temas)?x.temas:[]).filter(t=>TEMAS[t])};
       MON.push(m); MON_BY_EN[en] = m; MON_BY_PT[pt] = m;
       const atr = Array.isArray(f.atr) && f.atr.length===6 && f.atr.every(v=>Number.isFinite(+v)) ? f.atr.map(Number) : null;
       STATS[en] = {ca:f.ca==null||String(f.ca).trim()===''?'—':String(f.ca), pv:String(f.pv||''), desl:String(f.desl||''), atr, linhas:(Array.isArray(f.linhas)?f.linhas:[]).map(String)};
-      HB_MON[en] = {...x, ficha:{...f, info:Array.isArray(f.info)?f.info:[]}}; hbFeitos.push({m});
+      HB_MON[en] = {...x, ficha:{...f, info:Array.isArray(f.info)?f.info:[]}}; hbFeitos.push({m, base});
     } else if (x.tipo==='item'){
       const nome = String(x.nome||'').trim(), rar = RAR_NOME[x.raridade] ? x.raridade : null;
       if (!nome || ITEM_DESC[nome] || itemKey(nome)) continue;
