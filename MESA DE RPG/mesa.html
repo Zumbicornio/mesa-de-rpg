@@ -4118,7 +4118,10 @@ function genErrantes(rng, d){
 function tiposAndar(rng, mapa, primeiro, ultimo){
   const ns = mapa.rooms.length, nb = ns - mapa.secretas.length;
   const tipos = [primeiro];
-  for(let i=1;i<nb-1;i++) tipos.push(rng.weighted({combate:40, armadilha:13, tesouro:9, vazia:18, misterio:12, descanso:5}));
+  /* sala vazia: só 10% das que saem vazias ficam assim; as outras 90% são sorteadas de novo entre os outros tipos */
+  const sortear = () => { const t = rng.weighted({combate:40, armadilha:13, tesouro:9, vazia:18, misterio:12, descanso:5});
+    return t==='vazia' && !rng.chance(0.1) ? rng.weighted({combate:40, armadilha:13, tesouro:9, misterio:12, descanso:5}) : t; };
+  for(let i=1;i<nb-1;i++) tipos.push(sortear());
   tipos.push(ultimo);
   if (nb>=6){
     if (!tipos.includes('tesouro')) tipos[rng.int(1,nb-2)]='tesouro';
