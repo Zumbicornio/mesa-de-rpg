@@ -208,6 +208,24 @@ function mover(d, t, nx, ny){
   }
   desenhar();
 }
+/* modo foco (mapa ampliado num quadro do tamanho normal): ao arrastar perto da borda do quadro, o mapa anda junto */
+function seguir(G, cx, cy){
+  const w = G.mapa.parentElement; if (!w || !w.classList.contains('foco')) return;
+  const r = w.getBoundingClientRect(), m = 40, p = 14;
+  if (cx < r.left + m) w.scrollLeft -= p; else if (cx > r.right - m) w.scrollLeft += p;
+  if (cy < r.top + m) w.scrollTop -= p; else if (cy > r.bottom - m) w.scrollTop += p;
+}
+/* em quem o foco centraliza: jogador = o token do seu personagem; mestre = o token selecionado; senão o grupo */
+function alvo(d){
+  if (!d || !d.mapa) return null;
+  const ts = lista(d), sel = ts.find(t=>t.tid===T.sel);
+  const meu = !X.mestre() && ts.find(t=>t.pj && t.dono===M.myId());
+  if (meu) return {t:meu, tipo:'meu'};
+  if (sel) return {t:sel, tipo:'sel'};
+  const pj = ts.filter(t=>t.pj); if (!pj.length) return null;
+  const x = pj.reduce((a,t)=>a+t.x,0)/pj.length, y = pj.reduce((a,t)=>a+t.y,0)/pj.length;
+  return {t:{x:Math.round(x), y:Math.round(y), tam:1}, tipo:'grupo'};
+}
 function noPonto(G, ev){
   const rc = G.mapa.getBoundingClientRect();
   return {px:(ev.clientX-rc.left)/rc.width*G.m.w, py:(ev.clientY-rc.top)/rc.height*G.m.h};
@@ -232,7 +250,7 @@ function arrastar(cx, cy){
   const G = geometria(); if (!G){ T.drag = null; return; }
   if (!dr.moveu && Math.hypot(cx-dr.sx, cy-dr.sy) < 8) return;
   if (!dr.pode){ if (!dr.avisou){ dr.avisou = true; M.toast(!G.d.id ? 'Salve a masmorra para mover os tokens.' : 'Você só pode mover o token do seu personagem.'); } return; }
-  dr.moveu = true; G.mapa.style.cursor = 'grabbing';
+  dr.moveu = true; G.mapa.style.cursor = 'grabbing'; seguir(G, cx, cy);
   const {px, py} = noPonto(G, {clientX:cx, clientY:cy});
   dr.px = px - dr.ox + dr.t.tam/2; dr.py = py - dr.oy + dr.t.tam/2;
   dr.nx = Math.round(px - dr.ox); dr.ny = Math.round(py - dr.oy);
@@ -428,6 +446,7 @@ function papel(){
 return {
   start, papel, desenhar, ligar, selecao, controles, botaoEnc, acao, mudou,
   lista: () => lista(X.mapa()), /* usado nos testes */
+  alvo: () => alvo(X.mapa()),
   engoliu: () => Date.now() < T.engolir,
   limparSel: () => { const tinha = !!T.sel; T.sel = null; return tinha; }
 };
