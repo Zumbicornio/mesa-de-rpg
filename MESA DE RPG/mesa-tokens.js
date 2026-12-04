@@ -212,51 +212,38 @@ function noPonto(G, ev){
   const rc = G.mapa.getBoundingClientRect();
   return {px:(ev.clientX-rc.left)/rc.width*G.m.w, py:(ev.clientY-rc.top)/rc.height*G.m.h};
 }
-function acertou(G, px, py){
-  const toks = lista(G.d), ordem = [...toks.filter(t=>t.pj).reverse(), ...toks.filter(t=>t.mon).reverse()];
-  return ordem.find(t=>{ const r = raio(G.c, t.tam)/G.c, cx = t.x + t.tam/2, cy = t.y + t.tam/2; return (px-cx)**2 + (py-cy)**2 <= r*r; }) || null;
+/* token mais perto do ponto; no toque a área é maior (o dedo cobre vários quadrados) */
+function acertou(G, px, py, folgaPx){
+  const toks = lista(G.d), folga = (folgaPx||0)/G.c;
+  let melhor = null, md = Infinity;
+  [...toks.filter(t=>t.pj), ...toks.filter(t=>t.mon)].forEach((t, k)=>{
+    const r = raio(G.c, t.tam)/G.c + folga, cx = t.x + t.tam/2, cy = t.y + t.tam/2, d2 = (px-cx)**2 + (py-cy)**2;
+    if (d2 <= r*r && d2 < md - 1e-9){ md = d2; melhor = t; } });
+  return melhor;
 }
-let ligado = null;
-function ligar(mapa){
-  if (!mapa || mapa===ligado) return; ligado = mapa;
-  mapa.addEventListener('pointerdown', ev=>{
-    if (ev.button && ev.button!==0) return;
-    const G = geometria(); if (!G) return;
-    const {px, py} = noPonto(G, ev), t = acertou(G, px, py); if (!t) return;
-    T.oc = X.mestre() ? null : X.ocultas(G.d);
-    T.drag = {t, sx:ev.clientX, sy:ev.clientY, ox:px - t.x, oy:py - t.y, px, py, nx:t.x, ny:t.y, ok:true, moveu:false, pode:podeMover(G.d, t), id:ev.pointerId};
-    try { mapa.setPointerCapture(ev.pointerId); } catch {}
-  });
-  /* no celular: tocar num token não rola a página, para dar para arrastar */
-  mapa.addEventListener('touchstart', ev=>{
-    const G = geometria(); if (!G || ev.touches.length!==1) return;
-    const tc = ev.touches[0], {px, py} = noPonto(G, tc), t = acertou(G, px, py);
-    if (t && podeMover(G.d, t)) ev.preventDefault();
-  }, {passive:false});
-  mapa.addEventListener('pointermove', ev=>{
-    if (T.drag) return;
-    const G = geometria(); if (!G || ev.pointerType!=='mouse') return;
-    const {px, py} = noPonto(G, ev), t = acertou(G, px, py);
-    mapa.style.cursor = t ? (podeMover(G.d, t) ? 'grab' : 'pointer') : '';
-  });
+function pegar(G, cx, cy, id, folgaPx){
+  const {px, py} = noPonto(G, {clientX:cx, clientY:cy}), t = acertou(G, px, py, folgaPx); if (!t) return null;
+  T.oc = X.mestre() ? null : X.ocultas(G.d);
+  T.drag = {t, sx:cx, sy:cy, ox:px - t.x, oy:py - t.y, px, py, nx:t.x, ny:t.y, ok:true, moveu:false, pode:podeMover(G.d, t), id, avisou:false};
+  return t;
 }
-window.addEventListener('pointermove', ev=>{
-  const dr = T.drag; if (!dr || ev.pointerId!==dr.id) return;
+function arrastar(cx, cy){
+  const dr = T.drag; if (!dr) return;
   const G = geometria(); if (!G){ T.drag = null; return; }
-  if (!dr.moveu && Math.hypot(ev.clientX-dr.sx, ev.clientY-dr.sy) < 6) return;
-  if (!dr.pode) return;
+  if (!dr.moveu && Math.hypot(cx-dr.sx, cy-dr.sy) < 8) return;
+  if (!dr.pode){ if (!dr.avisou){ dr.avisou = true; M.toast(!G.d.id ? 'Salve a masmorra para mover os tokens.' : 'Você só pode mover o token do seu personagem.'); } return; }
   dr.moveu = true; G.mapa.style.cursor = 'grabbing';
-  const {px, py} = noPonto(G, ev);
+  const {px, py} = noPonto(G, {clientX:cx, clientY:cy});
   dr.px = px - dr.ox + dr.t.tam/2; dr.py = py - dr.oy + dr.t.tam/2;
   dr.nx = Math.round(px - dr.ox); dr.ny = Math.round(py - dr.oy);
   dr.ok = cabe(G.d, dr.nx, dr.ny, dr.t.tam);
   desenhar();
-});
-function soltar(ev, cancelou){
-  const dr = T.drag; if (!dr || (ev && ev.pointerId!==dr.id)) return;
+}
+function soltar(id, cancelou){
+  const dr = T.drag; if (!dr || id!==dr.id) return;
   T.drag = null; T.engolir = Date.now() + 450; /* o clique que vem depois não abre a sala */
   const G = geometria(); if (G) G.mapa.style.cursor = '';
-  if (!G){ return; }
+  if (!G) return;
   if (cancelou){ desenhar(); return; }
   if (dr.moveu){
     if (dr.ok && (dr.nx!==dr.t.x || dr.ny!==dr.t.y)) mover(G.d, dr.t, dr.nx, dr.ny);
@@ -266,8 +253,39 @@ function soltar(ev, cancelou){
   /* toque sem arrastar: seleciona (ou tira a seleção) */
   T.sel = T.sel===dr.t.tid ? null : dr.t.tid; T.msg = ''; X.render();
 }
-window.addEventListener('pointerup', ev=>soltar(ev, false));
-window.addEventListener('pointercancel', ev=>soltar(ev, true));
+let ligado = null;
+function ligar(mapa){
+  if (!mapa || mapa===ligado) return; ligado = mapa;
+  /* mouse e caneta: pointer events. Toque: touch events (mais confiáveis dentro do app do Claude no celular) */
+  mapa.addEventListener('pointerdown', ev=>{
+    if (ev.pointerType==='touch' || (ev.button && ev.button!==0)) return;
+    const G = geometria(); if (!G) return;
+    if (pegar(G, ev.clientX, ev.clientY, 'p'+ev.pointerId, 0)){ try { mapa.setPointerCapture(ev.pointerId); } catch {} }
+  });
+  mapa.addEventListener('pointermove', ev=>{
+    if (T.drag || ev.pointerType!=='mouse') return;
+    const G = geometria(); if (!G) return;
+    const {px, py} = noPonto(G, ev), t = acertou(G, px, py, 0);
+    mapa.style.cursor = t ? (podeMover(G.d, t) ? 'grab' : 'pointer') : '';
+  });
+  /* tocar num token não rola a página nem dá zoom: o dedo fica com o token até soltar.
+     Os ouvintes ficam no próprio canvas: continuam valendo mesmo se a página for redesenhada no meio do toque */
+  mapa.addEventListener('touchstart', ev=>{
+    if (ev.touches.length!==1){ if (T.drag && T.drag.id==='toque') soltar('toque', true); return; }
+    const G = geometria(); if (!G) return;
+    const tc = ev.touches[0];
+    if (pegar(G, tc.clientX, tc.clientY, 'toque', 14)) ev.preventDefault();
+  }, {passive:false});
+  mapa.addEventListener('touchmove', ev=>{
+    if (!T.drag || T.drag.id!=='toque') return;
+    ev.preventDefault(); const tc = ev.touches[0]; if (tc) arrastar(tc.clientX, tc.clientY);
+  }, {passive:false});
+  mapa.addEventListener('touchend', ev=>{ if (T.drag && T.drag.id==='toque'){ ev.preventDefault(); soltar('toque', false); } }, {passive:false});
+  mapa.addEventListener('touchcancel', ()=>{ if (T.drag && T.drag.id==='toque') soltar('toque', true); });
+}
+window.addEventListener('pointermove', ev=>{ if (T.drag && T.drag.id==='p'+ev.pointerId) arrastar(ev.clientX, ev.clientY); });
+window.addEventListener('pointerup', ev=>soltar('p'+ev.pointerId, false));
+window.addEventListener('pointercancel', ev=>soltar('p'+ev.pointerId, true));
 /* setas do teclado movem o token selecionado */
 document.addEventListener('keydown', ev=>{
   if (!T.sel || !X.ativo()) return;
