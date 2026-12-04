@@ -90,7 +90,7 @@ textarea{min-height:70px;resize:vertical}
 .cols2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .cols3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .cols6{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
-.cols2>*,.cols3>*,.cols6>*{min-width:0}
+.cols2>*,.cols3>*,.cols6>*{min-width:0}@media (max-width:480px){.create .cols2,.create .cols3{grid-template-columns:minmax(0,1fr)}}
 .create{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(300px,1fr);gap:16px;align-items:start}
 .create .side{position:sticky;top:12px}
 .sheet{display:grid;grid-template-columns:240px minmax(0,1fr) minmax(300px,380px);gap:14px;align-items:start}
@@ -133,8 +133,8 @@ textarea{min-height:70px;resize:vertical}
 .abcell{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center}
 .abcell .t{font-size:11px;color:var(--muted);letter-spacing:.06em}
 .abcell .fin{font-size:20px;font-weight:700;color:var(--gold2)}
-.skills-pick{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 12px}
-.skills-pick label{display:flex;gap:8px;align-items:center;color:var(--text);font-size:13px;margin:0}
+.skills-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
+.skills-pick label{display:flex;min-width:0;overflow-wrap:anywhere;gap:8px;align-items:center;color:var(--text);font-size:13px;margin:0}
 .skills-pick label.dis{color:var(--muted)}
 .card{display:flex;gap:12px;align-items:flex-start}
 .card-body{flex:1;min-width:0}
@@ -161,7 +161,7 @@ textarea{min-height:70px;resize:vertical}
 .pop-sec{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#2a2117;border:1px solid var(--gold);padding:10px 16px;border-radius:8px;display:none;z-index:9;max-width:90vw}
 @media (max-width:1150px){.sheet{grid-template-columns:220px minmax(0,1fr)}.sheet .c3{grid-column:1/-1}}
-@media (max-width:820px){.sheet,.create{grid-template-columns:1fr}.create .side{position:static}.stats{grid-template-columns:repeat(3,1fr)}.cols6{grid-template-columns:repeat(3,1fr)}.abil{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:820px){.sheet,.create{grid-template-columns:minmax(0,1fr)}.create>*{min-width:0}.create .side{position:static}.stats{grid-template-columns:repeat(3,1fr)}.cols6{grid-template-columns:repeat(3,1fr)}.abil{grid-template-columns:repeat(2,1fr)}}
 
 /* ---- Gerador de masmorras (escopo .mas) ---- */
 :root{--violet:#a48bc9;--floor:#d8c9a3;--floorgrid:rgba(70,52,34,.20);--wall:#2b2119;--rock:#191512;--hatch:#3a3027;--ink:#3a2a1c;--sel:#b8402a}
