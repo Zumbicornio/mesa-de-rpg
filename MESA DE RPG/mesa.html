@@ -4231,7 +4231,7 @@ function genDungeon(params){
 const S = {
   mode:'local', isOwner:true, viewAs:'mestre', tab:'gerar', myId:null,
   params:{tema:'cripta', tamanho:'media', nivel:3, jogadores:4, ritmo:'padrao', itens:'normal', andares:1, semente:'', nome:''}, andarDe:{},
-  cur:null, sel:null, dirty:false, genArm:false, zoom:false,
+  cur:null, sel:null, dirty:false, genArm:false, zoom:false, foco:0, focoCentrar:false,
   lista:{}, publicas:{}, openPub:null, notice:'', saving:false, delArm:null, loaded:false,
   monTxt:{}, pop:null, popEdit:false, popResetArm:false, imgs:{}, assets:null, dbMode:false, imgZoom:false, imgBusy:false, imgMsg:'', imgDelArm:false,
   mestres:[], pessoas:[], nomes:{}, busca:'', achados:[], userApi:null
@@ -4538,7 +4538,9 @@ function desenhaPlanta(x, c, m, at, TX, cor, col){
 function drawMap(d){
   const cv = document.getElementById('mapa'); if (!cv || !d) return;
   const wrap = cv.parentElement, m = d.mapa;
-  const cssW = S.zoom ? m.w*(m.w>70?12:18) : wrap.clientWidth; if (!cssW) return; /* mapas antigos (grade menor) continuam com 18 px por quadrado */
+  /* foco: o quadro fica do tamanho normal e o mapa dentro dele 2x ou 3x maior */
+  const base = wrap.clientWidth; wrap.style.height = S.foco && base ? Math.round(Math.min(base*m.h/m.w, innerHeight*.8))+'px' : '';
+  const cssW = S.foco ? base*S.foco : S.zoom ? m.w*(m.w>70?12:18) : base; if (!cssW) return; /* mapas antigos (grade menor) continuam com 18 px por quadrado */
   const c = cssW/m.w, cssH = c*m.h, dpr = window.devicePixelRatio||1;
   cv.width = Math.round(cssW*dpr); cv.height = Math.round(cssH*dpr); cv.style.width = cssW+'px'; cv.style.height = cssH+'px';
   const x = cv.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0);
@@ -5052,8 +5054,8 @@ function viewMesa(d, edit){
       </div></div>`
     : `<div class="toolbar"><h2 style="color:var(--gold2);font-size:20px">${h(d.nome)}</h2><button class="btn" data-act="voltar">← Todas as masmorras</button></div>`;
   return `${toolbar}<div class="mesa">
-    <div class="mapbox">${andaresHtml(d)}${TOK.selecao(d, edit)}<div class="mapwrap ${S.zoom?'zoom':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="tokens" aria-hidden="true"></canvas></div>
-      <div class="legend"><span>${legenda(d, edit)}</span><button class="btn sm" data-act="zoom">${S.zoom?'Ajustar à tela':'Ampliar mapa'}</button></div>${TOK.controles(d, edit)}</div>
+    <div class="mapbox">${andaresHtml(d)}${TOK.selecao(d, edit)}<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="tokens" aria-hidden="true"></canvas></div>
+      <div class="legend"><span>${legenda(d, edit)}</span>${botoesZoom()}</div>${TOK.controles(d, edit)}</div>
     <aside class="side">${S.sel==null || !salaVisivel(d,S.sel) ? overview(d,edit) : roomView(d,S.sel,edit)}</aside></div>`;
 }
 function cards(map, actOpen, master){
@@ -5091,12 +5093,26 @@ function view(){
   const sub = mestre ? `<div class="subnav" role="group" aria-label="Masmorras">${[['gerar','Gerador'],['salvas','Masmorras salvas',nl]].map(([k,l,c])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-tab="${k}" ${S.tab===k?'aria-current="page"':''}>${l}${c?` (${c})`:''}</button>`).join('')}</div>` : '';
   return `<div class="mas">${S.notice?`<div class="notice">${S.notice}</div>`:''}${sub}<div class="mas-body">${body}</div>${S.pop?popView():''}</div>`;
 }
+/* botões de tamanho do mapa: Ampliar (mapa inteiro grande, com rolagem) ou Foco (quadro normal, mapa perto do token) */
+function botoesZoom(){
+  if (S.foco) return `<span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="foco-nivel">${S.foco===2?'Mais perto':'Menos perto'}</button><button class="btn sm" data-act="foco-centrar">Centralizar</button><button class="btn sm" data-act="foco-sair">Ver mapa inteiro</button></span>`;
+  const a = TOK.alvo(), rot = !a ? '' : a.tipo==='meu' ? 'Focar no meu token' : a.tipo==='sel' ? 'Focar no token' : 'Focar no grupo';
+  return `<span class="row" style="gap:6px;flex-wrap:wrap">${rot ? `<button class="btn sm pri" data-act="foco">${rot}</button>` : ''}<button class="btn sm" data-act="zoom">${S.zoom?'Ajustar à tela':'Ampliar mapa'}</button></span>`;
+}
+function centrarFoco(wrap, cv, d){
+  const a = TOK.alvo(); if (!a || !d.mapa) return;
+  const c = parseFloat(cv.style.width)/d.mapa.w, t = a.t;
+  wrap.scrollLeft = (t.x + t.tam/2)*c - wrap.clientWidth/2; wrap.scrollTop = (t.y + t.tam/2)*c - wrap.clientHeight/2;
+  S.mapRol = {k:chaveRol(d), l:wrap.scrollLeft, t:wrap.scrollTop};
+}
+const chaveRol = d => (d.id||'') + '|' + (d.andar||0) + '|' + (S.foco ? 'f'+S.foco : S.zoom?1:0);
 const mapaAtual = () => S.tab==='gerar' ? S.cur : (S.tab==='jogador' && S.openPub ? S.publicas[S.openPub] : null);
 /* depois que a Mesa desenha a página: mapa no canvas */
 function depois(){ const d = mapaAtual(), cv = document.getElementById('mapa'); if (cv && d){ drawMap(d); TOK.ligar(cv);
   /* mapa ampliado: mantém a rolagem entre um redesenho e outro (tocar num token redesenha a página) */
-  const wrap = cv.parentElement, k = (d.id||'') + '|' + (d.andar||0) + '|' + (S.zoom?1:0);
-  if (S.mapRol && S.mapRol.k===k){ wrap.scrollLeft = S.mapRol.l; wrap.scrollTop = S.mapRol.t; }
+  const wrap = cv.parentElement, k = chaveRol(d);
+  if (S.foco && (S.focoCentrar || !S.mapRol || S.mapRol.k!==k)){ S.focoCentrar = false; centrarFoco(wrap, cv, d); }
+  else if (S.mapRol && S.mapRol.k===k){ wrap.scrollLeft = S.mapRol.l; wrap.scrollTop = S.mapRol.t; }
   wrap.addEventListener('scroll', ()=>{ S.mapRol = {k, l:wrap.scrollLeft, t:wrap.scrollTop}; }, {passive:true});
   cv.addEventListener('click', e=>{ if (TOK.engoliu()) return; const tinha = TOK.limparSel(); mapClick(e,d); if (tinha) render(); }); } }
 function render(){ M.render(); }
@@ -5159,7 +5175,11 @@ document.addEventListener('click', e=>{
   else if (a==='andar'){ const d = mapaAtual(); if (!d || !d.andares) return; irAndar(d, +t.dataset.k);
     const sv = t.dataset.sel; S.sel = sv==='0' ? 0 : sv==='desce' ? Math.max(0, d.salas.findIndex(x=>ehEscada(x,'descida'))) : null; render(); }
   else if (a==='sel'){ e.stopPropagation(); S.sel = t.dataset.i===''?null:+t.dataset.i; render(); }
-  else if (a==='zoom'){ S.zoom = !S.zoom; render(); }
+  else if (a==='zoom'){ S.zoom = !S.zoom; S.foco = 0; render(); }
+  else if (a==='foco'){ S.foco = 2; S.zoom = false; S.focoCentrar = true; render(); }
+  else if (a==='foco-nivel'){ S.foco = S.foco===2 ? 3 : 2; S.focoCentrar = true; render(); }
+  else if (a==='foco-centrar'){ const cv = document.getElementById('mapa'), d = mapaAtual(); if (cv && d) centrarFoco(cv.parentElement, cv, d); }
+  else if (a==='foco-sair'){ S.foco = 0; render(); }
   else if (a==='revelar'){ const sl = S.cur && S.cur.salas[+t.dataset.i]; if (!sl) return; sl.revelada = !sl.revelada; mudouVisao(); }
   else if (a==='ver-enc' || a==='ver-tes'){ const sl = S.cur && S.cur.salas[+t.dataset.i]; if (!sl) return; const k = a==='ver-enc' ? 'verEnc' : 'verTes'; sl[k] = !sl[k]; if (sl[k]) sl.revelada = true; mudouVisao(); }
   else if (a==='grupo-aqui'){ const d = S.cur, i = +t.dataset.i; if (!d || !d.salas[i]) return; d.grupoEm = {andar:d.andar||0, sala:i}; d.salas[i].revelada = true; mudouVisao(); }
@@ -5365,7 +5385,7 @@ const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
   img: en => { const x = imgDe(en); return x && (isMestre() || x.jogadores) ? imgSrc(x) : ''; },
   tamanho: en => { const t = tokTipo(en); return /imens|colossal|gargantuan/i.test(t) ? 4 : /enorme|huge/i.test(t) ? 3 : /grande|large/i.test(t) ? 2 : 1; },
   pv: en => tokPv(en), temFicha: en => !!MON_BY_EN[en]
-}) : {start(){}, papel(){}, desenhar(){}, ligar(){}, selecao:()=>'', controles:()=>'', botaoEnc:()=>'', acao(){}, mudou(){}, engoliu:()=>false, limparSel:()=>false};
+}) : {start(){}, papel(){}, desenhar(){}, ligar(){}, selecao:()=>'', controles:()=>'', botaoEnc:()=>'', acao(){}, mudou(){}, engoliu:()=>false, limparSel:()=>false, alvo:()=>null};
 return {view, depois, start, papel, reset, autores, av, hb, tok:TOK, pop: () => S.pop ? '<div class="mas">'+popView()+'</div>' : ''};
 })(MESA_API);
 
