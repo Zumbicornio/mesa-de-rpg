@@ -1,0 +1,416 @@
+/* Mesa de RPG — tokens no mapa das masmorras (personagens e monstros), com movimento sincronizado.
+   Carregado antes do script principal; o módulo MAS chama window.MESA_TOKENS(MESA_API, X).
+   Nunca declarar const/let no nível de cima deste arquivo (colidiria com o mesa.html).
+
+   Banco:
+   - tokens/<masmorra>    (só mestres)  {at, mon:{<id>:{nome,en,n,x,y,andar,tam,vis,pv,max,caido,sala}}, pj:{<ficha>:{x,y,andar,at}}}
+   - tokensPub/<masmorra> (todos leem)  a mesma coisa sem os monstros escondidos e sem os PV dos monstros
+   - tokensJog/<pessoa>   (cada jogador grava o seu) {pos:{"<masmorra>__<ficha>":{x,y,andar,at}}}
+   A posição de um personagem é a mais recente (at) entre a do mestre e a do dono da ficha. */
+window.MESA_TOKENS = function(M, X){
+'use strict';
+const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone = o => JSON.parse(JSON.stringify(o));
+const CORES = ['#3b7dd8','#3f9b5a','#b0559c','#d9822b','#2aa0a4','#8a6bd1','#c9a227','#4f6fa8','#a0643a'];
+const corDe = id => { let a = 7; for (const ch of String(id)) a = (a*31 + ch.charCodeAt(0))>>>0; return CORES[a % CORES.length]; };
+const chave = (mid, cid) => mid + '__' + cid;
+const novoId = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+const TAM_NOME = {1:'Médio ou menor', 2:'Grande', 3:'Enorme', 4:'Imenso'};
+const metros = n => String(Math.round(n*1.5*10)/10).replace('.', ',') + ' m';
+
+const T = {store:null, mest:{}, pub:{}, jog:{}, jogLocal:{}, mestLocalAt:{}, sel:null, drag:null, engolir:0, unsubM:null, imgs:new Map(), oc:null, msg:''};
+
+/* ---------------- banco ---------------- */
+function makeStore(db){
+  if (db){
+    const chain = {};
+    const q = (k, fn) => (chain[k] = (chain[k]||Promise.resolve()).catch(()=>{}).then(fn));
+    const toMap = s => { const m = {}; s.docs.forEach(x=>{ if (x.exists) m[x.id] = clone(x.data()); }); return m; };
+    return {
+      onMest: (cb, err) => db.collection('tokens').onSnapshot(s=>cb(toMap(s)), err),
+      onPub: (cb, err) => db.collection('tokensPub').onSnapshot(s=>cb(toMap(s)), err),
+      onJog: (cb, err) => db.collection('tokensJog').onSnapshot(s=>cb(toMap(s)), err),
+      saveMest: (id, doc, pub) => q('t:'+id, async ()=>{ await db.doc('tokens/'+id).set(doc); await db.doc('tokensPub/'+id).set(pub); }),
+      /* update mescla os objetos aninhados: cada personagem fica na sua chave */
+      saveJog: (uid, k, pos) => q('j:'+uid, async ()=>{ const ref = db.doc('tokensJog/'+uid); const sn = await ref.get();
+        if (!sn.exists) return ref.set({pos:{[k]:pos}}); return ref.update({pos:{[k]:pos}}); })
+    };
+  }
+  /* demonstração: guarda no navegador e avisa as outras abas abertas (dá para testar com duas abas) */
+  const K = 'mesa-tokens-demo'; let mem;
+  const load = () => { try { mem = JSON.parse(localStorage.getItem(K) || 'null'); } catch { mem = null; } mem = mem || {mest:{}, pub:{}, jog:{}}; };
+  const persist = () => { try { localStorage.setItem(K, JSON.stringify(mem)); } catch {} };
+  const L = {m:[], p:[], j:[]};
+  const fire = () => { L.m.forEach(f=>f(clone(mem.mest))); L.p.forEach(f=>f(clone(mem.pub))); L.j.forEach(f=>f(clone(mem.jog))); };
+  load();
+  window.addEventListener('storage', e=>{ if (e.key===K){ load(); fire(); } });
+  return {
+    onMest(cb){ L.m.push(cb); setTimeout(()=>cb(clone(mem.mest))); return ()=>{ const i = L.m.indexOf(cb); if (i>=0) L.m.splice(i,1); }; },
+    onPub(cb){ L.p.push(cb); setTimeout(()=>cb(clone(mem.pub))); },
+    onJog(cb){ L.j.push(cb); setTimeout(()=>cb(clone(mem.jog))); },
+    async saveMest(id, doc, pub){ mem.mest[id] = clone(doc); mem.pub[id] = clone(pub); persist(); fire(); },
+    async saveJog(uid, k, pos){ const j = mem.jog[uid] = mem.jog[uid] || {pos:{}}; j.pos[k] = clone(pos); persist(); fire(); }
+  };
+}
+function erro(e){ T.msg = 'Não foi possível salvar o token (' + h(e && (e.code||e.message) || 'erro') + ').'; X.render(); }
+
+/* cópia dos jogadores: só monstros à vista, sem os PV */
+function pubDe(doc){
+  const mon = {};
+  Object.entries(doc.mon||{}).forEach(([k,t])=>{ if (t.vis) mon[k] = {nome:t.nome, en:t.en||'', n:t.n||0, x:t.x, y:t.y, andar:t.andar||0, tam:t.tam||1, caido:!!t.caido || (t.max>0 && t.pv<=0)}; });
+  return {at:doc.at||0, mon, pj:clone(doc.pj||{})};
+}
+function docMest(id){ return clone(T.mest[id] || {at:0, mon:{}, pj:{}}); }
+function gravarMest(id, doc){
+  doc.at = Date.now(); doc.mon = doc.mon||{}; doc.pj = doc.pj||{};
+  T.mest[id] = doc; T.mestLocalAt[id] = doc.at;
+  T.store.saveMest(id, doc, pubDe(doc)).catch(erro);
+}
+
+/* ---------------- tokens do mapa aberto ---------------- */
+function grupoDe(d){ return M.grupo((d.params && d.params.campanha) || '', (d.params && d.params.extras) || []); }
+/* quadrados de uma sala, do meio para fora */
+function celulasSala(d, i){
+  const r = d.mapa.rooms[i]; if (!r) return [];
+  const cx = r.x + (r.w-1)/2, cy = r.y + (r.h-1)/2, out = [];
+  for (let y=r.y; y<r.y+r.h; y++) for (let x=r.x; x<r.x+r.w; x++) out.push({x, y, k:Math.max(Math.abs(x-cx), Math.abs(y-cy))*10 + Math.abs(x-cx) + Math.abs(y-cy)});
+  return out.sort((a,b)=>a.k-b.k);
+}
+/* personagens sem posição guardada ficam juntos na sala do G (ou na entrada) */
+function posPadrao(d, n){
+  const g = d.grupoEm || {andar:0, sala:0}, andar = g.andar||0;
+  const A = d.andares ? d.andares[andar] : d; if (!A) return [];
+  const dd = {mapa:A.mapa};
+  const cel = celulasSala(dd, g.sala).filter(c=>A.mapa.grid[c.y*A.mapa.w+c.x]!=='0');
+  /* uma casa de folga entre eles quando a sala comporta */
+  const esp = cel.filter(c=>(c.x+c.y)%2===0), lista = esp.length>=n ? esp : cel;
+  return Array.from({length:n}, (_,k)=>lista[k] ? {x:lista[k].x, y:lista[k].y, andar} : null);
+}
+function lista(d, todosAndares){
+  if (!d || !d.mapa) return [];
+  const mestre = X.mestre(), id = d.id, out = [];
+  const doc = id ? (mestre ? T.mest[id] : T.pub[id]) : null;
+  const grupo = grupoDe(d), fichas = new Map((M.fichas()||[]).map(c=>[c.id, c])), pad = posPadrao(d, grupo.length);
+  grupo.forEach((g, k)=>{
+    let p = doc && doc.pj && doc.pj[g.id] || null;
+    if (id){ Object.values(T.jog).forEach(j=>{ const q = j && j.pos && j.pos[chave(id, g.id)]; if (q && (!p || (q.at||0)>(p.at||0))) p = q; });
+      const lq = T.jogLocal[chave(id, g.id)]; if (lq && (!p || lq.at>(p.at||0))) p = lq; }
+    const pos = p || pad[k]; if (!pos) return;
+    const f = fichas.get(g.id);
+    out.push({tid:'pj:'+g.id, pj:true, cid:g.id, nome:g.nome, rot:(g.nome||'?').trim().charAt(0).toUpperCase(), x:pos.x, y:pos.y, andar:pos.andar||0, tam:1,
+      cor:corDe(g.id), img:f && typeof f.retrato==='string' && f.retrato.startsWith('data:image/') ? f.retrato : '', pv:g.pv, max:g.max, segredo:!!g.segredo, dono:f && f.ownerId, padrao:!p});
+  });
+  const oc = mestre ? null : X.ocultas(d), w = d.mapa.w;
+  Object.entries(doc && doc.mon || {}).forEach(([k, t])=>{
+    const tam = Math.max(1, Math.min(4, +t.tam||1));
+    if (oc && (t.andar||0)===(d.andar||0)){ let esc = false; for (let j=0;j<tam && !esc;j++) for (let i=0;i<tam;i++) if (oc.has((t.y+j)*w + t.x+i)){ esc = true; break; } if (esc) return; }
+    out.push({tid:'mon:'+k, mon:true, mid:k, nome:t.nome, en:t.en||'', rot:t.n ? String(t.n) : (t.nome||'?').charAt(0).toUpperCase(), x:t.x, y:t.y, andar:t.andar||0, tam,
+      cor:'#8e2b22', img:t.en ? X.img(t.en) : '', pv:t.pv, max:t.max||0, vis:mestre ? !!t.vis : true, caido:!!t.caido || (t.max>0 && t.pv<=0), sala:t.sala});
+  });
+  return todosAndares ? out : out.filter(t=>t.andar===(d.andar||0));
+}
+const podeMover = (d, t) => !!(d && d.id) && (X.mestre() || (t.pj && t.dono && t.dono===M.myId()));
+
+/* ---------------- desenho (canvas por cima do mapa) ---------------- */
+function imagem(src){
+  if (!src) return null;
+  let im = T.imgs.get(src);
+  if (!im){ im = new Image(); im.onload = () => desenhar(); im.onerror = () => {}; im.src = src; T.imgs.set(src, im); }
+  return im.complete && im.naturalWidth ? im : null;
+}
+function geometria(){
+  const mapa = document.getElementById('mapa'), cv = document.getElementById('tokens'), d = X.mapa();
+  if (!mapa || !cv || !d || !d.mapa) return null;
+  const cssW = parseFloat(mapa.style.width) || mapa.clientWidth, cssH = parseFloat(mapa.style.height) || mapa.clientHeight;
+  if (!cssW) return null;
+  return {mapa, cv, d, m:d.mapa, cssW, cssH, c:cssW/d.mapa.w};
+}
+function raio(c, tam){ return Math.max(c*tam*.46, 7*Math.min(tam, 2)); }
+function desenhar(){
+  const G = geometria(); if (!G) return;
+  const {cv, d, m, cssW, cssH, c} = G, dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(cssW*dpr) || cv.height !== Math.round(cssH*dpr)){ cv.width = Math.round(cssW*dpr); cv.height = Math.round(cssH*dpr); }
+  cv.style.width = cssW+'px'; cv.style.height = cssH+'px';
+  const x = cv.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0); x.clearRect(0,0,cssW,cssH);
+  const toks = lista(d), dr = T.drag && T.drag.moveu ? T.drag : null;
+  /* arrastando: quadrado de destino (verde = pode, vermelho = não) e régua desde a posição de origem */
+  if (dr){
+    const t = dr.t, nx = dr.nx, ny = dr.ny, ok = dr.ok;
+    x.fillStyle = ok ? 'rgba(90,190,110,.30)' : 'rgba(210,70,60,.30)'; x.strokeStyle = ok ? '#5abe6e' : '#d2463c'; x.lineWidth = 2;
+    x.fillRect(nx*c, ny*c, t.tam*c, t.tam*c); x.strokeRect(nx*c+1, ny*c+1, t.tam*c-2, t.tam*c-2);
+    const ox = (t.x+t.tam/2)*c, oy = (t.y+t.tam/2)*c, tx = (nx+t.tam/2)*c, ty = (ny+t.tam/2)*c;
+    x.setLineDash([6,4]); x.strokeStyle = 'rgba(255,244,220,.85)'; x.beginPath(); x.moveTo(ox, oy); x.lineTo(tx, ty); x.stroke(); x.setLineDash([]);
+    const dist = metros(Math.max(Math.abs(nx-t.x), Math.abs(ny-t.y)));
+    x.font = '700 13px system-ui, sans-serif'; const tw = x.measureText(dist).width + 12;
+    const lx = Math.min(cssW - tw - 2, Math.max(2, tx + 14)), ly = Math.max(2, ty - 30);
+    x.fillStyle = 'rgba(20,16,12,.85)'; x.fillRect(lx, ly, tw, 20); x.fillStyle = '#fff4dc'; x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillText(dist, lx+6, ly+10);
+  }
+  const ordem = [...toks.filter(t=>t.mon), ...toks.filter(t=>t.pj)]; /* personagens por cima */
+  ordem.forEach(t=>{
+    const emDrag = dr && dr.t.tid===t.tid;
+    let cx = (t.x + t.tam/2)*c, cy = (t.y + t.tam/2)*c;
+    if (emDrag){ cx = dr.px*c; cy = dr.py*c; }
+    const r = raio(c, t.tam);
+    x.save();
+    if (t.mon && !t.vis) x.globalAlpha = .55; /* escondido dos jogadores (só o mestre vê) */
+    if (emDrag) x.globalAlpha = .85;
+    x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 4; x.shadowOffsetY = 1;
+    x.beginPath(); x.arc(cx, cy, r, 0, Math.PI*2); x.fillStyle = t.caido ? '#6b6560' : t.cor; x.fill();
+    x.shadowColor = 'transparent';
+    const im = imagem(t.img);
+    if (im){ x.save(); x.beginPath(); x.arc(cx, cy, r*.9, 0, Math.PI*2); x.clip();
+      const s = Math.min(im.naturalWidth, im.naturalHeight), d2 = r*1.8;
+      x.drawImage(im, (im.naturalWidth-s)/2, (im.naturalHeight-s)/2, s, s, cx-d2/2, cy-d2/2, d2, d2);
+      if (t.caido){ x.fillStyle = 'rgba(60,60,60,.55)'; x.fillRect(cx-r, cy-r, 2*r, 2*r); }
+      x.restore(); }
+    else { x.fillStyle = '#fff'; x.font = `700 ${Math.max(9, r*(t.rot.length>1?.9:1.1))}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t.rot, cx, cy + r*.05); }
+    /* borda: dourada para os personagens, tracejada para monstro escondido, mais grossa no selecionado */
+    x.lineWidth = T.sel===t.tid ? Math.max(3, r*.28) : Math.max(1.5, r*.14);
+    x.strokeStyle = T.sel===t.tid ? '#fff4dc' : t.pj ? '#e0b555' : '#2a1d10';
+    if (t.mon && !t.vis) x.setLineDash([4,3]);
+    x.beginPath(); x.arc(cx, cy, r, 0, Math.PI*2); x.stroke(); x.setLineDash([]);
+    if (im && t.mon && t.rot){ /* número do monstro num selo quando há imagem */
+      const br = Math.max(6, r*.42), bx = cx + r*.72, by = cy - r*.72;
+      x.beginPath(); x.arc(bx, by, br, 0, Math.PI*2); x.fillStyle = '#8e2b22'; x.fill(); x.lineWidth = 1.5; x.strokeStyle = '#fff4dc'; x.stroke();
+      x.fillStyle = '#fff'; x.font = `700 ${Math.max(8, br*1.2)}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t.rot, bx, by+.5); }
+    if (t.caido){ x.strokeStyle = '#d2463c'; x.lineWidth = Math.max(2, r*.2); x.beginPath(); x.moveTo(cx-r*.55, cy-r*.55); x.lineTo(cx+r*.55, cy+r*.55); x.moveTo(cx+r*.55, cy-r*.55); x.lineTo(cx-r*.55, cy+r*.55); x.stroke(); }
+    /* barra de vida: personagens (todos veem, como no painel do grupo) e monstros (só o mestre) */
+    const mostraPv = t.max>0 && !t.segredo && (t.pj || X.mestre());
+    if (mostraPv){ const bw = r*1.8, bh = Math.max(3, r*.22), bx = cx - bw/2, by = cy + r + 2, k = Math.max(0, Math.min(1, t.pv/t.max));
+      x.fillStyle = 'rgba(20,16,12,.85)'; x.fillRect(bx-1, by-1, bw+2, bh+2);
+      x.fillStyle = k>.5 ? '#5abe6e' : k>.25 ? '#e0b555' : '#d2463c'; x.fillRect(bx, by, bw*k, bh); }
+    x.restore();
+  });
+}
+
+/* ---------------- mover ---------------- */
+function cabe(d, x0, y0, tam){
+  const m = d.mapa, mestre = X.mestre(), oc = mestre ? null : (T.oc || X.ocultas(d));
+  for (let j=0;j<tam;j++) for (let i=0;i<tam;i++){
+    const x = x0+i, y = y0+j;
+    if (x<0 || y<0 || x>=m.w || y>=m.h) return false;
+    if (m.grid[y*m.w+x]==='0') return false;
+    if (oc && oc.has(y*m.w+x)) return false;
+  }
+  return true;
+}
+function mover(d, t, nx, ny){
+  if (!podeMover(d, t)) return;
+  const andar = d.andar||0, at = Date.now();
+  if (X.mestre()){
+    const doc = docMest(d.id);
+    if (t.pj) doc.pj[t.cid] = {x:nx, y:ny, andar, at};
+    else if (doc.mon[t.mid]){ doc.mon[t.mid].x = nx; doc.mon[t.mid].y = ny; doc.mon[t.mid].andar = andar; }
+    gravarMest(d.id, doc);
+  } else {
+    const k = chave(d.id, t.cid), pos = {x:nx, y:ny, andar, at};
+    T.jogLocal[k] = pos; T.store.saveJog(M.myId(), k, pos).catch(erro);
+  }
+  desenhar();
+}
+function noPonto(G, ev){
+  const rc = G.mapa.getBoundingClientRect();
+  return {px:(ev.clientX-rc.left)/rc.width*G.m.w, py:(ev.clientY-rc.top)/rc.height*G.m.h};
+}
+function acertou(G, px, py){
+  const toks = lista(G.d), ordem = [...toks.filter(t=>t.pj).reverse(), ...toks.filter(t=>t.mon).reverse()];
+  return ordem.find(t=>{ const r = raio(G.c, t.tam)/G.c, cx = t.x + t.tam/2, cy = t.y + t.tam/2; return (px-cx)**2 + (py-cy)**2 <= r*r; }) || null;
+}
+let ligado = null;
+function ligar(mapa){
+  if (!mapa || mapa===ligado) return; ligado = mapa;
+  mapa.addEventListener('pointerdown', ev=>{
+    if (ev.button && ev.button!==0) return;
+    const G = geometria(); if (!G) return;
+    const {px, py} = noPonto(G, ev), t = acertou(G, px, py); if (!t) return;
+    T.oc = X.mestre() ? null : X.ocultas(G.d);
+    T.drag = {t, sx:ev.clientX, sy:ev.clientY, ox:px - t.x, oy:py - t.y, px, py, nx:t.x, ny:t.y, ok:true, moveu:false, pode:podeMover(G.d, t), id:ev.pointerId};
+    try { mapa.setPointerCapture(ev.pointerId); } catch {}
+  });
+  /* no celular: tocar num token não rola a página, para dar para arrastar */
+  mapa.addEventListener('touchstart', ev=>{
+    const G = geometria(); if (!G || ev.touches.length!==1) return;
+    const tc = ev.touches[0], {px, py} = noPonto(G, tc), t = acertou(G, px, py);
+    if (t && podeMover(G.d, t)) ev.preventDefault();
+  }, {passive:false});
+  mapa.addEventListener('pointermove', ev=>{
+    if (T.drag) return;
+    const G = geometria(); if (!G || ev.pointerType!=='mouse') return;
+    const {px, py} = noPonto(G, ev), t = acertou(G, px, py);
+    mapa.style.cursor = t ? (podeMover(G.d, t) ? 'grab' : 'pointer') : '';
+  });
+}
+window.addEventListener('pointermove', ev=>{
+  const dr = T.drag; if (!dr || ev.pointerId!==dr.id) return;
+  const G = geometria(); if (!G){ T.drag = null; return; }
+  if (!dr.moveu && Math.hypot(ev.clientX-dr.sx, ev.clientY-dr.sy) < 6) return;
+  if (!dr.pode) return;
+  dr.moveu = true; G.mapa.style.cursor = 'grabbing';
+  const {px, py} = noPonto(G, ev);
+  dr.px = px - dr.ox + dr.t.tam/2; dr.py = py - dr.oy + dr.t.tam/2;
+  dr.nx = Math.round(px - dr.ox); dr.ny = Math.round(py - dr.oy);
+  dr.ok = cabe(G.d, dr.nx, dr.ny, dr.t.tam);
+  desenhar();
+});
+function soltar(ev, cancelou){
+  const dr = T.drag; if (!dr || (ev && ev.pointerId!==dr.id)) return;
+  T.drag = null; T.engolir = Date.now() + 450; /* o clique que vem depois não abre a sala */
+  const G = geometria(); if (G) G.mapa.style.cursor = '';
+  if (!G){ return; }
+  if (cancelou){ desenhar(); return; }
+  if (dr.moveu){
+    if (dr.ok && (dr.nx!==dr.t.x || dr.ny!==dr.t.y)) mover(G.d, dr.t, dr.nx, dr.ny);
+    else { if (!dr.ok) M.toast(X.mestre() ? 'Aí não dá: o token precisa ficar no chão.' : 'Aí não dá: o token precisa ficar no chão que vocês já veem.'); desenhar(); }
+    return;
+  }
+  /* toque sem arrastar: seleciona (ou tira a seleção) */
+  T.sel = T.sel===dr.t.tid ? null : dr.t.tid; T.msg = ''; X.render();
+}
+window.addEventListener('pointerup', ev=>soltar(ev, false));
+window.addEventListener('pointercancel', ev=>soltar(ev, true));
+/* setas do teclado movem o token selecionado */
+document.addEventListener('keydown', ev=>{
+  if (!T.sel || !X.ativo()) return;
+  const tg = ev.target; if (tg && (tg.tagName==='INPUT' || tg.tagName==='TEXTAREA' || tg.tagName==='SELECT' || tg.isContentEditable)) return;
+  const dir = {ArrowUp:[0,-1], ArrowDown:[0,1], ArrowLeft:[-1,0], ArrowRight:[1,0]}[ev.key];
+  if (ev.key==='Escape'){ T.sel = null; X.render(); return; }
+  if (!dir) return;
+  const d = X.mapa(), t = lista(d).find(x=>x.tid===T.sel); if (!t || !podeMover(d, t)) return;
+  ev.preventDefault(); T.oc = null;
+  const nx = t.x+dir[0], ny = t.y+dir[1]; if (cabe(d, nx, ny, t.tam)) mover(d, t, nx, ny);
+});
+
+/* ---------------- painel e ações ---------------- */
+function painel(d, edit){
+  if (!d || !d.mapa) return '';
+  const mestre = X.mestre(), toks = lista(d), t = T.sel ? toks.find(x=>x.tid===T.sel) : null;
+  if (T.sel && !t) T.sel = null;
+  const msg = T.msg ? `<p class="dirty" role="alert" style="margin:0">${T.msg}</p>` : '';
+  if (!d.id) return `<div class="tokbar">${mestre ? '<span class="muted small">Salve a masmorra para usar os tokens.</span>' : ''}</div>`;
+  let sel = '';
+  if (t && t.pj){
+    const meu = t.dono && t.dono===M.myId();
+    sel = `<div class="tok-sel"><span class="tok-dot" style="background:${t.cor}"></span><b>${h(t.nome)}</b>${t.segredo ? '' : `<span class="muted small num">PV ${t.pv}/${t.max}</span>`}
+      ${t.padrao ? '<span class="muted small">(na sala do grupo)</span>' : ''}
+      ${(mestre || meu) && !t.segredo ? `<button class="btn sm" data-act="abrir-ficha" data-id="${h(t.cid)}">Abrir ficha</button>` : ''}
+      <button class="btn sm" data-act="tok-sel-x" aria-label="Fechar">✕</button></div>`;
+  } else if (t && t.mon){
+    const caido = t.caido;
+    sel = `<div class="tok-sel"><span class="tok-dot" style="background:${t.cor}"></span><b>${h(t.nome)}</b>
+      ${mestre ? `${t.max>0 ? `<span class="small num">PV <b>${Math.max(0, t.pv)}</b>/${t.max}</span>
+        <input id="tok-pv-n" type="number" min="1" inputmode="numeric" placeholder="Qtd." aria-label="Pontos" style="width:70px">
+        <button class="btn sm danger" data-act="tok-pv" data-mode="dano">Dano</button><button class="btn sm" data-act="tok-pv" data-mode="cura">Cura</button>` : ''}
+        <button class="btn sm" data-act="tok-caido">${caido ? 'Levantar' : 'Derrubado'}</button>
+        <button class="btn sm ${t.vis ? '' : 'pri'}" data-act="tok-vis">${t.vis ? 'Esconder dos jogadores' : 'Mostrar aos jogadores'}</button>
+        <select class="btn sm" data-tok="tam" aria-label="Tamanho">${[1,2,3,4].map(n=>`<option value="${n}" ${n===t.tam?'selected':''}>${TAM_NOME[n]}</option>`).join('')}</select>
+        ${t.en && X.temFicha(t.en) ? `<button class="btn sm" data-act="mon" data-en="${h(t.en)}">Ficha</button>` : ''}
+        <button class="btn sm danger" data-act="tok-del">Tirar do mapa</button>` : (caido ? '<span class="chip t-chefe">Caído</span>' : '')}
+      <button class="btn sm" data-act="tok-sel-x" aria-label="Fechar">✕</button></div>`;
+  }
+  const monAndar = toks.filter(x=>x.mon), escondidos = monAndar.filter(x=>!x.vis).length;
+  const ctl = mestre && edit ? `<div class="row">
+      ${d.grupoEm ? `<button class="btn sm" data-act="tok-reunir">Levar o grupo para a sala do G</button>` : ''}
+      ${monAndar.length ? `<button class="btn sm" data-act="tok-vis-todos" data-v="${escondidos?1:0}">${escondidos ? 'Mostrar todos os monstros do andar' : 'Esconder todos os monstros do andar'}</button>
+      <button class="btn sm" data-act="tok-limpar-caidos">Tirar os derrubados</button>` : ''}</div>` : '';
+  const dica = mestre
+    ? 'Arraste os tokens para mover; toque num token para ver as opções. Monstros entram pelo botão "Pôr no mapa" do encontro de cada sala e ficam escondidos dos jogadores até você mostrar.'
+    : 'Arraste o token do seu personagem para mover. O mestre e os outros jogadores veem na hora.';
+  return {sel: sel || msg ? `<div class="tokbar">${sel}${msg}</div>` : '', ctl:`<div class="tokbar">${ctl}<span class="muted small">${dica}</span></div>`};
+}
+/* quadro do token selecionado (em cima do mapa) e controles + dica (embaixo) */
+function selecao(d, edit){ const p = painel(d, edit); return typeof p==='string' ? '' : p.sel; }
+function controles(d, edit){ const p = painel(d, edit); return typeof p==='string' ? p : p.ctl; }
+function botaoEnc(d, i){
+  if (!d || !d.id || !X.mestre()) return '';
+  const s = d.salas[i]; if (!s || !s.encontro) return '';
+  const tem = Object.values((T.mest[d.id]||{}).mon||{}).some(t=>t.sala===i && (t.andar||0)===(d.andar||0));
+  return tem ? `<button class="btn sm" data-act="tok-enc-tirar" data-i="${i}">Tirar do mapa</button>` : `<button class="btn sm pri" data-act="tok-enc" data-i="${i}">Pôr no mapa</button>`;
+}
+function porEncontro(d, i){
+  const s = d.salas[i], enc = s && s.encontro; if (!enc) return;
+  const doc = docMest(d.id), andar = d.andar||0, m = d.mapa;
+  const ocupado = new Set();
+  const marca = (x0, y0, tam) => { for (let j=0;j<tam;j++) for (let k=0;k<tam;k++) ocupado.add((y0+j)*m.w + x0+k); };
+  lista(d).forEach(t=>marca(t.x, t.y, t.tam));
+  const cel = celulasSala(d, i), livre = (x0, y0, tam) => { for (let j=0;j<tam;j++) for (let k=0;k<tam;k++){ const x = x0+k, y = y0+j;
+    if (x>=m.w || y>=m.h || m.grid[y*m.w+x]==='0' || ocupado.has(y*m.w+x)) return false; } return true; };
+  const r = m.rooms[i], dentro = (x, y, tam) => x>=r.x && y>=r.y && x+tam<=r.x+r.w && y+tam<=r.y+r.h;
+  let n = 0, total = enc.grupos.reduce((a,g)=>a+(+g.qtd||1), 0), falta = 0;
+  enc.grupos.forEach(g=>{
+    const tam = X.tamanho(g.en), pv = X.pv(g.en), q = +g.qtd||1;
+    for (let k=0;k<q;k++){
+      n++;
+      /* um quadrado de folga entre os monstros quando cabe */
+      let p = cel.find(c=>dentro(c.x, c.y, tam) && livre(c.x, c.y, tam) && (tam>1 || (c.x+c.y)%2===1)) || cel.find(c=>dentro(c.x, c.y, tam) && livre(c.x, c.y, tam)) || cel.find(c=>livre(c.x, c.y, 1));
+      if (!p){ falta++; continue; }
+      const t = p && dentro(p.x, p.y, tam) && livre(p.x, p.y, tam) ? tam : 1;
+      marca(p.x, p.y, t);
+      doc.mon[novoId()] = {nome:g.pt + (total>1 ? ' ' + n : ''), en:g.en||'', n:total>1 ? n : 0, x:p.x, y:p.y, andar, tam:t, vis:false, pv:pv, max:pv, caido:false, sala:i};
+    }
+  });
+  gravarMest(d.id, doc);
+  M.toast(falta ? `Não coube todo mundo na sala (${falta} ficaram de fora).` : 'Monstros no mapa, escondidos dos jogadores. Toque num token para mostrar.');
+}
+function acao(a, el, d){
+  if (!d) return;
+  T.msg = '';
+  if (a==='tok-sel-x'){ T.sel = null; X.render(); return; }
+  if (!X.mestre() || !d.id) return;
+  const doc = docMest(d.id), mid = T.sel && T.sel.startsWith('mon:') ? T.sel.slice(4) : null, t = mid ? doc.mon[mid] : null;
+  if (a==='tok-enc'){ porEncontro(d, +el.dataset.i); X.render(); return; }
+  if (a==='tok-enc-tirar'){ const i = +el.dataset.i; Object.keys(doc.mon).forEach(k=>{ const x = doc.mon[k]; if (x.sala===i && (x.andar||0)===(d.andar||0)) delete doc.mon[k]; });
+    gravarMest(d.id, doc); X.render(); return; }
+  if (a==='tok-reunir'){ const g = grupoDe(d), pad = posPadrao(d, g.length), at = Date.now();
+    g.forEach((p, k)=>{ if (pad[k]) doc.pj[p.id] = {...pad[k], at}; }); gravarMest(d.id, doc);
+    if (d.grupoEm && (d.grupoEm.andar||0)!==(d.andar||0)) M.toast('O grupo foi para o andar ' + ((d.grupoEm.andar||0)+1) + '.');
+    X.render(); return; }
+  if (a==='tok-vis-todos'){ const v = el.dataset.v==='1'; Object.values(doc.mon).forEach(x=>{ if ((x.andar||0)===(d.andar||0)) x.vis = v; }); gravarMest(d.id, doc); X.render(); return; }
+  if (a==='tok-limpar-caidos'){ Object.keys(doc.mon).forEach(k=>{ const x = doc.mon[k]; if ((x.andar||0)===(d.andar||0) && (x.caido || (x.max>0 && x.pv<=0))) delete doc.mon[k]; });
+    gravarMest(d.id, doc); X.render(); return; }
+  if (!t) return;
+  if (a==='tok-vis') t.vis = !t.vis;
+  else if (a==='tok-caido'){ if (t.caido || (t.max>0 && t.pv<=0)){ t.caido = false; if (t.max>0 && t.pv<=0) t.pv = 1; } else t.caido = true; }
+  else if (a==='tok-del'){ delete doc.mon[mid]; T.sel = null; }
+  else if (a==='tok-pv'){ const inp = document.getElementById('tok-pv-n'), n = Math.floor(+(inp && inp.value) || 0);
+    if (n<1){ M.toast('Digite a quantidade.'); if (inp) inp.focus(); return; }
+    t.pv = el.dataset.mode==='dano' ? Math.max(0, (t.pv||0) - n) : Math.min(t.max, (t.pv||0) + n);
+    if (t.pv>0) t.caido = false; }
+  else return;
+  gravarMest(d.id, doc); X.render();
+}
+function mudou(el, d){
+  if (!d || !d.id || !X.mestre() || el.dataset.tok!=='tam') return;
+  const mid = T.sel && T.sel.startsWith('mon:') ? T.sel.slice(4) : null, doc = docMest(d.id), t = mid && doc.mon[mid]; if (!t) return;
+  t.tam = Math.max(1, Math.min(4, +el.value||1)); gravarMest(d.id, doc); X.render();
+}
+
+/* ---------------- início ---------------- */
+/* depois de um snapshot só o canvas dos tokens é redesenhado (o mapa por baixo não muda) */
+function chegou(){ if (!T.drag) desenhar(); }
+function start(db){
+  T.store = makeStore(db);
+  T.store.onPub(m=>{ T.pub = m||{}; chegou(); }, ()=>{});
+  T.store.onJog(m=>{ T.jog = m||{};
+    /* posição local mais velha que a do banco já não serve */
+    Object.keys(T.jogLocal).forEach(k=>{ const meu = (T.jog[M.myId()]||{}).pos; if (meu && meu[k] && (meu[k].at||0) >= T.jogLocal[k].at) delete T.jogLocal[k]; });
+    chegou(); }, ()=>{});
+  papel();
+}
+function papel(){
+  if (!T.store) return;
+  const pode = M.podeMestrar(), mestre = X.mestre();
+  if (mestre!==T.eraMestre){ T.sel = null; T.eraMestre = mestre; } /* trocou de papel: sem token selecionado */
+  if (pode && !T.unsubM) T.unsubM = T.store.onMest(m=>{
+    const n = m||{};
+    /* uma gravação minha ainda a caminho vale mais que o snapshot antigo */
+    Object.keys(T.mestLocalAt).forEach(id=>{ if (n[id] && (n[id].at||0) >= T.mestLocalAt[id]) delete T.mestLocalAt[id]; else if (T.mest[id]) n[id] = T.mest[id]; });
+    T.mest = n; chegou(); }, ()=>{}) || (()=>{});
+  if (!pode && T.unsubM){ try { T.unsubM(); } catch {} T.unsubM = null; T.mest = {}; }
+}
+return {
+  start, papel, desenhar, ligar, selecao, controles, botaoEnc, acao, mudou,
+  lista: () => lista(X.mapa()), /* usado nos testes */
+  engoliu: () => Date.now() < T.engolir,
+  limparSel: () => { const tinha = !!T.sel; T.sel = null; return tinha; }
+};
+};
