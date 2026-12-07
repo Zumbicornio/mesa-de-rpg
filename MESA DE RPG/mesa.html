@@ -686,7 +686,8 @@ const magicDesc = m => [m.sint?'requer sintonização':'', ...(m.bonus||[]).map(
    O jogador escolhe o item numa lista (itens mágicos da Mesa, Homebrew, munição); "Outro item" continua para coisas comuns.
    ITEM_EF: efeitos que a ficha calcula sozinha (valem com o item no inventário e, se exigir, sintonizado).
    ca/salv/teste: bônus na CA, nas salvaguardas e nos testes de atributo; fixa: atributo passa a ser X; arco: dano com arcos;
-   cdMag/atkMag: CD e ataque de magia; arquimago: CA base 15 + DES sem armadura; arma: [base, bônus] entra nos ataques. */
+   cdMag/atkMag: CD e ataque de magia; arquimago: CA base 15 + DES sem armadura; arma: [base, bônus] entra nos ataques;
+   escolhe:'corpo': o jogador escolhe a arma (qualquer corpo a corpo) no lugar da base; obs: anotação no ataque. */
 const normItem = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 const ITEM_EF = {
   'braceletes de arquearia':{arco:2, nota:'+2 no dano com arco longo e arco curto, e proficiência com eles'},
@@ -705,13 +706,15 @@ const ITEM_EF = {
   'defensora':{arma:['espada_longa',3], nota:'Arma +3'},
   'vingadora sagrada':{arma:['espada_longa',3], nota:'Arma +3'},
   'espada matadora de dragoes':{arma:['espada_longa',1], nota:'Arma +1'},
-  'espada lingua flamejante':{arma:['espada_longa',0], nota:'Entra nos ataques (acesa: +2d6 de Fogo)'},
+  'espada lingua flamejante':{arma:['espada_longa',0], escolhe:'corpo', obs:'Acesa: +2d6 de Fogo', nota:'Qualquer arma corpo a corpo, que entra nos ataques (acesa: +2d6 de Fogo). Sem limite de usos por dia: acende e apaga com uma Ação Bônus quantas vezes quiser'},
   'espada dancante':{arma:['espada_longa',0], nota:'Entra nos ataques'},
   'espada afiada':{arma:['espada_longa',0], nota:'Entra nos ataques'},
   'escudo +1':{escudo:1, nota:'+1 na CA com escudo equipado'},
   'escudo +2':{escudo:2, nota:'+2 na CA com escudo equipado'},
   'escudo +3':{escudo:3, nota:'+3 na CA com escudo equipado'}
 };
+const efEscolhe = nome => ITEM_EF[normItem(nome)]?.escolhe || '';
+const armasDe = tipo => Object.entries(WEAPONS).filter(([k,w])=>tipo!=='corpo' || !w.dist);
 const MUNICOES = ['Flechas','Virotes','Balas','Agulhas','Pedras de funda'];
 const semPar = n => String(n||'').replace(/ *\(.*\)/,'');
 let _catCache = null;
@@ -743,7 +746,9 @@ function resolveCat(p){
   const it = catItem(p.cat); if (!it) throw new Error('Esse item não está mais na lista.');
   if (it.tipo==='w'){ const w = WEAPONS[p.base]; if (!w) throw new Error('Escolha qual arma é a '+it.nome.replace(/ \(.*/,'')+'.'); p.nome = w.nome+' +'+it.n; }
   else if (it.tipo==='a'){ const a = ARMORS[p.base]; if (!a || p.base==='nenhuma') throw new Error('Escolha qual armadura é a '+it.nome.replace(/ \(.*/,'')+'.'); p.nome = semPar(a.nome)+' +'+it.n; }
-  else p.nome = it.nome;
+  else { p.nome = it.nome;
+    if (it.tipo==='m' && efEscolhe(it.nome)){ if (!armasDe(efEscolhe(it.nome)).some(([k])=>k===p.base)) throw new Error('Escolha qual arma corpo a corpo é a '+it.nome+'.'); }
+    else delete p.base; }
   if (it.tipo==='mun') p.municao = 'on'; else delete p.municao;
   if (p.catSint==='on') p.msintOn='on'; delete p.catSint;
   delete p.magico;
@@ -1592,8 +1597,10 @@ function applyChange(c0, type, p){
       if (p.acao==='add'){ const hk=hbArmaDe(nome); if (hk && !c.armas.some(w=>w.base==='hb:'+hk) && c.armas.length<12) c.armas.push(newWeapon('hb:'+hk,{})); }
       else { if(i<0) throw new Error('Item não está no inventário.'); if(c.inventario[i].qtd<n) throw new Error('Quantidade maior que a disponível.'); c.inventario[i].qtd-=n; if(!c.inventario[i].qtd){ if(magicAtivo(c.inventario[i].magico)) aplicaBonus(c.inventario[i].magico,-1); c.inventario.splice(i,1); } }
       /* arma mágica da lista entra nos ataques (e sai quando o item sai do inventário) */
-      if (p.acao==='add' && catIt){ const ea = catIt.tipo==='w' ? [p.base, catIt.n] : ITEM_EF[normItem(nome)]?.arma;
-        if (ea && WEAPONS[ea[0]] && !c.armas.some(w=>w.item===nome) && c.armas.length<12) c.armas.push({...newWeapon(ea[0],{nome, bonus:ea[1]}), item:nome}); }
+      if (p.acao==='add' && catIt){ const ef = ITEM_EF[normItem(nome)], esc = catIt.tipo==='m' && ef?.escolhe && WEAPONS[p.base];
+        const ea = catIt.tipo==='w' ? [p.base, catIt.n] : esc ? [p.base, ef.arma?.[1]||0] : ef?.arma;
+        const wn = esc ? nome.replace(/^Espada /,'')+' ('+WEAPONS[p.base].nome+')' : nome;
+        if (ea && WEAPONS[ea[0]] && !c.armas.some(w=>w.item===nome) && c.armas.length<12) c.armas.push({...newWeapon(ea[0],{nome:wn, bonus:ea[1], obs:ef?.obs||''}), item:nome}); }
       if (p.acao!=='add' && !c.inventario.some(x=>x.nome.toLowerCase()===nome.toLowerCase())) c.armas = c.armas.filter(w=>!w.item || w.item.toLowerCase()!==nome.toLowerCase());
       break;
     }
@@ -2250,11 +2257,12 @@ const efTexto = it => !it ? '' : it.tipo==='w' ? `+${it.n} no ataque e no dano; 
 function itemCatMudou(sel){
   const fm = sel.form; if (!fm) return; const v = sel.value, it = v && v!=='outro' ? catItem(v) : null;
   const base = fm.querySelector('.item-base'), bs = fm.elements.base, info = fm.querySelector('.item-info'), si = fm.querySelector('.item-sint'), outro = fm.querySelector('.item-outro'), nome = fm.elements.nome;
-  const tb = !!it && (it.tipo==='w' || it.tipo==='a');
+  const esc = !!it && it.tipo==='m' && efEscolhe(it.nome);
+  const tb = !!it && (it.tipo==='w' || it.tipo==='a' || !!esc);
   base.hidden = !tb; bs.disabled = !tb; bs.required = tb;
-  if (tb){ const ops = it.tipo==='w' ? Object.entries(WEAPONS).map(([k,w])=>[k,w.nome]) : Object.entries(ARMORS).filter(([k])=>k!=='nenhuma').map(([k,a])=>[k,semPar(a.nome)]);
+  if (tb){ const ops = it.tipo!=='a' ? armasDe(esc).map(([k,w])=>[k,w.nome]) : Object.entries(ARMORS).filter(([k])=>k!=='nenhuma').map(([k,a])=>[k,semPar(a.nome)]);
     const cur = bs.value; bs.innerHTML = '<option value="">Escolha…</option>'+ops.map(([k,n])=>`<option value="${k}">${h(n)}</option>`).join(''); bs.value = cur;
-    fm.querySelector('.item-base-rot').textContent = it.tipo==='w' ? 'Qual arma' : 'Qual armadura'; }
+    fm.querySelector('.item-base-rot').textContent = esc ? 'Qual arma (corpo a corpo)' : it.tipo==='w' ? 'Qual arma' : 'Qual armadura'; }
   const ef = efTexto(it);
   info.hidden = !it; info.textContent = it ? (it.sint ? (it.sintTxt||'Exige sintonia')+'.\n' : '')+(it.desc||'')+(ef ? '\n\nNa ficha: '+ef+'.' : '') : '';
   si.hidden = !(it && it.sint); fm.elements.catSint.disabled = si.hidden; if (si.hidden) fm.elements.catSint.checked = false;
