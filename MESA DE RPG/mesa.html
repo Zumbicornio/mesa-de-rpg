@@ -1347,7 +1347,11 @@ function derive(c){
   else if (c.classe==='monge' && c.nivel>=2) deslNota='Movimento sem Armadura desligado (armadura ou escudo)';
   if (c.classe==='barbaro' && c.nivel>=5 && ARMOR_INFO[c.armadura]?.cat!=='pesada'){ deslExtra += 10; deslNota='Movimento Rápido'; }
   else if (c.classe==='barbaro' && c.nivel>=5) deslNota='Movimento Rápido desligado (armadura pesada)';
-  const d = {cls, sp, tracos, linTraco, linMagias, ordem:ord, m, atr, ief, P, max:hpMax(c, atr.CON), ac, init:m.DES+(alerta?P:0)+ief.teste, desl:deslBase+deslExtra, deslExtra, deslNota, saves, skills, passiva:10+perc, magia};
+  /* armadura pesada sem a Força mínima: −3 m (10 pés); armaduras com Furtividade em desvantagem */
+  const arI = ARMOR_INFO[c.armadura]; let deslPen = 0, deslPenNota = '';
+  if (arI?.for && (atr.FOR||0) < arI.for){ deslPen = 10; deslPenNota = `${semPar(ar.nome)} sem Força ${arI.for}: −${pesM(10)} m`; }
+  if (arI?.furt){ const sk = skills.find(x=>x.k==='furtividade'); if (sk) sk.desv = semPar(ar.nome); }
+  const d = {cls, sp, tracos, linTraco, linMagias, ordem:ord, m, atr, ief, P, max:hpMax(c, atr.CON), ac, init:m.DES+(alerta?P:0)+ief.teste, desl:Math.max(0,deslBase+deslExtra-deslPen), deslExtra, deslNota, deslPen, deslPenNota, saves, skills, passiva:10+perc, magia};
   d.ataques = attacks(c,d);
   return d;
 }
@@ -2534,13 +2538,13 @@ function viewSheet(){
           ${!S.isMaster?'<div class="small muted" style="margin-top:8px;text-align:center">A imagem entra na ficha depois que o mestre aprovar.</div>':''}`}
         </div>
         <div class="abil">${AB.map(a=>{ const s=d.saves.find(x=>x.a===a); return `<div class="ab"><div><div class="n">${AB_NOME[a]}</div><div class="s">valor ${d.atr[a]}${d.atr[a]!==c.atributos[a]?' (item)':''} · <span class="dot ${s.prof?'on':''}"></span>resist. ${sg(s.v)}</div></div><div class="m">${sg(d.m[a])}</div></div>`; }).join('')}</div>
-        <div class="panel"><h3>Perícias</h3><div class="list">${d.skills.map(s=>`<div class="li small"><span><span class="dot ${s.prof?'on':''}"></span>${ruleLink(s.n,'pericia',` data-sk="${s.k}"`)}</span><b>${sg(s.v)}</b></div>`).join('')}</div></div>
+        <div class="panel"><h3>Perícias</h3><div class="list">${d.skills.map(s=>`<div class="li small"><span><span class="dot ${s.prof?'on':''}"></span>${ruleLink(s.n,'pericia',` data-sk="${s.k}"`)}${s.desv?` <span class="chip" style="font-size:10px;color:var(--red)" title="Desvantagem em Furtividade usando ${h(s.desv)}">desvantagem</span>`:''}</span><b>${sg(s.v)}</b></div>`).join('')}</div></div>
       </div>
       <div class="stack">
         <div class="stats">
           <div class="stat"><div class="v">${d.ac}</div><div class="l">CA</div></div>
           <div class="stat"><div class="v">${sg(d.init)}</div><div class="l">Iniciativa</div></div>
-          <div class="stat" ${d.deslNota?`title="${h(d.deslNota+(d.deslExtra?': +'+pesM(d.deslExtra)+' m':''))}"`:''}><div class="v">${pesM(d.desl)}</div><div class="l">Desloc. (m)${d.deslExtra?` <span style="color:var(--gold2)">+${pesM(d.deslExtra)}</span>`:''}</div></div>
+          <div class="stat" ${d.deslNota||d.deslPenNota?`title="${h([d.deslNota?d.deslNota+(d.deslExtra?': +'+pesM(d.deslExtra)+' m':''):'', d.deslPenNota].filter(Boolean).join(' · '))}"`:''}><div class="v">${pesM(d.desl)}</div><div class="l">Desloc. (m)${d.deslExtra?` <span style="color:var(--gold2)">+${pesM(d.deslExtra)}</span>`:''}${d.deslPen?` <span style="color:var(--red)">−${pesM(d.deslPen)}</span>`:''}</div></div>
           <div class="stat"><div class="v">+${d.P}</div><div class="l">Proficiência</div></div>
           <div class="stat"><div class="v">${d.passiva}</div><div class="l">Perc. passiva</div></div>
         </div>
