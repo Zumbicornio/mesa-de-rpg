@@ -687,7 +687,8 @@ const magicDesc = m => [m.sint?'requer sintonização':'', ...(m.bonus||[]).map(
    ITEM_EF: efeitos que a ficha calcula sozinha (valem com o item no inventário e, se exigir, sintonizado).
    ca/salv/teste: bônus na CA, nas salvaguardas e nos testes de atributo; fixa: atributo passa a ser X; arco: dano com arcos;
    cdMag/atkMag: CD e ataque de magia; arquimago: CA base 15 + DES sem armadura; arma: [base, bônus] entra nos ataques;
-   escolhe:'corpo': o jogador escolhe a arma (qualquer corpo a corpo) no lugar da base; obs: anotação no ataque. */
+   escolhe: o jogador escolhe a arma no lugar da base ('corpo' = corpo a corpo, 'qualquer', ou lista de chaves); obs: anotação no ataque;
+   estudo: manual/tomo, botão Estudar dá +2 no atributo e +2 no máximo dele (c.atrMax). */
 const normItem = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 const ITEM_EF = {
   'braceletes de arquearia':{arco:2, nota:'+2 no dano com arco longo e arco curto, e proficiência com eles'},
@@ -702,19 +703,25 @@ const ITEM_EF = {
   'cajado do poder':{ca:2, salv:2, atkMag:2, arma:['bordao',2], nota:'+2 na CA, nas salvaguardas e no ataque de magia; como arma, +2'},
   'cajado dos magos':{atkMag:2, arma:['bordao',2], nota:'+2 no ataque de magia; como arma, +2'},
   'manto do arquimago':{arquimago:1, cdMag:2, atkMag:2, nota:'Sem armadura, CA 15 + DES; +2 na CD e no ataque de magia'},
-  'espada vorpal':{arma:['espada_longa',3], nota:'Arma +3'},
-  'defensora':{arma:['espada_longa',3], nota:'Arma +3'},
-  'vingadora sagrada':{arma:['espada_longa',3], nota:'Arma +3'},
-  'espada matadora de dragoes':{arma:['espada_longa',1], nota:'Arma +1'},
+  'espada vorpal':{arma:['espada_longa',3], escolhe:['glaive','espada_grande','espada_longa','cimitarra'], nota:'Arma +3 (glaive, espada grande, espada longa ou cimitarra)'},
+  'defensora':{arma:['espada_longa',3], escolhe:'corpo', nota:'Arma +3 (qualquer arma corpo a corpo)'},
+  'vingadora sagrada':{arma:['espada_longa',3], escolhe:'qualquer', nota:'Arma +3 (qualquer arma simples ou marcial)'},
+  'espada matadora de dragoes':{arma:['espada_longa',1], escolhe:'qualquer', obs:'Contra Dragão: +3d6', nota:'Arma +1 (qualquer arma simples ou marcial)'},
   'espada lingua flamejante':{arma:['espada_longa',0], escolhe:'corpo', obs:'Acesa: +2d6 de Fogo', nota:'Qualquer arma corpo a corpo, que entra nos ataques (acesa: +2d6 de Fogo). Sem limite de usos por dia: acende e apaga com uma Ação Bônus quantas vezes quiser'},
-  'espada dancante':{arma:['espada_longa',0], nota:'Entra nos ataques'},
-  'espada afiada':{arma:['espada_longa',0], nota:'Entra nos ataques'},
+  'espada dancante':{arma:['espada_longa',0], escolhe:['espada_grande','espada_longa','rapieira','cimitarra','espada_curta'], nota:'Entra nos ataques (espada grande, espada longa, rapieira, cimitarra ou espada curta)'},
+  'espada afiada':{arma:['espada_longa',0], escolhe:['glaive','espada_grande','espada_longa','cimitarra'], nota:'Entra nos ataques (glaive, espada grande, espada longa ou cimitarra)'},
+  'manual de saude corporal':{estudo:'CON', nota:'Depois de 48 h de estudo: +2 em Constituição e +2 no máximo de Constituição (botão Estudar)'},
+  'manual de exercicio benefico':{estudo:'FOR', nota:'Depois de 48 h de estudo: +2 em Força e +2 no máximo de Força (botão Estudar)'},
+  'tomo do pensamento claro':{estudo:'INT', nota:'Depois de 48 h de estudo: +2 em Inteligência e +2 no máximo de Inteligência (botão Estudar)'},
   'escudo +1':{escudo:1, nota:'+1 na CA com escudo equipado'},
   'escudo +2':{escudo:2, nota:'+2 na CA com escudo equipado'},
   'escudo +3':{escudo:3, nota:'+3 na CA com escudo equipado'}
 };
 const efEscolhe = nome => ITEM_EF[normItem(nome)]?.escolhe || '';
-const armasDe = tipo => Object.entries(WEAPONS).filter(([k,w])=>tipo!=='corpo' || !w.dist);
+const armasDe = tipo => Object.entries(WEAPONS).filter(([k,w])=>Array.isArray(tipo) ? tipo.includes(k) : tipo!=='corpo' || !w.dist);
+const escRot = tipo => Array.isArray(tipo) ? 'Qual espada' : tipo==='corpo' ? 'Qual arma (corpo a corpo)' : 'Qual arma';
+/* máximo de um atributo: 20 (ou o do talento) + o que manuais/tomos somaram */
+const atrLim = (c,a,base=20) => base + (base<30 ? (+(c.atrMax||{})[a]||0) : 0);
 const MUNICOES = ['Flechas','Virotes','Balas','Agulhas','Pedras de funda'];
 const semPar = n => String(n||'').replace(/ *\(.*\)/,'');
 let _catCache = null;
@@ -747,7 +754,7 @@ function resolveCat(p){
   if (it.tipo==='w'){ const w = WEAPONS[p.base]; if (!w) throw new Error('Escolha qual arma é a '+it.nome.replace(/ \(.*/,'')+'.'); p.nome = w.nome+' +'+it.n; }
   else if (it.tipo==='a'){ const a = ARMORS[p.base]; if (!a || p.base==='nenhuma') throw new Error('Escolha qual armadura é a '+it.nome.replace(/ \(.*/,'')+'.'); p.nome = semPar(a.nome)+' +'+it.n; }
   else { p.nome = it.nome;
-    if (it.tipo==='m' && efEscolhe(it.nome)){ if (!armasDe(efEscolhe(it.nome)).some(([k])=>k===p.base)) throw new Error('Escolha qual arma corpo a corpo é a '+it.nome+'.'); }
+    if (it.tipo==='m' && efEscolhe(it.nome)){ if (!armasDe(efEscolhe(it.nome)).some(([k])=>k===p.base)) throw new Error(escRot(efEscolhe(it.nome))+' é a '+it.nome+'?'); }
     else delete p.base; }
   if (it.tipo==='mun') p.municao = 'on'; else delete p.municao;
   if (p.catSint==='on') p.msintOn='on'; delete p.catSint;
@@ -1059,7 +1066,7 @@ function featOptions(c, nl, sel, livre){
 const talAtr = t => (/[(][+]1 (FOR|DES|CON|INT|SAB|CAR)[)]/.exec(String(t||''))||[])[1] || '';
 function featAbsOptions(f, c, sel){
   if (!f || !f.abs.length) return '';
-  return `<option value="">Atributo +1…</option>`+f.abs.map(a=>`<option value="${a}" ${a===sel?'selected':''} ${(c.atributos[a]||0)>=f.max?'disabled':''}>${AB_NOME[a]} (${c.atributos[a]||0})</option>`).join('');
+  return `<option value="">Atributo +1…</option>`+f.abs.map(a=>`<option value="${a}" ${a===sel?'selected':''} ${(c.atributos[a]||0)>=atrLim(c,a,f.max)?'disabled':''}>${AB_NOME[a]} (${c.atributos[a]||0})</option>`).join('');
 }
 
 /* Estilo de Luta da classe: Guerreiro no nível 1, Paladino e Patrulheiro no 2 (classe do Homebrew: nível da característica "Estilo de Luta").
@@ -1537,6 +1544,7 @@ function describe(type,p,c){
     case 'arma_rem': return `Remover arma: ${p.nomeRef||'?'}`;
     case 'item_rem': return `Remover ${p.qtd}× ${p.nome}${p.obs?` (${p.obs})`:''}`;
     case 'talento_add': { const nm=p.talento==='__outro'?p.talentoOutro:p.talento; return `Adicionar talento: ${nm}${p.fatr?` (+1 ${p.fatr})`:''}${p.livre==='on'?', sem exigir pré-requisitos':''}`; }
+    case 'estudo': { const a=ITEM_EF[normItem(p.ref)]?.estudo; return `Estudar ${p.ref}: +2 em ${AB_NOME[a]||a} e no máximo de ${AB_NOME[a]||a}`; }
     case 'sintonia': return `${p.acao==='on'?'Sintonizar com':'Encerrar a sintonização com'} ${p.ref}`;
     case 'talento_rem': return `Remover talento: ${p.ref}${p.desfaz==='on'&&talAtr(p.ref)?`, desfazendo o +1 ${talAtr(p.ref)}`:''}`;
     case 'magia_nova': return `Aprender ${p.nome} (${circLabel(p.circ)})${+p.circ>0&&p.prep?', já preparada':''}${p.extra?', não conta no limite':''}`;
@@ -1628,10 +1636,19 @@ function applyChange(c0, type, p){
         let txt=f.nome;
         if (f.abs.length && p.fatr){ if(!f.abs.includes(p.fatr)) throw new Error(`${f.nome}: o +1 só pode ir para ${f.abs.map(a=>AB_NOME[a]).join(', ')}.`);
           c.atributos[p.fatr]+=1; txt+=` (+1 ${p.fatr})`;
-          if (c.atributos[p.fatr]>f.max) throw new Error(`${AB_NOME[p.fatr]} não pode passar de ${f.max}.`); }
+          if (c.atributos[p.fatr]>atrLim(c,p.fatr,f.max)) throw new Error(`${AB_NOME[p.fatr]} não pode passar de ${atrLim(c,p.fatr,f.max)}.`); }
         else if (f.abs.length) throw new Error(`${f.nome}: escolha o atributo que recebe +1 (${f.abs.map(a=>AB_NOME[a]).join(', ')}).`);
         c.talentos.push(txt);
       } else { if (c.talentos.some(t=>t.toLowerCase()===nm.toLowerCase())) throw new Error('O personagem já tem esse talento.'); c.talentos.push(nm.slice(0,80)); }
+      break;
+    }
+    case 'estudo': {
+      const it=(c.inventario||[]).find(x=>x.nome===p.ref), a=it && ITEM_EF[normItem(it.nome)]?.estudo;
+      if (!a) throw new Error('Manual ou tomo não encontrado no inventário.');
+      if (it.magico?.lido) throw new Error('Esse livro já foi estudado e perdeu a magia.');
+      c.atrMax ||= {}; c.atrMax[a] = (+c.atrMax[a]||0) + 2;
+      c.atributos[a] = Math.min(30, c.atributos[a]+2);
+      it.magico = {...(it.magico||{desc:'', bonus:[], usos:0}), lido:true};
       break;
     }
     case 'sintonia': {
@@ -1696,12 +1713,12 @@ function applyChange(c0, type, p){
             let txt=f.nome;
             if (f.abs.length){ if(!f.abs.includes(p.fatr)) throw new Error(`${f.nome}: escolha o atributo que recebe +1 (${f.abs.map(a=>AB_NOME[a]).join(', ')}).`);
               lim=f.max; c.atributos[p.fatr]+=1; txt+=` (+1 ${p.fatr})`;
-              if (c.atributos[p.fatr]>lim) throw new Error(`${AB_NOME[p.fatr]} não pode passar de ${lim}.`); }
+              if (c.atributos[p.fatr]>atrLim(c,p.fatr,lim)) throw new Error(`${AB_NOME[p.fatr]} não pode passar de ${atrLim(c,p.fatr,lim)}.`); }
             c.talentos.push(txt);
           } else c.talentos.push(nm.slice(0,80));
         }
         else if (p.asiModo!=='2' && p.asiModo!=='11') throw new Error('Este nível concede Melhoria de Atributo ou talento: escolha uma opção.');
-        if (lim===20) AB.forEach(a=>{ if(c.atributos[a]>20) throw new Error(`${AB_NOME[a]} não pode passar de 20.`); });
+        if (lim===20) AB.forEach(a=>{ if(c.atributos[a]>atrLim(c,a)) throw new Error(`${AB_NOME[a]} não pode passar de ${atrLim(c,a)}.`); });
       }
       if (nl===3){ if(!subNome(p)) throw new Error(p.subclasse==='__outra'?'Escreva o nome da subclasse combinada com o mestre.':'No nível 3 o personagem escolhe a subclasse.'); c.subclasse=subNome(p).slice(0,60); }
       if (nl===estiloNivel(c.classe) && !(c.talentos||[]).some(ehEstilo)) estiloAplicar(c, p.estilo);
@@ -1723,7 +1740,7 @@ function applyChange(c0, type, p){
       if (pares.length===2 && pares[0][0]===pares[1][0]) throw new Error('Escolha dois atributos diferentes.');
       const max = p.limite==='30' ? 30 : 20;
       pares.forEach(([a,v])=>{ const nv=c.atributos[a]+v;
-        if (nv>max) throw new Error(`${AB_NOME[a]} não pode passar de ${max}${max===20?' (escolha o limite 30 se for item mágico ou dádiva épica)':''}.`);
+        if (nv>atrLim(c,a,max)) throw new Error(`${AB_NOME[a]} não pode passar de ${atrLim(c,a,max)}${max===20?' (escolha o limite 30 se for item mágico ou dádiva épica)':''}.`);
         if (nv<1) throw new Error(`${AB_NOME[a]} não pode ficar abaixo de 1.`);
         c.atributos[a]=nv; });
       break;
@@ -1780,6 +1797,10 @@ async function submitAction(form){
   if (type==='magia_prep' || type==='magia_rem') p.nomeRef = (c.magias||[]).find(x=>x.id===p.ref)?.nome;
   if (type==='nivel'){ const lr=lvlRollFor(c); if (lr){ p.hp='rolado'; p.rolado=String(lr.v); p.rolApp='1'; } else delete p.rolApp; }
   const motivo=String(p.motivo||'').slice(0,200); delete p.motivo;
+  if (await enviarMudanca(c, type, p, motivo)) form.reset();
+}
+/* valida e aplica (mestre), grava sem aprovação ou manda o pedido ao mestre */
+async function enviarMudanca(c, type, p, motivo=''){
   try {
     applyChange(c, type, p); // valida antes de enviar
     if (S.isMaster){
@@ -1793,8 +1814,8 @@ async function submitAction(form){
       await store.addRequest({id:newId(), charId:c.id, charNome:c.nome, type, payload:p, motivo, by:S.myId, at:nowIso(), status:'pendente'});
       toast('Enviado ao mestre para aprovação.');
     }
-    form.reset();
-  } catch(e){ toast(errTxt(e) || ('Não foi possível salvar ('+(e.code||'erro')+').')); }
+    return true;
+  } catch(e){ toast(errTxt(e) || ('Não foi possível salvar ('+(e.code||'erro')+').')); return false; }
 }
 async function submitCreate(){
   const r=draftCompute(S.draft); if (r.errors.length){ toast(r.errors[0]); return; }
@@ -2262,7 +2283,7 @@ function itemCatMudou(sel){
   base.hidden = !tb; bs.disabled = !tb; bs.required = tb;
   if (tb){ const ops = it.tipo!=='a' ? armasDe(esc).map(([k,w])=>[k,w.nome]) : Object.entries(ARMORS).filter(([k])=>k!=='nenhuma').map(([k,a])=>[k,semPar(a.nome)]);
     const cur = bs.value; bs.innerHTML = '<option value="">Escolha…</option>'+ops.map(([k,n])=>`<option value="${k}">${h(n)}</option>`).join(''); bs.value = cur;
-    fm.querySelector('.item-base-rot').textContent = esc ? 'Qual arma (corpo a corpo)' : it.tipo==='w' ? 'Qual arma' : 'Qual armadura'; }
+    fm.querySelector('.item-base-rot').textContent = esc ? escRot(esc) : it.tipo==='w' ? 'Qual arma' : 'Qual armadura'; }
   const ef = efTexto(it);
   info.hidden = !it; info.textContent = it ? (it.sint ? (it.sintTxt||'Exige sintonia')+'.\n' : '')+(it.desc||'')+(ef ? '\n\nNa ficha: '+ef+'.' : '') : '';
   si.hidden = !(it && it.sint); fm.elements.catSint.disabled = si.hidden; if (si.hidden) fm.elements.catSint.checked = false;
@@ -2400,9 +2421,9 @@ function magicPanel(c){
   const ns=sintCount(c); const temSint=its.some(i=>i.magico.sint);
   return `<div class="panel"><h3>Itens mágicos</h3>${temSint?`<div class="small" style="margin-bottom:6px">Sintonização: <b>${ns} de ${SINT_MAX}</b></div>`:''}<div class="list">${its.map(i=>{ const m=i.magico; const ativo=magicAtivo(m); const k=h(ammoKey(i)); const gastos=Math.min(m.usos||0,+(e.itemUsos||{})[ammoKey(i)]||0); const left=(m.usos||0)-gastos;
     const efi = efItem(i);
-    return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>✨ <b>${h(i.nome)}</b>${(m.bonus||[]).map(([a,v])=>` <span class="chip" style="font-size:11px${ativo?'':';opacity:.45;text-decoration:line-through'}" title="${ativo?'Ativo':'Inativo: precisa de sintonização'}">${sg(v)} ${a}</span>`).join('')}${m.sint?(m.sintonizado?' <span class="chip aprovado" style="font-size:11px">Sintonizado</span>':' <span class="chip" style="font-size:11px">Não sintonizado</span>'):''}${m.sint&&pode?` <button class="btn sm" data-act="sint-open" data-ref="${h(i.nome)}">${m.sintonizado?'Encerrar sintonização':'Sintonizar'}</button>`:''}</span>
+    return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>✨ <b>${h(i.nome)}</b>${(m.bonus||[]).map(([a,v])=>` <span class="chip" style="font-size:11px${ativo?'':';opacity:.45;text-decoration:line-through'}" title="${ativo?'Ativo':'Inativo: precisa de sintonização'}">${sg(v)} ${a}</span>`).join('')}${m.sint?(m.sintonizado?' <span class="chip aprovado" style="font-size:11px">Sintonizado</span>':' <span class="chip" style="font-size:11px">Não sintonizado</span>'):''}${efi?.estudo?(m.lido?' <span class="chip" style="font-size:11px">Estudado</span>':pode?` <button class="btn sm" data-act="estudo" data-ref="${h(i.nome)}">Estudar (48 h)</button>`:''):''}${m.sint&&pode?` <button class="btn sm" data-act="sint-open" data-ref="${h(i.nome)}">${m.sintonizado?'Encerrar sintonização':'Sintonizar'}</button>`:''}</span>
       ${m.usos?`<span class="small">${ativo?'':'<span class="muted">(sem sintonização) </span>'}${left} de ${m.usos} hoje <span class="pips">${Array.from({length:m.usos},(_,j)=>{ const on=j<left; return `<i class="pip ${on?'on':''}" ${pode&&ativo?`data-act="item-uso" data-k="${k}" data-d="${on?1:-1}" style="cursor:pointer" title="${on?'Usar':'Recuperar'}"`:''}></i>`; }).join('')}</span></span>`:''}
-      ${efi?.nota?`<div class="small" style="flex-basis:100%;${ativo?'':'opacity:.6'}">Na ficha: ${h(efi.nota)}${ativo?'':' (desligado até sintonizar)'}</div>`:''}
+      ${efi?.nota&&!m.lido?`<div class="small" style="flex-basis:100%;${ativo?'':'opacity:.6'}">Na ficha: ${h(efi.nota)}${ativo?'':' (desligado até sintonizar)'}</div>`:''}
       <details style="flex-basis:100%"><summary class="small muted" style="cursor:pointer">Descrição</summary><div class="small" style="white-space:pre-wrap;margin-top:4px">${h(m.desc)}</div></details></div>`; }).join('')}</div>
     ${its.some(i=>i.magico.usos)&&pode?'<div class="small muted" style="margin-top:6px">Os usos diários voltam no descanso longo.</div>':''}</div>`;
 }
@@ -2577,7 +2598,7 @@ function viewApprovals(){
           <span class="small muted">Mude antes de aprovar se a mesa permitir rolar de novo ou usar a média.</span></div></div>`; }
         if(/^magia|nivel/.test(i.type)){ const w=spellWarnings(n); if(w.length) extra+=`<div class="err">Atenção, as regras indicam: ${w.map(h).join(' ')} Aprove só se houver um motivo (característica, item, decisão da mesa).</div>`; } }
       catch(e){ extra=`<div class="err">Não pode ser aplicada agora: ${h(e.message)}</div>`; } }
-    return `<div class="req"><div class="row between"><div><b>${h(c?.nome||i.charNome||'Novo personagem')}</b> <span class="muted small">· ${h(nameOf(i.owner))} · ${fmtDate(i.at)}</span></div><span class="chip pendente">${h(ACTIONS[i.type]||{retrato:'Imagem',clonar:'Clonar ficha'}[i.type]||'Criação de ficha')}</span></div>
+    return `<div class="req"><div class="row between"><div><b>${h(c?.nome||i.charNome||'Novo personagem')}</b> <span class="muted small">· ${h(nameOf(i.owner))} · ${fmtDate(i.at)}</span></div><span class="chip pendente">${h(ACTIONS[i.type]||{retrato:'Imagem',clonar:'Clonar ficha',estudo:'Estudar manual ou tomo'}[i.type]||'Criação de ficha')}</span></div>
       <div style="margin-top:6px">${h(describe(i.type,i.payload,c))}${i.motivo?` <span class="muted">· ${h(i.motivo)}</span>`:''}</div>${extra}
       <div class="row" style="margin-top:10px"><button class="btn sm ok" data-act="approve" data-owner="${h(i.owner)}" data-id="${h(i.id)}">Aprovar</button>
       <input class="rej-motivo" data-for="${h(i.id)}" placeholder="Motivo da rejeição (opcional)" style="flex:1;min-width:160px">
@@ -2914,6 +2935,8 @@ document.addEventListener('click', async e=>{
   else if (a==='linhagem-open'){ S.actionType='linhagem'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
   else if (a==='ordem-open'){ S.actionType='ordem'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
   else if (a==='estilo-open'){ S.actionType='estilo'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
+  else if (a==='estudo'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return;
+    await enviarMudanca(c, 'estudo', {ref:t.dataset.ref}); }
   else if (a==='sint-open'){ S.actionType='sintonia'; S.sintRef=t.dataset.ref; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
   else if (a==='item-uso'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const k=t.dataset.k;
     const it=(c.inventario||[]).find(x=>x.magico&&ammoKey(x)===k); if(!it) return; const tot=it.magico.usos||0;
