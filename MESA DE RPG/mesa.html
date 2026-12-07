@@ -519,6 +519,12 @@ const WEAPONS = {
   mosquete:W('Mosquete','m',1,'1d12','perfurante','munição,recarga,duas mãos',{alc:'40/120'}),
   pistola:W('Pistola','m',1,'1d10','perfurante','munição,recarga',{alc:'30/90'})
 };
+/* Maestria em Armas (SRD 5.2): propriedade de maestria de cada arma; a característica da classe libera N tipos de arma (c.maestrias = chaves de WEAPONS) */
+const MAESTRIA_ARMA = {adaga:'agil',azagaia:'lentidao',bordao:'derrubar',clava:'lentidao',clava_grande:'empurrar',foice_curta:'agil',lanca:'enfraquecer',maca:'enfraquecer',machadinha:'atormentar',martelo_leve:'agil',
+  arco_curto:'atormentar',besta_leve:'lentidao',dardo:'atormentar',funda:'lentidao',alabarda:'trespassar',chicote:'lentidao',cimitarra:'agil',espada_curta:'atormentar',espada_grande:'raspao',espada_longa:'enfraquecer',
+  glaive:'raspao',lanca_montaria:'derrubar',maca_estrela:'enfraquecer',machado_batalha:'derrubar',machado_grande:'trespassar',malho:'derrubar',mangual:'enfraquecer',martelo_guerra:'empurrar',picareta:'enfraquecer',pique:'empurrar',
+  rapieira:'atormentar',tridente:'derrubar',arco_longo:'lentidao',besta_mao:'atormentar',besta_pesada:'empurrar',zarabatana:'atormentar',mosquete:'lentidao',pistola:'atormentar'};
+const MAESTRIAS = {trespassar:'Trespassar', raspao:'Raspão', agil:'Ágil', empurrar:'Empurrar', enfraquecer:'Enfraquecer', lentidao:'Lentidão', derrubar:'Derrubar', atormentar:'Atormentar'};
 /* armas do Homebrew: itens do catálogo marcados como arma (aplicarHb preenche). nome do item → objeto de arma (como WEAPONS)
    com hbBonus (bônus mágico padrão) e hbDesc (linhas do item, para o popup) */
 const HB_WEAP = {};
@@ -837,6 +843,14 @@ const RULES = {
   'brigao de taverna':['Talento de origem','• Seu ataque desarmado causa 1d4 + modificador de Força de dano de concussão.\n• Ao rolar o dado de dano do ataque desarmado, você pode rolar de novo um 1 e usar o novo resultado.\n• Você tem proficiência com armas improvisadas.\n• Uma vez por turno, ao acertar um ataque desarmado como parte da ação de Ataque, pode empurrar o alvo 1,5 m para longe de você.'],
   'talento de origem extra':['Traço de espécie · Humano','Pelo traço Versátil, você ganha um talento de Origem à sua escolha, como Habilidoso, Alerta, Iniciado em Magia ou Atacante Selvagem. Combine qual com o mestre e peça para trocar esta linha pelo talento escolhido.'],
   'aumento no valor de atributo':['Talento geral','Aumente um valor de atributo em 2, ou dois valores de atributo em 1 cada. Nenhum valor pode passar de 20 por meio deste talento.'],
+  'trespassar|maestria':['Maestria de arma','Se acertar uma criatura com um ataque corpo a corpo com esta arma, você pode fazer outro ataque corpo a corpo com ela contra uma segunda criatura a até 1,5 m da primeira e ao seu alcance. Se acertar, a segunda criatura sofre o dano da arma, sem somar o modificador de atributo (a menos que ele seja negativo). Só uma vez por turno.'],
+  'raspao|maestria':['Maestria de arma','Se o seu ataque com esta arma errar uma criatura, você pode causar a ela dano igual ao modificador de atributo usado no ataque, do mesmo tipo da arma. Esse dano só aumenta se o modificador aumentar. A ficha mostra o valor na linha do ataque.'],
+  'agil|maestria':['Maestria de arma','Quando faz o ataque extra da propriedade Leve, você pode fazê-lo como parte da ação de Ataque, em vez de gastar a ação bônus. Só uma vez por turno.'],
+  'empurrar|maestria':['Maestria de arma','Se acertar uma criatura com esta arma, você pode empurrá-la até 3 m em linha reta para longe de você, se ela for Grande ou menor.'],
+  'enfraquecer|maestria':['Maestria de arma','Se acertar uma criatura com esta arma, ela tem Desvantagem na próxima jogada de ataque que fizer antes do início do seu próximo turno.'],
+  'lentidao|maestria':['Maestria de arma','Se acertar e causar dano a uma criatura com esta arma, você pode reduzir o deslocamento dela em 3 m até o início do seu próximo turno. Se ela for atingida mais de uma vez por armas com esta propriedade, a redução não passa de 3 m.'],
+  'derrubar|maestria':['Maestria de arma','Se acertar uma criatura com esta arma, você pode forçá-la a fazer uma salvaguarda de Constituição (CD 8 + o modificador de atributo usado no ataque + seu bônus de proficiência). Se falhar, ela fica Caída. A ficha mostra a CD na linha do ataque.'],
+  'atormentar|maestria':['Maestria de arma','Se acertar e causar dano a uma criatura com esta arma, você tem Vantagem na próxima jogada de ataque contra ela antes do fim do seu próximo turno.'],
   'acuidade|prop':['Propriedade de arma','Nos ataques com esta arma, você escolhe usar Força ou Destreza, tanto na jogada de ataque quanto no dano. A ficha já usa o maior dos dois.'],
   'leve|prop':['Propriedade de arma','Quando faz a ação de Ataque e ataca com uma arma Leve, você pode fazer um ataque extra como ação bônus, com outra arma Leve na outra mão. Nesse ataque extra, você não soma o modificador de atributo ao dano, a menos que ele seja negativo.'],
   'arremesso|prop':['Propriedade de arma','Você pode arremessar a arma para fazer um ataque à distância e sacá-la como parte do ataque. Use o mesmo atributo que usaria num ataque corpo a corpo com ela. O alcance mostra a distância normal e a máxima, em metros. Além da distância normal, o ataque tem desvantagem.'],
@@ -1358,6 +1372,19 @@ function derive(c){
 /* Estilos de Luta que mexem nos números do ataque. Cada ataque tem o modo principal (a.dado/a.mod) e modos extras
    (a.modos: 2 mãos, arremessar, ataque extra da propriedade Leve, mãos livres), cada um com dado e modificador próprios. */
 const temTalento = (c, nome) => (c.talentos||[]).some(t=>FEATS[ruleKey(t)]?.nome===nome);
+/* Maestria em Armas: quantos tipos de arma a ficha escolhe, quais pode escolher e o que aparece no ataque */
+const MAE_QTD = {barbaro:n=>n>=10?4:n>=4?3:2, guerreiro:n=>n>=16?6:n>=10?5:n>=4?4:3, paladino:()=>2, patrulheiro:()=>2, ladino:()=>2};
+const maeQtd = c => { const f=MAE_QTD[c.classe]; const cls=(f?f(c.nivel):((CLASSES[c.classe]?.feats||[]).some(x=>x[0]<=c.nivel && /maestria em armas|weapon mastery/i.test(x[1]))?2:0)); return cls + (temTalento(c,'Mestre de Armas')?1:0); };
+const maeTrocaUma = c => c.classe==='barbaro' || c.classe==='guerreiro';
+const maeArmas = c => Object.keys(WEAPONS).filter(k=>MAESTRIA_ARMA[k] && weaponProf(c.classe, WEAPONS[k], c));
+const maeLista = c => (c.maestrias||[]).filter(k=>WEAPONS[k] && MAESTRIA_ARMA[k]);
+const maeFalta = c => Math.max(0, maeQtd(c) - maeLista(c).length);
+function maeInfo(c, d, w, ab){
+  const k = MAESTRIA_ARMA[w.base]; if (!k || !maeLista(c).includes(w.base)) return {};
+  const md = d.m[ab];
+  const det = k==='raspao' ? (md>0 ? `ao errar, ${md} de dano` : 'ao errar, sem dano (modificador 0 ou menor)') : k==='derrubar' ? `CD ${8+md+d.P} de Constituição` : '';
+  return {mae:k, maeDet:det};
+}
 function attacks(c,d){
   const out=[];
   const tem = n => temTalento(c,n);
@@ -1404,7 +1431,7 @@ function attacks(c,d){
     if (leve) modos.push({k:'leve', rot:'Ataque extra', dado, mod: twf ? base : Math.min(0,d.m[ab])+b,
       titulo: twf ? 'Ataque extra da propriedade Leve, com o modificador no dano (Combate com Duas Armas)' : 'Ataque extra da propriedade Leve: não soma o modificador de atributo positivo no dano'});
     if (leve && twf) notas.push('Duas Armas: o ataque extra da propriedade Leve soma o modificador no dano');
-    out.push({id:w.id, nome:w.nome, dist:w.dist, ab, prof, atk:d.m[ab]+(prof?d.P:0)+b+est, dado, vers:w.vers, mod, gwf:gw, modos, notas, dano:w.dano, props:w.props, alc:w.alc, obs:w.obs, bonus:b, base:w.base, cat:w.cat});
+    out.push({id:w.id, nome:w.nome, dist:w.dist, ab, prof, atk:d.m[ab]+(prof?d.P:0)+b+est, dado, vers:w.vers, mod, gwf:gw, modos, notas, dano:w.dano, props:w.props, alc:w.alc, obs:w.obs, bonus:b, base:w.base, cat:w.cat, ...maeInfo(c,d,w,ab)});
   });
   return out;
 }
@@ -1528,7 +1555,7 @@ function newWeapon(base, p={}){
 const atrPares = p => [[p.a1,p.v1,p.d1],[p.a2,p.v2,p.d2]].map(([a,v,d])=>{ let n=Math.max(-10,Math.min(10,Math.floor(+v)||0)); if(d==='menos') n=-Math.abs(n); else if(d==='mais') n=Math.abs(n); return [a,n]; }).filter(([a,n])=>AB.includes(a) && n);
 const ACTIONS = {item:'Adicionar item', item_rem:'Remover item', moedas:'Dinheiro e tesouro', arma_add:'Adicionar arma', arma_rem:'Remover arma',
   magia_nova:'Aprender magia', magia_prep:'Preparar / despreparar magia', magia_rem:'Esquecer magia',
-  sintonia:'Sintonização de item mágico', talento_add:'Adicionar talento', talento_rem:'Remover talento', estilo:'Escolher Estilo de Luta', linhagem:'Escolher linhagem da espécie', ordem:'Escolher Ordem (Divina ou Primal)',
+  maestria:'Maestria em Armas', sintonia:'Sintonização de item mágico', talento_add:'Adicionar talento', talento_rem:'Remover talento', estilo:'Escolher Estilo de Luta', linhagem:'Escolher linhagem da espécie', ordem:'Escolher Ordem (Divina ou Primal)',
   nivel:'Subir de nível', atributo:'Alterar atributo', equip:'Armadura e escudo', status:'Status e campanha', nota:'Anotação'};
 /* status do personagem na mesa; fichas antigas sem o campo contam como "Ativo" */
 const STATUS = {ativo:{nome:'Ativo'}, espera:{nome:'Em espera'}, aposentado:{nome:'Aposentado'}, falecido:{nome:'Falecido'}};
@@ -1566,6 +1593,7 @@ function describe(type,p,c){
     case 'atributo': return 'Atributos: '+atrPares(p).map(([a,v])=>`${AB_NOME[a]} ${sg(v)}${c?.atributos?` (${c.atributos[a]} → ${c.atributos[a]+v})`:''}`).join(', ');
     case 'nota': return `Anotação: ${p.texto}`;
     case 'estilo': return `Escolher Estilo de Luta: ${p.estilo}`;
+    case 'maestria': return `Maestria em Armas: ${String(p.armas||'').split(',').filter(Boolean).map(k=>WEAPONS[k]?WEAPONS[k].nome+' ('+MAESTRIAS[MAESTRIA_ARMA[k]]+')':k).join(', ')||'nenhuma'}`;
     case 'linhagem': return `Linhagem da espécie: ${linNome(p.linhagem)}`;
     case 'ordem': return `${ORDENS[c?.classe]?.rot||'Ordem'}: ${ordemNome(c?.classe, p.ordem)}`;
     case 'status': return `Status: ${STATUS[p.tipo]?.nome||'?'}${String(p.campanha||'').trim()?`, campanha ${String(p.campanha).trim()}`:', sem campanha'}`;
@@ -1626,6 +1654,17 @@ function applyChange(c0, type, p){
       const O=ORDENS[c.classe]; if(!O) throw new Error('A classe desta ficha não tem Ordem para escolher.');
       if(!O.ops[p.ordem]) throw new Error(`Escolha a ${O.rot}.`);
       c.ordem=p.ordem; break;
+    }
+    case 'maestria': {
+      const q=maeQtd(c); if(!q) throw new Error('Esta ficha não tem a característica Maestria em Armas.');
+      const novas=[...new Set(String(p.armas||'').split(',').filter(Boolean))];
+      if (!novas.length) throw new Error('Escolha pelo menos uma arma.');
+      if (novas.length>q) throw new Error(`Esta ficha escolhe no máximo ${q} ${q>1?'tipos de arma':'tipo de arma'}.`);
+      const pode=maeArmas(c); novas.forEach(k=>{ if(!pode.includes(k)) throw new Error(`${WEAPONS[k]?.nome||k}: só armas simples ou marciais com que a ficha tenha proficiência.`); });
+      if (c.classe==='barbaro' && novas.filter(k=>WEAPONS[k].dist).length > (temTalento(c,'Mestre de Armas')?1:0)) throw new Error('A Maestria em Armas do Bárbaro vale só para armas corpo a corpo (o talento Mestre de Armas libera uma de qualquer tipo).');
+      const saem=maeLista(c).filter(k=>!novas.includes(k));
+      if (maeTrocaUma(c) && saem.length>1) throw new Error(`${cls.nome} troca só uma arma da Maestria por descanso longo.`);
+      c.maestrias=novas; break;
     }
     case 'estilo': {
       if (!faltaEstilo(c)) throw new Error('Esta ficha já tem Estilo de Luta, ou a classe ainda não ganhou essa característica.');
@@ -1769,7 +1808,7 @@ function addLog(c, text, by, motivo){
 /* Dinheiro e itens comuns que o jogador adiciona entram na hora, sem aprovação. O jogador não pode gravar a ficha (só o mestre),
    então o pedido fica no estado dele (e.extras, mapa por id) e é somado à ficha na tela de todos (comExtras).
    O app do mestre grava a ficha já somada; a ficha guarda os ids somados (c.extrasAplicados) para nunca somar duas vezes. */
-const SEM_APROVACAO = (type, p) => type==='moedas' || (type==='item' && p.acao==='add');
+const SEM_APROVACAO = (type, p) => type==='moedas' || (type==='item' && p.acao==='add') || type==='maestria';
 function comExtras(c){
   const ex=S.estado[c.ownerId]?.chars?.[c.id]?.extras; if (!ex || typeof ex!=='object') return c;
   const feitos=c.extrasAplicados||{};
@@ -1796,6 +1835,7 @@ async function submitAction(form){
   const c=S.chars.find(x=>x.id===S.charId); if(!c) return;
   const fd=new FormData(form); const p=Object.fromEntries(fd.entries()); const type=form.dataset.type;
   if (type==='equip') p.escudo = fd.get('escudo')==='on';
+  if (type==='maestria') p.armas = fd.getAll('arma').join(',');
   if (type==='item'){ try { resolveCat(p); } catch(err){ toast(err.message); return; } }
   if (type==='arma_rem') p.nomeRef = (c.armas||[]).find(w=>w.id===p.ref)?.nome;
   if (type==='magia_prep' || type==='magia_rem') p.nomeRef = (c.magias||[]).find(x=>x.id===p.ref)?.nome;
@@ -1813,7 +1853,7 @@ async function enviarMudanca(c, type, p, motivo=''){
     } else if (SEM_APROVACAO(type,p)){
       const id=newId();
       await changeEstado(c, e=>{ e.extras ||= {}; e.extras[id]={type, payload:p, motivo, by:S.myId, at:nowIso()}; });
-      toast(type==='moedas' ? 'Dinheiro atualizado na ficha.' : 'Item adicionado à ficha.');
+      toast(type==='moedas' ? 'Dinheiro atualizado na ficha.' : type==='maestria' ? 'Maestria em Armas atualizada.' : 'Item adicionado à ficha.');
     } else {
       await store.addRequest({id:newId(), charId:c.id, charNome:c.nome, type, payload:p, motivo, by:S.myId, at:nowIso(), status:'pendente'});
       toast('Enviado ao mestre para aprovação.');
@@ -2294,7 +2334,7 @@ function itemCatMudou(sel){
   outro.hidden = v!=='outro'; nome.disabled = v!=='outro'; nome.required = v==='outro';
 }
 function actionForm(c,d){
-  const t=S.actionType; const btn=S.isMaster||t==='moedas'?'Aplicar':t==='item'?'Adicionar':'Enviar ao mestre';
+  const t=S.actionType; const btn=S.isMaster||t==='moedas'?'Aplicar':t==='item'?'Adicionar':t==='maestria'?'Salvar':'Enviar ao mestre';
   const motivo=`<div class="f"><label>Motivo (opcional)</label><input name="motivo" maxlength="200" placeholder="Ex.: recompensa da missão do moinho"></div>`;
   const chk=(name,label,on)=>`<label style="display:flex;gap:8px;align-items:center;color:var(--text);margin-bottom:8px"><input type="checkbox" name="${name}" ${on?'checked':''}> ${label}</label>`;
   let body='', bloqueia=false;
@@ -2326,6 +2366,10 @@ function actionForm(c,d){
     else body=`<div class="f"><label>${h(L.rot)}</label><select name="linhagem" required><option value="">Escolha…</option>${linOptions(c.especie,c.linhagem)}</select></div><div class="small muted">Clique no traço na ficha para ler o que cada opção faz.</div>`; }
   else if (t==='ordem'){ const O=ORDENS[c.classe]; if(!O){ body='<div class="muted">A classe desta ficha não tem Ordem para escolher (só Clérigo e Druida).</div>'; bloqueia=true; }
     else body=`<div class="f"><label>${h(O.rot)}</label><select name="ordem" required><option value="">Escolha…</option>${ordemOptions(c.classe,c.ordem)}</select></div><div class="small muted">${Object.values(O.ops).map(o=>`<div><b>${h(o.nome)}:</b> ${h(o.txt)}</div>`).join('')}</div>`; }
+  else if (t==='maestria'){ const q=maeQtd(c); if(!q){ body='<div class="muted">Esta ficha não tem a característica Maestria em Armas (Bárbaro, Guerreiro, Ladino, Paladino e Patrulheiro, ou o talento Mestre de Armas).</div>'; bloqueia=true; }
+    else { const atuais=maeLista(c), ops=maeArmas(c).filter(k=>c.classe!=='barbaro' || !WEAPONS[k].dist || temTalento(c,'Mestre de Armas'));
+      body=`<div class="small muted" style="margin-bottom:8px">Escolha até <b>${q}</b> ${q>1?'tipos de arma':'tipo de arma'}. ${maeTrocaUma(c)?`Depois de um descanso longo, ${h(d.cls.nome)} pode trocar <b>uma</b> das armas escolhidas.`:'Depois de um descanso longo, pode trocar as armas escolhidas.'}${c.classe==='barbaro'?' Bárbaro: só armas corpo a corpo.':''} Não precisa de aprovação do mestre.</div>
+        <div class="mae-ops" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px">${ops.map(k=>`<label style="display:flex;gap:6px;align-items:center;color:var(--text)"><input type="checkbox" name="arma" value="${k}" ${atuais.includes(k)?'checked':''}> ${h(WEAPONS[k].nome)} <span class="small muted">${h(MAESTRIAS[MAESTRIA_ARMA[k]])}</span></label>`).join('')}</div>`; } }
   else if (t==='estilo'){ if(!faltaEstilo(c)){ body='<div class="muted">Esta ficha já tem um Estilo de Luta, ou a classe ainda não ganhou essa característica.</div>'; bloqueia=true; }
     else body=`<div class="small muted" style="margin-bottom:8px">A característica Estilo de Luta (nível ${estiloNivel(c.classe)} de ${h(d.cls.nome)}) dá um talento de estilo de luta.</div><div class="f"><label>Estilo de Luta</label><select name="estilo" required>${estiloOptions(c,'')}</select></div>`; }
   else if (t==='talento_add') body=`<div class="small muted" style="margin-bottom:8px">Para talentos ganhos fora da subida de nível: recompensa, treinamento, dádiva etc. Na subida de nível, use "Subir de nível".</div>
@@ -2463,7 +2507,7 @@ function spellPanel(c,d){
 
 function attackPanel(c,d){
   const linhas = d.ataques.map(a=>`<div class="li" style="align-items:center">
-      <span><b>${ruleLink(a.nome,'arma',` data-w="${h(a.id)}"`)}</b>${a.bonus?` <span class="muted small">+${a.bonus}</span>`:''}<br><span class="small muted">${[a.dist?'à distância':'', ...a.props.map(p=>ruleBuiltin(p,'prop')?ruleLink(p,'prop'):h(p))].filter(Boolean).join(', ')}${a.alc?` · ${h(pesM(a.alc))} m`:''}${a.notas.length?` · ${a.notas.map(h).join(' · ')}`:''}${a.obs?` · ${h(a.obs)}`:''}${!a.prof?' · <span style="color:#f0a492">sem proficiência</span>':''}</span></span>
+      <span><b>${ruleLink(a.nome,'arma',` data-w="${h(a.id)}"`)}</b>${a.bonus?` <span class="muted small">+${a.bonus}</span>`:''}<br><span class="small muted">${[a.dist?'à distância':'', ...a.props.map(p=>ruleBuiltin(p,'prop')?ruleLink(p,'prop'):h(p))].filter(Boolean).join(', ')}${a.alc?` · ${h(pesM(a.alc))} m`:''}${a.mae?` · Maestria: ${ruleLink(MAESTRIAS[a.mae],'maestria')}${a.maeDet?` (${h(a.maeDet)})`:''}`:''}${a.notas.length?` · ${a.notas.map(h).join(' · ')}`:''}${a.obs?` · ${h(a.obs)}`:''}${!a.prof?' · <span style="color:#f0a492">sem proficiência</span>':''}</span></span>
       <span class="row" style="gap:6px;flex-wrap:nowrap"><span class="small" style="text-align:right">${sg(a.atk)} · ${a.dado}${a.mod?sg(a.mod):''} ${h(a.dano)}</span>
       <button class="btn sm" data-act="atk" data-id="${h(a.id)}">Rolar</button>${a.modos.map(m=>`<button class="btn sm" data-act="atk" data-id="${h(a.id)}" data-modo="${m.k}" title="${h(m.titulo)}: ${m.dado}${m.mod?sg(m.mod):''}">${h(m.rot)}</button>`).join('')}</span></div>`).join('');
   const reac = [];
@@ -2472,7 +2516,9 @@ function attackPanel(c,d){
   if (temTalento(c,'Combate às Cegas')) reac.push(`<div class="li"><span><b>${ruleLink('Combate às Cegas','talento')}</b><br><span class="small muted">Percepção às cegas de 3 m</span></span></div>`);
   const magia = d.magia ? `<div class="li" style="align-items:center"><span><b>${ruleLink('Ataque com magia','regra')}</b><br><span class="small muted">${AB_NOME[d.magia.ab]}</span></span><span class="row" style="gap:6px;flex-wrap:nowrap"><span class="small">${sg(d.magia.atk)}</span><button class="btn sm" data-act="atk" data-id="_magia">Rolar</button></span></div>` : '';
   const rolls = S.rolls.filter(r=>r.charId===c.id).slice(0,6);
-  return `<div class="panel"><h3>Ataques</h3><div class="list">${linhas}${magia}${reac.join('')}</div>
+  const mq = maeQtd(c), ml = maeLista(c), mf = Math.max(0, mq-ml.length), mpode = isMine(c);
+  const maeBox = !mq ? '' : `<div class="${mf?'notice':'small'}" style="margin-bottom:8px">${ruleLink('Maestria em Armas','classe-'+c.classe)}: ${ml.length?ml.map(k=>`${h(WEAPONS[k].nome)} (${ruleLink(MAESTRIAS[MAESTRIA_ARMA[k]],'maestria')})`).join(', '):'nenhuma arma escolhida'}${mf?` · <b>falta escolher ${mf} ${mf>1?'tipos de arma':'tipo de arma'}</b>`:''}${mpode?` <button class="btn sm" data-act="maestria-open">${ml.length?'Escolher / trocar':'Escolher armas'}</button>`:''}</div>`;
+  return `<div class="panel"><h3>Ataques</h3>${maeBox}<div class="list">${linhas}${magia}${reac.join('')}</div>
     ${rolls.length?`<div style="margin-top:10px">${rolls.map(r=>`<div class="small" style="padding:4px 0;border-top:1px solid var(--line)">${h(r.texto)}</div>`).join('')}</div>`:''}
     <div class="small muted" style="margin-top:8px">Rolagens rápidas, visíveis só para você.</div></div>`;
 }
@@ -2567,7 +2613,7 @@ function viewSheet(){
       </div>
       <div class="stack c3">${ro?`<div class="panel small muted">Esta ficha é de ${h(nameOf(c.ownerId))}. Você pode consultá-la, mas só o dono pede mudanças.</div>`:`
         <div class="panel"><h3>${S.isMaster?'Alterar ficha':'Propor mudança'}</h3>
-          <div class="f"><select data-act-type>${Object.entries(ACTIONS).filter(([k])=>(k!=='estilo'||faltaEstilo(c)||S.actionType==='estilo') && (k!=='linhagem'||LINHAGENS[c.especie]) && (k!=='ordem'||ORDENS[c.classe])).map(([k,l])=>opt(k,l,S.actionType)).join('')}</select></div>
+          <div class="f"><select data-act-type>${Object.entries(ACTIONS).filter(([k])=>(k!=='estilo'||faltaEstilo(c)||S.actionType==='estilo') && (k!=='maestria'||maeQtd(c)>0) && (k!=='linhagem'||LINHAGENS[c.especie]) && (k!=='ordem'||ORDENS[c.classe])).map(([k,l])=>opt(k,l,S.actionType)).join('')}</select></div>
           ${actionForm(c,d)}
           ${!S.isMaster?`<div class="small muted" style="margin-top:8px">${S.actionType==='moedas'?'Dinheiro entra na ficha na hora, sem aprovação do mestre.':S.actionType==='item'?'Itens, inclusive os mágicos, entram na ficha na hora, sem aprovação do mestre.':'Essas mudanças só entram na ficha depois que o mestre aprovar.'}</div>`:''}
         </div>
@@ -2786,6 +2832,7 @@ function popData(p){
       if (a.id==='_desarmado') add(RULES['ataque desarmado']);
       const hwd = String(a.base).startsWith('hb:') && HB_WEAP[a.base.slice(3)]?.hbDesc; if (hwd && hwd.length) corpo += para(hwd.join('\n'));
       a.props.forEach(pr=>{ const r=ruleBuiltin(pr,'prop'); if(r){ corpo+=`<h4>${h(pr[0].toUpperCase()+pr.slice(1))}</h4>${para(r[1])}`; srd=true; } });
+      const mk = MAESTRIA_ARMA[a.base]; if (mk){ const r=RULES[mk+'|maestria']; corpo+=`<h4>Maestria: ${h(MAESTRIAS[mk])}</h4>${para(r[1])}<p class="muted small">${a.mae?'Liberada nesta ficha'+(a.maeDet?': '+h(a.maeDet):'')+'.':maeQtd(c)?'Esta arma não está entre as escolhidas para a Maestria em Armas.':'Só quem tem a característica Maestria em Armas (ou o talento Mestre de Armas) usa esta propriedade.'}</p>`; srd=true; }
     }
   } else if (p.ctx==='armadura'){
     const k=p.arm, A=ARMORS[k], I=ARMOR_INFO[k];
@@ -2938,6 +2985,7 @@ document.addEventListener('click', async e=>{
   else if (a==='nome-rand'){ if(!S.draft) return; S.draft.nome=nomeAleatorio(S.draft.especie); const inp=document.querySelector('input[data-f="nome"]'); if(inp) inp.value=S.draft.nome; render(true); }
   else if (a==='linhagem-open'){ S.actionType='linhagem'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
   else if (a==='ordem-open'){ S.actionType='ordem'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
+  else if (a==='maestria-open'){ S.actionType='maestria'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
   else if (a==='estilo-open'){ S.actionType='estilo'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
   else if (a==='estudo'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return;
     await enviarMudanca(c, 'estudo', {ref:t.dataset.ref}); }
