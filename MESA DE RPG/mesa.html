@@ -5486,7 +5486,7 @@ function aplicarHb(lista){
 }
 /* usado pela aba Aventuras: gerar a planta, guardar e abrir a masmorra de um capítulo */
 const av = {
-  dados:{BUD, CRXP, MON},
+  dados:{BUD, CRXP, MON, foraSorteio},
   hbFicha: en => HB_MON[en] ? HB_MON[en].ficha : null,
   temas: () => Object.fromEntries(Object.entries(TEMAS).map(([k,t])=>[k,{nome:t.nome, aberto:!!t.aberto}])),
   tipos: () => TIPOS, pool: tema => poolFor(tema), gerar: p => genDungeon(p),

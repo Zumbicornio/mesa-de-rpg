@@ -4,6 +4,7 @@
    Veio da pasta GERADOR DE AVENTURAS. Usa a lista de monstros e o gerador de masmorras da Mesa (MAS.av). */
 window.MESA_AV = function(M, X){
 const {BUD, CRXP, MON} = X.dados;
+const foraSorteio = X.dados.foraSorteio || (() => false);
 /* ================= utilidades ================= */
 const $ = s => document.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
