@@ -433,7 +433,7 @@ function fichaHtml(x){
 }
 const niveisTxt = x => { const a = +x.nivelMin || 1, b = +x.nivelMax || 20; return a === 1 && b === 20 ? 'qualquer nível' : a === b ? 'nível ' + a : 'níveis ' + a + ' a ' + b; };
 const linhaHtml = l => { l = String(l); if (/^—.*—$/.test(l.trim())) return `<h5>${h(l.replace(/—/g, '').trim())}</h5>`; const i = l.indexOf('. '); return i > 0 && i < 70 ? `<p><b>${h(l.slice(0, i + 1))}</b> ${h(l.slice(i + 2))}</p>` : `<p>${h(l)}</p>`; };
-const sub = n => `<div class="subnav" role="group" aria-label="Homebrew">${[['catalogo', 'Catálogo' + (n ? ' (' + n + ')' : '')], ['novo', 'Adicionar']].map(([k, l]) => { const on = S.tela === k || (k === 'novo' && S.tela === 'revisar'); return `<button class="${on ? 'on' : ''}" data-act="hb-${k}" ${on ? 'aria-current="page"' : ''}>${h(l)}</button>`; }).join('')}</div>`;
+const sub = n => `<div class="subnav" role="group" aria-label="Homebrew">${[['catalogo', 'Catálogo' + (n ? ' (' + n + ')' : '')], ['novo', 'Adicionar'], ['refs', 'Referências' + (Object.keys(R.lista).length ? ' (' + Object.keys(R.lista).length + ')' : '')]].map(([k, l]) => { const on = S.tela === k || (k === 'novo' && S.tela === 'revisar'); return `<button class="${on ? 'on' : ''}" data-act="hb-${k}" ${on ? 'aria-current="page"' : ''}>${h(l)}</button>`; }).join('')}</div>`;
 function catalogo(){
   const todos = Object.values(S.lista).sort((a, b) => ((ORDEM[a.tipo] ?? 9) - (ORDEM[b.tipo] ?? 9)) || String(nomeDe(a) || '').localeCompare(String(nomeDe(b) || ''), 'pt'));
   const nM = todos.filter(x => x.tipo === 'monstro').length, nI = todos.filter(x => x.tipo === 'item').length, nA = todos.filter(x => x.tipo === 'armadilha').length, nP = todos.filter(x => x.tipo === 'perigo').length;
@@ -643,9 +643,207 @@ function revisar(){
 function view(){
   if (!M.isMestre()) return '';
   const n = Object.keys(S.lista).length;
-  const corpo = S.tela === 'novo' ? novo() : S.tela === 'revisar' && S.rev ? revisar() : catalogo();
+  const corpo = S.tela === 'refs' ? refsView() : S.tela === 'novo' ? novo() : S.tela === 'revisar' && S.rev ? revisar() : catalogo();
   return `<div class="av hb">${sub(n)}<div class="stack">
     ${S.aviso ? `<p class="notice bad">${h(S.aviso)}</p>` : ''}${S.msg && S.tela === 'catalogo' ? `<p class="notice" role="status">${S.msg}</p>` : ''}${corpo}</div></div>`;
+}
+
+/* ---------- referências (textos de consulta do mestre, sem regras) ----------
+   Coleção "referencias" (read admin, write admin): {titulo, tags[], fonte, texto, criado, atualizado}.
+   Nada daqui entra nas fichas nem nos sorteios: é só para o mestre ler e pesquisar. */
+const REF_DEMO = 'mesa-referencias-demo', REF_MAX = 200000;
+const R = {lista:{}, carregou:false, aviso:'', msg:'', ed:null, aberto:null, apagar:null, busca:'', salvando:false, arrumando:null, erro:''};
+const refVazia = () => ({titulo:'', tags:'', fonte:'', texto:''});
+const tagsDe = s => Array.from(new Set(String(s || '').split(/[,;\n]/).map(t => t.trim()).filter(Boolean))).slice(0, 20);
+/* dobra acentos e caixa sem mudar o tamanho do texto (os índices servem para recortar o original) */
+const dobra = s => String(s || '').split('').map(c => (c.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()[0] || c)).join('');
+const termosDe = q => Array.from(new Set(norm(q).split(' ').filter(t => t.length > 1)));
+function refLerDemo(){ try { return JSON.parse(localStorage.getItem(REF_DEMO) || '{}') || {}; } catch { return {}; } }
+function refGravarDemo(){ try { const o = {}; Object.values(R.lista).forEach(x => { const {id, ...r} = x; o[id] = r; }); localStorage.setItem(REF_DEMO, JSON.stringify(o)); } catch {} }
+/* marca os termos da busca num trecho de texto (já escapando o resto) */
+function marca(txt, termos){
+  txt = String(txt || '');
+  if (!termos.length) return h(txt);
+  const d = dobra(txt), rs = [];
+  termos.forEach(t => { let i = d.indexOf(t); while (i >= 0){ rs.push([i, i + t.length]); i = d.indexOf(t, i + t.length); } });
+  if (!rs.length) return h(txt);
+  rs.sort((a, b) => a[0] - b[0]);
+  let out = '', p = 0;
+  rs.forEach(([a, b]) => { if (a < p) a = p; if (b <= a) return; out += h(txt.slice(p, a)) + '<mark>' + h(txt.slice(a, b)) + '</mark>'; p = b; });
+  return out + h(txt.slice(p));
+}
+const inl = (s, termos) => marca(s, termos).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+/* texto → html: "# Título", "## Subtítulo", "- item"/"• item", parágrafos por linha em branco.
+   Linhas quebradas no meio da frase (texto colado de PDF) voltam a ficar juntas. */
+function refHtml(texto, termos){
+  const L = String(texto || '').replace(/\r/g, '').split('\n').map(l => l.replace(/\s+$/, ''))
+    .filter(l => !/^\s*(page|p[áa]gina)\s+\d+\s+(of|de)\s+\d+\s*$/i.test(l));
+  const out = []; let par = null, lista = null;
+  const fechaPar = () => { if (par){ out.push('<p>' + inl(par, termos) + '</p>'); par = null; } };
+  const fechaLista = () => { if (lista){ out.push('<ul>' + lista.map(i => '<li>' + inl(i, termos) + '</li>').join('') + '</ul>'); lista = null; } };
+  L.forEach(l0 => {
+    const l = l0.trim();
+    if (!l){ fechaPar(); fechaLista(); return; }
+    let m;
+    if ((m = l.match(/^(#{1,3})\s+(.+)$/))){ fechaPar(); fechaLista(); out.push((m[1].length === 1 ? '<h4>' : '<h5>') + inl(m[2], termos) + (m[1].length === 1 ? '</h4>' : '</h5>')); return; }
+    if ((m = l.match(/^[-*•·●▪]\s+(.+)$/))){ fechaPar(); (lista = lista || []).push(m[1]); return; }
+    if (/^\d+(\.\d+)*\.?\s+\S/.test(l) && l.length <= 70 && !/[.:;,]$/.test(l)){ fechaPar(); fechaLista(); out.push('<h5>' + inl(l, termos) + '</h5>'); return; }
+    if (lista && !/[.!?:]$/.test(lista[lista.length - 1])){ lista[lista.length - 1] += ' ' + l; return; }
+    fechaLista();
+    par = par ? (/-$/.test(par) ? par.slice(0, -1) + l : par + ' ' + l) : l;
+  });
+  fechaPar(); fechaLista();
+  return out.join('');
+}
+/* trecho do texto em volta do primeiro termo achado */
+function trecho(x, termos){
+  const t = String(x.texto || '').replace(/^\s*(page|p[áa]gina)\s+\d+\s+(of|de)\s+\d+\s*$/gim, '').replace(/^\s*#+\s*/gm, '').replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
+  if (!termos.length) return h(t.slice(0, 220)) + (t.length > 220 ? '…' : '');
+  const d = dobra(t); let i = -1;
+  termos.some(k => { i = d.indexOf(k); return i >= 0; });
+  if (i < 0) return h(t.slice(0, 220)) + (t.length > 220 ? '…' : '');
+  const a = Math.max(0, i - 90), b = Math.min(t.length, i + 170);
+  return (a ? '…' : '') + marca(t.slice(a, b), termos) + (b < t.length ? '…' : '');
+}
+function refAchados(){
+  const termos = termosDe(R.busca);
+  const todos = Object.values(R.lista).map(x => {
+    if (!termos.length) return {x, p:0};
+    const ti = dobra(x.titulo), tg = dobra(arr(x.tags).join(' ')), fo = dobra(x.fonte), tx = dobra(x.texto);
+    let p = 0;
+    for (const t of termos){
+      const s = (ti.includes(t) ? 10 : 0) + (tg.includes(t) ? 6 : 0) + (fo.includes(t) ? 2 : 0) + (tx.includes(t) ? 1 + Math.min(4, tx.split(t).length - 2) * .25 : 0);
+      if (!s) return null; p += s;
+    }
+    return {x, p};
+  }).filter(Boolean);
+  todos.sort((a, b) => (b.p - a.p) || String(a.x.titulo).localeCompare(String(b.x.titulo), 'pt'));
+  return {termos, achados:todos.map(o => o.x)};
+}
+const dataTxt = ms => ms ? new Date(ms).toLocaleDateString('pt-BR') : '';
+function refsLista(){
+  if (!R.carregou) return '<div class="panel muted">Carregando as referências…</div>';
+  const n = Object.keys(R.lista).length;
+  if (!n) return `<div class="panel empty"><h2>Nenhuma referência ainda</h2><p>Guarde aqui textos para consultar durante o jogo: guias, lore, anotações de regras da casa, resumos de artigos. Nada disso vira regra nas fichas nem entra nos sorteios; é só para o mestre ler e pesquisar. Os jogadores não veem.</p><button class="btn pri" data-act="hb-ref-nova">Adicionar a primeira</button></div>`;
+  const {termos, achados} = refAchados();
+  if (!achados.length) return `<p class="muted">Nada encontrado para "${h(R.busca)}".</p>`;
+  return `${termos.length ? `<p class="small muted" style="margin:0">${achados.length} de ${n} ${n === 1 ? 'referência' : 'referências'}</p>` : ''}<div class="cards">${achados.map(x => {
+    const ab = R.aberto === x.id, ap = R.apagar === x.id;
+    return `<div class="panel hb-card hb-ref${ab ? ' aberto' : ''}">
+      <div style="min-width:0"><h3>${marca(x.titulo || 'Sem título', termos)}</h3>
+        <p class="muted small" style="margin:2px 0 0">${x.fonte ? 'Fonte: ' + marca(x.fonte, termos) + ' · ' : ''}${fmt(String(x.texto || '').length)} caracteres${x.atualizado ? ' · ' + dataTxt(x.atualizado) : ''}</p></div>
+      ${arr(x.tags).length ? `<div class="row" style="gap:6px">${arr(x.tags).map(t => `<button class="chip hb-tag" data-act="hb-ref-tag" data-t="${h(t)}" title="Buscar esta etiqueta">${marca(t, termos)}</button>`).join('')}</div>` : ''}
+      ${ab ? `<div class="ficha hb-ref-texto">${refHtml(x.texto, termos)}</div>` : `<p class="small hb-trecho" style="margin:0">${trecho(x, termos)}</p>`}
+      <div class="row"><button class="btn sm${ab ? '' : ' pri'}" data-act="hb-ref-ler" data-id="${h(x.id)}" aria-expanded="${ab}">${ab ? 'Fechar' : 'Ler'}</button><button class="btn sm" data-act="hb-ref-editar" data-id="${h(x.id)}">Editar</button>
+        <button class="btn sm danger" data-act="hb-ref-excluir" data-id="${h(x.id)}">${ap ? 'Confirmar exclusão' : 'Excluir'}</button>${ap ? '<button class="btn sm" data-act="hb-ref-nao">Cancelar</button>' : ''}</div>
+    </div>`; }).join('')}</div>`;
+}
+function refEditor(){
+  const e = R.ed, n = String(e.texto || '').length, podeIa = !!S.sample && !S.negado;
+  const ger = R.arrumando ? `<div class="row" aria-live="polite"><span class="st run">Arrumando</span><span class="small muted" id="hb-ref-chars">${R.arrumando.chars ? fmt(R.arrumando.chars) + ' caracteres recebidos' : 'o Claude está organizando o texto…'}</span><button class="btn sm" data-act="hb-ref-parar">Parar</button></div>` : '';
+  return `<div class="panel"><h3>${e.id ? 'Editar referência' : 'Nova referência'}</h3>
+    <div class="form">
+      <div class="f wide"><label for="hb-ref-titulo">Título *</label><input id="hb-ref-titulo" data-ref="titulo" value="${h(e.titulo)}" placeholder="Ex.: O caminho para a lichdom"></div>
+      <div class="f half"><label for="hb-ref-tags">Etiquetas</label><input id="hb-ref-tags" data-ref="tags" value="${h(e.tags)}" placeholder="lich, morto-vivo, vilão"><span class="hint">Separadas por vírgula. Ajudam na busca.</span></div>
+      <div class="f half"><label for="hb-ref-fonte">Fonte</label><input id="hb-ref-fonte" data-ref="fonte" value="${h(e.fonte)}" placeholder="Site, livro, autor ou &quot;anotação minha&quot;"></div>
+      <div class="f wide"><label for="hb-ref-texto">Texto *</label><textarea id="hb-ref-texto" data-ref="texto" rows="${Math.min(28, Math.max(10, String(e.texto).split('\n').length + 2))}" placeholder="Cole o texto aqui.">${h(e.texto)}</textarea>
+        <span class="hint">De um PDF: abra o arquivo, Ctrl+A, Ctrl+C e cole aqui. Para organizar à mão: "# Título", "## Subtítulo" e "- item" no começo da linha; **assim** fica em negrito. <span id="hb-ref-n">${fmt(n)}</span> de ${fmt(REF_MAX)} caracteres.</span></div>
+    </div>
+    <div class="row" style="margin-top:10px"><label class="btn sm"><input type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" data-hb-reffile hidden>Abrir arquivo de texto (.txt ou .md)</label>
+      ${podeIa ? `<button class="btn sm" data-act="hb-ref-arrumar" ${R.arrumando || !n ? 'disabled' : ''} title="Títulos, listas e parágrafos; não resume nem muda as palavras">Organizar com o Claude</button>` : ''}</div>
+    ${ger}
+    ${R.erro ? `<p class="notice bad" role="alert">${h(R.erro)}</p>` : ''}
+    ${n ? `<details style="margin-top:10px"><summary class="small">Prévia</summary><div class="ficha hb-ref-texto" style="margin-top:8px">${refHtml(e.texto, [])}</div></details>` : ''}
+    <div class="row" style="margin-top:12px"><button class="btn pri" data-act="hb-ref-salvar" ${R.salvando || R.arrumando ? 'disabled' : ''}>${R.salvando ? 'Salvando…' : e.id ? 'Salvar alterações' : 'Salvar referência'}</button><button class="btn" data-act="hb-ref-cancelar">Cancelar</button></div></div>`;
+}
+function refsView(){
+  if (R.ed) return refEditor();
+  return `${R.aviso ? `<p class="notice bad">${h(R.aviso)}</p>` : ''}${R.msg ? `<p class="notice" role="status">${R.msg}</p>` : ''}
+    <div class="row between"><button class="btn pri" data-act="hb-ref-nova">Nova referência</button>
+      <div class="f" style="flex:1 1 220px;max-width:380px"><input id="hb-ref-busca" data-hb-refbusca type="search" value="${h(R.busca)}" placeholder="Pesquisar no título, nas etiquetas e no texto" aria-label="Pesquisar nas referências"></div></div>
+    <p class="small muted" style="margin:0">Textos só de consulta, para o mestre. Não viram regra nas fichas nem entram nos sorteios, e os jogadores não veem.</p>
+    <div id="hb-ref-lista" class="stack">${refsLista()}</div>`;
+}
+async function refSalvar(){
+  const e = R.ed; if (!e || R.salvando) return;
+  const titulo = str(e.titulo), texto = String(e.texto || '').replace(/\r/g, '').trim();
+  if (!titulo || !texto){ R.erro = 'Preencha o título e o texto.'; render(); return; }
+  if (texto.length > REF_MAX){ R.erro = 'O texto passou de ' + fmt(REF_MAX) + ' caracteres. Divida em duas referências.'; render(); return; }
+  const agora = Date.now(), antigo = e.id ? R.lista[e.id] : null;
+  const id = e.id || 'r-' + slug(titulo) + '-' + Math.random().toString(36).slice(2, 6);
+  const doc = {titulo, tags:tagsDe(e.tags), fonte:str(e.fonte), texto, criado:(antigo && antigo.criado) || agora, atualizado:agora};
+  R.salvando = true; R.erro = ''; render();
+  try {
+    if (S.db) await S.db.collection('referencias').doc(id).set(doc);
+    R.lista = {...R.lista, [id]:{id, ...doc}}; if (!S.db) refGravarDemo();
+    R.ed = null; R.aberto = id; R.msg = h(titulo) + (antigo ? ' foi atualizada.' : ' foi guardada nas referências.');
+  } catch (err){ R.erro = 'Não foi possível salvar (' + ((err && (err.code || err.message)) || 'erro') + ').'; }
+  R.salvando = false; render();
+}
+async function refArrumar(){
+  const e = R.ed; if (!e || !S.sample || R.arrumando) return;
+  const texto = String(e.texto || '').trim(); if (!texto) return;
+  if (texto.length > 60000){ R.erro = 'Texto grande demais para organizar de uma vez (mais de 60 mil caracteres). Organize em partes ou salve como está.'; render(); return; }
+  const ctl = new AbortController();
+  R.erro = ''; R.arrumando = {chars:0, ctl}; render();
+  const prompt = `Organize o texto abaixo para leitura numa ferramenta de mestre de RPG. Ele foi colado de um PDF ou site, com quebras de linha no meio das frases.
+
+Regras:
+- NÃO resuma, NÃO traduza e NÃO mude, acrescente ou tire palavras do conteúdo. Mantenha tudo, na mesma ordem.
+- Junte as linhas quebradas no meio da frase. Separe parágrafos com uma linha em branco.
+- Títulos de seção: linha começando com "## " (o título principal do documento com "# ").
+- Itens de lista: linha começando com "- ".
+- Termos em destaque no começo de um parágrafo ou item (como "Alinhamento." ou "Forma:") podem ficar em **negrito**.
+- Tire cabeçalhos e rodapés de página, como "Page 1 of 5" ou números de página soltos.
+- Responda SÓ com o texto organizado, sem comentários antes ou depois.
+
+Texto:
+"""
+${texto}
+"""`;
+  try {
+    const r = await S.sample(prompt, {modelTier:'default', cache:false, signal:ctl.signal,
+      onText:({text}) => { if (R.arrumando){ R.arrumando.chars = text.length; const el = $('#hb-ref-chars'); if (el) el.textContent = fmt(text.length) + ' caracteres recebidos'; } }});
+    const novo = String((r && r.text) || '').replace(/^\s*"""\s*|\s*"""\s*$/g, '').trim();
+    if (r && r.truncated) R.erro = 'A resposta veio cortada: o texto original foi mantido.';
+    else if (!novo || novo.length < texto.length * .6) R.erro = 'A organização veio incompleta: o texto original foi mantido.';
+    else { e.texto = novo; if (!str(e.titulo)){ const m = novo.match(/^#\s+(.+)$/m); if (m) e.titulo = m[1].trim(); } }
+  } catch (err){
+    R.erro = err && err.name === 'AbortError' ? 'Organização interrompida: o texto original foi mantido.' : msgErro(err);
+    if (err && err.code === 'not_granted') S.negado = true;
+  }
+  R.arrumando = null; render();
+}
+function refsStart(db){
+  if (!db){ const o = refLerDemo(); R.lista = Object.fromEntries(Object.entries(o).map(([id, x]) => [id, {id, ...x}])); R.carregou = true; return; }
+  const t = setTimeout(() => { if (!R.carregou){ R.aviso = 'Ainda não consegui ler as referências. Elas aparecem assim que a conexão responder.'; render(); } }, 10000);
+  db.collection('referencias').onSnapshot(snap => {
+    const novo = {}; snap.docs.forEach(d => { novo[d.id] = {id:d.id, ...d.data()}; });
+    R.lista = novo; if (!snap.metadata || !snap.metadata.fromCache){ clearTimeout(t); R.carregou = true; R.aviso = ''; }
+    if (M.abaHb()) render();
+  }, err => { clearTimeout(t); R.carregou = true; R.aviso = 'Não consegui ler as referências (' + ((err && err.code) || 'erro') + ').'; render(); });
+}
+function refClick(a, t){
+  const id = t.dataset.id;
+  if (a === 'nova'){ R.ed = refVazia(); R.erro = ''; R.msg = ''; render(); setTimeout(() => { const el = $('#hb-ref-titulo'); if (el) el.focus(); }, 0); return true; }
+  if (a === 'editar'){ const x = R.lista[id]; if (!x) return true; R.ed = {id, titulo:x.titulo || '', tags:arr(x.tags).join(', '), fonte:x.fonte || '', texto:x.texto || ''}; R.erro = ''; R.msg = ''; render(); window.scrollTo(0, 0); return true; }
+  if (a === 'cancelar'){ if (R.arrumando) R.arrumando.ctl.abort(); R.ed = null; R.erro = ''; render(); return true; }
+  if (a === 'salvar'){ refSalvar(); return true; }
+  if (a === 'arrumar'){ refArrumar(); return true; }
+  if (a === 'parar'){ if (R.arrumando) R.arrumando.ctl.abort(); return true; }
+  if (a === 'ler'){ R.aberto = R.aberto === id ? null : id; R.msg = ''; render(); return true; }
+  if (a === 'tag'){ R.busca = t.dataset.t || ''; render(); return true; }
+  if (a === 'nao'){ R.apagar = null; render(); return true; }
+  if (a === 'excluir'){
+    if (R.apagar !== id){ R.apagar = id; render(); return true; }
+    const x = R.lista[id], nome = x ? x.titulo : ''; R.apagar = null;
+    (S.db ? S.db.collection('referencias').doc(id).delete() : Promise.resolve()).then(() => {
+      const L = {...R.lista}; delete L[id]; R.lista = L; if (!S.db) refGravarDemo(); if (R.aberto === id) R.aberto = null;
+      R.msg = h(nome) + ' saiu das referências.'; render();
+    }, err => { R.msg = 'Não foi possível excluir (' + h((err && (err.code || err.message)) || 'erro') + ').'; render(); });
+    return true;
+  }
+  return false;
 }
 
 /* ---------- eventos (só nesta aba) ---------- */
@@ -655,6 +853,8 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-act^="hb-"]'); if (!t) return;
   const a = t.dataset.act.slice(3), id = t.dataset.id;
   if (a === 'catalogo'){ S.tela = 'catalogo'; S.erro = ''; render(); return; }
+  if (a === 'refs'){ S.tela = 'refs'; S.msg = ''; R.msg = ''; render(); return; }
+  if (a.startsWith('ref-') && refClick(a.slice(4), t)) return;
   if (a === 'novo'){ S.tela = S.rev && !S.rev.id ? 'revisar' : 'novo'; if (S.rev && S.rev.id){ S.rev = null; S.tela = 'novo'; } S.msg = ''; S.erro = ''; render(); return; }
   if (a === 'filtro'){ S.filtro = t.dataset.f; render(); return; }
   if (a === 'tipo'){ S.form.tipo = t.dataset.t; render(); return; }
@@ -684,6 +884,8 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   if (!M.abaHb()) return;
   const el = e.target;
+  if (el.dataset.ref && R.ed){ R.ed[el.dataset.ref] = el.value; if (el.dataset.ref === 'texto'){ const c = $('#hb-ref-n'); if (c) c.textContent = fmt(el.value.length); } return; }
+  if (el.hasAttribute('data-hb-refbusca')){ R.busca = el.value; const l = $('#hb-ref-lista'); if (l) l.innerHTML = refsLista(); return; }
   if (el.dataset.hbm){ S.form[el.dataset.hbm] = el.value; return; }
   if (el.dataset.hbf && S.rev){ setPath(S.rev, el.dataset.hbf, el.value); return; }
   if (el.dataset.hbCaixa != null && S.rev && S.rev.img){
@@ -709,6 +911,12 @@ document.addEventListener('change', e => {
     return;
   }
   if (el.dataset.hbf && S.rev){ setPath(S.rev, el.dataset.hbf, el.value); if (el.dataset.hbf === 'magia' || el.dataset.hbf === 'categoria' || el.dataset.hbf === 'arma.base') render(); return; }
+  if (el.hasAttribute('data-hb-reffile') && R.ed){
+    const f = el.files && el.files[0]; el.value = ''; if (!f) return;
+    if (f.size > REF_MAX * 4){ R.erro = 'Arquivo grande demais.'; render(); return; }
+    f.text().then(tx => { R.ed.texto = str(R.ed.texto) ? R.ed.texto.replace(/\s+$/, '') + '\n\n' + tx : tx; if (!str(R.ed.titulo)) R.ed.titulo = f.name.replace(/\.[^.]+$/, ''); R.erro = ''; render(); }, () => { R.erro = 'Não consegui ler o arquivo.'; render(); });
+    return;
+  }
   if (el.hasAttribute('data-hb-file')){ const fs = Array.from(el.files || []); el.value = ''; addImgs(fs); }
 });
 document.addEventListener('paste', e => {
@@ -723,6 +931,7 @@ document.addEventListener('drop', e => { if (!M.abaHb()) return; const d = e.tar
 /* ---------- início ---------- */
 function start(db){
   S.db = db || null;
+  refsStart(db);
   if (!db){ const o = lerDemo(); S.lista = Object.fromEntries(Object.entries(o).map(([id, x]) => [id, {id, ...x}])); S.carregou = true; aplicar(); }
   else {
     const t = setTimeout(() => { if (!S.carregou){ S.aviso = 'Ainda não consegui ler o catálogo de homebrew. Ele aparece assim que a conexão responder.'; render(); } }, 10000);
