@@ -729,7 +729,8 @@ const ITEM_EF = {
   'tomo do pensamento claro':{estudo:'INT', nota:'Depois de 48 h de estudo: +2 em Inteligência e +2 no máximo de Inteligência (botão Estudar)'},
   'escudo +1':{escudo:1, nota:'+1 na CA com escudo equipado'},
   'escudo +2':{escudo:2, nota:'+2 na CA com escudo equipado'},
-  'escudo +3':{escudo:3, nota:'+3 na CA com escudo equipado'}
+  'escudo +3':{escudo:3, nota:'+3 na CA com escudo equipado'},
+  'escudo sentinela':{sentinela:1, nota:'Com o escudo equipado: Vantagem na Iniciativa e em Sabedoria (Percepção); Percepção passiva +5'}
 };
 const efEscolhe = nome => ITEM_EF[normItem(nome)]?.escolhe || '';
 const armasDe = tipo => Object.entries(WEAPONS).filter(([k,w])=>Array.isArray(tipo) ? tipo.includes(k) : tipo!=='corpo' || !w.dist);
@@ -792,12 +793,14 @@ function itemAtivo(i){
   return !(d && String(d[1]||'').trim() && !/n[aã]o exige/i.test(d[1]));
 }
 function itemEfeitos(c){
-  const ef = {ca:0, salv:0, teste:0, cdMag:0, atkMag:0, fixa:{}, arco:0, arquimago:false, notas:[]};
+  const ef = {ca:0, salv:0, teste:0, cdMag:0, atkMag:0, fixa:{}, arco:0, arquimago:false, vantInit:'', vantSk:{}, notas:[]};
   (c.inventario||[]).forEach(i=>{ const e = efItem(i); if (!e || !itemAtivo(i)) return;
     ef.ca += e.ca||0; ef.salv += e.salv||0; ef.teste += e.teste||0; ef.cdMag += e.cdMag||0; ef.atkMag += e.atkMag||0; ef.arco = Math.max(ef.arco, e.arco||0);
     if (e.arquimago) ef.arquimago = true;
     if (e.fixa){ const [a,v] = e.fixa; ef.fixa[a] = Math.max(ef.fixa[a]||0, v); }
     if (e.escudo && c.escudo) ef.ca += e.escudo;
+    /* Escudo Sentinela: só vale com o escudo empunhado (Escudo marcado no equipamento) */
+    if (e.sentinela && c.escudo){ ef.vantInit = semPar(i.nome); ef.vantSk.percepcao = semPar(i.nome); }
     if (e.armadura && c.armadura===e.armadura[0]) ef.ca += e.armadura[1];
   });
   return ef;
@@ -1373,7 +1376,10 @@ function derive(c){
   const arI = ARMOR_INFO[c.armadura]; let deslPen = 0, deslPenNota = '';
   if (arI?.for && (atr.FOR||0) < arI.for){ deslPen = 10; deslPenNota = `${semPar(ar.nome)} sem Força ${arI.for}: −${pesM(10)} m`; }
   if (arI?.furt){ const sk = skills.find(x=>x.k==='furtividade'); if (sk) sk.desv = semPar(ar.nome); }
-  const d = {cls, sp, tracos, linTraco, linMagias, ordem:ord, m, atr, ief, P, max:hpMax(c, atr.CON), ac, init:m.DES+(alerta?P:0)+ief.teste, desl:Math.max(0,deslBase+deslExtra-deslPen), deslExtra, deslNota, deslPen, deslPenNota, saves, skills, passiva:10+perc, magia};
+  /* itens que dão Vantagem (Escudo Sentinela): marca a perícia; Vantagem na Percepção soma 5 na passiva */
+  Object.entries(ief.vantSk||{}).forEach(([k,nm])=>{ const sk = skills.find(x=>x.k===k); if (sk) sk.vant = nm; });
+  const passVant = (ief.vantSk||{}).percepcao && !(skills.find(x=>x.k==='percepcao')||{}).desv ? 5 : 0;
+  const d = {cls, sp, tracos, linTraco, linMagias, ordem:ord, m, atr, ief, P, max:hpMax(c, atr.CON), ac, init:m.DES+(alerta?P:0)+ief.teste, desl:Math.max(0,deslBase+deslExtra-deslPen), deslExtra, deslNota, deslPen, deslPenNota, saves, skills, passiva:10+perc+passVant, passVant, initVant:ief.vantInit||'', magia};
   d.ataques = attacks(c,d);
   return d;
 }
@@ -2190,7 +2196,7 @@ function viewList(){
       <div class="muted">${h(d.sp.nome)} · ${h(d.cls.nome)}${c.subclasse?` (${h(c.subclasse)})`:''} · nível ${c.nivel}</div>
       <div style="margin-top:6px">${statusChip(c)}</div>
       <div class="hpbar"><i style="width:${r*100}%;background:${hpColor(r)}"></i></div>
-      <div class="row between small"><span>PV ${pv}/${d.max}${e.temp?` (+${e.temp})`:''}</span><span>CA ${d.ac}</span><span>Iniciativa ${sg(d.init)}</span></div>
+      <div class="row between small"><span>PV ${pv}/${d.max}${e.temp?` (+${e.temp})`:''}</span><span>CA ${d.ac}</span><span>Iniciativa ${sg(d.init)}${d.initVant?' (vantagem)':''}</span></div>
       ${S.isMaster&&isMasterId(c.ownerId)?`<div class="small muted" style="margin-top:6px">${c.visivel===true?'Visível para os jogadores':'Oculta dos jogadores'}</div>`:''}
       ${S.isMaster||c.ownerId!==S.myId?`<div class="small muted" style="margin-top:6px">Jogador: ${h(nameOf(c.ownerId))}</div>`:'<div class="small" style="margin-top:6px;color:var(--gold2)">Sua ficha</div>'}
     </div></div>`;}).join('')}</div>`;
@@ -2592,15 +2598,15 @@ function viewSheet(){
           ${!S.isMaster?'<div class="small muted" style="margin-top:8px;text-align:center">A imagem entra na ficha depois que o mestre aprovar.</div>':''}`}
         </div>
         <div class="abil">${AB.map(a=>{ const s=d.saves.find(x=>x.a===a); return `<div class="ab"><div><div class="n">${AB_NOME[a]}</div><div class="s">valor ${d.atr[a]}${d.atr[a]!==c.atributos[a]?' (item)':''} · <span class="dot ${s.prof?'on':''}"></span>resist. ${sg(s.v)}</div></div><div class="m">${sg(d.m[a])}</div></div>`; }).join('')}</div>
-        <div class="panel"><h3>Perícias</h3><div class="list">${d.skills.map(s=>`<div class="li small"><span><span class="dot ${s.prof?'on':''}"></span>${ruleLink(s.n,'pericia',` data-sk="${s.k}"`)}${s.desv?` <span class="chip" style="font-size:10px;color:var(--red)" title="Desvantagem em Furtividade usando ${h(s.desv)}">desvantagem</span>`:''}</span><b>${sg(s.v)}</b></div>`).join('')}</div></div>
+        <div class="panel"><h3>Perícias</h3><div class="list">${d.skills.map(s=>`<div class="li small"><span><span class="dot ${s.prof?'on':''}"></span>${ruleLink(s.n,'pericia',` data-sk="${s.k}"`)}${s.desv?` <span class="chip" style="font-size:10px;color:var(--red)" title="Desvantagem em Furtividade usando ${h(s.desv)}">desvantagem</span>`:''}${s.vant?` <span class="chip" style="font-size:10px;color:var(--green)" title="Vantagem por ${h(s.vant)}">vantagem</span>`:''}</span><b>${sg(s.v)}</b></div>`).join('')}</div></div>
       </div>
       <div class="stack">
         <div class="stats">
           <div class="stat"><div class="v">${d.ac}</div><div class="l">CA</div></div>
-          <div class="stat"><div class="v">${sg(d.init)}</div><div class="l">Iniciativa</div></div>
+          <div class="stat"${d.initVant?` title="Vantagem na Iniciativa por ${h(d.initVant)}"`:''}><div class="v">${sg(d.init)}</div><div class="l">Iniciativa${d.initVant?` <span style="color:var(--green)">vantagem</span>`:''}</div></div>
           <div class="stat" ${d.deslNota||d.deslPenNota?`title="${h([d.deslNota?d.deslNota+(d.deslExtra?': +'+pesM(d.deslExtra)+' m':''):'', d.deslPenNota].filter(Boolean).join(' · '))}"`:''}><div class="v">${pesM(d.desl)}</div><div class="l">Desloc. (m)${d.deslExtra?` <span style="color:var(--gold2)">+${pesM(d.deslExtra)}</span>`:''}${d.deslPen?` <span style="color:var(--red)">−${pesM(d.deslPen)}</span>`:''}</div></div>
           <div class="stat"><div class="v">+${d.P}</div><div class="l">Proficiência</div></div>
-          <div class="stat"><div class="v">${d.passiva}</div><div class="l">Perc. passiva</div></div>
+          <div class="stat"${d.passVant?` title="+5 pela Vantagem na Percepção"`:''}><div class="v">${d.passiva}</div><div class="l">Perc. passiva${d.passVant?` <span style="color:var(--green)">+5</span>`:''}</div></div>
         </div>
         ${hpPanel(c,d)}
         ${resPanel(c)}
@@ -2761,7 +2767,7 @@ td{padding:2.5px 3px;border-bottom:1px solid #d3cbc1;font-size:9.5px;vertical-al
         <span><b>Dados de vida:</b> ${c.nivel}d${d.cls.dado} · gastos ___</span>
         <span><b>Morte:</b> ✓ ${[1,2,3].map(n=>dot(e.morte.s>=n)).join('')} ✗ ${[1,2,3].map(n=>dot(e.morte.f>=n)).join('')}</span></div></div>
   </div>
-  <div class="row">${box('Bônus de proficiência','+'+d.P)}${box('Iniciativa',sg(d.init))}${box('Deslocamento',`${pesM(d.desl)} m`)}${box('Tamanho','&nbsp;')}${box('Percepção passiva',d.passiva)}${box('Inspiração heroica',est(c).inspiracao?'●':'○')}
+  <div class="row">${box('Bônus de proficiência','+'+d.P)}${box('Iniciativa',sg(d.init)+(d.initVant?' (vantagem)':''))}${box('Deslocamento',`${pesM(d.desl)} m`)}${box('Tamanho','&nbsp;')}${box('Percepção passiva',d.passiva)}${box('Inspiração heroica',est(c).inspiracao?'●':'○')}
     <div class="sec grow" style="padding:4px 8px">${line('Status e campanha', `${STATUS[s.tipo].nome}${s.campanha?` · ${h(s.campanha)}`:''}`)}</div></div>
   <div class="cols">
     <div style="display:flex;flex-direction:column;gap:7px">
