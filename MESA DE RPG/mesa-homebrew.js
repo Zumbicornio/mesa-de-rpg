@@ -544,8 +544,8 @@ function imgPainel(r){
   let corpo = '';
   if (im.modo === 'recorte'){
     corpo = `${prints.length > 1 ? `<div class="row" style="gap:6px"><span class="small muted">Print</span>${prints.map((p, i) => `<button class="btn sm${im.i === i ? ' pri' : ''}" data-act="hb-img-print" data-i="${i}" aria-pressed="${im.i === i}">${i + 1}</button>`).join('')}</div>` : ''}
-      <div class="hb-crop"><img id="hb-crop-prev" alt="Prévia do recorte"><div class="hb-sliders">${['Esquerda', 'Topo', 'Direita', 'Base'].map((l, k) => `<label><span>${l}</span><input type="range" min="0" max="100" step="1" value="${Math.round(im.caixa[k] * 100)}" data-hb-caixa="${k}" aria-label="Borda ${l.toLowerCase()} do recorte"></label>`).join('')}</div></div>
-      <p class="small muted" style="margin:0">${im.achou ? 'O Claude marcou onde está a ilustração. Se o recorte não ficou bom, ajuste as bordas.' : 'Ajuste as bordas para deixar só a ilustração.'}</p>`;
+      <div class="hb-crop"><div class="hb-crop-quadro"><canvas id="hb-crop-prev" role="img" aria-label="Print inteiro com a área do recorte marcada"></canvas></div><div class="hb-sliders">${['Esquerda', 'Topo', 'Direita', 'Base'].map((l, k) => `<label><span>${l}</span><input type="range" min="0" max="100" step="1" value="${Math.round(im.caixa[k] * 100)}" data-hb-caixa="${k}" aria-label="Borda ${l.toLowerCase()} do recorte"></label>`).join('')}</div></div>
+      <p class="small muted" style="margin:0">${im.achou ? 'O Claude marcou onde está a ilustração (a parte clara). Se não ficou bom, ajuste as bordas ou arraste no print para marcar de novo.' : 'Ajuste as bordas ou arraste no print para marcar só a ilustração.'}</p>`;
     queueMicrotask(desenharRecorte);
   } else if (im.modo === 'arquivo'){
     corpo = `<label class="hb-drop"><input type="file" data-hb-imgfile accept="image/png,image/jpeg,image/webp,image/gif"><b>${im.arquivo ? 'Trocar arquivo' : 'Escolher imagem'}</b><span class="muted small">PNG, JPG ou WebP</span></label>${AVISO_APP}${im.mini ? `<img class="hb-img" src="${im.mini}" alt="Imagem escolhida">` : ''}`;
@@ -556,17 +556,35 @@ function imgPainel(r){
     ${im.modo !== 'nenhuma' ? `<label class="hb-check" style="margin-top:0"><input type="checkbox" data-hbc="rev.img.jogadores" ${im.jogadores ? 'checked' : ''}> <span><b>Mostrar aos jogadores</b><br><span class="muted small">Eles veem a imagem na ficha do monstro. Dá para mudar depois, na própria ficha.</span></span></label>` : ''}
   </div></div>`;
 }
+/* prévia do recorte: o print inteiro num quadro de tamanho fixo (nada na tela muda de lugar ao mexer nas bordas),
+   com a área de fora escurecida; arrastar no print marca uma área nova */
 async function desenharRecorte(){
-  const r = S.rev, im = r && r.img, el = $('#hb-crop-prev'); if (!im || im.modo !== 'recorte' || !el) return;
+  const r = S.rev, im = r && r.img, cv = $('#hb-crop-prev'); if (!im || im.modo !== 'recorte' || !cv) return;
   const p = S.form.imgs[im.i]; if (!p) return;
   try {
     const bmp = await (p.bmp ||= createImageBitmap(p.blob));
-    const [l, t, rr, b] = im.caixa, sx = l * bmp.width, sy = t * bmp.height, sw = Math.max(4, (rr - l) * bmp.width), sh = Math.max(4, (b - t) * bmp.height);
-    const k = Math.min(1, 420 / Math.max(sw, sh)), c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
-    c.getContext('2d').drawImage(bmp, sx, sy, sw, sh, 0, 0, c.width, c.height);
-    el.src = c.toDataURL('image/jpeg', .85);
+    const k = Math.min(840 / bmp.width, 640 / bmp.height), w = Math.max(1, Math.round(bmp.width * k)), hh = Math.max(1, Math.round(bmp.height * k));
+    if (cv.width !== w || cv.height !== hh){ cv.width = w; cv.height = hh; }
+    const x = cv.getContext('2d'), [l, t, rr, b] = im.caixa, X0 = l * w, Y0 = t * hh, W = (rr - l) * w, H = (b - t) * hh;
+    x.drawImage(bmp, 0, 0, w, hh);
+    x.fillStyle = 'rgba(10,8,6,.62)'; x.beginPath(); x.rect(0, 0, w, hh); x.rect(X0, Y0, W, H); x.fill('evenodd');
+    x.lineWidth = Math.max(2, w / 280); x.strokeStyle = '#e0b555'; x.strokeRect(X0, Y0, W, H);
+    if (!cv.dataset.ligado){ cv.dataset.ligado = '1'; ligarArrasto(cv); }
   } catch {}
+}
+function ligarArrasto(cv){
+  let ini = null;
+  const pos = e => { const b = cv.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)), Math.max(0, Math.min(1, (e.clientY - b.top) / b.height))]; };
+  const marca = e => { const im = S.rev && S.rev.img; if (!ini || !im) return; const [a, c] = pos(e), min = .04;
+    let l = Math.min(ini[0], a), rr = Math.max(ini[0], a), t = Math.min(ini[1], c), b = Math.max(ini[1], c);
+    if (rr - l < min){ rr = Math.min(1, l + min); l = rr - min; } if (b - t < min){ b = Math.min(1, t + min); t = b - min; }
+    im.caixa = [l, t, rr, b];
+    document.querySelectorAll('[data-hb-caixa]').forEach(s => { s.value = Math.round(im.caixa[+s.dataset.hbCaixa] * 100); });
+    desenharRecorte(); };
+  cv.addEventListener('pointerdown', e => { if (e.button) return; ini = pos(e); cv.setPointerCapture(e.pointerId); e.preventDefault(); });
+  cv.addEventListener('pointermove', e => { if (ini && (e.buttons & 1 || e.pointerType !== 'mouse')) marca(e); });
+  const solta = e => { if (!ini) return; const [a, c] = pos(e); if (Math.abs(a - ini[0]) > .01 || Math.abs(c - ini[1]) > .01) marca(e); ini = null; };
+  cv.addEventListener('pointerup', solta); cv.addEventListener('pointercancel', () => { ini = null; });
 }
 function revisar(){
   const r = S.rev, mon = r.tipo === 'monstro', fo = r.fonte;
