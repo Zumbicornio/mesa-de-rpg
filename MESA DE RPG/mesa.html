@@ -5233,7 +5233,57 @@ const imgSlug = en => 'm-'+monSlug(en);
 const imgDe = en => S.imgs[imgSlug(en)] || null;
 /* ícones do game-icons.net (dados-icones.js) para os monstros do SRD que não têm imagem enviada */
 const ICO = window.MESA_ICONES || {m:{}, i:[]};
-const icoDe = en => { const x = ICO.m[en], i = x && ICO.i[x[0]]; return i ? {cor:x[1], aut:i[0], d:i[2]} : null; };
+/* monstros do Homebrew sem imagem: ícone escolhido pelo nome (palavra-chave) ou, sem acerto, pelo tipo; cor pelo tipo (dragões pela cor no nome) */
+const ICO_PALAVRA = [
+  [/lich/, 'Lich'], [/vampir/, 'Vampire'], [/esquelet|skelet|ossad/, 'Skeleton'], [/carnical|ghoul|ghast/, 'Ghoul'], [/zumbi|zombie|morto.?vivo/, 'Zombie'],
+  [/mumia|mummy/, 'Mummy'], [/fantasma|ghost|espectr|specter|spectre|assombra|banshee|carpideira/, 'Ghost'], [/aparic|wraith|sombra|shadow/, 'Wraith'],
+  [/dragao|dragon|drac|serpe\b|wyrm|wyvern/, 'Young Red Dragon'], [/hidra|hydra/, 'Hydra'], [/beholder|observador|\bolho/, 'Gibbering Mouther'], [/devorador de mentes|mind flayer|illithid/, 'Aboleth'],
+  [/aranha|spider|aracn/, 'Giant Spider'], [/escorpi|scorpion/, 'Giant Scorpion'], [/centopeia|centipede|verme|worm/, 'Purple Worm'], [/inseto|insect|enxame|swarm|vespa|abelha/, 'Swarm of Insects'],
+  [/lobisomem|werewolf/, 'Werewolf'], [/urso.?coruja|owlbear/, 'Owlbear'], [/\blobo|wolf|warg|worg/, 'Wolf'], [/\burso|bear/, 'Brown Bear'], [/javali|boar|\bporco/, 'Boar'],
+  [/tigre|tiger|\bleao|lion|pantera|panther|felin|\bgato|\bcat\b/, 'Tiger'], [/macaco|\bape\b|gorila/, 'Ape'], [/\brato|\brat\b|ratazana/, 'Rat'], [/morcego|\bbat\b/, 'Bat'],
+  [/cobra|serpente|snake|vibora|naga/, 'Constrictor Snake'], [/crocodil|jacare/, 'Crocodile'], [/\bsapo|\bra\b|toad|frog/, 'Giant Toad'], [/caranguej|crab/, 'Giant Crab'],
+  [/tubara|shark/, 'Giant Shark'], [/polvo|octopus|\blula|squid|kraken/, 'Kraken'], [/peixe|fish|sereia|tritao|merfolk|siren/, 'Merfolk Skirmisher'],
+  [/harpia|harpy/, 'Harpy'], [/aguia|eagle|falcao|hawk|grifo|griffon/, 'Griffon'], [/corvo|raven|crow/, 'Raven'], [/coruja|\bowl\b/, 'Owl'], [/abutre|vulture/, 'Vulture'],
+  [/unicornio|unicorn/, 'Unicorn'], [/cavalo|horse|pegaso|pegasus|corcel/, 'Riding Horse'], [/dinossaur|tiranoss|raptor|\bdino/, 'Tyrannosaurus Rex'],
+  [/golem/, 'Iron Golem'], [/armadura|armor|construto|automato|automaton/, 'Animated Armor'], [/gargula|gargoyle|estatua|statue/, 'Gargoyle'],
+  [/gosma|\blimo\b|\blodo|ooze|slime|geleia|pudim|pudding|\bcubo|\bcube/, 'Ochre Jelly'], [/mimico|mimic|\bbau\b|chest/, 'Mimic'],
+  [/arvore|\btree|treant/, 'Treant'], [/driade|dryad|ninfa|nymph/, 'Dryad'], [/fungo|fungi|fungus|cogumel|mushroom|\bmofo|planta|plant|vinha|\bvine/, 'Shambling Mound'],
+  [/succub|sucub|incub/, 'Succubus'], [/cao infernal|hell ?hound/, 'Hell Hound'], [/diabrete|\bimp\b|quasit/, 'Imp'], [/demonio|demon|balor|abismo|abyss/, 'Balor'], [/diabo|devil|infern/, 'Barbed Devil'],
+  [/\banjo|angel|celest|\bdeva\b|planetar|\bsolar\b/, 'Deva'], [/\bgenio|djinn|efreet|ifrit/, 'Djinni'],
+  [/\bfogo|\bfire|chama|flame|brasa|magma|\blava\b/, 'Fire Elemental'], [/\bagua\b|water|\bonda\b|\bmar\b/, 'Water Elemental'], [/\bar\b|\bair\b|vento|wind|tempest/, 'Air Elemental'], [/\bterra\b|earth|\bpedra|stone|\brocha/, 'Earth Elemental'],
+  [/minotaur/, 'Minotaur of Baphomet'], [/\bogro|ogre/, 'Ogre'], [/troll/, 'Troll'], [/ettin/, 'Ettin'], [/gigante|giant|ciclope|cyclop|tita/, 'Hill Giant'],
+  [/hobgoblin/, 'Hobgoblin Warrior'], [/bugbear/, 'Bugbear Warrior'], [/goblin/, 'Goblin Warrior'], [/kobold/, 'Kobold Warrior'], [/gnoll/, 'Gnoll Warrior'], [/\borc|\borque/, 'Hobgoblin Warrior'],
+  [/bruxa|\bhag\b/, 'Green Hag'], [/medusa|gorgona/, 'Medusa'], [/\bfada|\bfey\b|pixie|sprite|duende/, 'Sprite'],
+  [/\bmago|wizard|feiticeir|sorcer|bruxo|warlock|arquimago|archmage|necromant/, 'Mage'], [/sacerdot|clerigo|priest|cultist|\bculto|sectari/, 'Cultist'],
+  [/cavaleir|knight|paladino|\bguarda|\bguard\b|soldad|soldier/, 'Knight'], [/assassin|\bladra|\bladrao|thief|ladino|rogue|espiao|\bspy\b/, 'Assassin'], [/bandid|bandit|pirat|saqueador|raider/, 'Bandit'],
+  [/berserk|barbar/, 'Berserker'], [/druid/, 'Druid'], [/nobre|noble|\brei\b|rainha|\bking|queen/, 'Noble']
+];
+const ICO_TIPO = [[/aberra/, 'Aboleth', '#6b3fa0'], [/celest/, 'Deva', '#a87d14'], [/constru/, 'Animated Armor', '#56626b'], [/drag/, 'Young Red Dragon', '#a83232'],
+  [/element/, 'Fire Elemental', '#b85a1a'], [/fada|fey/, 'Sprite', '#a8437f'], [/infer|fiend/, 'Barbed Devil', '#7a1f2b'], [/gigante|giant/, 'Hill Giant', '#3f5f8a'],
+  [/morto|undead/, 'Skeleton', '#4a4560'], [/monstruos|monstrosit/, 'Chimera', '#5a6628'], [/gosma|ooze/, 'Ochre Jelly', '#3a8045'], [/planta|plant/, 'Shambling Mound', '#2d7438'],
+  [/fera|beast/, 'Wolf', '#6d5a2e'], [/humanoid/, 'Bandit', '#2d6a6e']];
+const ICO_COR_DRAG = [[/vermelh|\bred\b/, '#b3261e'], [/azul|blue/, '#2563b8'], [/verde|green/, '#2e7d46'], [/negr|\bpret|black/, '#26262b'], [/branc|white/, '#5f7884'],
+  [/dourad|\bouro|gold/, '#b08410'], [/prata|prateado|silver/, '#6f7d87'], [/bronze/, '#85562a'], [/cobre|copper/, '#a85a2c'], [/latao|brass/, '#9c7020']];
+const semAcento = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const icoHb = {};
+function icoHomebrew(en){
+  const hm = HB_MON[en], m = MON_BY_EN[en], chave = en + '|' + (m ? m.pt : '') + '|' + (hm && hm.ficha && hm.ficha.tipo || '');
+  if (chave in icoHb) return icoHb[chave];
+  let r = null;
+  if (hm){
+    const pt = semAcento(m ? m.pt : ''), ing = semAcento(en), nome = pt + ' ' + ing, tipo = semAcento(hm.ficha && hm.ficha.tipo);
+    /* o substantivo manda: em português é a primeira palavra que acerta ("Lobo Sombrio"), em inglês a última ("Shadow Wolf") */
+    const acha = (s, ultimo) => { let mel = null, pos = -1; ICO_PALAVRA.forEach(([re, alvo]) => { if (!ICO.m[alvo]) return; const g = new RegExp(re.source, 'g'); let k;
+      while ((k = g.exec(s))){ if (mel===null || (ultimo ? k.index > pos : k.index < pos)){ mel = alvo; pos = k.index; } if (!k[0].length) g.lastIndex++; } }); return mel; };
+    const t = ICO_TIPO.find(([re]) => re.test(tipo)), pa = acha(pt, false) || acha(ing, true), p = pa ? [null, pa] : null;
+    const alvo = p ? p[1] : t ? t[1] : 'Bandit', x = ICO.m[alvo], i = x && ICO.i[x[0]];
+    let cor = t ? t[2] : x ? x[1] : '#5a4a3a';
+    if ((t && t[1]==='Young Red Dragon') || /dragao|dragon/.test(nome)){ const c = ICO_COR_DRAG.find(([re]) => re.test(nome)); if (c) cor = c[1]; }
+    if (i) r = {cor, aut:i[0], d:i[2], hb:true};
+  }
+  return icoHb[chave] = r;
+}
+const icoDe = en => { const x = ICO.m[en], i = x && ICO.i[x[0]]; return i ? {cor:x[1], aut:i[0], d:i[2]} : HB_MON[en] ? icoHomebrew(en) : null; };
 const icoSvg = (en, rot) => { const x = icoDe(en); return x ? `<svg viewBox="0 0 512 512" ${rot ? `role="img" aria-label="${h(rot)}"` : 'aria-hidden="true"'}><rect width="512" height="512" rx="64" fill="${h(x.cor)}"/><path fill="#fff" d="${h(x.d)}"/></svg>` : ''; };
 const icoMini = g => icoDe(g.en) ? `<span class="mon-mini ico">${icoSvg(g.en)}</span>` : '';
 const imgSrc = x => x ? (x.asset ? '/_blob/'+x.asset : (x.url||'')) : '';
@@ -5286,7 +5336,7 @@ function imgBloco(m){
   const im = imgDe(m.en), mestre = isMestre(), ver = im && (mestre || im.jogadores);
   const fig = ver ? `<figure class="mon-img${S.imgZoom?' grande':''}"><button class="mon-img-b" data-act="img-zoom" aria-label="${S.imgZoom?'Diminuir':'Ampliar'} a imagem"><img src="${h(imgSrc(im))}" alt="Imagem de ${h(m.pt)}"></button></figure>` : '';
   const ico = !ver && icoDe(m.en);
-  const figI = ico ? `<figure class="mon-img mon-ico-fig">${icoSvg(m.en, 'Ícone de '+m.pt)}<figcaption class="credito">Ícone: ${h(ico.aut)}, game-icons.net (CC BY 3.0)${mestre && podeImg() ? ' · uma imagem enviada fica no lugar dele' : ''}</figcaption></figure>` : '';
+  const figI = ico ? `<figure class="mon-img mon-ico-fig">${icoSvg(m.en, 'Ícone de '+m.pt)}<figcaption class="credito">Ícone: ${h(ico.aut)}, game-icons.net (CC BY 3.0)${ico.hb ? ' · escolhido pelo nome ou pelo tipo' : ''}${mestre && podeImg() ? ' · uma imagem enviada fica no lugar dele' : ''}</figcaption></figure>` : '';
   if (!mestre || !podeImg()) return fig || figI;
   const ctl = `<div class="row img-ctl">
       <label class="btn sm">${S.imgBusy?'Enviando…':im?'Trocar imagem':'Adicionar imagem'}<input type="file" class="vh" accept="image/png,image/jpeg,image/webp,image/gif" data-img-mon="${h(m.en)}" ${S.imgBusy?'disabled':''}></label>
