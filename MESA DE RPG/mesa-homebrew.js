@@ -652,8 +652,41 @@ function view(){
    Coleção "referencias" (read admin, write admin): {titulo, tags[], fonte, texto, criado, atualizado}.
    Nada daqui entra nas fichas nem nos sorteios: é só para o mestre ler e pesquisar. */
 const REF_DEMO = 'mesa-referencias-demo', REF_MAX = 200000;
-const R = {lista:{}, carregou:false, aviso:'', msg:'', ed:null, aberto:null, apagar:null, busca:'', salvando:false, arrumando:null, erro:''};
+const R = {lista:{}, carregou:false, aviso:'', msg:'', ed:null, aberto:null, apagar:null, busca:'', salvando:false, arrumando:null, erro:'', lendoPdf:null, pdfAviso:''};
 const refVazia = () => ({titulo:'', tags:'', fonte:'', texto:''});
+/* PDF: o pdf.js vem do cdnjs só quando alguém abre um PDF. O worker entra como <script> e roda na página
+   (o sandbox do artifact não cria Worker de outro site); para ler texto isso basta. */
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+let pdfjsProm = null;
+const carregaScript = src => new Promise((ok, falha) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = falha; document.head.appendChild(s); });
+const pdfjs = () => pdfjsProm || (pdfjsProm = carregaScript(PDFJS + 'pdf.min.js').then(() => carregaScript(PDFJS + 'pdf.worker.min.js')).then(() => {
+  const L = window.pdfjsLib; if (!L) throw new Error('pdfjs');
+  L.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js'; return L;
+}).catch(e => { pdfjsProm = null; throw e; }));
+async function textoDoPdf(f, prog){
+  const L = await pdfjs();
+  const doc = await L.getDocument({data:new Uint8Array(await f.arrayBuffer()), isEvalSupported:false}).promise;
+  const pags = [];
+  let total = 0, cortou = false;
+  for (let i = 1; i <= doc.numPages; i++){
+    prog(i, doc.numPages);
+    const tc = await (await doc.getPage(i)).getTextContent();
+    let linha = '', y = null; const linhas = [];
+    for (const it of tc.items){
+      if (typeof it.str !== 'string') continue;
+      const yi = it.transform ? Math.round(it.transform[5]) : y;
+      if (y !== null && yi !== null && Math.abs(yi - y) > 2 && linha.trim()){ linhas.push(linha); linha = ''; }
+      linha += it.str; y = yi;
+      if (it.hasEOL){ linhas.push(linha); linha = ''; }
+    }
+    if (linha.trim()) linhas.push(linha);
+    const tx = linhas.map(l => l.replace(/\s+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    if (tx){ pags.push(tx); total += tx.length + 2; }
+    if (total > REF_MAX){ cortou = true; break; }
+  }
+  doc.destroy();
+  return {texto:pags.join('\n\n'), paginas:doc.numPages, cortou};
+}
 const tagsDe = s => Array.from(new Set(String(s || '').split(/[,;\n]/).map(t => t.trim()).filter(Boolean))).slice(0, 20);
 /* dobra acentos e caixa sem mudar o tamanho do texto (os índices servem para recortar o original) */
 const dobra = s => String(s || '').split('').map(c => (c.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()[0] || c)).join('');
@@ -747,11 +780,13 @@ function refEditor(){
       <div class="f half"><label for="hb-ref-tags">Etiquetas</label><input id="hb-ref-tags" data-ref="tags" value="${h(e.tags)}" placeholder="lich, morto-vivo, vilão"><span class="hint">Separadas por vírgula. Ajudam na busca.</span></div>
       <div class="f half"><label for="hb-ref-fonte">Fonte</label><input id="hb-ref-fonte" data-ref="fonte" value="${h(e.fonte)}" placeholder="Site, livro, autor ou &quot;anotação minha&quot;"></div>
       <div class="f wide"><label for="hb-ref-texto">Texto *</label><textarea id="hb-ref-texto" data-ref="texto" rows="${Math.min(28, Math.max(10, String(e.texto).split('\n').length + 2))}" placeholder="Cole o texto aqui.">${h(e.texto)}</textarea>
-        <span class="hint">De um PDF: abra o arquivo, Ctrl+A, Ctrl+C e cole aqui. Para organizar à mão: "# Título", "## Subtítulo" e "- item" no começo da linha; **assim** fica em negrito. <span id="hb-ref-n">${fmt(n)}</span> de ${fmt(REF_MAX)} caracteres.</span></div>
+        <span class="hint">De um PDF: use o botão "Abrir arquivo" abaixo (ou copie e cole o texto). Para organizar à mão: "# Título", "## Subtítulo" e "- item" no começo da linha; **assim** fica em negrito. <span id="hb-ref-n">${fmt(n)}</span> de ${fmt(REF_MAX)} caracteres.</span></div>
     </div>
-    <div class="row" style="margin-top:10px"><label class="btn sm"><input type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" data-hb-reffile hidden>Abrir arquivo de texto (.txt ou .md)</label>
+    <div class="row" style="margin-top:10px"><label class="btn sm"${R.lendoPdf ? ' style="opacity:.5;pointer-events:none"' : ''}><input type="file" accept=".pdf,application/pdf,.txt,.md,.markdown,text/plain,text/markdown" data-hb-reffile hidden ${R.lendoPdf ? 'disabled' : ''}>Abrir arquivo (PDF, .txt ou .md)</label>
       ${podeIa ? `<button class="btn sm" data-act="hb-ref-arrumar" ${R.arrumando || !n ? 'disabled' : ''} title="Títulos, listas e parágrafos; não resume nem muda as palavras">Organizar com o Claude</button>` : ''}</div>
     ${ger}
+    ${R.lendoPdf ? `<div class="row" aria-live="polite"><span class="st run">Lendo PDF</span><span class="small muted" id="hb-ref-pdf">${h(R.lendoPdf)}</span></div>` : ''}
+    ${R.pdfAviso ? `<p class="notice" role="status">${h(R.pdfAviso)}</p>` : ''}
     ${R.erro ? `<p class="notice bad" role="alert">${h(R.erro)}</p>` : ''}
     ${n ? `<details style="margin-top:10px"><summary class="small">Prévia</summary><div class="ficha hb-ref-texto" style="margin-top:8px">${refHtml(e.texto, [])}</div></details>` : ''}
     <div class="row" style="margin-top:12px"><button class="btn pri" data-act="hb-ref-salvar" ${R.salvando || R.arrumando ? 'disabled' : ''}>${R.salvando ? 'Salvando…' : e.id ? 'Salvar alterações' : 'Salvar referência'}</button><button class="btn" data-act="hb-ref-cancelar">Cancelar</button></div></div>`;
@@ -763,6 +798,31 @@ function refsView(){
       <div class="f" style="flex:1 1 220px;max-width:380px"><input id="hb-ref-busca" data-hb-refbusca type="search" value="${h(R.busca)}" placeholder="Pesquisar no título, nas etiquetas e no texto" aria-label="Pesquisar nas referências"></div></div>
     <p class="small muted" style="margin:0">Textos só de consulta, para o mestre. Não viram regra nas fichas nem entram nos sorteios, e os jogadores não veem.</p>
     <div id="hb-ref-lista" class="stack">${refsLista()}</div>`;
+}
+function juntaTexto(tx, nome){
+  R.ed.texto = str(R.ed.texto) ? R.ed.texto.replace(/\s+$/, '') + '\n\n' + tx : tx;
+  if (!str(R.ed.titulo)) R.ed.titulo = nome.replace(/\.[^.]+$/, '');
+}
+async function refPdf(f){
+  if (R.lendoPdf) return;
+  if (f.size > 60 * 1024 * 1024){ R.erro = 'PDF grande demais (até 60 MB).'; render(); return; }
+  R.erro = ''; R.pdfAviso = ''; R.lendoPdf = 'abrindo o arquivo…'; render();
+  try {
+    const r = await textoDoPdf(f, (i, n) => { R.lendoPdf = 'página ' + i + ' de ' + n; const el = $('#hb-ref-pdf'); if (el) el.textContent = R.lendoPdf; });
+    R.lendoPdf = null;
+    if (!R.ed) return;
+    if (!r.texto.trim()){ R.erro = 'Este PDF não tem texto para copiar (deve ser página escaneada, só imagem). Não dá para ler o texto dele aqui.'; render(); return; }
+    const livre = REF_MAX - String(R.ed.texto || '').length - 2;
+    let tx = r.texto, cortou = r.cortou;
+    if (tx.length > livre){ tx = tx.slice(0, Math.max(0, livre)); cortou = true; }
+    if (!tx.trim()){ R.erro = 'Não cabe mais texto nesta referência (limite de ' + fmt(REF_MAX) + ' caracteres).'; render(); return; }
+    juntaTexto(tx, f.name);
+    R.pdfAviso = 'PDF lido: ' + r.paginas + (r.paginas === 1 ? ' página' : ' páginas') + ', ' + fmt(tx.length) + ' caracteres.' + (cortou ? ' O texto passou do limite de ' + fmt(REF_MAX) + ' caracteres e foi cortado; o resto pode ir numa segunda referência.' : '') + ' Confira a prévia; o botão Organizar com o Claude arruma títulos e listas.';
+  } catch (e){
+    R.lendoPdf = null;
+    R.erro = /password/i.test(String(e && (e.name || e.message))) ? 'Este PDF tem senha. Abra-o, salve uma cópia sem senha e tente de novo.' : 'Não consegui ler este PDF. Se continuar, abra o arquivo, Ctrl+A, Ctrl+C e cole o texto.';
+  }
+  render();
 }
 async function refSalvar(){
   const e = R.ed; if (!e || R.salvando) return;
@@ -776,7 +836,7 @@ async function refSalvar(){
   try {
     if (S.db) await S.db.collection('referencias').doc(id).set(doc);
     R.lista = {...R.lista, [id]:{id, ...doc}}; if (!S.db) refGravarDemo();
-    R.ed = null; R.aberto = id; R.msg = h(titulo) + (antigo ? ' foi atualizada.' : ' foi guardada nas referências.');
+    R.ed = null; R.pdfAviso = ''; R.aberto = id; R.msg = h(titulo) + (antigo ? ' foi atualizada.' : ' foi guardada nas referências.');
   } catch (err){ R.erro = 'Não foi possível salvar (' + ((err && (err.code || err.message)) || 'erro') + ').'; }
   R.salvando = false; render();
 }
@@ -825,9 +885,9 @@ function refsStart(db){
 }
 function refClick(a, t){
   const id = t.dataset.id;
-  if (a === 'nova'){ R.ed = refVazia(); R.erro = ''; R.msg = ''; render(); setTimeout(() => { const el = $('#hb-ref-titulo'); if (el) el.focus(); }, 0); return true; }
-  if (a === 'editar'){ const x = R.lista[id]; if (!x) return true; R.ed = {id, titulo:x.titulo || '', tags:arr(x.tags).join(', '), fonte:x.fonte || '', texto:x.texto || ''}; R.erro = ''; R.msg = ''; render(); window.scrollTo(0, 0); return true; }
-  if (a === 'cancelar'){ if (R.arrumando) R.arrumando.ctl.abort(); R.ed = null; R.erro = ''; render(); return true; }
+  if (a === 'nova'){ R.ed = refVazia(); R.erro = ''; R.pdfAviso = ''; R.msg = ''; render(); setTimeout(() => { const el = $('#hb-ref-titulo'); if (el) el.focus(); }, 0); return true; }
+  if (a === 'editar'){ const x = R.lista[id]; if (!x) return true; R.pdfAviso = ''; R.ed = {id, titulo:x.titulo || '', tags:arr(x.tags).join(', '), fonte:x.fonte || '', texto:x.texto || ''}; R.erro = ''; R.msg = ''; render(); window.scrollTo(0, 0); return true; }
+  if (a === 'cancelar'){ if (R.arrumando) R.arrumando.ctl.abort(); R.ed = null; R.erro = ''; R.pdfAviso = ''; render(); return true; }
   if (a === 'salvar'){ refSalvar(); return true; }
   if (a === 'arrumar'){ refArrumar(); return true; }
   if (a === 'parar'){ if (R.arrumando) R.arrumando.ctl.abort(); return true; }
@@ -913,7 +973,8 @@ document.addEventListener('change', e => {
   if (el.dataset.hbf && S.rev){ setPath(S.rev, el.dataset.hbf, el.value); if (el.dataset.hbf === 'magia' || el.dataset.hbf === 'categoria' || el.dataset.hbf === 'arma.base') render(); return; }
   if (el.hasAttribute('data-hb-reffile') && R.ed){
     const f = el.files && el.files[0]; el.value = ''; if (!f) return;
-    if (f.size > REF_MAX * 4){ R.erro = 'Arquivo grande demais.'; render(); return; }
+    if (f.size > REF_MAX * 4 && !/\.pdf$/i.test(f.name) && f.type !== 'application/pdf'){ R.erro = 'Arquivo grande demais.'; render(); return; }
+    if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf'){ refPdf(f); return; }
     f.text().then(tx => { R.ed.texto = str(R.ed.texto) ? R.ed.texto.replace(/\s+$/, '') + '\n\n' + tx : tx; if (!str(R.ed.titulo)) R.ed.titulo = f.name.replace(/\.[^.]+$/, ''); R.erro = ''; render(); }, () => { R.erro = 'Não consegui ler o arquivo.'; render(); });
     return;
   }
