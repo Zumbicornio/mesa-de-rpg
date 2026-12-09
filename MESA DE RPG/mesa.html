@@ -337,6 +337,11 @@ textarea{min-height:70px;resize:vertical}
 .mas .img-ctl{gap:8px}
 .mas .mon-mini{display:inline-block;vertical-align:middle;width:34px;height:34px;padding:0;margin-right:8px;border:1px solid var(--line2);border-radius:6px;overflow:hidden;background:var(--bg);cursor:zoom-in}
 .mas .mon-mini img{width:100%;height:100%;object-fit:cover;display:block}
+.mas .mon-ico-fig{display:flex;flex-direction:column;align-items:center;gap:4px}
+.mas .mon-ico-fig svg{width:128px;height:128px;display:block}
+.mas .mon-ico-fig .credito{margin:0;text-align:center}
+.mas .mon-mini.ico{cursor:default;border:0;background:none}
+.mas .mon-mini.ico svg{width:100%;height:100%;display:block}
 .hb .hb-img{display:block;max-width:100%;max-height:260px;object-fit:contain;border-radius:8px;border:1px solid var(--line2);background:var(--bg)}
 .hb .hb-crop{display:grid;grid-template-columns:minmax(0,max-content) 240px;justify-content:start;gap:18px;align-items:start}
 .hb .hb-crop img{display:block;max-width:100%;max-height:320px;object-fit:contain;border-radius:8px;border:1px solid var(--line2);background:var(--bg);min-height:60px}
@@ -390,6 +395,7 @@ textarea{min-height:70px;resize:vertical}
 <script src="dados-regras.js"></script>
 <script src="dados-magias.js"></script>
 <script src="dados-eventos.js"></script>
+<script src="dados-icones.js"></script>
 <script src="mesa-aventuras.js"></script>
 <script src="mesa-homebrew.js"></script>
 <script src="mesa-magias.js"></script>
@@ -5087,9 +5093,9 @@ const verCtl = (k, i, on) => `<span class="row" style="gap:6px"><span class="mut
 const tracosHtml = g => (g.tracos||[]).map(n=>`<div class="small" style="flex-basis:100%;padding-left:12px;border-left:2px solid var(--gold)"><b>${g.qtd>1?'Um deles':'Traço'} · ${h(n)}.</b> ${h(TRACOS[n]||'')}</div>`).join('');
 function encHtml(e, extra, jog){
   if (!e) return '';
-  if (jog) return `<div class="panel"><h3>Monstros</h3><div class="mon">${e.grupos.map(g=>`<div class="m"><span>${imgMini(g)}<span class="q num">${g.qtd}×</span> ${imgMini(g) ? `<button class="rl" data-act="img-ver" data-en="${h(g.en)}">${h(g.pt)}</button>` : h(g.pt)}</span></div>`).join('')}</div></div>`;
+  if (jog) return `<div class="panel"><h3>Monstros</h3><div class="mon">${e.grupos.map(g=>`<div class="m"><span>${imgMini(g)||icoMini(g)}<span class="q num">${g.qtd}×</span> ${imgMini(g) ? `<button class="rl" data-act="img-ver" data-en="${h(g.en)}">${h(g.pt)}</button>` : h(g.pt)}</span></div>`).join('')}</div></div>`;
   return `<div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">Encontro · dificuldade ${h(DIFS[e.dif])}</h3>${extra||''}</div>
-    <div class="mon">${e.grupos.map(g=>`<div class="m"><span>${imgMini(g)}<span class="q num">${g.qtd}×</span> ${MON_BY_EN[g.en] ? `<button class="rl" data-act="mon" data-en="${h(g.en)}">${h(g.pt)}</button> <span class="en">(${h(g.en)})</span>` : `${h(g.pt)} <span class="en">(ficha nas anotações)</span>`}</span><span class="muted small num">ND ${h(g.cr)} · ${fmt(g.xp)} XP cada</span>${tracosHtml(g)}</div>`).join('')}</div>
+    <div class="mon">${e.grupos.map(g=>`<div class="m"><span>${imgMini(g)||icoMini(g)}<span class="q num">${g.qtd}×</span> ${MON_BY_EN[g.en] ? `<button class="rl" data-act="mon" data-en="${h(g.en)}">${h(g.pt)}</button> <span class="en">(${h(g.en)})</span>` : `${h(g.pt)} <span class="en">(ficha nas anotações)</span>`}</span><span class="muted small num">ND ${h(g.cr)} · ${fmt(g.xp)} XP cada</span>${tracosHtml(g)}</div>`).join('')}</div>
     <p class="small muted num" style="margin:8px 0 0">Total ${fmt(e.xp)} XP · orçamento ${fmt(e.orcamento)} XP</p>
     ${e.comport?`<p style="margin:8px 0 0">${h(e.comport)}</p>`:''}</div>`;
 }
@@ -5225,6 +5231,11 @@ function lerFichaForm(){
    O arquivo fica no armazenamento da Mesa (assets, só Editores enviam); jogadores só veem quando jogadores=true. */
 const imgSlug = en => 'm-'+monSlug(en);
 const imgDe = en => S.imgs[imgSlug(en)] || null;
+/* ícones do game-icons.net (dados-icones.js) para os monstros do SRD que não têm imagem enviada */
+const ICO = window.MESA_ICONES || {m:{}, i:[]};
+const icoDe = en => { const x = ICO.m[en], i = x && ICO.i[x[0]]; return i ? {cor:x[1], aut:i[0], d:i[2]} : null; };
+const icoSvg = (en, rot) => { const x = icoDe(en); return x ? `<svg viewBox="0 0 512 512" ${rot ? `role="img" aria-label="${h(rot)}"` : 'aria-hidden="true"'}><rect width="512" height="512" rx="64" fill="${h(x.cor)}"/><path fill="#fff" d="${h(x.d)}"/></svg>` : ''; };
+const icoMini = g => icoDe(g.en) ? `<span class="mon-mini ico">${icoSvg(g.en)}</span>` : '';
 const imgSrc = x => x ? (x.asset ? '/_blob/'+x.asset : (x.url||'')) : '';
 const podeImg = () => !S.dbMode || !!S.assets;
 /* recorta (caixa em frações [esq, topo, dir, base]) e reduz para no máximo 900 px; devolve um Blob WebP (ou JPEG) */
@@ -5274,14 +5285,16 @@ async function imgDoArquivo(en, file){
 function imgBloco(m){
   const im = imgDe(m.en), mestre = isMestre(), ver = im && (mestre || im.jogadores);
   const fig = ver ? `<figure class="mon-img${S.imgZoom?' grande':''}"><button class="mon-img-b" data-act="img-zoom" aria-label="${S.imgZoom?'Diminuir':'Ampliar'} a imagem"><img src="${h(imgSrc(im))}" alt="Imagem de ${h(m.pt)}"></button></figure>` : '';
-  if (!mestre || !podeImg()) return fig;
+  const ico = !ver && icoDe(m.en);
+  const figI = ico ? `<figure class="mon-img mon-ico-fig">${icoSvg(m.en, 'Ícone de '+m.pt)}<figcaption class="credito">Ícone: ${h(ico.aut)}, game-icons.net (CC BY 3.0)${mestre && podeImg() ? ' · uma imagem enviada fica no lugar dele' : ''}</figcaption></figure>` : '';
+  if (!mestre || !podeImg()) return fig || figI;
   const ctl = `<div class="row img-ctl">
       <label class="btn sm">${S.imgBusy?'Enviando…':im?'Trocar imagem':'Adicionar imagem'}<input type="file" class="vh" accept="image/png,image/jpeg,image/webp,image/gif" data-img-mon="${h(m.en)}" ${S.imgBusy?'disabled':''}></label>
       ${im?`<button class="btn sm" data-act="img-jog">${im.jogadores?'Esconder dos jogadores':'Mostrar aos jogadores'}</button>
       <button class="btn sm danger" data-act="img-del">${S.imgDelArm?'Confirmar: remover':'Remover imagem'}</button>
       ${im.jogadores?'<span class="badge gold">Os jogadores veem</span>':'<span class="badge">Só o mestre vê</span>'}`:'<span class="small muted">ou cole com Ctrl+V</span>'}</div>${AVISO_APP}
     ${S.imgMsg?`<p class="small" role="alert" style="margin:0;color:var(--red)">${S.imgMsg}</p>`:''}`;
-  return fig + ctl;
+  return (fig || figI) + ctl;
 }
 /* só a imagem (é o que o jogador abre: ele não vê a ficha) */
 function imgPopView(){
