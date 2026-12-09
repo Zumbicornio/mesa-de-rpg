@@ -967,6 +967,21 @@ const ORDENS = {
 const ordemDe = c => { const O=c && ORDENS[c.classe]; return O ? {O, op:O.ops[c.ordem]||null} : null; };
 const ordemOptions = (classe, cur) => Object.entries(ORDENS[classe]?.ops||{}).map(([k,o])=>opt(k,o.nome,cur)).join('');
 const ordemNome = (classe, k) => ORDENS[classe]?.ops[k]?.nome || k || '?';
+/* Companheiro Primal (Patrulheiro Mestre das Feras, nível 3): a ficha guarda o tipo em c.companheiro.
+   Números do bloco de estatísticas do Livro do Jogador 2024, texto resumido; escalam com nível, proficiência e Sabedoria. */
+const COMPANHEIROS = {
+  terra:{nome:'Fera da Terra', tam:'Média', dv:8, desl:'12 m, escalada 12 m', atr:[14,14,15,8,14,11], visao:'Visão no escuro 18 m',
+    golpe:{dado:'1d8', fixo:2, dano:'Perfurante, Cortante ou Concussão (escolha ao invocar)'},
+    tracos:[['Investida','Se a fera se mover pelo menos 6 m em linha reta até o alvo e acertá-lo com o Golpe da Fera no mesmo turno, o alvo sofre 1d6 de dano Perfurante extra e, se for Grande ou menor, fica Caído.']]},
+  mar:{nome:'Fera do Mar', tam:'Média', dv:8, desl:'1,5 m, natação 18 m', atr:[14,14,15,8,14,11], visao:'Visão no escuro 27 m',
+    golpe:{dado:'1d6', fixo:2, dano:'Concussão ou Perfurante', extra:'agarra'},
+    tracos:[['Anfíbia','Respira ar e água.']]},
+  ceu:{nome:'Fera do Céu', tam:'Pequena', dv:6, desl:'3 m, voo 18 m', atr:[6,16,13,8,14,11], visao:'Visão no escuro 18 m',
+    golpe:{dado:'1d4', fixo:3, dano:'Cortante'},
+    tracos:[['Voo Rasante','Não provoca ataques de oportunidade quando sai voando do alcance de um inimigo.']]}
+};
+const temCompanheiro = c => c.classe==='patrulheiro' && c.nivel>=3 && subInfo(c)?.n==='Mestre das Feras';
+const compOptions = cur => Object.entries(COMPANHEIROS).map(([k,o])=>opt(k,o.nome,cur)).join('');
 const linNome = k => { for (const L of Object.values(LINHAGENS)) if (L.ops[k]) return L.ops[k].nome; return k||''; };
 const linOptions = (especie, sel) => Object.entries(LINHAGENS[especie]?.ops||{}).map(([k,o])=>`<option value="${k}" ${k===sel?'selected':''}>${h(o.nome)}</option>`).join('');
 
@@ -1569,7 +1584,7 @@ function newWeapon(base, p={}){
 const atrPares = p => [[p.a1,p.v1,p.d1],[p.a2,p.v2,p.d2]].map(([a,v,d])=>{ let n=Math.max(-10,Math.min(10,Math.floor(+v)||0)); if(d==='menos') n=-Math.abs(n); else if(d==='mais') n=Math.abs(n); return [a,n]; }).filter(([a,n])=>AB.includes(a) && n);
 const ACTIONS = {item:'Adicionar item', item_rem:'Remover item', moedas:'Dinheiro e tesouro', arma_add:'Adicionar arma', arma_rem:'Remover arma',
   magia_nova:'Aprender magia', magia_prep:'Preparar / despreparar magia', magia_rem:'Esquecer magia',
-  maestria:'Maestria em Armas', sintonia:'Sintonização de item mágico', talento_add:'Adicionar talento', talento_rem:'Remover talento', estilo:'Escolher Estilo de Luta', linhagem:'Escolher linhagem da espécie', ordem:'Escolher Ordem (Divina ou Primal)',
+  maestria:'Maestria em Armas', sintonia:'Sintonização de item mágico', talento_add:'Adicionar talento', talento_rem:'Remover talento', estilo:'Escolher Estilo de Luta', linhagem:'Escolher linhagem da espécie', ordem:'Escolher Ordem (Divina ou Primal)', companheiro:'Companheiro Primal (Mestre das Feras)',
   nivel:'Subir de nível', atributo:'Alterar atributo', equip:'Armadura e escudo', status:'Status e campanha', nota:'Anotação'};
 /* status do personagem na mesa; fichas antigas sem o campo contam como "Ativo" */
 const STATUS = {ativo:{nome:'Ativo'}, espera:{nome:'Em espera'}, aposentado:{nome:'Aposentado'}, falecido:{nome:'Falecido'}};
@@ -1610,6 +1625,7 @@ function describe(type,p,c){
     case 'maestria': return `Maestria em Armas: ${String(p.armas||'').split(',').filter(Boolean).map(k=>WEAPONS[k]?WEAPONS[k].nome+' ('+MAESTRIAS[MAESTRIA_ARMA[k]]+')':k).join(', ')||'nenhuma'}`;
     case 'linhagem': return `Linhagem da espécie: ${linNome(p.linhagem)}`;
     case 'ordem': return `${ORDENS[c?.classe]?.rot||'Ordem'}: ${ordemNome(c?.classe, p.ordem)}`;
+    case 'companheiro': return `Companheiro Primal: ${COMPANHEIROS[p.companheiro]?.nome||p.companheiro}`;
     case 'status': return `Status: ${STATUS[p.tipo]?.nome||'?'}${String(p.campanha||'').trim()?`, campanha ${String(p.campanha).trim()}`:', sem campanha'}`;
     case 'retrato': return p.acao==='remover' ? 'Remover a imagem do personagem' : 'Nova imagem do personagem';
     case 'clonar': return `Clonar a ficha${c?` de ${c.nome}`:''} como "${p.nome}"`;
@@ -1668,6 +1684,11 @@ function applyChange(c0, type, p){
       const O=ORDENS[c.classe]; if(!O) throw new Error('A classe desta ficha não tem Ordem para escolher.');
       if(!O.ops[p.ordem]) throw new Error(`Escolha a ${O.rot}.`);
       c.ordem=p.ordem; break;
+    }
+    case 'companheiro': {
+      if (!temCompanheiro(c)) throw new Error('Só Patrulheiro Mestre das Feras (nível 3+) tem Companheiro Primal.');
+      if (!COMPANHEIROS[p.companheiro]) throw new Error('Escolha o tipo de fera.');
+      c.companheiro=p.companheiro; break;
     }
     case 'maestria': {
       const q=maeQtd(c); if(!q) throw new Error('Esta ficha não tem a característica Maestria em Armas.');
@@ -1822,7 +1843,7 @@ function addLog(c, text, by, motivo){
 /* Dinheiro e itens comuns que o jogador adiciona entram na hora, sem aprovação. O jogador não pode gravar a ficha (só o mestre),
    então o pedido fica no estado dele (e.extras, mapa por id) e é somado à ficha na tela de todos (comExtras).
    O app do mestre grava a ficha já somada; a ficha guarda os ids somados (c.extrasAplicados) para nunca somar duas vezes. */
-const SEM_APROVACAO = (type, p) => type==='moedas' || (type==='item' && p.acao==='add') || type==='maestria';
+const SEM_APROVACAO = (type, p) => type==='moedas' || (type==='item' && p.acao==='add') || type==='maestria' || type==='companheiro';
 function comExtras(c){
   const ex=S.estado[c.ownerId]?.chars?.[c.id]?.extras; if (!ex || typeof ex!=='object') return c;
   const feitos=c.extrasAplicados||{};
@@ -1867,7 +1888,7 @@ async function enviarMudanca(c, type, p, motivo=''){
     } else if (SEM_APROVACAO(type,p)){
       const id=newId();
       await changeEstado(c, e=>{ e.extras ||= {}; e.extras[id]={type, payload:p, motivo, by:S.myId, at:nowIso()}; });
-      toast(type==='moedas' ? 'Dinheiro atualizado na ficha.' : type==='maestria' ? 'Maestria em Armas atualizada.' : 'Item adicionado à ficha.');
+      toast(type==='moedas' ? 'Dinheiro atualizado na ficha.' : type==='maestria' ? 'Maestria em Armas atualizada.' : type==='companheiro' ? 'Companheiro Primal atualizado.' : 'Item adicionado à ficha.');
     } else {
       await store.addRequest({id:newId(), charId:c.id, charNome:c.nome, type, payload:p, motivo, by:S.myId, at:nowIso(), status:'pendente'});
       toast('Enviado ao mestre para aprovação.');
@@ -2380,6 +2401,8 @@ function actionForm(c,d){
     else body=`<div class="f"><label>${h(L.rot)}</label><select name="linhagem" required><option value="">Escolha…</option>${linOptions(c.especie,c.linhagem)}</select></div><div class="small muted">Clique no traço na ficha para ler o que cada opção faz.</div>`; }
   else if (t==='ordem'){ const O=ORDENS[c.classe]; if(!O){ body='<div class="muted">A classe desta ficha não tem Ordem para escolher (só Clérigo e Druida).</div>'; bloqueia=true; }
     else body=`<div class="f"><label>${h(O.rot)}</label><select name="ordem" required><option value="">Escolha…</option>${ordemOptions(c.classe,c.ordem)}</select></div><div class="small muted">${Object.values(O.ops).map(o=>`<div><b>${h(o.nome)}:</b> ${h(o.txt)}</div>`).join('')}</div>`; }
+  else if (t==='companheiro'){ if(!temCompanheiro(c)){ body='<div class="muted">Só Patrulheiro com a subclasse Mestre das Feras (a partir do nível 3) tem Companheiro Primal.</div>'; bloqueia=true; }
+    else body=`<div class="f"><label>Tipo de fera</label><select name="companheiro" required><option value="">Escolha…</option>${compOptions(c.companheiro)}</select></div><div class="small muted">Ao fim de um descanso longo você pode invocar um tipo diferente. Não precisa de aprovação do mestre.</div><div class="small muted" style="margin-top:6px">${Object.values(COMPANHEIROS).map(o=>`<div><b>${h(o.nome)}:</b> ${h(o.tam)}, deslocamento ${h(o.desl)}; golpe ${h(o.golpe.dado)} ${h(o.golpe.dano)}${o.golpe.extra?' e agarra':''}; ${h(o.tracos.map(x=>x[0]).join(', '))}.</div>`).join('')}</div>`; }
   else if (t==='maestria'){ const q=maeQtd(c); if(!q){ body='<div class="muted">Esta ficha não tem a característica Maestria em Armas (Bárbaro, Guerreiro, Ladino, Paladino e Patrulheiro, ou o talento Mestre de Armas).</div>'; bloqueia=true; }
     else { const atuais=maeLista(c), ops=maeArmas(c).filter(k=>c.classe!=='barbaro' || !WEAPONS[k].dist || temTalento(c,'Mestre de Armas'));
       body=`<div class="small muted" style="margin-bottom:8px">Escolha até <b>${q}</b> ${q>1?'tipos de arma':'tipo de arma'}. ${maeTrocaUma(c)?`Depois de um descanso longo, ${h(d.cls.nome)} pode trocar <b>uma</b> das armas escolhidas.`:'Depois de um descanso longo, pode trocar as armas escolhidas.'}${c.classe==='barbaro'?' Bárbaro: só armas corpo a corpo.':''} Não precisa de aprovação do mestre.</div>
@@ -2519,6 +2542,36 @@ function spellPanel(c,d){
   </div>`;
 }
 
+/* lembrete do Companheiro Primal: bloco da fera escolhida com os números da ficha (nível, proficiência, Sabedoria, ataque e CD de magia) */
+function compPanel(c,d,ro){
+  if (!temCompanheiro(c)) return '';
+  const F = COMPANHEIROS[c.companheiro];
+  if (!F) return `<div class="panel"><h3>Companheiro Primal</h3><div class="notice">Falta escolher a fera: da Terra, do Mar ou do Céu.${ro?'':' <button class="btn sm" data-act="companheiro-open">Escolher</button>'}</div></div>`;
+  const n=c.nivel, P=d.P, sab=d.m.SAB, atk=d.magia?.atk ?? (P+sab), cd=d.magia?.cd ?? (8+P+sab);
+  const pv=(F.dv===6?4:5)+(F.dv===6?4:5)*n, ca=13+sab, mods=F.atr.map(mod);
+  const dano=`${F.golpe.dado}${sg(F.golpe.fixo+sab)}`;
+  const golpeTxt=`Corpo a corpo ${sg(atk)}, alcance 1,5 m. Acerto: ${dano} de dano ${F.golpe.dano}${n>=7?' (ou de Força)':''}${F.golpe.extra?`, e o alvo fica Agarrado (CD ${cd} para escapar)`:''}.${n>=11?' Ataca duas vezes quando você ordena o golpe; um acerto pode receber o dano da sua Marca do Caçador.':''}`;
+  const linhas=[
+    ['Vínculo Primal',`Soma +${P} (sua proficiência) aos testes de atributo e de resistência da fera.`],
+    ...F.tracos,
+    ['Golpe da Fera',golpeTxt],
+    ['Em combate','Age no seu turno, logo depois de você. Sem ordem, faz a ação Esquivar. Com uma ação bônus você ordena o Golpe da Fera ou outra ação; ao usar a ação Atacar, pode trocar um dos seus ataques por essa ordem.'],
+    ...(n>=7?[['Treinamento Excepcional','Ao receber sua ordem por ação bônus, a fera também pode usar Disparada, Desengajar, Esquivar ou Ajudar como ação bônus.']]:[]),
+    ...(n>=15?[['Compartilhar Magias','Magias que você conjura em si mesmo também podem afetar a fera, se ela estiver a até 9 m.']]:[]),
+    ['Se cair','Se morreu há até 1 hora: ação Mágica, toque nela e gaste um espaço de magia; ela volta em 1 minuto com todos os PV. Ao fim de um descanso longo, você pode invocar outro tipo.']
+  ];
+  return `<div class="panel"><h3>Companheiro Primal · ${h(F.nome)}</h3>
+    <div class="small muted" style="margin-bottom:6px">Fera ${h(F.tam)} · entende os idiomas que você conhece${ro?'':` · <button class="btn sm" data-act="companheiro-open">Trocar</button>`}</div>
+    <div class="stats" style="margin-bottom:8px">
+      <div class="stat"><div class="v">${ca}</div><div class="l">CA</div></div>
+      <div class="stat"><div class="v">${pv}</div><div class="l">PV (${n}d${F.dv})</div></div>
+      <div class="stat"><div class="v" style="font-size:15px">${h(F.desl)}</div><div class="l">Deslocamento</div></div>
+      <div class="stat"><div class="v">${12+P}</div><div class="l">Perc. passiva</div></div>
+    </div>
+    <div class="small" style="margin-bottom:6px">${AB.map((a,i)=>`${AB_NOME[a]} ${F.atr[i]} (${sg(mods[i])})`).join(' · ')}</div>
+    <div class="small muted" style="margin-bottom:6px">${h(F.visao)}</div>
+    <div class="small">${linhas.map(([t,x])=>`<div style="margin-bottom:4px">• <b>${h(t)}.</b> ${h(x)}</div>`).join('')}</div></div>`;
+}
 function attackPanel(c,d){
   const linhas = d.ataques.map(a=>`<div class="li" style="align-items:center">
       <span><b>${ruleLink(a.nome,'arma',` data-w="${h(a.id)}"`)}</b>${a.bonus?` <span class="muted small">+${a.bonus}</span>`:''}<br><span class="small muted">${[a.dist?'à distância':'', ...a.props.map(p=>ruleBuiltin(p,'prop')?ruleLink(p,'prop'):h(p))].filter(Boolean).join(', ')}${a.alc?` · ${h(pesM(a.alc))} m`:''}${a.mae?` · Maestria: ${ruleLink(MAESTRIAS[a.mae],'maestria')}${a.maeDet?` (${h(a.maeDet)})`:''}`:''}${a.notas.length?` · ${a.notas.map(h).join(' · ')}`:''}${a.obs?` · ${h(a.obs)}`:''}${!a.prof?' · <span style="color:#f0a492">sem proficiência</span>':''}</span></span>
@@ -2611,6 +2664,7 @@ function viewSheet(){
         ${hpPanel(c,d)}
         ${resPanel(c)}
         ${attackPanel(c,d)}
+        ${compPanel(c,d,ro)}
         <div class="cols2">
           <div class="stack">
             ${spellPanel(c,d)}
@@ -2627,7 +2681,7 @@ function viewSheet(){
       </div>
       <div class="stack c3">${ro?`<div class="panel small muted">Esta ficha é de ${h(nameOf(c.ownerId))}. Você pode consultá-la, mas só o dono pede mudanças.</div>`:`
         <div class="panel"><h3>${S.isMaster?'Alterar ficha':'Propor mudança'}</h3>
-          <div class="f"><select data-act-type>${Object.entries(ACTIONS).filter(([k])=>(k!=='estilo'||faltaEstilo(c)||S.actionType==='estilo') && (k!=='maestria'||maeQtd(c)>0) && (k!=='linhagem'||LINHAGENS[c.especie]) && (k!=='ordem'||ORDENS[c.classe])).map(([k,l])=>opt(k,l,S.actionType)).join('')}</select></div>
+          <div class="f"><select data-act-type>${Object.entries(ACTIONS).filter(([k])=>(k!=='estilo'||faltaEstilo(c)||S.actionType==='estilo') && (k!=='maestria'||maeQtd(c)>0) && (k!=='linhagem'||LINHAGENS[c.especie]) && (k!=='ordem'||ORDENS[c.classe]) && (k!=='companheiro'||temCompanheiro(c))).map(([k,l])=>opt(k,l,S.actionType)).join('')}</select></div>
           ${actionForm(c,d)}
           ${!S.isMaster?`<div class="small muted" style="margin-top:8px">${S.actionType==='moedas'?'Dinheiro entra na ficha na hora, sem aprovação do mestre.':S.actionType==='item'?'Itens, inclusive os mágicos, entram na ficha na hora, sem aprovação do mestre.':'Essas mudanças só entram na ficha depois que o mestre aprovar.'}</div>`:''}
         </div>
@@ -2998,6 +3052,7 @@ document.addEventListener('click', async e=>{
     await changeEstado(c,(e,d)=>{ if(i==='pacto'){ e.pacto=Math.max(0,Math.min(d.magia.pacto.qtd,e.pacto+(gastar?1:-1))); } else { const k=+i; const tot=d.magia.slots[k]||0; e.espacos[k]=Math.max(0,Math.min(tot,(e.espacos[k]||0)+(gastar?1:-1))); } }); }
   else if (a==='nome-rand'){ if(!S.draft) return; S.draft.nome=nomeAleatorio(S.draft.especie); const inp=document.querySelector('input[data-f="nome"]'); if(inp) inp.value=S.draft.nome; render(true); }
   else if (a==='linhagem-open'){ S.actionType='linhagem'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
+  else if (a==='companheiro-open'){ S.actionType='companheiro'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
   else if (a==='ordem-open'){ S.actionType='ordem'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
   else if (a==='maestria-open'){ S.actionType='maestria'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
   else if (a==='estilo-open'){ S.actionType='estilo'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
