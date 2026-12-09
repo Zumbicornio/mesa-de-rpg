@@ -5697,7 +5697,7 @@ const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
   mapa: () => mapaAtual(), mestre: () => isMestre(), ocultas: d => celulasOcultas(d), render: () => render(), ativo: () => M.ativo(),
   img: en => { const x = imgDe(en); return x && (isMestre() || x.jogadores) ? imgSrc(x) : ''; },
   tamanho: en => { const t = tokTipo(en); return /imens|colossal|gargantuan/i.test(t) ? 4 : /enorme|huge/i.test(t) ? 3 : /grande|large/i.test(t) ? 2 : 1; },
-  pv: en => tokPv(en), temFicha: en => !!MON_BY_EN[en]
+  pv: en => tokPv(en), temFicha: en => !!MON_BY_EN[en], ico: en => icoDe(en)
 }) : {start(){}, papel(){}, desenhar(){}, ligar(){}, selecao:()=>'', controles:()=>'', botaoEnc:()=>'', acao(){}, mudou(){}, engoliu:()=>false, limparSel:()=>false, alvo:()=>null};
 return {view, depois, start, papel, reset, autores, av, hb, tok:TOK, itens:ITENS, pop: () => S.pop ? '<div class="mas">'+popView()+'</div>' : ''};
 })(MESA_API);

@@ -105,7 +105,8 @@ function lista(d, todosAndares){
     const tam = Math.max(1, Math.min(4, +t.tam||1));
     if (oc && (t.andar||0)===(d.andar||0)){ let esc = false; for (let j=0;j<tam && !esc;j++) for (let i=0;i<tam;i++) if (oc.has((t.y+j)*w + t.x+i)){ esc = true; break; } if (esc) return; }
     out.push({tid:'mon:'+k, mon:true, mid:k, nome:t.nome, en:t.en||'', rot:t.n ? String(t.n) : (t.nome||'?').charAt(0).toUpperCase(), x:t.x, y:t.y, andar:t.andar||0, tam,
-      cor:'#8e2b22', img:t.en ? X.img(t.en) : '', pv:t.pv, max:t.max||0, vis:mestre ? !!t.vis : true, caido:!!t.caido || (t.max>0 && t.pv<=0), sala:t.sala});
+      cor:'#8e2b22', img:t.en ? X.img(t.en) : '', ico:t.en && X.ico ? X.ico(t.en) : null, pv:t.pv, max:t.max||0, vis:mestre ? !!t.vis : true, caido:!!t.caido || (t.max>0 && t.pv<=0), sala:t.sala});
+    { const u = out[out.length-1]; if (!u.img && u.ico) u.cor = u.ico.cor; else u.ico = null; }
   });
   return todosAndares ? out : out.filter(t=>t.andar===(d.andar||0));
 }
@@ -118,6 +119,9 @@ function imagem(src){
   if (!im){ im = new Image(); im.onload = () => desenhar(); im.onerror = () => {}; im.src = src; T.imgs.set(src, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
+/* ícone do game-icons.net (caminho SVG em 512x512), guardado já pronto para o canvas */
+const caminhos = new Map();
+function caminho(dd){ let p = caminhos.get(dd); if (!p){ try { p = new Path2D(dd); } catch(e){ p = null; } caminhos.set(dd, p); } return p; }
 function geometria(){
   const mapa = document.getElementById('mapa'), cv = document.getElementById('tokens'), d = X.mapa();
   if (!mapa || !cv || !d || !d.mapa) return null;
@@ -163,13 +167,15 @@ function desenhar(){
       x.drawImage(im, (im.naturalWidth-s)/2, (im.naturalHeight-s)/2, s, s, cx-d2/2, cy-d2/2, d2, d2);
       if (t.caido){ x.fillStyle = 'rgba(60,60,60,.55)'; x.fillRect(cx-r, cy-r, 2*r, 2*r); }
       x.restore(); }
-    else { x.fillStyle = '#fff'; x.font = `700 ${Math.max(9, r*(t.rot.length>1?.9:1.1))}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t.rot, cx, cy + r*.05); }
+    const pc = !im && t.ico ? caminho(t.ico.d) : null;
+    if (pc){ const s = r*1.24/512; x.save(); x.translate(cx - r*.62, cy - r*.62); x.scale(s, s); x.fillStyle = t.caido ? '#d8d2ca' : '#fff'; x.fill(pc); x.restore(); }
+    else if (!pc) { x.fillStyle = '#fff'; x.font = `700 ${Math.max(9, r*(t.rot.length>1?.9:1.1))}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t.rot, cx, cy + r*.05); }
     /* borda: dourada para os personagens, tracejada para monstro escondido, mais grossa no selecionado */
     x.lineWidth = T.sel===t.tid ? Math.max(3, r*.28) : Math.max(1.5, r*.14);
     x.strokeStyle = T.sel===t.tid ? '#fff4dc' : t.pj ? '#e0b555' : '#2a1d10';
     if (t.mon && !t.vis) x.setLineDash([4,3]);
     x.beginPath(); x.arc(cx, cy, r, 0, Math.PI*2); x.stroke(); x.setLineDash([]);
-    if (im && t.mon && t.rot){ /* número do monstro num selo quando há imagem */
+    if ((im || pc) && t.mon && t.rot){ /* número do monstro num selo quando há imagem */
       const br = Math.max(6, r*.42), bx = cx + r*.72, by = cy - r*.72;
       x.beginPath(); x.arc(bx, by, br, 0, Math.PI*2); x.fillStyle = '#8e2b22'; x.fill(); x.lineWidth = 1.5; x.strokeStyle = '#fff4dc'; x.stroke();
       x.fillStyle = '#fff'; x.font = `700 ${Math.max(8, br*1.2)}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t.rot, bx, by+.5); }
