@@ -240,6 +240,34 @@ async function addImgs(files){
   if (ruins.length) S.erro = 'Não consegui usar: ' + ruins.map(h).join(', ') + '. Use PNG, JPG ou WebP (fotos HEIC do iPhone: tire um print da tela).';
   render();
 }
+/* PDF na tela "novo": texto no campo da ficha; com poucas páginas, elas viram prints também */
+const TEXTO_IA = 12000;
+async function formPdf(file){
+  if (S.pdf) return;
+  if (file.size > 60 * 1024 * 1024){ S.erro = 'PDF grande demais (até 60 MB).'; render(); return; }
+  const podeImg = !!(S.lim && S.lim.images), max = podeImg && S.lim.images.maxCount ? S.lim.images.maxCount : 5;
+  const livres = podeImg ? Math.max(0, max - S.form.imgs.length) : 0;
+  S.erro = ''; S.pdfAviso = ''; S.pdf = 'abrindo o arquivo…'; render();
+  try {
+    const r = await textoDoPdf(file, (i, n) => { S.pdf = 'página ' + i + ' de ' + n; const el = $('#hb-pdf-prog'); if (el) el.textContent = S.pdf; }, {max:60000, paginas:S.form.pdfPags, imgs:livres});
+    S.pdf = null;
+    if (r.imgs.length) await addImgs(r.imgs);
+    const tx = r.texto.trim();
+    if (tx) S.form.texto = str(S.form.texto) ? S.form.texto.replace(/\s+$/, '') + '\n\n' + tx : tx;
+    const pg = n => n + (n === 1 ? ' página' : ' páginas');
+    const partes = ['PDF lido: ' + (r.lidas < r.paginas ? pg(r.lidas) + ' de ' + r.paginas : pg(r.paginas)) + '.'];
+    if (tx) partes.push(fmt(tx.length) + ' caracteres de texto no campo abaixo.');
+    if (r.imgs.length) partes.push(r.imgs.length === 1 ? 'A página entrou como print.' : 'As páginas entraram como prints.');
+    if (!tx) partes.push(r.imgs.length ? 'O PDF não tem texto (deve ser escaneado); o Claude lê pelos prints.' : 'O PDF não tem texto (deve ser escaneado). Diga as páginas da ficha para elas entrarem como prints' + (podeImg ? '.' : ', ou tire prints da tela.'));
+    else if (r.muitasPags && livres) partes.push('São muitas páginas para virarem prints (cabem ' + livres + '); diga as páginas da ficha se quiser que o Claude veja o layout e a ilustração.');
+    if (str(S.form.texto).length > TEXTO_IA || r.cortou) partes.push('Só os primeiros ' + fmt(TEXTO_IA) + ' caracteres vão para o Claude: num livro, diga as páginas da ficha.');
+    S.pdfAviso = partes.join(' ');
+  } catch (e){
+    S.pdf = null;
+    S.erro = /password/i.test(String(e && (e.name || e.message))) ? 'Este PDF tem senha. Abra-o, salve uma cópia sem senha e tente de novo.' : 'Não consegui ler este PDF. Tire prints da ficha ou copie e cole o texto.';
+  }
+  render();
+}
 
 /* ---------- revisão: validar e salvar ---------- */
 const linhas = t => String(t || '').split('\n').map(s => s.trim()).filter(Boolean);
@@ -348,7 +376,7 @@ async function salvar(){
       : doc.tipo === 'monstro'
       ? (doc.soChefe ? 'Ele só aparece como chefe, nas masmorras novas de ' : 'Ele já pode aparecer nas masmorras novas de ') + doc.temas.map(t => (X.temas()[t] || {}).nome || t).join(', ') + '.'
       : (doc.tesouro ? 'Ele já pode aparecer nos tesouros das masmorras novas (itens ' + RAR_PL[doc.raridade] + ').' : 'Ele fica só no catálogo, fora dos tesouros sorteados.')) + avisoImg;
-    S.rev = null; S.form = formVazio(); S.tela = 'catalogo'; S.aberto = id;
+    S.rev = null; S.form = formVazio(); S.pdfAviso = ''; S.tela = 'catalogo'; S.aberto = id;
   } catch (e){ S.erro = 'Não foi possível salvar (' + h((e && (e.code || e.message)) || 'erro') + ').'; }
   S.salvando = false; render(); window.scrollTo(0, 0);
 }
@@ -492,6 +520,12 @@ function novo(){
         <b>Escolher prints</b><span class="muted small">ou arraste para cá, ou cole com Ctrl+V · até ${max} imagens, podem ser partes da mesma ficha</span></label>${AVISO_APP}
         ${f.imgs.length ? `<div class="hb-thumbs">${f.imgs.map((im, i) => `<figure><img src="${im.mini}" alt="Print ${i + 1}: ${h(im.nome)}"><button class="btn sm" data-act="hb-img-del" data-i="${i}" aria-label="Tirar o print ${i + 1}">✕</button><figcaption class="small muted">${i + 1}</figcaption></figure>`).join('')}</div>` : ''}`
         : `<p class="notice">${S.lim ? 'Esta visualização não consegue enviar imagens ao Claude.' : 'Prints ficam disponíveis quando o Claude estiver liberado nesta página.'} Cole o texto da ficha abaixo.</p>`}
+      <div class="hb-pdf" style="margin-top:12px"><div class="row" style="align-items:flex-end">
+        <label class="btn"${S.pdf ? ' style="opacity:.5;pointer-events:none"' : ''}><input type="file" accept=".pdf,application/pdf" data-hb-pdf hidden ${S.pdf || S.ger ? 'disabled' : ''}>Abrir PDF</label>
+        <div class="f" style="flex:0 1 230px"><label for="hb-pdfpags" class="small">Páginas do PDF (opcional)</label><input id="hb-pdfpags" data-hbm="pdfPags" value="${h(f.pdfPags || '')}" placeholder="ex.: 120-121" inputmode="numeric"></div></div>
+        <span class="hint small muted">O texto do PDF entra no campo abaixo${podeImg ? ` e, se forem até ${max} páginas, elas entram também como prints (para o Claude ver o layout e para recortar a ilustração)` : ''}. Num livro inteiro, diga as páginas da ficha.</span>
+        ${S.pdf ? `<div class="row" aria-live="polite"><span class="st run">Lendo PDF</span><span class="small muted" id="hb-pdf-prog">${h(S.pdf)}</span></div>` : ''}
+        ${S.pdfAviso ? `<p class="notice" role="status" style="margin:8px 0 0">${h(S.pdfAviso)}</p>` : ''}</div>
       <div class="form" style="margin-top:12px">
         <div class="f wide"><label for="hb-texto">Texto da ficha (opcional)</label><textarea id="hb-texto" data-hbm="texto" placeholder="Cole aqui o texto, se tiver">${h(f.texto)}</textarea></div>
         <div class="f half"><label for="hb-link">Link de onde veio (opcional)</label><input id="hb-link" data-hbm="link" type="url" inputmode="url" value="${h(f.link)}" placeholder="https://…"><span class="hint">O Claude não abre o link; ele vira a referência da fonte.</span></div>
@@ -663,14 +697,35 @@ const pdfjs = () => pdfjsProm || (pdfjsProm = carregaScript(PDFJS + 'pdf.min.js'
   const L = window.pdfjsLib; if (!L) throw new Error('pdfjs');
   L.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js'; return L;
 }).catch(e => { pdfjsProm = null; throw e; }));
-async function textoDoPdf(f, prog){
-  const L = await pdfjs();
+/* "3-5, 8" -> [3,4,5,8] (dentro de 1..n); vazio ou inválido -> todas */
+const paginasDe = (s, n) => {
+  const out = new Set();
+  String(s || '').split(/[,;\s]+/).filter(Boolean).forEach(p => {
+    const m = p.match(/^(\d+)(?:-(\d+))?$/); if (!m) return;
+    let a = +m[1], b = m[2] ? +m[2] : a; if (a > b) [a, b] = [b, a];
+    for (let i = Math.max(1, a); i <= Math.min(n, b) && out.size < 2000; i++) out.add(i);
+  });
+  return out.size ? [...out].sort((x, y) => x - y) : Array.from({length:n}, (_, i) => i + 1);
+};
+async function paginaImg(pg){
+  const v0 = pg.getViewport({scale:1}), vp = pg.getViewport({scale:Math.min(3, 1400 / Math.max(v0.width, v0.height))});
+  const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  await pg.render({canvasContext:ctx, viewport:vp}).promise;
+  const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .88));
+  return b ? new File([b], 'pagina-' + pg.pageNumber + '.jpg', {type:'image/jpeg'}) : null;
+}
+async function textoDoPdf(f, prog, op = {}){
+  const L = await pdfjs(), max = op.max || REF_MAX;
   const doc = await L.getDocument({data:new Uint8Array(await f.arrayBuffer()), isEvalSupported:false}).promise;
-  const pags = [];
+  const lista = paginasDe(op.paginas, doc.numPages), pags = [], imgs = [];
+  const fazImg = op.imgs > 0 && lista.length <= op.imgs;
   let total = 0, cortou = false;
-  for (let i = 1; i <= doc.numPages; i++){
-    prog(i, doc.numPages);
-    const tc = await (await doc.getPage(i)).getTextContent();
+  for (const [k, i] of lista.entries()){
+    prog(k + 1, lista.length);
+    const pg = await doc.getPage(i);
+    if (fazImg){ try { const im = await paginaImg(pg); if (im) imgs.push(im); } catch {} }
+    const tc = await pg.getTextContent();
     let linha = '', y = null; const linhas = [];
     for (const it of tc.items){
       if (typeof it.str !== 'string') continue;
@@ -682,10 +737,10 @@ async function textoDoPdf(f, prog){
     if (linha.trim()) linhas.push(linha);
     const tx = linhas.map(l => l.replace(/\s+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
     if (tx){ pags.push(tx); total += tx.length + 2; }
-    if (total > REF_MAX){ cortou = true; break; }
+    if (total > max){ cortou = true; break; }
   }
-  doc.destroy();
-  return {texto:pags.join('\n\n'), paginas:doc.numPages, cortou};
+  const paginas = doc.numPages; doc.destroy();
+  return {texto:pags.join('\n\n'), paginas, lidas:lista.length, cortou, imgs, muitasPags:op.imgs > 0 && !fazImg};
 }
 const tagsDe = s => Array.from(new Set(String(s || '').split(/[,;\n]/).map(t => t.trim()).filter(Boolean))).slice(0, 20);
 /* dobra acentos e caixa sem mudar o tamanho do texto (os índices servem para recortar o original) */
@@ -929,7 +984,7 @@ document.addEventListener('click', e => {
   if (a === 'tema'){ const k = t.dataset.t, L = S.rev.temas; const i = L.indexOf(k); if (i >= 0) L.splice(i, 1); else L.push(k); render(); return; }
   if (a === 'salvar'){ salvar(); return; }
   if (a === 'voltar'){ S.tela = 'novo'; S.erro = ''; render(); return; }
-  if (a === 'descartar'){ const ed = S.rev && S.rev.id; S.rev = null; S.erro = ''; if (!ed) S.form = formVazio(); S.tela = ed ? 'catalogo' : 'novo'; render(); return; }
+  if (a === 'descartar'){ const ed = S.rev && S.rev.id; S.rev = null; S.erro = ''; if (!ed) S.form = formVazio(); S.pdfAviso = ''; S.tela = ed ? 'catalogo' : 'novo'; render(); return; }
   if (a === 'ver'){ S.aberto = S.aberto === id ? null : id; render(); return; }
   if (a === 'editar'){ editar(id); return; }
   if (a === 'nao'){ S.apagar = null; render(); return; }
@@ -978,6 +1033,7 @@ document.addEventListener('change', e => {
     f.text().then(tx => { R.ed.texto = str(R.ed.texto) ? R.ed.texto.replace(/\s+$/, '') + '\n\n' + tx : tx; if (!str(R.ed.titulo)) R.ed.titulo = f.name.replace(/\.[^.]+$/, ''); R.erro = ''; render(); }, () => { R.erro = 'Não consegui ler o arquivo.'; render(); });
     return;
   }
+  if (el.hasAttribute('data-hb-pdf')){ const f = el.files && el.files[0]; el.value = ''; if (f) formPdf(f); return; }
   if (el.hasAttribute('data-hb-file')){ const fs = Array.from(el.files || []); el.value = ''; addImgs(fs); }
 });
 document.addEventListener('paste', e => {
