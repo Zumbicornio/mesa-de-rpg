@@ -1264,7 +1264,7 @@ function lsGet(k){ try { return localStorage.getItem(k); } catch { return null; 
 function lsSet(k,v){ try { localStorage.setItem(k,v); } catch {} }
 const S = {
   mode:'carregando', isMaster:false, myId:null, user:null,
-  chars:[], reqDocs:{}, estado:{}, rolls:[], rolModo:'', tab:'personagens', charId:null, actionType:'item',
+  chars:[], reqDocs:{}, estado:{}, rolls:[], rolModo:'', rolF:{}, rolLimp:false, tab:'personagens', charId:null, actionType:'item',
   draft:null, names:{}, namesPending:new Set(), notice:'', loaded:false, delArm:null, deferred:false, regras:{}, pop:null, filtro:{status:'',campanha:''}, people:[], registered:false, isOwner:false, mestres:[], donoId:null,
   /* casca da Mesa: aba de cima, "Ver como", pessoas registradas (para a aba Mestres) */
   aba:lsGet('mesa-aba')||'', viewAs:'mestre', pessoas:[], busca:'', achados:[],
@@ -2618,21 +2618,96 @@ function testeD20(o){
   const a=d20(), b=o.modo?d20():null, nat=o.modo==='vant'?Math.max(a,b):o.modo==='desv'?Math.min(a,b):a, bonus=o.bonus||0, total=nat+bonus, cd=o.cd!=null?+o.cd:null;
   return {charId:o.c?o.c.id:null, nome:o.c?o.c.nome:(o.nome||''), rot:o.rot||'', tipo:o.tipo||'', dados:b==null?[a]:[a,b], modo:o.modo||'', nat, bonus, total, cd, ok:cd!=null?total>=cd:null, oculta:!!o.oculta, at:Date.now()};
 }
-function registrarRolagem(r, quieto){ S.rolls.unshift(r); S.rolls=S.rolls.slice(0,60); S.rolModo=''; if (!quieto) render(true); }
-function rolLinha(r){
-  if (!r.dados) return `<div>${h(r.texto||'')}</div>`;
+function registrarRolagem(r, quieto){
+  r.id = rolId(); r.by = S.myId || ''; r.sessao = hojeStr(); r.at = r.at || Date.now();
+  const cx = typeof MAS!=='undefined' && MAS.ctx ? MAS.ctx() : null;
+  if (cx){ r.mid = r.mid || cx.mid; r.sala = r.sala || cx.sala || ''; }
+  S.rolls.unshift(r); S.rolls=S.rolls.slice(0,60); S.rolModo=''; rolGravar(r); if (!quieto) render(true);
+}
+/* ===== histórico compartilhado =====
+   rolagens/<pessoa> {lista:[rolagens, mais nova primeiro, máx. ROL_MAX], at}: cada um grava o seu; mestres limpam todos.
+   Rolagem oculta: na lista pública vai sem números nem local; a completa fica em rolagensOcultas/<pessoa> (só mestres leem). */
+const rolArr = x => Array.isArray(x) ? x : [];
+const ROL_MAX = 150, ROL = {db:null, pub:{}, oc:{}, leu:false, fila:Promise.resolve()};
+const rolId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+const hojeStr = () => { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+const rolPub = r => r.oculta ? {id:r.id, by:r.by, charId:r.charId, nome:r.nome, rot:r.rot, tipo:r.tipo, oculta:true, mid:r.mid||'', sessao:r.sessao, at:r.at} : r;
+const rolLimpo = x => JSON.parse(JSON.stringify(x));
+function rolStart(db){
+  ROL.db = db || null; if (!db) return;
+  const toMap = sn => { const m={}; sn.docs.forEach(x=>{ if (x.exists) m[x.id]=clone(x.data()); }); return m; };
+  db.collection('rolagens').onSnapshot(sn=>{ ROL.pub = toMap(sn); ROL.leu = true; render(true); }, ()=>{});
+  db.collection('rolagensOcultas').onSnapshot(sn=>{ ROL.oc = toMap(sn); render(true); }, ()=>{}); /* jogador não tem permissão: fica vazio */
+}
+function rolGravar(r){
+  if (!ROL.db || !S.myId) return;
+  const me = S.myId;
+  ROL.fila = ROL.fila.catch(()=>{}).then(async ()=>{
+    let atual = ROL.pub[me] ? rolArr(ROL.pub[me].lista) : null;
+    if (!ROL.leu || !atual){ const sn = await ROL.db.doc('rolagens/'+me).get(); atual = sn.exists ? rolArr(sn.data().lista) : []; }
+    const lista = rolLimpo([rolPub(r), ...atual.filter(x=>x.id!==r.id)].slice(0, ROL_MAX));
+    ROL.pub[me] = {lista, at:Date.now()};
+    await ROL.db.doc('rolagens/'+me).set({lista, at:Date.now()});
+    if (r.oculta){ const l2 = rolLimpo([r, ...rolArr(ROL.oc[me] && ROL.oc[me].lista)].slice(0, ROL_MAX)); ROL.oc[me] = {lista:l2}; await ROL.db.doc('rolagensOcultas/'+me).set({lista:l2, at:Date.now()}); }
+  }).catch(err=>toast('Não foi possível guardar a rolagem no histórico ('+(err.code||'erro')+').'));
+}
+function rolFeed(){
+  const m = new Map(), add = r => { if (r && r.id && !m.has(r.id)) m.set(r.id, r); };
+  if (S.isMaster) Object.values(ROL.oc).forEach(x=>rolArr(x && x.lista).forEach(add));
+  S.rolls.forEach(r=>add(r.oculta && !S.isMaster ? rolPub(r) : r));
+  Object.values(ROL.pub).forEach(x=>rolArr(x && x.lista).forEach(add));
+  return [...m.values()].filter(r=>r.id).sort((a,b)=>(b.at||0)-(a.at||0));
+}
+const ROL_TIPOS = [['','Todos os tipos'],['pericia','Perícias'],['atributo','Atributos'],['resistencia','Resistências'],['ataque','Ataques'],['iniciativa','Iniciativa']];
+function rolEscopo(esc, mid){ const hoje = hojeStr(); return r => esc==='tudo' || !mid || (r.mid===mid && (esc==='mas' || r.sessao===hoje)); }
+function rolHist(d){
+  const F = S.rolF, mid = d && d.id || '', esc = mid ? (F.esc || 'sessao') : 'tudo';
+  const base = rolFeed().filter(rolEscopo(esc, mid));
+  const nomes = [...new Set(base.map(r=>r.nome).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  const salas = [...new Set(base.map(r=>r.sala).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt',{numeric:true}));
+  let l = base; if (F.quem) l = l.filter(r=>r.nome===F.quem); if (F.tipo) l = l.filter(r=>r.tipo===F.tipo); if (F.sala) l = l.filter(r=>r.sala===F.sala);
+  const sel = (k, ops, rot, v) => `<select class="btn sm" data-rolf="${k}" aria-label="${rot}">${ops.map(([x,t])=>`<option value="${h(x)}"${(v??F[k]??'')===x?' selected':''}>${h(t)}</option>`).join('')}</select>`;
+  const filtros = [mid ? sel('esc', [['sessao','Esta masmorra, hoje'],['mas','Esta masmorra, todas as sessões'],['tudo','Todas as rolagens']], 'Quais rolagens', esc) : '',
+    sel('quem', [['','Todos os personagens'], ...nomes.map(n=>[n,n])], 'Personagem'), sel('tipo', ROL_TIPOS, 'Tipo'),
+    salas.length ? sel('sala', [['','Todas as salas'], ...salas.map(n=>[n,n])], 'Sala') : ''].join('');
+  const limpar = !S.isMaster ? '' : S.rolLimp
+    ? `<div class="notice"><b>Apagar ${base.length} ${base.length===1?'rolagem':'rolagens'}</b> (${esc==='tudo'?'todo o histórico':esc==='mas'?'todas as sessões desta masmorra':'esta masmorra, hoje'})? Não dá para desfazer.
+        <div class="row" style="gap:6px;margin-top:6px"><button class="btn sm" style="color:var(--red)" data-act="rol-limpar-ok" data-esc="${esc}" data-mid="${h(mid)}">Apagar</button><button class="btn sm" data-act="rol-limpar-nao">Cancelar</button></div></div>`
+    : `<button class="btn sm" data-act="rol-limpar" ${base.length?'':'disabled'}>Limpar histórico</button>`;
+  return `<div class="mas-ficha" data-ficha=""><div class="panel"><h3>Histórico de rolagens</h3>
+    <div class="row" style="gap:6px;margin-bottom:8px">${filtros}</div>
+    ${l.length ? `<div class="rol-lista" aria-live="polite">${l.slice(0,120).map(r=>rolLinha(r, true)).join('')}</div>` : '<div class="small muted">Nenhuma rolagem com estes filtros.</div>'}
+    ${l.length>120 ? `<div class="small muted" style="margin-top:6px">Mostrando as 120 mais recentes de ${l.length}.</div>` : ''}
+    <div class="row" style="justify-content:space-between;margin-top:10px;gap:6px"><span class="small muted">${ROL.db ? (S.isMaster ? 'Rolagens ocultas (🔒) aparecem completas só para os mestres.' : 'Todos da mesa veem estas rolagens.') : 'Na demonstração o histórico fica só nesta aba.'}</span>${limpar}</div></div></div>`;
+}
+async function rolLimpar(esc, mid){
+  const tira = rolEscopo(esc, mid);
+  S.rolls = S.rolls.filter(r=>!tira(r)); S.rolLimp = false;
+  if (ROL.db){
+    try { for (const [col, mapa] of [['rolagens', ROL.pub], ['rolagensOcultas', ROL.oc]]) for (const [uid, doc] of Object.entries(mapa)){
+      const l = rolArr(doc && doc.lista), n = l.filter(r=>!tira(r)); if (n.length===l.length) continue;
+      mapa[uid] = {...doc, lista:n}; await ROL.db.doc(col+'/'+uid).set({lista:rolLimpo(n), at:Date.now()}); }
+    } catch(err){ toast('Não foi possível limpar tudo ('+(err.code||'erro')+').'); render(true); return; }
+  }
+  toast('Histórico limpo.'); render(true);
+}
+function rolLinha(r, hist){
+  const hora = hist && r.at ? (()=>{ const t=new Date(r.at), hj=r.sessao===hojeStr(); return ` <span class="muted small">· ${hj?'':t.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' '}${t.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>`; })() : '';
+  const quem = hist && r.nome ? `<b>${h(r.nome)}</b> · ` : '';
+  if (r.oculta && !r.dados) return `<div>🎲 ${quem}${h(r.rot||'')} <span class="muted">· rolagem oculta</span>${hora}</div>`;
+  if (!r.dados) return `<div>${quem}${h(r.texto||'')}${hora}</div>`;
   const usado = r.dados.length>1 ? r.dados.indexOf(r.nat) : 0;
   const ds = r.dados.map((x,i)=>{ const cl = i!==usado ? 'x' : x===20 ? 'n20' : x===1 ? 'n1' : ''; return cl ? `<span class="${cl}">${x}</span>` : x; }).join(', ');
   const atk = r.tipo==='ataque';
   const tag = r.nat===20 ? ` · <span class="n20">${atk?'CRÍTICO':'20 natural'}</span>` : r.nat===1 ? ` · <span class="n1">${atk?'falha automática':'1 natural'}</span>` : '';
   const cd = r.cd!=null ? ` vs CD ${r.cd} ${r.ok?'<span class="n20">✅ sucesso</span>':'<span class="n1">❌ falha</span>'}` : '';
-  return `<div><b>${h(r.rot)}</b> <span class="muted">· d20${r.modo?` (${r.modo==='vant'?'vantagem':'desvantagem'})`:''} [${ds}] ${sg(r.bonus)} =</span> <span class="t">${r.total}</span>${cd}${tag}${r.extra?` <span class="muted">→</span> ${h(r.extra)}`:''}${r.local?` <span class="muted small">· ${h(r.local)}</span>`:''}</div>`;
+  return `<div>${r.oculta?'🔒 ':''}${quem}<b>${h(r.rot)}</b> <span class="muted">· d20${r.modo?` (${r.modo==='vant'?'vantagem':'desvantagem'})`:''} [${ds}] ${sg(r.bonus)} =</span> <span class="t">${r.total}</span>${cd}${tag}${r.extra?` <span class="muted">→</span> ${h(r.extra)}`:''}${r.local?` <span class="muted small">· ${h(r.local)}</span>`:''}${hora}</div>`;
 }
 function rolBox(c){
-  const rs = S.rolls.filter(r=>r.charId===c.id).slice(0,5), m = S.rolModo||'';
+  const rs = rolFeed().filter(r=>r.charId===c.id).slice(0,5), m = S.rolModo||'';
   return `<div class="panel"><h3>Rolagens</h3><div class="rol-modo" role="group" aria-label="Próxima rolagem"><span class="lbl">Próxima rolagem:</span>${[['','Normal'],['vant','Vantagem'],['desv','Desvantagem']].map(([k,l])=>`<button class="btn sm${m===k?' pri':''}" data-act="rol-modo" data-m="${k}" aria-pressed="${m===k}">${l}</button>`).join('')}</div>
     ${rs.length ? `<div class="rol-lista" aria-live="polite">${rs.map(rolLinha).join('')}</div>` : `<div class="small muted">Toque no bônus sublinhado de uma perícia, atributo, resistência ou da iniciativa, ou em Rolar nos ataques.</div>`}
-    <div class="small muted" style="margin-top:6px">Vantagem e desvantagem valem só para a próxima rolagem (as da própria ficha entram sozinhas). Por enquanto as rolagens aparecem só neste aparelho.</div></div>`;
+    <div class="small muted" style="margin-top:6px">Vantagem e desvantagem valem só para a próxima rolagem (as da própria ficha entram sozinhas). ${ROL.db ? 'Toda a mesa vê as rolagens no histórico da masmorra.' : 'Na demonstração as rolagens ficam só nesta aba.'}</div></div>`;
 }
 /* perícia (per:chave), atributo (atr:FOR), resistência (res:FOR) e iniciativa (ini) */
 function rolarFicha(c, k, op){
@@ -2644,7 +2719,7 @@ function rolarFicha(c, k, op){
   else if (t==='ini') o={rot:'Iniciativa', tipo:'iniciativa', bonus:d.init, modo:modoJunto(S.rolModo, d.initVant?'vant':'')};
   else return null;
   const r = testeD20({c, ...o, cd:op.cd, oculta:op.oculta});
-  if (op.local) r.local = op.local;
+  if (op.local) r.local = op.local; if (op.sala) r.sala = op.sala;
   registrarRolagem(r, op.quieto); return r;
 }
 function doAttack(c, id, forma){
@@ -3187,10 +3262,14 @@ document.addEventListener('click', async e=>{
   else if (a==='atk'){ const c=S.chars.find(x=>x.id===S.charId); if(c) doAttack(c,t.dataset.id,t.dataset.modo||''); }
   else if (a==='rol'){ const c=S.chars.find(x=>x.id===S.charId); if(c) rolarFicha(c,t.dataset.k); }
   else if (a==='rol-modo'){ S.rolModo=t.dataset.m||''; render(true); }
+  else if (a==='rol-limpar'){ S.rolLimp=true; render(true); }
+  else if (a==='rol-limpar-nao'){ S.rolLimp=false; render(true); }
+  else if (a==='rol-limpar-ok'){ if (S.isMaster) rolLimpar(t.dataset.esc, t.dataset.mid||''); }
   else if (a==='approve-all'){ t.disabled=true; let ok=0; for (const i of pendingList()){ if(await approve(i.owner,i.id)) ok++; } toast(`${ok} solicitação(ões) aprovada(s).`); t.disabled=false; }
 });
 document.addEventListener('change', async e=>{
   const el=e.target;
+  if (el.dataset && el.dataset.rolf){ S.rolF = {...S.rolF, [el.dataset.rolf]:el.value}; if (el.dataset.rolf==='esc') S.rolF.sala=''; S.rolLimp=false; render(true); return; }
   if (el.matches('[data-sub-sel]')){ const i=el.form&&el.form.querySelector('[data-sub-outra]'); if(i){ i.hidden=el.value!=='__outra'; i.required=!i.hidden; if(!i.hidden) i.focus(); } return; }
   if (el.matches('input[type=file][data-img]')){
     const file=el.files&&el.files[0]; el.value=''; if(!file) return;
@@ -3293,7 +3372,7 @@ const MESA_API = {
   passiva: id => { const c=S.chars.find(x=>x.id===id); return c ? derive(c).passiva : null; },
   mudarPv: (id, modo, n) => { const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, modo, n); },
   abrirFicha: id => abrirFicha(id), toast: m => toast(m), fichas: () => S.chars,
-  fichaMini: (aba, d, sel) => fichaMini(aba, d, sel),
+  fichaMini: (aba, d, sel) => fichaMini(aba, d, sel), rolHist: d => rolHist(d),
   notasMas: d => { const minhas = S.chars.filter(c=>c.ownerId===S.myId); if (!d || !d.id || !minhas.length) return '';
     return `<div class="panel"><h3>Minhas anotações</h3>${minhas.map(c=>notaMasCampo(c, d.id, d.nome, minhas.length>1 ? 'De '+h(c.nome) : 'De '+h(c.nome)+' · fica guardada na ficha')).join('')}</div>`; },
   abaAv: () => S.aba==='aventuras', abaHb: () => S.aba==='homebrew', abaEv: () => S.aba==='eventos', abaMundo: () => S.aba==='mundo', abaMagias: () => S.aba==='magias', magias: () => SPELL_DB,
@@ -5242,7 +5321,7 @@ function testar(d, k, tp){
   if (!cfg) return;
   const [chave, cd, rot] = cfg, local = e.lugar+' · '+rot+': '+e.nome;
   T.tipo = tp; T.cd = cd; T.dano = null;
-  T.res = quem.map(c=>{ const r = M.teste(c.id, chave, {cd, local, quieto:true}); return r && {id:c.id, nome:c.nome, total:r.total, nat:r.nat, dados:r.dados, bonus:r.bonus, ok:r.ok}; }).filter(Boolean);
+  T.res = quem.map(c=>{ const r = M.teste(c.id, chave, {cd, local, quieto:true, oculta:!!T.oculta, sala:e.lugar}); return r && {id:c.id, nome:c.nome, total:r.total, nat:r.nat, dados:r.dados, bonus:r.bonus, ok:r.ok}; }).filter(Boolean);
   const n = T.res.filter(x=>x.ok).length;
   T.grupo = T.alvo==='grupo' ? n*2 >= T.res.length : null;
   const passou = T.alvo==='grupo' ? T.grupo : n>0;
@@ -5290,7 +5369,8 @@ function testeCtl(d, k){
     const dn = T.dano ? '<div>Dano: '+h(T.dano.expr)+' ['+T.dano.dados.join(', ')+'] = <b>'+T.dano.total+'</b> '+h(T.dano.tipo)+(T.dano.metade?' (sucesso: metade)':' (sucesso: nenhum)')+(T.res.some(x=>x.n>0 && !x.aplicado) ? ' <button class="btn sm pri" data-act="tst-dano" data-k="'+k+'" data-id="">Aplicar em todos</button>' : '')+'</div>' : '';
     res = '<div class="rol-lista" aria-live="polite" style="margin-top:6px"><div class="small muted">'+nome+' CD '+T.cd+'</div>'+lin+dn+'<div>'+resumo+'</div></div>';
   }
-  return '<div class="tst"><div class="row" style="gap:6px;align-items:center">'+st+alvo+'</div>'+passiva+'<div class="row" style="gap:6px">'+bts.join('')+'</div>'+res+'</div>';
+  const oc = '<label class="small row" style="gap:4px;align-items:center"><input type="checkbox" data-act-change="tst-oculta" data-k="'+k+'"'+(T.oculta?' checked':'')+'> Rolagem oculta</label>';
+  return '<div class="tst"><div class="row" style="gap:6px;align-items:center">'+st+alvo+oc+'</div>'+passiva+'<div class="row" style="gap:6px">'+bts.join('')+'</div>'+res+'</div>';
 }
 function roomView(d, i, edit, parte){
   const s = d.salas[i], r = d.mapa.rooms[i], W_ = palavras(d);
@@ -5607,12 +5687,13 @@ function andaresHtml(d){
    Mestre: Sala · Eventos, só quando a sala aberta tem encontro, armadilha ou perigo. */
 function ladoMesa(d, edit){
   const W_ = palavras(d), naSala = S.sel!=null && salaVisivel(d, S.sel);
-  const abas = edit ? (naSala && temEventos(d, S.sel) ? [['sala', W_.S+' '+(S.sel+1)], ['eventos', 'Eventos']] : [])
-    : [['sala', naSala ? W_.S+' '+(S.sel+1) : 'Visão geral'], ['ficha', 'Ficha'], ['ataques', 'Ataques e magias'], ['pericias', 'Talentos e perícias'], ['notas', 'Anotações']];
+  const abas = edit ? [['sala', naSala ? W_.S+' '+(S.sel+1) : 'Visão geral'], ...(naSala && temEventos(d, S.sel) ? [['eventos', 'Eventos']] : []), ...(d.id ? [['rolagens', 'Rolagens']] : [])]
+    : [['sala', naSala ? W_.S+' '+(S.sel+1) : 'Visão geral'], ['ficha', 'Ficha'], ['ataques', 'Ataques e magias'], ['pericias', 'Talentos e perícias'], ['rolagens', 'Rolagens'], ['notas', 'Anotações']];
   let am = edit ? S.miniM : S.mini; if (!abas.some(x=>x[0]===am)) am = 'sala';
-  const bar = abas.length ? `<div class="mini-abas" role="tablist" aria-label="Painéis ao lado do mapa">${abas.map(([k, l])=>`<button class="btn sm${k===am?' pri':''}" role="tab" aria-selected="${k===am}" data-act="mini-aba" data-k="${k}">${h(l)}</button>`).join('')}</div>` : '';
+  const bar = abas.length>1 ? `<div class="mini-abas" role="tablist" aria-label="Painéis ao lado do mapa">${abas.map(([k, l])=>`<button class="btn sm${k===am?' pri':''}" role="tab" aria-selected="${k===am}" data-act="mini-aba" data-k="${k}">${h(l)}</button>`).join('')}</div>` : '';
   let corpo;
-  if (am==='sala' || am==='eventos') corpo = naSala ? roomView(d, S.sel, edit, abas.length && edit ? am : undefined) : overview(d, edit);
+  if (am==='sala' || am==='eventos') corpo = naSala ? roomView(d, S.sel, edit, edit && abas.some(x=>x[0]==='eventos') ? am : undefined) : overview(d, edit);
+  else if (am==='rolagens') corpo = M.rolHist(d);
   else corpo = M.fichaMini(am, d, S.miniFicha);
   return bar + corpo;
 }
@@ -5803,7 +5884,8 @@ document.addEventListener('change', e=>{
   const t = e.target; if (!M.ativo() && !(M.abaEv() && t.dataset.imgMon)) return; if (t.closest && t.closest('.mas-ficha')) return;
   if (t.dataset.imgMon){ const f = t.files && t.files[0]; const en = t.dataset.imgMon; t.value = ''; imgDoArquivo(en, f); return; }
   if (t.dataset.tok){ TOK.mudou(t, mapaAtual()); return; }
-  if (t.dataset.actChange==='tst-alvo'){ const k = t.dataset.k; (S.tst[k] = S.tst[k] || {}).alvo = t.value; return; }
+  if (t.dataset.actChange==='tst-alvo'){ const k = t.dataset.k; (S.tst[k] = S.tst[k] || {alvo:'cada'}).alvo = t.value; return; }
+  if (t.dataset.actChange==='tst-oculta'){ const k = t.dataset.k; (S.tst[k] = S.tst[k] || {alvo:'cada'}).oculta = t.checked; return; }
   if (t.dataset.actChange==='grupo-incluir' && S.cur){ if (!t.value) return; const ex = S.cur.params.extras = S.cur.params.extras||[]; if (!ex.includes(t.value)) ex.push(t.value);
     S.dirty = true; render(); M.toast(S.cur.publicada ? 'Incluído. Salve para os jogadores verem.' : 'Incluído no grupo desta masmorra.'); return; }
   if (t.dataset.actChange==='grupo' && S.cur){ S.cur.params.campanha = t.value; S.dirty = true; render(); return; }
@@ -5967,7 +6049,9 @@ const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
   tamanho: en => { const t = tokTipo(en); return /imens|colossal|gargantuan/i.test(t) ? 4 : /enorme|huge/i.test(t) ? 3 : /grande|large/i.test(t) ? 2 : 1; },
   pv: en => tokPv(en), temFicha: en => !!MON_BY_EN[en], ico: en => icoDe(en)
 }) : {start(){}, papel(){}, desenhar(){}, ligar(){}, selecao:()=>'', controles:()=>'', botaoEnc:()=>'', acao(){}, mudou(){}, engoliu:()=>false, limparSel:()=>false, alvo:()=>null};
-return {view, depois, start, papel, reset, autores, av, hb, tok:TOK, itens:ITENS, pop: () => S.pop ? '<div class="mas">'+popView()+'</div>' : ''};
+const ctx = () => { if (!M.ativo()) return null; const d = mapaAtual(); if (!d || !d.id) return null; const g = d.grupoEm;
+  return {mid:d.id, sala: g && (g.andar||0)===(d.andar||0) && d.salas[g.sala] ? palavras(d).S+' '+(g.sala+1) : ''}; };
+return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, itens:ITENS, pop: () => S.pop ? '<div class="mas">'+popView()+'</div>' : ''};
 })(MESA_API);
 
 /* aba Aventuras (gerador de aventuras; só mestres). Código no arquivo mesa-aventuras.js. */
@@ -6329,6 +6413,7 @@ async function init(){
     S.notice='<b>Modo demonstração.</b> O banco compartilhado não está disponível nesta visualização, então os dados ficam só nesta aba. Use "Ver como" para testar o fluxo de jogador e mestre.';
     store=makeLocalStore();
   }
+  rolStart(S.mode==='db' ? db : null);
   MAS.start(S.mode==='db' ? db : null);
   AV.start(S.mode==='db' ? db : null);
   HB.start(S.mode==='db' ? db : null);
