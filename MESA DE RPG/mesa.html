@@ -108,6 +108,7 @@ textarea{min-height:70px;resize:vertical}
 .ab .m .rbtn{border-bottom-width:2px}.stat .v .rbtn{border-bottom-width:2px}
 .rol-modo{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:8px}.rol-modo .lbl{font-size:12px;color:var(--muted);margin-right:2px}
 .rol-lista{display:flex;flex-direction:column}.rol-lista>div{padding:5px 0;border-top:1px solid var(--line);font-size:13px}.rol-lista .t{font-weight:700;font-size:15px}
+.tst{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}.tst-pass{font-size:13px;background:rgba(224,181,85,.1);border:1px solid rgba(224,181,85,.35);border-radius:var(--r);padding:6px 8px}
 .rol-lista .n20{color:var(--green);font-weight:700}.rol-lista .n1{color:var(--red);font-weight:700}.rol-lista .x{color:var(--muted);text-decoration:line-through}
 .mas-ficha{display:flex;flex-direction:column;gap:12px}.mas-ficha .stats{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:0}.mas-ficha .stat{padding:6px 2px}.mas-ficha .stat .v{font-size:17px}.mas-ficha .stat .l{font-size:10px}.mas-ficha .abil{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.mas-ficha .ab{padding:6px 10px;min-width:0}.mas-ficha .ab .m{font-size:18px}.mas-ficha .ab .s{font-size:11px}
 .list{display:grid;gap:2px}
@@ -2617,7 +2618,7 @@ function testeD20(o){
   const a=d20(), b=o.modo?d20():null, nat=o.modo==='vant'?Math.max(a,b):o.modo==='desv'?Math.min(a,b):a, bonus=o.bonus||0, total=nat+bonus, cd=o.cd!=null?+o.cd:null;
   return {charId:o.c?o.c.id:null, nome:o.c?o.c.nome:(o.nome||''), rot:o.rot||'', tipo:o.tipo||'', dados:b==null?[a]:[a,b], modo:o.modo||'', nat, bonus, total, cd, ok:cd!=null?total>=cd:null, oculta:!!o.oculta, at:Date.now()};
 }
-function registrarRolagem(r){ S.rolls.unshift(r); S.rolls=S.rolls.slice(0,60); S.rolModo=''; render(true); }
+function registrarRolagem(r, quieto){ S.rolls.unshift(r); S.rolls=S.rolls.slice(0,60); S.rolModo=''; if (!quieto) render(true); }
 function rolLinha(r){
   if (!r.dados) return `<div>${h(r.texto||'')}</div>`;
   const usado = r.dados.length>1 ? r.dados.indexOf(r.nat) : 0;
@@ -2625,7 +2626,7 @@ function rolLinha(r){
   const atk = r.tipo==='ataque';
   const tag = r.nat===20 ? ` · <span class="n20">${atk?'CRÍTICO':'20 natural'}</span>` : r.nat===1 ? ` · <span class="n1">${atk?'falha automática':'1 natural'}</span>` : '';
   const cd = r.cd!=null ? ` vs CD ${r.cd} ${r.ok?'<span class="n20">✅ sucesso</span>':'<span class="n1">❌ falha</span>'}` : '';
-  return `<div><b>${h(r.rot)}</b> <span class="muted">· d20${r.modo?` (${r.modo==='vant'?'vantagem':'desvantagem'})`:''} [${ds}] ${sg(r.bonus)} =</span> <span class="t">${r.total}</span>${cd}${tag}${r.extra?` <span class="muted">→</span> ${h(r.extra)}`:''}</div>`;
+  return `<div><b>${h(r.rot)}</b> <span class="muted">· d20${r.modo?` (${r.modo==='vant'?'vantagem':'desvantagem'})`:''} [${ds}] ${sg(r.bonus)} =</span> <span class="t">${r.total}</span>${cd}${tag}${r.extra?` <span class="muted">→</span> ${h(r.extra)}`:''}${r.local?` <span class="muted small">· ${h(r.local)}</span>`:''}</div>`;
 }
 function rolBox(c){
   const rs = S.rolls.filter(r=>r.charId===c.id).slice(0,5), m = S.rolModo||'';
@@ -2634,14 +2635,17 @@ function rolBox(c){
     <div class="small muted" style="margin-top:6px">Vantagem e desvantagem valem só para a próxima rolagem (as da própria ficha entram sozinhas). Por enquanto as rolagens aparecem só neste aparelho.</div></div>`;
 }
 /* perícia (per:chave), atributo (atr:FOR), resistência (res:FOR) e iniciativa (ini) */
-function rolarFicha(c, k){
+function rolarFicha(c, k, op){
+  op = op || {};
   const d=derive(c), [t,x]=String(k).split(':'); let o;
   if (t==='per'){ const s=d.skills.find(y=>y.k===x); if (!s) return; o={rot:s.n, tipo:'pericia', bonus:s.v, modo:modoJunto(S.rolModo, s.vant?'vant':'', s.desv?'desv':'')}; }
   else if (t==='atr' && AB.includes(x)) o={rot:'Teste de '+AB_NOME[x], tipo:'atributo', bonus:d.m[x]+(d.ief.teste||0), modo:S.rolModo};
   else if (t==='res' && AB.includes(x)){ const s=d.saves.find(y=>y.a===x); o={rot:'Resistência de '+AB_NOME[x], tipo:'resistencia', bonus:s.v, modo:S.rolModo}; }
   else if (t==='ini') o={rot:'Iniciativa', tipo:'iniciativa', bonus:d.init, modo:modoJunto(S.rolModo, d.initVant?'vant':'')};
-  else return;
-  registrarRolagem(testeD20({c, ...o}));
+  else return null;
+  const r = testeD20({c, ...o, cd:op.cd, oculta:op.oculta});
+  if (op.local) r.local = op.local;
+  registrarRolagem(r, op.quieto); return r;
 }
 function doAttack(c, id, forma){
   const d=derive(c);
@@ -3285,6 +3289,8 @@ const MESA_API = {
   ativo: () => S.aba==='masmorras' || S.aba==='masmorra',
   grupo: (camp, extras) => grupoFichas(camp||'', extras||[]), campanhas: () => campaigns(elegiveis()),
   candidatos: (camp, extras) => candidatosGrupo(camp||'', extras||[]),
+  teste: (id, k, o) => { const c=S.chars.find(x=>x.id===id); return c ? rolarFicha(c, k, o) : null; },
+  passiva: id => { const c=S.chars.find(x=>x.id===id); return c ? derive(c).passiva : null; },
   mudarPv: (id, modo, n) => { const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, modo, n); },
   abrirFicha: id => abrirFicha(id), toast: m => toast(m), fichas: () => S.chars,
   fichaMini: (aba, d, sel) => fichaMini(aba, d, sel),
@@ -4643,7 +4649,7 @@ function genDungeon(params){
 const S = {
   mode:'local', isOwner:true, viewAs:'mestre', tab:'gerar', myId:null,
   params:{tema:'cripta', tamanho:'media', nivel:3, jogadores:4, ritmo:'padrao', itens:'normal', andares:1, semente:'', nome:''}, andarDe:{},
-  cur:null, sel:null, mini:(()=>{ try { return localStorage.getItem('mesa-mini')||'sala'; } catch { return 'sala'; } })(), miniM:'sala', miniFicha:'', dirty:false, genArm:false, zoom:false, foco:0, focoCentrar:false,
+  cur:null, sel:null, tst:{}, mini:(()=>{ try { return localStorage.getItem('mesa-mini')||'sala'; } catch { return 'sala'; } })(), miniM:'sala', miniFicha:'', dirty:false, genArm:false, zoom:false, foco:0, focoCentrar:false,
   lista:{}, publicas:{}, openPub:null, notice:'', saving:false, delArm:null, loaded:false,
   monTxt:{}, pop:null, popEdit:false, popResetArm:false, imgs:{}, assets:null, dbMode:false, imgZoom:false, imgBusy:false, imgMsg:'', imgDelArm:false,
   mestres:[], pessoas:[], nomes:{}, busca:'', achados:[], userApi:null
@@ -4663,6 +4669,7 @@ function playerCopy(d){
     a.salas = a.salas.map((s,i)=>{
       const sec = (a.mapa.secretas||[]).some(x=>x.sala===i);
       if ((fog || sec) && s.revelada!==true) return {tipo:'', nome:'', desc:'', sentido:'', revelada:false};
+      if (s.armadilha && s.armadilha.achada) s.armAchada = {nome:s.armadilha.nome, gatilho:s.armadilha.gatilho, desarmada:!!s.armadilha.desarmada};
       delete s.notas; delete s.armadilha; delete s.perigo; delete s.misterio; delete s.pista;
       if (s.tipo==='descida' || s.tipo==='subida') s.escada = s.tipo; /* a escada continua desenhada e com os botões de andar */
       if (s.tipo!=='entrada') s.tipo=''; /* o tipo da sala só aparece na Entrada */
@@ -5147,24 +5154,24 @@ function legenda(d, edit){
 /* armadilhas nos corredores/trilhas: todas (visão geral) ou só as que encostam na sala i */
 function armCorrHtml(d, i){
   const W_ = palavras(d), ab = TEMAS[d.params.tema] && TEMAS[d.params.tema].aberto;
-  const lista = (d.armCorr||[]).filter(a=>i==null || a.salas.includes(i+1)); if (!lista.length) return '';
+  const lista = (d.armCorr||[]).map((a,ix)=>({...a, ix})).filter(a=>i==null || a.salas.includes(i+1)); if (!lista.length) return '';
   const lig = s => s.length===1 ? `saindo da ${W_.s} ${s[0]}` : `entre as ${W_.p} ${s.slice(0,-1).join(', ')} e ${s[s.length-1]}`;
   const tit = lista.length>1 ? (ab ? 'Armadilhas nas trilhas' : 'Armadilhas nos corredores') : (ab ? 'Armadilha na trilha' : 'Armadilha no corredor');
   return `<div class="panel"><h3>${tit}</h3>
     ${lista.map(a=>`<div style="margin-top:8px"><b>${h(a.nome)}</b> <span class="muted small">· ${W_.c} ${lig(a.salas)}</span>
       <dl class="kv" style="margin-top:6px"><dt>Gatilho</dt><dd>${h(a.gatilho)}</dd><dt>Perceber</dt><dd>Sabedoria (Percepção) CD ${a.det}</dd><dt>Desarmar</dt><dd>${a.desarmar ? h(a.desarmar)+' (CD '+a.det+')' : (ab?'Sabedoria (Sobrevivência) ou Destreza (Prestidigitação)':'Destreza (Prestidigitação) com Ferramentas de Ladrão')+' CD '+a.det}</dd></dl>
-      <p style="margin:6px 0 0">${h(a.efeito)}</p></div>`).join('')}
+      <p style="margin:6px 0 0">${h(a.efeito)}</p>${testeCtl(d, 'c'+a.ix)}</div>`).join('')}
     <p class="muted small" style="margin:8px 0 0">Os jogadores não veem este quadro nem o ▲ no mapa.</p></div>`;
 }
 /* perigos nos corredores/trilhas: todos (visão geral) ou só os que encostam na sala i */
 const perDl = p => `<dl class="kv" style="margin-top:6px">${p.desc ? `<dt>Como é</dt><dd>${h(p.desc)}</dd>` : ''}<dt>Perceber</dt><dd>Sabedoria (Percepção) CD ${p.det}</dd>${p.lidar ? `<dt>Como lidar</dt><dd>${h(p.lidar)}</dd>` : ''}</dl><p style="margin:6px 0 0">${h(p.efeito)}</p>`;
 function perCorrHtml(d, i){
   const W_ = palavras(d), ab = TEMAS[d.params.tema] && TEMAS[d.params.tema].aberto;
-  const lista = (d.perCorr||[]).filter(a=>i==null || a.salas.includes(i+1)); if (!lista.length) return '';
+  const lista = (d.perCorr||[]).map((a,ix)=>({...a, ix})).filter(a=>i==null || a.salas.includes(i+1)); if (!lista.length) return '';
   const lig = s => s.length===1 ? `saindo da ${W_.s} ${s[0]}` : `entre as ${W_.p} ${s.slice(0,-1).join(', ')} e ${s[s.length-1]}`;
   const tit = lista.length>1 ? (ab ? 'Perigos nas trilhas' : 'Perigos nos corredores') : (ab ? 'Perigo na trilha' : 'Perigo no corredor');
   return `<div class="panel"><h3>${tit}</h3>
-    ${lista.map(a=>`<div style="margin-top:8px"><b>${h(a.nome)}</b> <span class="muted small">· ${W_.c} ${lig(a.salas)}</span>${perDl(a)}</div>`).join('')}
+    ${lista.map(a=>`<div style="margin-top:8px"><b>${h(a.nome)}</b> <span class="muted small">· ${W_.c} ${lig(a.salas)}</span>${perDl(a)}${testeCtl(d, 'q'+a.ix)}</div>`).join('')}
     <p class="muted small" style="margin:8px 0 0">Os jogadores não veem este quadro nem o ◆ no mapa.</p></div>`;
 }
 /* campo aberto: vegetação ou rochas em volta, clareiras e trilhas, sem paredes nem portas */
@@ -5205,6 +5212,86 @@ function encHtml(e, extra, jog){
     <p class="small muted num" style="margin:8px 0 0">Total ${fmt(e.xp)} XP · orçamento ${fmt(e.orcamento)} XP</p>
     ${e.comport?`<p style="margin:8px 0 0">${h(e.comport)}</p>`:''}</div>`;
 }
+/* ===== testes do mestre nos elementos da masmorra (armadilha, perigo, porta secreta) =====
+   chave: a<sala> armadilha da sala, c<n> armadilha de corredor, p<sala> perigo da sala, q<n> perigo de corredor, s<sala> porta secreta.
+   Encontrada/desarmada fica gravado no próprio elemento (achada, desarmada; porta: sala.portaAchada). */
+const AB_PT = {'Força':'FOR','Destreza':'DES','Constituição':'CON','Inteligência':'INT','Sabedoria':'SAB','Carisma':'CAR'};
+function svDe(txt){
+  const m = /(Força|Destreza|Constituição|Inteligência|Sabedoria|Carisma) CD (\d+)/.exec(txt||''); if (!m) return null;
+  const dn = /(\d+d\d+) de dano (\S+?)[.,;\s]/.exec((txt||'')+' ');
+  return {ab:AB_PT[m[1]], nome:m[1], cd:+m[2], dano:dn?dn[1]:'', tipo:dn?dn[2]:'', metade:/sucesso, metade/i.test(txt||'')};
+}
+function desSk(txt){ const t = txt||''; return /Atletismo/.test(t) ? 'atletismo' : /Arcanismo/.test(t) ? 'arcanismo' : /Sobreviv/.test(t) ? 'sobrevivencia' : /Investiga/.test(t) ? 'investigacao' : 'prestidigitacao'; }
+function elem(d, k){
+  const t = k[0], n = +k.slice(1), sl = d.salas[n];
+  const de = (o, trap, lugar) => o && {o, flag:'achada', nome:o.nome, det:+o.det, ef:o.efeito, sv:svDe(o.efeito), trap, des:desSk(o.desarmar), lugar};
+  if (t==='a') return de(sl && sl.armadilha, true, palavras(d).S+' '+(n+1));
+  if (t==='c') return de((d.armCorr||[])[n], true, (W=>W.c[0].toUpperCase()+W.c.slice(1))(palavras(d)));
+  if (t==='p') return de(sl && sl.perigo, false, 'Sala '+(n+1));
+  if (t==='q') return de((d.perCorr||[])[n], false, (W=>W.c[0].toUpperCase()+W.c.slice(1))(palavras(d)));
+  if (t==='s' && sl) return {o:sl, flag:'portaAchada', nome:'Porta secreta', det:TDC.det[tierOf(paramsAndar(d).nivel)-1], lugar:'Sala '+(n+1)};
+  return null;
+}
+const grupoTst = d => M.grupo((d.params&&d.params.campanha)||'', (d.params&&d.params.extras)||[]).filter(c=>!c.segredo);
+function testar(d, k, tp){
+  const e = elem(d, k); if (!e) return;
+  const T = S.tst[k] = S.tst[k] || {alvo:'cada'}, g = grupoTst(d);
+  const quem = T.alvo==='cada' || T.alvo==='grupo' ? g : g.filter(c=>c.id===T.alvo);
+  if (!quem.length){ M.toast('Ponha personagens no grupo desta masmorra para rolar.'); return; }
+  const cfg = {per:['per:percepcao', e.det, 'Procurar'], inv:['per:investigacao', e.det, 'Investigar'], des:['per:'+(e.des||'prestidigitacao'), e.det, 'Desarmar'], sv:e.sv ? ['res:'+e.sv.ab, e.sv.cd, 'Resistência'] : null}[tp];
+  if (!cfg) return;
+  const [chave, cd, rot] = cfg, local = e.lugar+' · '+rot+': '+e.nome;
+  T.tipo = tp; T.cd = cd; T.dano = null;
+  T.res = quem.map(c=>{ const r = M.teste(c.id, chave, {cd, local, quieto:true}); return r && {id:c.id, nome:c.nome, total:r.total, nat:r.nat, dados:r.dados, bonus:r.bonus, ok:r.ok}; }).filter(Boolean);
+  const n = T.res.filter(x=>x.ok).length;
+  T.grupo = T.alvo==='grupo' ? n*2 >= T.res.length : null;
+  const passou = T.alvo==='grupo' ? T.grupo : n>0;
+  if (tp==='sv' && e.sv.dano){ const r = rollExpr(e.sv.dano); T.dano = {expr:e.sv.dano, total:r.total, dados:r.dados, tipo:e.sv.tipo, metade:e.sv.metade};
+    T.res.forEach(x=>{ x.n = x.ok ? (e.sv.metade ? Math.floor(r.total/2) : 0) : r.total; }); }
+  let mudou = false;
+  if ((tp==='per' || tp==='inv') && passou && !e.o[e.flag]){ e.o[e.flag] = true; mudou = true; }
+  if (tp==='des' && passou && !e.o.desarmada){ e.o.desarmada = true; e.o.achada = true; mudou = true; }
+  if (mudou) mudouVisao(); else render();
+}
+function danoTeste(k, id){
+  const T = S.tst[k]; if (!T || !T.res) return;
+  T.res.filter(x=>(!id || x.id===id) && x.n>0 && !x.aplicado).forEach(x=>{ M.mudarPv(x.id, 'dano', x.n); x.aplicado = true; });
+  render();
+}
+function testeCtl(d, k){
+  const e = elem(d, k); if (!e) return '';
+  const g = grupoTst(d);
+  if (!g.length) return '<p class="muted small" style="margin:8px 0 0">Para rolar testes daqui, ponha personagens no grupo desta masmorra.</p>';
+  const T = S.tst[k] || {alvo:'cada'}, achada = !!e.o[e.flag], desarm = !!e.o.desarmada;
+  const pass = achada ? [] : g.map(c=>({c, p:M.passiva(c.id)})).filter(x=>x.p!=null && x.p>=e.det);
+  const passiva = achada ? '' : pass.length
+    ? '<div class="tst-pass">👁 <b>'+pass.map(x=>h(x.c.nome)+' ('+x.p+')').join(', ')+'</b> '+(pass.length>1?'notam':'nota')+' algo pela Percepção passiva (CD '+e.det+'). Só você vê este aviso.</div>'
+    : '<div class="small muted">Ninguém do grupo nota pela Percepção passiva (CD '+e.det+').</div>';
+  const st = desarm ? '<span class="badge">Desarmada</span>' : achada ? '<span class="badge gold">Encontrada</span>' : '<span class="badge">Escondida</span>';
+  const alvo = '<select class="btn sm" data-act-change="tst-alvo" data-k="'+k+'" aria-label="Quem rola">'
+    + [['cada','Todos (cada um por si)'],['grupo','Teste em grupo (metade passa)'], ...g.map(c=>[c.id, c.nome])].map(([v,l])=>'<option value="'+h(v)+'"'+(T.alvo===v?' selected':'')+'>'+h(l)+'</option>').join('') + '</select>';
+  const bts = [];
+  if (!achada){ bts.push('<button class="btn sm pri" data-act="tst" data-k="'+k+'" data-t="per">Procurar (Percepção)</button>'); bts.push('<button class="btn sm" data-act="tst" data-k="'+k+'" data-t="inv">Investigação</button>'); }
+  if (e.trap && achada && !desarm) bts.push('<button class="btn sm pri" data-act="tst" data-k="'+k+'" data-t="des">Desarmar</button>');
+  if (e.sv && !desarm) bts.push('<button class="btn sm" data-act="tst" data-k="'+k+'" data-t="sv">Teste de resistência ('+e.sv.nome+' CD '+e.sv.cd+')</button>');
+  if (achada && !desarm) bts.push('<button class="btn sm" data-act="tst-esconder" data-k="'+k+'" title="Marcar como não encontrada">Esconder de novo</button>');
+  let res = '';
+  if (T.res && T.res.length){
+    const nome = {per:'Percepção', inv:'Investigação', des:'Desarmar', sv:'Resistência'}[T.tipo];
+    const lin = T.res.map(x=>{
+      const nat = x.nat===20 ? ' <span class="n20">20 natural</span>' : x.nat===1 ? ' <span class="n1">1 natural</span>' : '';
+      const dano = x.n!=null ? (x.n>0 ? ' · '+x.n+' de dano '+(x.aplicado ? '<span class="muted">(aplicado)</span>' : '<button class="btn sm" data-act="tst-dano" data-k="'+k+'" data-id="'+h(x.id)+'">Aplicar</button>') : ' · sem dano') : '';
+      const dispara = T.tipo==='des' && !x.ok && x.total <= T.cd-5 ? ' · <b class="n1">falhou por 5 ou mais: a armadilha dispara</b>' : '';
+      return '<div><b>'+h(x.nome)+'</b> <span class="muted">· d20 ['+x.dados.join(', ')+'] '+(x.bonus<0?'−'+(-x.bonus):'+'+x.bonus)+' =</span> <span class="t">'+x.total+'</span> '+(x.ok?'<span class="n20">✅</span>':'<span class="n1">❌</span>')+nat+dano+dispara+'</div>';
+    }).join('');
+    const okN = T.res.filter(x=>x.ok).length;
+    const resumo = T.grupo!=null ? 'Teste em grupo: '+okN+' de '+T.res.length+' passaram → <b class="'+(T.grupo?'n20':'n1')+'">o grupo '+(T.grupo?'passa':'falha')+'</b>'
+      : T.tipo==='sv' ? okN+' de '+T.res.length+' passaram' : okN ? '<b class="n20">Sucesso</b>'+(T.tipo==='des'?': armadilha desarmada.':': elemento encontrado.') : '<b class="n1">Ninguém conseguiu.</b>'+(T.tipo==='des'?'':' O elemento continua escondido.');
+    const dn = T.dano ? '<div>Dano: '+h(T.dano.expr)+' ['+T.dano.dados.join(', ')+'] = <b>'+T.dano.total+'</b> '+h(T.dano.tipo)+(T.dano.metade?' (sucesso: metade)':' (sucesso: nenhum)')+(T.res.some(x=>x.n>0 && !x.aplicado) ? ' <button class="btn sm pri" data-act="tst-dano" data-k="'+k+'" data-id="">Aplicar em todos</button>' : '')+'</div>' : '';
+    res = '<div class="rol-lista" aria-live="polite" style="margin-top:6px"><div class="small muted">'+nome+' CD '+T.cd+'</div>'+lin+dn+'<div>'+resumo+'</div></div>';
+  }
+  return '<div class="tst"><div class="row" style="gap:6px;align-items:center">'+st+alvo+'</div>'+passiva+'<div class="row" style="gap:6px">'+bts.join('')+'</div>'+res+'</div>';
+}
 function roomView(d, i, edit, parte){
   const s = d.salas[i], r = d.mapa.rooms[i], W_ = palavras(d);
   const vis = d.salas.map((_,j)=>j).filter(j=>salaVisivel(d,j)), pos = vis.indexOf(i), ant = vis[(pos-1+vis.length)%vis.length], prox = vis[(pos+1)%vis.length];
@@ -5232,11 +5319,12 @@ function roomView(d, i, edit, parte){
     </div>`;
   return `${soEv ? '' : cab}
     ${edit && !semEv ? armCorrHtml(d, i) + perCorrHtml(d, i) : ''}
-    ${!soEv && portasSec.length ? `<div class="panel"><h3>Porta secreta</h3><ul class="plain">${portasSec.map(t=>`<li>${h(t)}</li>`).join('')}</ul><p class="muted small" style="margin:6px 0 0">Sabedoria (Percepção) CD ${det} para encontrar. Os jogadores não veem este quadro.</p></div>` : ''}
+    ${!soEv && portasSec.length ? `<div class="panel"><h3>Porta secreta</h3><ul class="plain">${portasSec.map(t=>`<li>${h(t)}</li>`).join('')}</ul><p class="muted small" style="margin:6px 0 0">Sabedoria (Percepção) CD ${det} para encontrar. Os jogadores não veem este quadro.</p>${testeCtl(d, 's'+i)}</div>` : ''}
     ${semEv ? '' : encHtml(s.encontro, edit ? '<span class="row">'+TOK.botaoEnc(d, i)+verCtl('enc', i, s.verEnc)+'</span>' : '', !edit)}
     ${soEv ? '' : grupoHtml(d, edit)}
-    ${!semEv && s.armadilha?`<div class="panel"><h3>Armadilha · ${h(s.armadilha.nome)}</h3><dl class="kv"><dt>Gatilho</dt><dd>${h(s.armadilha.gatilho)}</dd><dt>Perceber</dt><dd>Sabedoria (Percepção) CD ${s.armadilha.det}</dd><dt>Desarmar</dt><dd>${s.armadilha.desarmar ? h(s.armadilha.desarmar)+' (CD '+s.armadilha.det+')' : 'Destreza (Prestidigitação) com Ferramentas de Ladrão CD '+s.armadilha.det}</dd></dl><p style="margin:8px 0 0">${h(s.armadilha.efeito)}</p></div>`:''}
-    ${!semEv && s.perigo && edit ? `<div class="panel"><h3>Perigo · ${h(s.perigo.nome)}</h3>${perDl(s.perigo)}<p class="muted small" style="margin:8px 0 0">Os jogadores não veem este quadro.</p></div>` : ''}
+    ${!semEv && s.armadilha?`<div class="panel"><h3>Armadilha · ${h(s.armadilha.nome)}</h3><dl class="kv"><dt>Gatilho</dt><dd>${h(s.armadilha.gatilho)}</dd><dt>Perceber</dt><dd>Sabedoria (Percepção) CD ${s.armadilha.det}</dd><dt>Desarmar</dt><dd>${s.armadilha.desarmar ? h(s.armadilha.desarmar)+' (CD '+s.armadilha.det+')' : 'Destreza (Prestidigitação) com Ferramentas de Ladrão CD '+s.armadilha.det}</dd></dl><p style="margin:8px 0 0">${h(s.armadilha.efeito)}</p>${edit ? testeCtl(d, 'a'+i) : ''}</div>`:''}
+    ${!edit && !soEv && s.armAchada ? `<div class="panel"><h3>Armadilha encontrada · ${h(s.armAchada.nome)}</h3><p style="margin:0">Gatilho: ${h(s.armAchada.gatilho)}</p><p class="small ${s.armAchada.desarmada?'':'muted'}" style="margin:6px 0 0">${s.armAchada.desarmada ? 'Desarmada.' : 'Ainda armada.'}</p></div>` : ''}
+    ${!semEv && s.perigo && edit ? `<div class="panel"><h3>Perigo · ${h(s.perigo.nome)}</h3>${perDl(s.perigo)}${testeCtl(d, 'p'+i)}<p class="muted small" style="margin:8px 0 0">Os jogadores não veem este quadro.</p></div>` : ''}
     ${!soEv && s.misterio?`<div class="panel"><h3>Mistério</h3><p class="prose" style="margin:0">${h(s.misterio)}</p></div>`:''}
     ${!soEv && s.descanso?`<div class="panel"><h3>Lugar seguro</h3><p style="margin:0">${h(s.descanso)}</p></div>`:''}
     ${!soEv && s.pista?`<div class="panel"><h3>Pista</h3><p style="margin:0">${h(s.pista)}</p></div>`:''}
@@ -5669,6 +5757,9 @@ document.addEventListener('click', e=>{
   else if (a==='foco-nivel'){ S.foco = S.foco===2 ? 3 : 2; S.focoCentrar = true; render(); }
   else if (a==='foco-centrar'){ const cv = document.getElementById('mapa'), d = mapaAtual(); if (cv && d) centrarFoco(cv.parentElement, cv, d); }
   else if (a==='foco-sair'){ S.foco = 0; render(); }
+  else if (a==='tst'){ if (S.cur) testar(S.cur, t.dataset.k, t.dataset.t); }
+  else if (a==='tst-dano'){ danoTeste(t.dataset.k, t.dataset.id); }
+  else if (a==='tst-esconder'){ const e = S.cur && elem(S.cur, t.dataset.k); if (e){ e.o[e.flag] = false; delete S.tst[t.dataset.k]; mudouVisao(); } }
   else if (a==='revelar'){ const sl = S.cur && S.cur.salas[+t.dataset.i]; if (!sl) return; sl.revelada = !sl.revelada; mudouVisao(); }
   else if (a==='ver-enc' || a==='ver-tes'){ const sl = S.cur && S.cur.salas[+t.dataset.i]; if (!sl) return; const k = a==='ver-enc' ? 'verEnc' : 'verTes'; sl[k] = !sl[k]; if (sl[k]) sl.revelada = true; mudouVisao(); }
   else if (a==='grupo-aqui'){ const d = S.cur, i = +t.dataset.i; if (!d || !d.salas[i]) return; d.grupoEm = {andar:d.andar||0, sala:i}; d.salas[i].revelada = true; mudouVisao(); }
@@ -5712,6 +5803,7 @@ document.addEventListener('change', e=>{
   const t = e.target; if (!M.ativo() && !(M.abaEv() && t.dataset.imgMon)) return; if (t.closest && t.closest('.mas-ficha')) return;
   if (t.dataset.imgMon){ const f = t.files && t.files[0]; const en = t.dataset.imgMon; t.value = ''; imgDoArquivo(en, f); return; }
   if (t.dataset.tok){ TOK.mudou(t, mapaAtual()); return; }
+  if (t.dataset.actChange==='tst-alvo'){ const k = t.dataset.k; (S.tst[k] = S.tst[k] || {}).alvo = t.value; return; }
   if (t.dataset.actChange==='grupo-incluir' && S.cur){ if (!t.value) return; const ex = S.cur.params.extras = S.cur.params.extras||[]; if (!ex.includes(t.value)) ex.push(t.value);
     S.dirty = true; render(); M.toast(S.cur.publicada ? 'Incluído. Salve para os jogadores verem.' : 'Incluído no grupo desta masmorra.'); return; }
   if (t.dataset.actChange==='grupo' && S.cur){ S.cur.params.campanha = t.value; S.dirty = true; render(); return; }
