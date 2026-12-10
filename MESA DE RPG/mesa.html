@@ -1416,6 +1416,9 @@ function derive(c){
   /* armadura pesada sem a Força mínima: −3 m (10 pés); armaduras com Furtividade em desvantagem */
   const arI = ARMOR_INFO[c.armadura]; let deslPen = 0, deslPenNota = '';
   if (arI?.for && (atr.FOR||0) < arI.for){ deslPen = 10; deslPenNota = `${semPar(ar.nome)} sem Força ${arI.for}: −${pesM(10)} m`; }
+  /* Exaustão: −1,5 m (5 pés) por nível */
+  { const exN = Math.max(0, Math.min(6, Math.floor(+(S.estado[c.ownerId]?.chars?.[c.id]?.exaustao)||0)));
+    if (exN){ deslPen += 5*exN; deslPenNota = [deslPenNota, `Exaustão ${exN}: −${pesM(5*exN)} m`].filter(Boolean).join(' · '); } }
   if (arI?.furt){ const sk = skills.find(x=>x.k==='furtividade'); if (sk) sk.desv = semPar(ar.nome); }
   /* itens que dão Vantagem (Escudo Sentinela): marca a perícia; Vantagem na Percepção soma 5 na passiva */
   Object.entries(ief.vantSk||{}).forEach(([k,nm])=>{ const sk = skills.find(x=>x.k===k); if (sk) sk.vant = nm; });
@@ -2879,7 +2882,8 @@ const CONDICOES = [
   {k:'invisivel', nome:'Invisível', ico:'👻', atk:'vant', ini:'vant', txt:'Não pode ser vista sem magia ou sentido especial. Vantagem na Iniciativa e nos próprios ataques; ataques contra a criatura têm desvantagem (se quem ataca não a perceber).'},
   {k:'paralisado', nome:'Paralisado', ico:'⚡', falha:['FOR','DES'], txt:'Incapacitado e com deslocamento 0. Falha automática nas resistências de Força e Destreza. Ataques contra a criatura têm vantagem, e um acerto a até 1,5 m é crítico.'},
   {k:'petrificado', nome:'Petrificado', ico:'🗿', falha:['FOR','DES'], txt:'Vira pedra (ou outra substância inanimada): Incapacitado, deslocamento 0, não envelhece. Falha automática nas resistências de Força e Destreza; ataques contra a criatura têm vantagem. Resistência a todo dano e imune a veneno.'},
-  {k:'surdo', nome:'Surdo', ico:'🔇', txt:'Não ouve e falha em testes que dependem da audição.'}
+  {k:'surdo', nome:'Surdo', ico:'🔇', txt:'Não ouve e falha em testes que dependem da audição.'},
+  {k:'semcura', nome:'Sem cura', ico:'🩸', mestre:true, txt:'Regra da mesa: não recupera pontos de vida (cura, magia, poção nem descanso). PV temporários continuam valendo. Só o mestre marca e tira.'}
 ];
 const COND = Object.fromEntries(CONDICOES.map(x=>[x.k, x]));
 const EXAUST_TXT = 'Cada nível: −2 em todos os Testes de D20 (ataques, testes de atributo e resistências) e −1,5 m de deslocamento. No nível 6 a criatura morre. Um descanso longo tira 1 nível.';
@@ -2903,10 +2907,10 @@ function condAplicar(r, cm){
 /* quadro de condições (ficha, mini aba Ficha): chips das ativas com o resumo; quem pode editar abre a lista */
 function condBox(c){
   const {l, ex} = condDe(c), pode = isMine(c), aberto = S.condAberto===c.id;
-  const chips = l.map(k=>{ const x = COND[k]; return `<button type="button" class="cond-chip" ${pode?`data-act="cond-tog" data-id="${h(c.id)}" data-k="${k}" title="Tirar ${h(x.nome)}"`:'disabled'}>${x.ico} ${h(x.nome)}${pode?' <span aria-hidden="true">✕</span>':''}</button>`; }).join('')
+  const chips = l.map(k=>{ const x = COND[k], pode = isMine(c) && (!x.mestre || S.isMaster); return `<button type="button" class="cond-chip" ${pode?`data-act="cond-tog" data-id="${h(c.id)}" data-k="${k}" title="Tirar ${h(x.nome)}"`:'disabled'}>${x.ico} ${h(x.nome)}${pode?' <span aria-hidden="true">✕</span>':''}</button>`; }).join('')
     + (ex ? `<span class="cond-chip ex">😩 Exaustão ${ex}</span>` : '');
   const resumo = [...l.map(k=>`<div><b>${COND[k].ico} ${h(COND[k].nome)}.</b> ${h(COND[k].txt)}</div>`), ...(ex ? [`<div><b>😩 Exaustão ${ex}.</b> ${h(EXAUST_TXT)}${ex>=6?' <b class="n1">Nível 6: o personagem morre.</b>':''}</div>`] : [])].join('');
-  const lista = aberto && pode ? `<div class="cond-lista">${CONDICOES.map(x=>{ const on = l.includes(x.k); return `<button type="button" class="btn sm${on?' pri':''}" data-act="cond-tog" data-id="${h(c.id)}" data-k="${x.k}" aria-pressed="${on}" title="${h(x.txt)}">${x.ico} ${h(x.nome)}</button>`; }).join('')}
+  const lista = aberto && pode ? `<div class="cond-lista">${CONDICOES.filter(x=>!x.mestre || S.isMaster).map(x=>{ const on = l.includes(x.k); return `<button type="button" class="btn sm${on?' pri':''}" data-act="cond-tog" data-id="${h(c.id)}" data-k="${x.k}" aria-pressed="${on}" title="${h(x.txt)}">${x.ico} ${h(x.nome)}</button>`; }).join('')}
       <span class="row" style="gap:4px;align-items:center"><span class="small">😩 Exaustão</span><button type="button" class="btn sm" data-act="cond-ex" data-id="${h(c.id)}" data-d="-1" ${ex?'':'disabled'} aria-label="Menos um nível de exaustão">−</button><b class="num">${ex}</b><button type="button" class="btn sm" data-act="cond-ex" data-id="${h(c.id)}" data-d="1" ${ex>=6?'disabled':''} aria-label="Mais um nível de exaustão">+</button></span></div>` : '';
   if (!l.length && !ex && !pode) return '';
   return `<div class="panel"><div class="row between"><h3 style="margin:0">Condições</h3>${pode?`<button type="button" class="btn sm" data-act="cond-abrir" data-id="${h(c.id)}">${aberto?'Fechar lista':'Marcar condição'}</button>`:''}</div>
@@ -2914,10 +2918,12 @@ function condBox(c){
     ${lista}${resumo ? `<div class="cond-resumo small">${resumo}</div>` : ''}
     ${l.length||ex ? '<div class="small muted" style="margin-top:6px">Vantagem, desvantagem, falha automática e a penalidade da exaustão entram sozinhas nas rolagens da ficha.</div>' : ''}</div>`;
 }
-async function condTog(c, k){ if (!COND[k] || !isMine(c)) return; const on = condDe(c).l.includes(k); await changeEstado(c, e=>{ e.cond = {...(e.cond||{}), [k]:!on}; }); }
+async function condTog(c, k){ if (!COND[k] || !isMine(c)) return;
+  if (COND[k].mestre && !S.isMaster){ toast('Só o mestre pode marcar ou tirar '+COND[k].nome+'.'); return; } const on = condDe(c).l.includes(k); await changeEstado(c, e=>{ e.cond = {...(e.cond||{}), [k]:!on}; }); }
 async function condEx(c, dlt){ if (!isMine(c)) return; await changeEstado(c, e=>{ e.exaustao = Math.max(0, Math.min(6, (Math.floor(+e.exaustao||0)) + dlt)); }); }
 /* dano, cura e PV temporários (usado na ficha e no painel do grupo nas masmorras) */
 function aplicarPv(c, modo, n){
+  if (modo==='cura' && condDe(c).l.includes('semcura')){ toast(c.nome+' está com Sem cura: não recupera PV (só o mestre tira essa condição).'); return Promise.resolve(); }
   return changeEstado(c,(e,d)=>{ if(modo==='dano'){ const t2=Math.min(e.temp,n); e.temp-=t2; const resto=n-t2; if(d.max-e.dano<=0 && resto>0) e.morte.f=Math.min(3,e.morte.f+1); e.dano+=resto; } else if(modo==='cura') e.dano-=n; else e.temp=Math.max(e.temp,n); });
 }
 async function changeEstado(c, fn){
@@ -3414,8 +3420,9 @@ document.addEventListener('click', async e=>{
     await changeEstado(c,e=>{ e.inspiracao=!e.inspiracao; tem=e.inspiracao; }); toast(tem?'Inspiração Heroica marcada.':'Inspiração Heroica gasta.'); }
   else if (a==='rest'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const longo=t.dataset.tipo==='longo';
     const rs=classRes(c);
-    await changeEstado(c,e=>{ e.pacto=0; e.recursos ||= {}; rs.forEach(r=>{ const g=+e.recursos[r.k]||0; e.recursos[r.k] = (longo||r.curto==='todos') ? 0 : r.curto==='um' ? Math.max(0,g-1) : g; }); if(longo){ if(+e.exaustao>0) e.exaustao=Math.max(0, Math.floor(+e.exaustao)-1); if(c.especie==='humano') e.inspiracao=true; e.dano=0; e.temp=0; e.espacos=[0,0,0,0,0,0,0,0,0]; e.itemUsos ||= {}; Object.keys(e.itemUsos).forEach(k=>{ e.itemUsos[k]=0; }); } });
+    await changeEstado(c,e=>{ e.pacto=0; e.recursos ||= {}; rs.forEach(r=>{ const g=+e.recursos[r.k]||0; e.recursos[r.k] = (longo||r.curto==='todos') ? 0 : r.curto==='um' ? Math.max(0,g-1) : g; }); if(longo){ if(+e.exaustao>0) e.exaustao=Math.max(0, Math.floor(+e.exaustao)-1); if(c.especie==='humano') e.inspiracao=true; if(!(e.cond&&e.cond.semcura)) e.dano=0; e.temp=0; e.espacos=[0,0,0,0,0,0,0,0,0]; e.itemUsos ||= {}; Object.keys(e.itemUsos).forEach(k=>{ e.itemUsos[k]=0; }); } });
     const rc=rs.filter(r=>r.curto!=='nada');
+    if (longo && condDe(c).l.includes('semcura')) setTimeout(()=>toast('Descanso longo feito, mas os PV não voltaram: '+c.nome+' está com Sem cura.'), 3900);
     toast(longo?`Descanso longo: PV, espaços de magia${rs.length?' e recursos da classe':''} restaurados${c.especie==='humano'?'; ganhou Inspiração Heroica (Engenhoso)':''}.`:`Descanso curto feito${rc.length?` (${rc.map(r=>r.curto==='todos'?r.nome+': todos':r.nome+': +1').join(', ')})`:''}. Gaste dados de vida curando pelo campo de PV.`); }
   else if (a==='slot'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const gastar=t.dataset.on==='1'; const i=t.dataset.i;
     await changeEstado(c,(e,d)=>{ if(i==='pacto'){ e.pacto=Math.max(0,Math.min(d.magia.pacto.qtd,e.pacto+(gastar?1:-1))); } else { const k=+i; const tot=d.magia.slots[k]||0; e.espacos[k]=Math.max(0,Math.min(tot,(e.espacos[k]||0)+(gastar?1:-1))); } }); }

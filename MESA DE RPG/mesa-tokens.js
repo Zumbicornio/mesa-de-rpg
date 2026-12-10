@@ -457,6 +457,7 @@ function acao(a, el, d){
   else if (a==='tok-ex'){ t.ex = Math.max(0, Math.min(6, (+t.ex||0) + (+el.dataset.d||0))); }
   else if (a==='tok-pv'){ const inp = document.getElementById('tok-pv-n'), n = Math.floor(+(inp && inp.value) || 0);
     if (n<1){ M.toast('Digite a quantidade.'); if (inp) inp.focus(); return; }
+    if (el.dataset.mode==='cura' && (t.cond||[]).includes('semcura')){ M.toast(t.nome+' está com Sem cura: tire a condição para curar.'); return; }
     t.pv = el.dataset.mode==='dano' ? Math.max(0, (t.pv||0) - n) : Math.min(t.max, (t.pv||0) + n);
     if (t.pv>0) t.caido = false; }
   else return;
