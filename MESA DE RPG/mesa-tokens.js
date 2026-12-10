@@ -149,12 +149,21 @@ function desenhar(){
     const lx = Math.min(cssW - tw - 2, Math.max(2, tx + 14)), ly = Math.max(2, ty - 30);
     x.fillStyle = 'rgba(20,16,12,.85)'; x.fillRect(lx, ly, tw, 20); x.fillStyle = '#fff4dc'; x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillText(dist, lx+6, ly+10);
   }
-  const ordem = [...toks.filter(t=>t.mon), ...toks.filter(t=>t.pj)]; /* personagens por cima */
+  /* mestre confirmando pôr um token em espaço ocupado: destino em âmbar */
+  if (T.pend){ const p = T.pend, pt = toks.find(t=>t.tid===p.tid);
+    if (pt){ x.fillStyle = 'rgba(224,181,85,.28)'; x.strokeStyle = '#e0b555'; x.lineWidth = 2; x.setLineDash([5,3]);
+      x.fillRect(p.nx*c, p.ny*c, pt.tam*c, pt.tam*c); x.strokeRect(p.nx*c+1, p.ny*c+1, pt.tam*c-2, pt.tam*c-2); x.setLineDash([]); } }
+  const ordem = [...toks.filter(t=>t.mon && t.caido), ...toks.filter(t=>t.mon && !t.caido), ...toks.filter(t=>t.pj)]; /* corpos embaixo, personagens por cima */
+  /* tokens no mesmo espaço: o de baixo sai um pouco para cima/esquerda, o de cima para baixo/direita, e o de cima ganha um selo com quantos há ali */
+  const sobre = (a, b) => a.x < b.x+b.tam && b.x < a.x+a.tam && a.y < b.y+b.tam && b.y < a.y+a.tam;
+  const fixos = ordem.filter(t=>!(dr && dr.t.tid===t.tid));
+  const pilha = new Map(fixos.map((t, i)=>[t.tid, {baixo:fixos.slice(i+1).some(o=>sobre(t, o)), n:1 + fixos.filter(o=>o!==t && sobre(t, o)).length}]));
   ordem.forEach(t=>{
-    const emDrag = dr && dr.t.tid===t.tid;
+    const emDrag = dr && dr.t.tid===t.tid, pl = pilha.get(t.tid);
     let cx = (t.x + t.tam/2)*c, cy = (t.y + t.tam/2)*c;
-    if (emDrag){ cx = dr.px*c; cy = dr.py*c; }
     const r = raio(c, t.tam);
+    if (pl && pl.n>1){ const k = r*.24*(pl.baixo ? -1 : 1); cx += k; cy += k; }
+    if (emDrag){ cx = dr.px*c; cy = dr.py*c; }
     x.save();
     if (t.mon && !t.vis) x.globalAlpha = .55; /* escondido dos jogadores (só o mestre vê) */
     if (emDrag) x.globalAlpha = .85;
@@ -185,6 +194,10 @@ function desenhar(){
     if (mostraPv){ const bw = r*1.8, bh = Math.max(3, r*.22), bx = cx - bw/2, by = cy + r + 2, k = Math.max(0, Math.min(1, t.pv/t.max));
       x.fillStyle = 'rgba(20,16,12,.85)'; x.fillRect(bx-1, by-1, bw+2, bh+2);
       x.fillStyle = k>.5 ? '#5abe6e' : k>.25 ? '#e0b555' : '#d2463c'; x.fillRect(bx, by, bw*k, bh); }
+    if (pl && pl.n>1 && !pl.baixo){ /* selo âmbar embaixo à esquerda: quantos tokens dividem este espaço */
+      const br = Math.max(7, r*.45), bx = cx - r*.78, by = cy + r*.62;
+      x.beginPath(); x.arc(bx, by, br, 0, Math.PI*2); x.fillStyle = '#e0b555'; x.fill(); x.lineWidth = 1.5; x.strokeStyle = '#2a1d10'; x.stroke();
+      x.fillStyle = '#2a1d10'; x.font = `800 ${Math.max(8, br*1.25)}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(pl.n), bx, by+.5); }
     x.restore();
   });
 }
@@ -253,7 +266,8 @@ function acertou(G, px, py, folgaPx){
 function pegar(G, cx, cy, id, folgaPx){
   const {px, py} = noPonto(G, {clientX:cx, clientY:cy}), t = acertou(G, px, py, folgaPx); if (!t) return null;
   T.oc = X.mestre() ? null : X.ocultas(G.d);
-  T.drag = {t, sx:cx, sy:cy, ox:px - t.x, oy:py - t.y, px, py, nx:t.x, ny:t.y, ok:true, moveu:false, pode:podeMover(G.d, t), id, avisou:false};
+  const limpou = !!T.pend; T.pend = null; /* a barra do aviso some quando soltar (redesenhar a página agora quebraria o arraste) */
+  T.drag = {limpou, t, sx:cx, sy:cy, ox:px - t.x, oy:py - t.y, px, py, nx:t.x, ny:t.y, ok:true, moveu:false, pode:podeMover(G.d, t), id, avisou:false};
   return t;
 }
 function arrastar(cx, cy){
@@ -272,11 +286,13 @@ function arrastar(cx, cy){
 function soltar(id, cancelou){
   const dr = T.drag; if (!dr || id!==dr.id) return;
   T.drag = null; T.engolir = Date.now() + 450; /* o clique que vem depois não abre a sala */
+  if (dr.limpou) setTimeout(()=>X.render());
   const G = geometria(); if (G) G.mapa.style.cursor = '';
   if (!G) return;
   if (cancelou){ desenhar(); return; }
   if (dr.moveu){
     if (dr.ok && (dr.nx!==dr.t.x || dr.ny!==dr.t.y)) mover(G.d, dr.t, dr.nx, dr.ny);
+    else if (dr.ocupado && X.mestre()){ T.pend = {tid:dr.t.tid, nx:dr.nx, ny:dr.ny}; T.sel = null; X.render(); }
     else { if (!dr.ok) M.toast(dr.ocupado ? 'Aí não dá: esse espaço já tem outro token.' : X.mestre() ? 'Aí não dá: o token precisa ficar no chão.' : 'Aí não dá: o token precisa ficar no chão que vocês já veem.'); desenhar(); }
     return;
   }
@@ -336,7 +352,11 @@ function painel(d, edit){
   const msg = T.msg ? `<p class="dirty" role="alert" style="margin:0">${T.msg}</p>` : '';
   if (!d.id) return `<div class="tokbar">${mestre ? '<span class="muted small">Salve a masmorra para usar os tokens.</span>' : ''}</div>`;
   let sel = '';
-  if (t && t.pj){
+  const pt = T.pend && mestre ? toks.find(x=>x.tid===T.pend.tid) : null;
+  if (T.pend && !pt) T.pend = null;
+  if (pt) sel = `<div class="tok-sel" role="alert"><b>⚠ Esse espaço já tem outro token.</b> <span class="small muted">Alguns monstros podem dividir o espaço (enxames, criaturas que engolem ou atravessam).</span>
+      <button class="btn sm pri" data-act="tok-pend-ok">Pôr ${h(pt.nome)} mesmo assim</button><button class="btn sm" data-act="tok-pend-x">Cancelar</button></div>`;
+  else if (t && t.pj){
     const meu = t.dono && t.dono===M.myId();
     sel = `<div class="tok-sel"><span class="tok-dot" style="background:${t.cor}"></span><b>${h(t.nome)}</b>${t.segredo ? '' : `<span class="muted small num">PV ${t.pv}/${t.max}</span>`}
       ${t.padrao ? '<span class="muted small">(na sala do grupo)</span>' : ''}
@@ -403,7 +423,9 @@ function acao(a, el, d){
   if (!d) return;
   T.msg = '';
   if (a==='tok-sel-x'){ T.sel = null; X.render(); return; }
+  if (a==='tok-pend-x'){ T.pend = null; X.render(); return; }
   if (!X.mestre() || !d.id) return;
+  if (a==='tok-pend-ok'){ const p = T.pend, pt = p && lista(d).find(x=>x.tid===p.tid); T.pend = null; if (pt && cabe(d, p.nx, p.ny, pt.tam)) mover(d, pt, p.nx, p.ny); X.render(); return; }
   const doc = docMest(d.id), mid = T.sel && T.sel.startsWith('mon:') ? T.sel.slice(4) : null, t = mid ? doc.mon[mid] : null;
   if (a==='tok-enc'){ porEncontro(d, +el.dataset.i); X.render(); return; }
   if (a==='tok-enc-tirar'){ const i = +el.dataset.i; Object.keys(doc.mon).forEach(k=>{ const x = doc.mon[k]; if (x.sala===i && (x.andar||0)===(d.andar||0)) delete doc.mon[k]; });
