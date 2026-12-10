@@ -5892,6 +5892,7 @@ function cards(map, actOpen, master){
   return `<div class="grid-cards">${list.map(d=>`<div class="card" tabindex="0" role="button" data-act="${actOpen}" data-id="${h(d.id)}">
     <h2>${h(d.nome)}</h2>
     <div class="row"><span class="badge gold">${h(TEMAS[d.params.tema]?.nome||'')}</span><span class="badge">Nível ${d.params.nivel}</span>${d.andares?`<span class="badge">${d.andares.length} andares</span>`:''}<span class="badge">${(d.andares||[d]).reduce((t,A)=>t+(master ? A.salas.length : A.salas.filter((x,i)=>x.revelada===true || (d.nevoa!==true && !(A.mapa.secretas||[]).some(y=>y.sala===i))).length),0)} ${palavras(d).p}</span>${master?(d.publicada?'<span class="badge gold">Visível aos jogadores</span>':'<span class="badge">Só o mestre</span>'):''}</div>
+    ${master && d.aventura ? `<div class="row"><span class="badge" style="border-color:var(--gold);color:var(--gold2)" title="Criada a partir de um capítulo da aba Aventuras">📜 ${h(d.aventura.titulo||'Aventura')}${d.aventura.n ? ' · cap. '+h(d.aventura.n) : ''}</span></div>` : ''}
     <p class="muted small" style="margin:0">${h(d.gancho)}</p>
     ${master && M.mestres().length && d.autor ? `<div class="muted small">Criada por ${h(nomeDe(d.autor))}</div>` : ''}
     ${master?`<div class="row"><button class="btn sm danger" data-act="excluir" data-id="${h(d.id)}">${S.delArm===d.id?'Confirmar exclusão':'Excluir'}</button></div>`:''}
