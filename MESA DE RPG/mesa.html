@@ -4872,7 +4872,7 @@ function genDungeon(params){
 const S = {
   mode:'local', isOwner:true, viewAs:'mestre', tab:'gerar', myId:null,
   params:{tema:'cripta', tamanho:'media', nivel:3, jogadores:4, ritmo:'padrao', itens:'normal', andares:1, semente:'', nome:''}, andarDe:{},
-  cur:null, sel:null, tst:{}, mini:(()=>{ try { return localStorage.getItem('mesa-mini')||'sala'; } catch { return 'sala'; } })(), miniM:'sala', miniFicha:'', dirty:false, genArm:false, zoom:false, foco:0, focoCentrar:false,
+  cur:null, sel:null, tst:{}, salvasF:(()=>{ try { return localStorage.getItem('mesa-salvas-f')||''; } catch { return ''; } })(), mini:(()=>{ try { return localStorage.getItem('mesa-mini')||'sala'; } catch { return 'sala'; } })(), miniM:'sala', miniFicha:'', dirty:false, genArm:false, zoom:false, foco:0, focoCentrar:false,
   lista:{}, publicas:{}, openPub:null, notice:'', saving:false, delArm:null, loaded:false,
   monTxt:{}, pop:null, popEdit:false, popResetArm:false, imgs:{}, assets:null, dbMode:false, imgZoom:false, imgBusy:false, imgMsg:'', imgDelArm:false,
   mestres:[], pessoas:[], nomes:{}, busca:'', achados:[], userApi:null
@@ -5887,8 +5887,8 @@ function viewMesa(d, edit){
       <div class="legend"><span>${legenda(d, edit)}</span>${botoesZoom()}</div>${TOK.controles(d, edit)}</div>
     <aside class="side">${ladoMesa(d, edit)}</aside></div>`;
 }
-function cards(map, actOpen, master){
-  const list = Object.values(map).sort((a,b)=>(b.atualizada||0)-(a.atualizada||0));
+function cards(map, actOpen, master, porCap){
+  const list = Object.values(map).sort(porCap ? (a,b)=>(+a.aventura.n||0)-(+b.aventura.n||0) : (a,b)=>(b.atualizada||0)-(a.atualizada||0));
   return `<div class="grid-cards">${list.map(d=>`<div class="card" tabindex="0" role="button" data-act="${actOpen}" data-id="${h(d.id)}">
     <h2>${h(d.nome)}</h2>
     <div class="row"><span class="badge gold">${h(TEMAS[d.params.tema]?.nome||'')}</span><span class="badge">Nível ${d.params.nivel}</span>${d.andares?`<span class="badge">${d.andares.length} andares</span>`:''}<span class="badge">${(d.andares||[d]).reduce((t,A)=>t+(master ? A.salas.length : A.salas.filter((x,i)=>x.revelada===true || (d.nevoa!==true && !(A.mapa.secretas||[]).some(y=>y.sala===i))).length),0)} ${palavras(d).p}</span>${master?(d.publicada?'<span class="badge gold">Visível aos jogadores</span>':'<span class="badge">Só o mestre</span>'):''}</div>
@@ -5901,7 +5901,17 @@ function cards(map, actOpen, master){
 function viewSalvas(){
   const n = Object.keys(S.lista).length;
   if (!n) return `<div class="panel empty"><h2>Nenhuma masmorra salva</h2><p>Gere uma masmorra na aba Gerador e clique em Salvar. Ela aparece aqui para você abrir depois.</p><button class="btn pri" data-act="tab" data-tab="gerar">Ir para o Gerador</button></div>`;
-  return cards(S.lista, 'abrir', true);
+  /* mini abas: avulsas (feitas no Gerador) e de aventuras (criadas por um capítulo), agrupadas por aventura */
+  const todas = Object.values(S.lista), av = todas.filter(d=>d.aventura), sol = todas.filter(d=>!d.aventura);
+  let k = S.salvasF || 'avulsas'; if (!av.length || !sol.length) k = 'todas';
+  const abas = av.length && sol.length ? `<div class="mini-abas" role="tablist" aria-label="Quais masmorras">${[['avulsas','Avulsas',sol.length],['aventuras','De aventuras',av.length],['todas','Todas',todas.length]].map(([v,l,c])=>`<button class="btn sm${k===v?' pri':''}" role="tab" aria-selected="${k===v}" data-act="salvas-f" data-k="${v}">${l} <span class="num">(${c})</span></button>`).join('')}</div>` : '';
+  const mapa = l => Object.fromEntries(l.map(d=>[d.id, d]));
+  if (k==='avulsas') return abas + cards(mapa(sol), 'abrir', true);
+  if (k==='todas') return abas + cards(S.lista, 'abrir', true);
+  const grupos = {}; av.forEach(d=>{ const t = d.aventura.titulo || 'Aventura sem título'; (grupos[t] = grupos[t] || []).push(d); });
+  return abas + Object.keys(grupos).sort((a,b)=>a.localeCompare(b)).map(t=>{
+    const l = grupos[t].sort((a,b)=>(+a.aventura.n||0)-(+b.aventura.n||0));
+    return `<h3 style="margin:16px 0 8px;color:var(--gold2)">📜 ${h(t)} <span class="muted small num">(${l.length})</span></h3>${cards(mapa(l), 'abrir', true, true)}`; }).join('');
 }
 const nomeDe = id => M.nomeDe(id);
 function carregarNomes(){ M.loadNames(); }
@@ -6021,6 +6031,7 @@ document.addEventListener('click', e=>{
   else if (a==='andar'){ const d = mapaAtual(); if (!d || !d.andares) return; irAndar(d, +t.dataset.k);
     const sv = t.dataset.sel; S.sel = sv==='0' ? 0 : sv==='desce' ? Math.max(0, d.salas.findIndex(x=>ehEscada(x,'descida'))) : null; render(); }
   else if (a==='sel'){ e.stopPropagation(); S.sel = t.dataset.i===''?null:+t.dataset.i; render(); }
+  else if (a==='salvas-f'){ S.salvasF = t.dataset.k; try { localStorage.setItem('mesa-salvas-f', S.salvasF); } catch {} render(); }
   else if (a==='mini-aba'){ const k = t.dataset.k; if (isMestre() && S.cur) S.miniM = k; else { S.mini = k; try { localStorage.setItem('mesa-mini', k); } catch {} } render(); }
   else if (a==='mini-ficha'){ S.miniFicha = t.dataset.id; render(); }
   else if (a==='zoom'){ S.zoom = !S.zoom; S.foco = 0; render(); }
