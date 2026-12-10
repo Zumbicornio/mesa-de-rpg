@@ -3260,7 +3260,8 @@ document.addEventListener('click', async e=>{
   const t=e.target.closest('[data-act]'); if(!t || t.tagName==='SELECT') return;
   const a=t.dataset.act;
   const mf = t.closest('.mas-ficha');
-  if (!mf && (MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='mundo' || S.aba==='magias') && a!=='aba' && a!=='ver-como') return;
+  /* a janela de regra (#pop) fica fora das mini abas: os botões dela (Fechar, Editar...) valem em qualquer aba */
+  if (!mf && !t.closest('#pop') && (MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='mundo' || S.aba==='magias') && a!=='aba' && a!=='ver-como') return;
   if (mf) S.charId = mf.dataset.ficha;
   if (a==='mini-abrir'){ entrarAba(S.isMaster ? 'fichas' : 'minha'); S.charId = t.dataset.id; S.tab = 'ficha'; render(true); window.scrollTo(0,0); return; }
   if (a==='regra'){ openPop(t); return; }
