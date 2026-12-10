@@ -119,6 +119,7 @@ textarea{min-height:70px;resize:vertical}
 .rol-dados{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}.rol-dados .btn{font-weight:700}
 .cond-chip{display:inline-flex;align-items:center;gap:4px;font:inherit;font-size:12px;padding:3px 8px;border-radius:999px;border:1px solid #b5653a;background:rgba(181,101,58,.15);color:#f3e3c8}
 button.cond-chip{cursor:pointer}button.cond-chip:hover{border-color:var(--red)}.cond-chip.ex{border-color:#8a6fb8;background:rgba(138,111,184,.15)}
+.semcura-faixa{margin:6px 0 8px;padding:8px 10px;border:1px solid var(--red);border-radius:var(--r);background:rgba(210,70,60,.14);font-size:13px}.semcura-alerta{border-color:var(--red);background:rgba(210,70,60,.14)}
 .cond-lista{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}.cond-resumo{display:flex;flex-direction:column;gap:4px;margin-top:8px}
 .rol-lista .n20{color:var(--green);font-weight:700}.rol-lista .n1{color:var(--red);font-weight:700}.rol-lista .x{color:var(--muted);text-decoration:line-through}
 .mas-ficha{display:flex;flex-direction:column;gap:12px}.mas-ficha .stats{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:0}.mas-ficha .stat{padding:6px 2px}.mas-ficha .stat .v{font-size:17px}.mas-ficha .stat .l{font-size:10px}.mas-ficha .abil{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.mas-ficha .ab{padding:6px 10px;min-width:0}.mas-ficha .ab .m{font-size:18px}.mas-ficha .ab .s{font-size:11px}
@@ -2182,7 +2183,7 @@ function render(force){
   const selStart = focusId && 'selectionStart' in a ? a.selectionStart : null;
   renderChrome();
   let html = S.notice ? `<div class="notice">${S.notice}</div>` : '';
-  if (S.mode!=='carregando') html += cmbAlerta();
+  if (S.mode!=='carregando') html += cmbAlerta() + semCuraAlerta();
   html += S.mode==='carregando' ? `<div class="empty">Carregando…</div>` : viewAba();
   const sc = window.scrollY;
   $('#app').innerHTML = html;
@@ -2502,7 +2503,7 @@ function actionForm(c,d){
 }
 
 function hpPanel(c,d){
-  const e=est(c); const pv=pvAtual(c,d); const r=Math.max(0,Math.min(1,pv/d.max));
+  const e=est(c); const pv=pvAtual(c,d); const r=Math.max(0,Math.min(1,pv/d.max)), semCura=!!(e.cond&&e.cond.semcura);
   const pode = S.isMaster || c.ownerId===S.myId;
   const morte = pv===0 ? `<div class="row" style="margin-top:10px;gap:18px">
       <span class="small"><b>Testes contra a morte</b></span>
@@ -2510,12 +2511,13 @@ function hpPanel(c,d){
       <span class="small muted">Falhas</span><span class="pips">${[1,2,3].map(n=>`<i class="pip ${e.morte.f>=n?'on':''}" style="border-color:var(--red);${e.morte.f>=n?'background:var(--red);':''}${pode?'cursor:pointer':''}" ${pode?`data-act="ds" data-k="f" data-n="${n}"`:''}></i>`).join('')}</span>
       ${e.morte.s>=3?'<span class="chip aprovado">Estável</span>':e.morte.f>=3?'<span class="chip rejeitado">Morto</span>':''}</div>` : '';
   return `<div class="panel"><div class="row between"><h3 style="margin:0">Pontos de vida</h3><span class="small muted">Dados de vida: ${c.nivel}d${d.cls.dado} · editável durante o jogo</span></div>
+    ${semCura?'<div class="semcura-faixa" role="status">🩸 <b>Sem cura:</b> este personagem não recupera pontos de vida (cura, magia, poção nem descanso) até o mestre tirar a condição. PV temporários continuam valendo.</div>':''}
     <div class="hpbar" style="height:12px"><i style="width:${r*100}%;background:${hpColor(r)}"></i></div>
     <div class="row" style="gap:20px"><span style="font-size:22px;font-weight:700">${pv} / ${d.max}</span>${e.temp?`<span class="chip" style="color:var(--blue);border-color:var(--blue)">+${e.temp} temporários</span>`:''}${pv===0?'<span class="chip rejeitado">Caído</span>':''}
       <span style="flex:1"></span>${pode?`<button type="button" class="btn sm${e.inspiracao?' pri':''}" data-act="inspiracao" aria-pressed="${!!e.inspiracao}" title="${e.inspiracao?'Gastar a Inspiração Heroica':'Marcar que o personagem tem Inspiração Heroica'}">${e.inspiracao?'★':'☆'} Inspiração Heroica</button>`:`<span class="chip${e.inspiracao?' aprovado':''}">${e.inspiracao?'★ Tem':'☆ Sem'} Inspiração Heroica</span>`}</div>
     ${e.inspiracao&&pode?'<div class="small muted" style="margin-top:4px">Com a Inspiração Heroica, você rola de novo um dado logo depois de rolá-lo e fica com o novo resultado. Clique de novo quando gastar.</div>':''}
     ${pode?`<div class="row" style="margin-top:10px"><input id="hp-n" type="number" min="1" placeholder="Qtd." style="width:90px">
-      <button class="btn sm danger" data-act="hp" data-mode="dano">Dano</button><button class="btn sm ok" data-act="hp" data-mode="cura">Cura</button><button class="btn sm" data-act="hp" data-mode="temp">Temporários</button>
+      <button class="btn sm danger" data-act="hp" data-mode="dano">Dano</button><button class="btn sm ok" data-act="hp" data-mode="cura" ${semCura?'disabled title="Sem cura: não recupera PV"':''}>Cura</button><button class="btn sm" data-act="hp" data-mode="temp">Temporários</button>
       <span style="flex:1"></span><button class="btn sm" data-act="rest" data-tipo="curto">Descanso curto</button><button class="btn sm" data-act="rest" data-tipo="longo">Descanso longo</button></div>`:''}
     ${morte}</div>`;
 }
@@ -2918,8 +2920,17 @@ function condBox(c){
     ${lista}${resumo ? `<div class="cond-resumo small">${resumo}</div>` : ''}
     ${l.length||ex ? '<div class="small muted" style="margin-top:6px">Vantagem, desvantagem, falha automática e a penalidade da exaustão entram sozinhas nas rolagens da ficha.</div>' : ''}</div>`;
 }
+/* alerta do jogador quando o mestre marca Sem cura num personagem dele; fechar guarda no aparelho até a próxima marcação */
+function semCuraVisto(){ try { return JSON.parse(localStorage.getItem('mesa-semcura-visto')||'{}') || {}; } catch { return {}; } }
+function semCuraAlerta(){
+  if (S.isMaster) return '';
+  const visto = semCuraVisto();
+  const l = S.chars.filter(c=>c.ownerId===S.myId).filter(c=>{ const e = est(c); return e.cond && e.cond.semcura && (+e.semcuraAt||1) > (+visto[c.id]||0); });
+  return l.length ? `<div class="mas-ficha" data-ficha="">${l.map(c=>`<div class="cmb-alerta semcura-alerta" role="alert"><span>🩸 <b>O mestre marcou Sem cura em ${h(c.nome)}.</b> Ele não recupera pontos de vida até o mestre tirar a condição.</span><button class="btn sm" data-act="semcura-ok" data-id="${h(c.id)}">Entendi</button></div>`).join('')}</div>` : '';
+}
 async function condTog(c, k){ if (!COND[k] || !isMine(c)) return;
-  if (COND[k].mestre && !S.isMaster){ toast('Só o mestre pode marcar ou tirar '+COND[k].nome+'.'); return; } const on = condDe(c).l.includes(k); await changeEstado(c, e=>{ e.cond = {...(e.cond||{}), [k]:!on}; }); }
+  if (COND[k].mestre && !S.isMaster){ toast('Só o mestre pode marcar ou tirar '+COND[k].nome+'.'); return; }
+  if (k==='semcura'){ const on = condDe(c).l.includes(k); await changeEstado(c, e=>{ e.cond = {...(e.cond||{}), semcura:!on}; if (!on) e.semcuraAt = Date.now(); }); return; } const on = condDe(c).l.includes(k); await changeEstado(c, e=>{ e.cond = {...(e.cond||{}), [k]:!on}; }); }
 async function condEx(c, dlt){ if (!isMine(c)) return; await changeEstado(c, e=>{ e.exaustao = Math.max(0, Math.min(6, (Math.floor(+e.exaustao||0)) + dlt)); }); }
 /* dano, cura e PV temporários (usado na ficha e no painel do grupo nas masmorras) */
 function aplicarPv(c, modo, n){
@@ -3454,6 +3465,7 @@ document.addEventListener('click', async e=>{
   else if (a==='rol'){ const c=S.chars.find(x=>x.id===S.charId); if(c) rolarFicha(c,t.dataset.k); }
   else if (a==='rol-modo'){ S.rolModo=t.dataset.m||''; render(true); }
   else if (a==='rol-limpar'){ S.rolLimp=true; render(true); }
+  else if (a==='semcura-ok'){ const c=S.chars.find(x=>x.id===t.dataset.id); if (c){ const v = semCuraVisto(); v[c.id] = +est(c).semcuraAt||1; try { localStorage.setItem('mesa-semcura-visto', JSON.stringify(v)); } catch {} render(true); } }
   else if (a==='cond-abrir'){ S.condAberto = S.condAberto===t.dataset.id ? null : t.dataset.id; render(true); }
   else if (a==='cond-tog'){ const c=S.chars.find(x=>x.id===t.dataset.id); if (c) condTog(c, t.dataset.k); }
   else if (a==='cond-ex'){ const c=S.chars.find(x=>x.id===t.dataset.id); if (c) condEx(c, +t.dataset.d||0); }
@@ -5429,7 +5441,7 @@ function grupoHtml(d, edit){
       ${(c.cond&&c.cond.length)||c.ex ? `<div class="row" style="gap:4px;margin:4px 0">${(c.cond||[]).map(x=>`<span class="cond-chip" title="${h(x.nome)}">${x.ico} ${h(x.nome)}</span>`).join('')}${c.ex?`<span class="cond-chip ex">😩 Exaustão ${c.ex}</span>`:''}</div>` : ''}
       <div class="pvbar"><i style="width:${r*100}%;background:${c.cor}"></i></div>
       ${edit?`<div class="row"><input id="pvn-${h(c.id)}" type="number" min="1" inputmode="numeric" placeholder="Qtd." aria-label="Pontos para ${h(c.nome)}" style="width:80px">
-        <button class="btn sm danger" data-act="pv" data-mode="dano" data-id="${h(c.id)}">Dano</button><button class="btn sm" data-act="pv" data-mode="cura" data-id="${h(c.id)}">Cura</button><button class="btn sm" data-act="pv" data-mode="temp" data-id="${h(c.id)}">Temporários</button>${tirar(c)}</div>`:''}</div>`; }).join('')
+        <button class="btn sm danger" data-act="pv" data-mode="dano" data-id="${h(c.id)}">Dano</button><button class="btn sm" data-act="pv" data-mode="cura" data-id="${h(c.id)}" ${(c.cond||[]).some(x=>x.k==='semcura')?'disabled title="Sem cura"':''}>Cura</button><button class="btn sm" data-act="pv" data-mode="temp" data-id="${h(c.id)}">Temporários</button>${tirar(c)}</div>`:''}</div>`; }).join('')
     : `<p class="muted small" style="margin:0">${camp?'Nenhuma ficha ativa nesta campanha.':'Nenhuma ficha ativa de jogador ainda.'}</p>`;
   const cand = edit ? M.candidatos(camp, extras, fora) : [];
   const incluir = edit && cand.length ? `<div class="row" style="margin-top:12px"><select class="btn sm" data-act-change="grupo-incluir" aria-label="Incluir personagem no grupo"><option value="">Incluir personagem no grupo…</option>${cand.map(c=>`<option value="${h(c.id)}">${h(c.rotulo)}</option>`).join('')}</select></div>` : '';
