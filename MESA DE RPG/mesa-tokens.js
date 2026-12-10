@@ -57,7 +57,7 @@ function erro(e){ T.msg = 'Não foi possível salvar o token (' + h(e && (e.code
 /* cópia dos jogadores: só monstros à vista, sem os PV */
 function pubDe(doc){
   const mon = {};
-  Object.entries(doc.mon||{}).forEach(([k,t])=>{ if (t.vis) mon[k] = {nome:t.nome, en:t.en||'', n:t.n||0, x:t.x, y:t.y, andar:t.andar||0, tam:t.tam||1, caido:!!t.caido || (t.max>0 && t.pv<=0)}; });
+  Object.entries(doc.mon||{}).forEach(([k,t])=>{ if (t.vis) mon[k] = {nome:t.nome, en:t.en||'', n:t.n||0, x:t.x, y:t.y, andar:t.andar||0, tam:t.tam||1, caido:!!t.caido || (t.max>0 && t.pv<=0), cond:Array.isArray(t.cond)?t.cond:[], ex:+t.ex||0}; });
   return {at:doc.at||0, mon, pj:clone(doc.pj||{})};
 }
 function docMest(id){ return clone(T.mest[id] || {at:0, mon:{}, pj:{}}); }
@@ -86,6 +86,8 @@ function posPadrao(d, n){
   const esp = cel.filter(c=>(c.x+c.y)%2===0), lista = esp.length>=n ? esp : cel;
   return Array.from({length:n}, (_,k)=>lista[k] ? {x:lista[k].x, y:lista[k].y, andar} : null);
 }
+let icoCache = null;
+const condIco = () => icoCache || (icoCache = Object.fromEntries((M.condLista ? M.condLista() : []).map(x=>[x.k, x.ico])));
 function lista(d, todosAndares){
   if (!d || !d.mapa) return [];
   const mestre = X.mestre(), id = d.id, out = [];
@@ -98,13 +100,14 @@ function lista(d, todosAndares){
     const pos = p || pad[k]; if (!pos) return;
     const f = fichas.get(g.id);
     out.push({tid:'pj:'+g.id, pj:true, cid:g.id, nome:g.nome, rot:(g.nome||'?').trim().charAt(0).toUpperCase(), x:pos.x, y:pos.y, andar:pos.andar||0, tam:1,
-      cor:corDe(g.id), img:f && typeof f.retrato==='string' && f.retrato.startsWith('data:image/') ? f.retrato : '', pv:g.pv, max:g.max, segredo:!!g.segredo, dono:f && f.ownerId, padrao:!p});
+      conds:[...(g.cond||[]).map(x=>x.ico), ...(g.ex ? ['😩'] : [])], cor:corDe(g.id), img:f && typeof f.retrato==='string' && f.retrato.startsWith('data:image/') ? f.retrato : '', pv:g.pv, max:g.max, segredo:!!g.segredo, dono:f && f.ownerId, padrao:!p});
   });
   const oc = mestre ? null : X.ocultas(d), w = d.mapa.w;
   Object.entries(doc && doc.mon || {}).forEach(([k, t])=>{
     const tam = Math.max(1, Math.min(4, +t.tam||1));
     if (oc && (t.andar||0)===(d.andar||0)){ let esc = false; for (let j=0;j<tam && !esc;j++) for (let i=0;i<tam;i++) if (oc.has((t.y+j)*w + t.x+i)){ esc = true; break; } if (esc) return; }
     out.push({tid:'mon:'+k, mon:true, mid:k, nome:t.nome, en:t.en||'', rot:t.n ? String(t.n) : (t.nome||'?').charAt(0).toUpperCase(), x:t.x, y:t.y, andar:t.andar||0, tam,
+      cond:Array.isArray(t.cond)?t.cond:[], ex:+t.ex||0, conds:[...(Array.isArray(t.cond)?t.cond:[]).map(k=>(condIco()[k]||'')).filter(Boolean), ...(+t.ex ? ['😩'] : [])],
       cor:'#8e2b22', img:t.en ? X.img(t.en) : '', ico:t.en && X.ico ? X.ico(t.en) : null, pv:t.pv, max:t.max||0, vis:mestre ? !!t.vis : true, caido:!!t.caido || (t.max>0 && t.pv<=0), sala:t.sala});
     { const u = out[out.length-1]; if (!u.img && u.ico) u.cor = u.ico.cor; else u.ico = null; }
   });
@@ -194,6 +197,11 @@ function desenhar(){
     if (mostraPv){ const bw = r*1.8, bh = Math.max(3, r*.22), bx = cx - bw/2, by = cy + r + 2, k = Math.max(0, Math.min(1, t.pv/t.max));
       x.fillStyle = 'rgba(20,16,12,.85)'; x.fillRect(bx-1, by-1, bw+2, bh+2);
       x.fillStyle = k>.5 ? '#5abe6e' : k>.25 ? '#e0b555' : '#d2463c'; x.fillRect(bx, by, bw*k, bh); }
+    if (t.conds && t.conds.length){ /* condições: até 3 ícones em cima do token, +n se tiver mais */
+      const vis = t.conds.length>3 ? [...t.conds.slice(0,2), '+'+(t.conds.length-2)] : t.conds, s = Math.max(10, r*.62);
+      vis.forEach((ic, i)=>{ const bx = cx + (i - (vis.length-1)/2)*s*1.05, by = cy - r - s*.2;
+        x.beginPath(); x.arc(bx, by, s/2, 0, Math.PI*2); x.fillStyle = 'rgba(20,16,12,.88)'; x.fill(); x.lineWidth = 1; x.strokeStyle = '#b5653a'; x.stroke();
+        x.fillStyle = '#fff'; x.font = `${ic.startsWith('+') ? '700 '+Math.round(s*.5) : Math.round(s*.62)}px system-ui, "Segoe UI Emoji", sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(ic, bx, by+1); }); }
     if (pl && pl.n>1 && !pl.baixo){ /* selo âmbar embaixo à esquerda: quantos tokens dividem este espaço */
       const br = Math.max(7, r*.45), bx = cx - r*.78, by = cy + r*.62;
       x.beginPath(); x.arc(bx, by, br, 0, Math.PI*2); x.fillStyle = '#e0b555'; x.fill(); x.lineWidth = 1.5; x.strokeStyle = '#2a1d10'; x.stroke();
@@ -360,6 +368,7 @@ function painel(d, edit){
     const meu = t.dono && t.dono===M.myId();
     sel = `<div class="tok-sel"><span class="tok-dot" style="background:${t.cor}"></span><b>${h(t.nome)}</b>${t.segredo ? '' : `<span class="muted small num">PV ${t.pv}/${t.max}</span>`}
       ${t.padrao ? '<span class="muted small">(na sala do grupo)</span>' : ''}
+      ${t.conds && t.conds.length ? `<span class="small">${t.conds.join(' ')}</span>` : ''}
       ${(mestre || meu) && !t.segredo ? `<button class="btn sm" data-act="abrir-ficha" data-id="${h(t.cid)}">Abrir ficha</button>` : ''}
       <button class="btn sm" data-act="tok-sel-x" aria-label="Fechar">✕</button></div>`;
   } else if (t && t.mon){
@@ -372,7 +381,10 @@ function painel(d, edit){
         <button class="btn sm ${t.vis ? '' : 'pri'}" data-act="tok-vis">${t.vis ? 'Esconder dos jogadores' : 'Mostrar aos jogadores'}</button>
         <select class="btn sm" data-tok="tam" aria-label="Tamanho">${[1,2,3,4].map(n=>`<option value="${n}" ${n===t.tam?'selected':''}>${TAM_NOME[n]}</option>`).join('')}</select>
         ${t.en && X.temFicha(t.en) ? `<button class="btn sm" data-act="mon" data-en="${h(t.en)}">Ficha</button>` : ''}
-        <button class="btn sm danger" data-act="tok-del">Tirar do mapa</button>` : (caido ? '<span class="chip t-chefe">Caído</span>' : '')}
+        <button class="btn sm danger" data-act="tok-del">Tirar do mapa</button>
+        <span class="row" style="gap:4px;flex-basis:100%">${(t.cond||[]).map(k=>{ const x = (M.condLista()||[]).find(y=>y.k===k); return x ? `<button class="cond-chip" data-act="tok-cond-x" data-k="${k}" title="${h(x.txt)}">${x.ico} ${h(x.nome)} ✕</button>` : ''; }).join('')}
+          <select class="btn sm" data-tok="cond" aria-label="Pôr condição no monstro"><option value="">+ Condição…</option>${(M.condLista()||[]).filter(x=>!(t.cond||[]).includes(x.k)).map(x=>`<option value="${x.k}">${x.ico} ${h(x.nome)}</option>`).join('')}</select>
+          <span class="small">😩 Exaustão</span><button class="btn sm" data-act="tok-ex" data-d="-1" ${t.ex?'':'disabled'} aria-label="Menos exaustão">−</button><b class="num">${t.ex||0}</b><button class="btn sm" data-act="tok-ex" data-d="1" ${(t.ex||0)>=6?'disabled':''} aria-label="Mais exaustão">+</button></span>` : `${caido ? '<span class="chip t-chefe">Caído</span>' : ''}${(t.cond||[]).map(k=>{ const x = (M.condLista()||[]).find(y=>y.k===k); return x ? `<span class="cond-chip" title="${h(x.txt)}">${x.ico} ${h(x.nome)}</span>` : ''; }).join('')}`}
       <button class="btn sm" data-act="tok-sel-x" aria-label="Fechar">✕</button></div>`;
   }
   const monAndar = toks.filter(x=>x.mon), escondidos = monAndar.filter(x=>!x.vis).length;
@@ -441,6 +453,8 @@ function acao(a, el, d){
   if (a==='tok-vis') t.vis = !t.vis;
   else if (a==='tok-caido'){ if (t.caido || (t.max>0 && t.pv<=0)){ t.caido = false; if (t.max>0 && t.pv<=0) t.pv = 1; } else t.caido = true; }
   else if (a==='tok-del'){ delete doc.mon[mid]; T.sel = null; }
+  else if (a==='tok-cond-x'){ t.cond = (t.cond||[]).filter(k=>k!==el.dataset.k); }
+  else if (a==='tok-ex'){ t.ex = Math.max(0, Math.min(6, (+t.ex||0) + (+el.dataset.d||0))); }
   else if (a==='tok-pv'){ const inp = document.getElementById('tok-pv-n'), n = Math.floor(+(inp && inp.value) || 0);
     if (n<1){ M.toast('Digite a quantidade.'); if (inp) inp.focus(); return; }
     t.pv = el.dataset.mode==='dano' ? Math.max(0, (t.pv||0) - n) : Math.min(t.max, (t.pv||0) + n);
@@ -449,8 +463,9 @@ function acao(a, el, d){
   gravarMest(d.id, doc); X.render();
 }
 function mudou(el, d){
-  if (!d || !d.id || !X.mestre() || el.dataset.tok!=='tam') return;
+  if (!d || !d.id || !X.mestre() || (el.dataset.tok!=='tam' && el.dataset.tok!=='cond')) return;
   const mid = T.sel && T.sel.startsWith('mon:') ? T.sel.slice(4) : null, doc = docMest(d.id), t = mid && doc.mon[mid]; if (!t) return;
+  if (el.dataset.tok==='cond'){ if (!el.value) return; t.cond = [...new Set([...(t.cond||[]), el.value])]; gravarMest(d.id, doc); X.render(); return; }
   t.tam = Math.max(1, Math.min(4, +el.value||1)); gravarMest(d.id, doc); X.render();
 }
 
