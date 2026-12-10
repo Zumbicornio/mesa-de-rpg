@@ -104,6 +104,11 @@ textarea{min-height:70px;resize:vertical}
 .stat .v{font-size:20px;font-weight:700}
 .stat .l{font-size:11px;color:var(--muted)}
 .mini-abas{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.rbtn{font:inherit;color:inherit;background:none;border:0;border-bottom:1px dashed var(--gold);padding:0 1px;cursor:pointer;border-radius:0}.rbtn:hover,.rbtn:focus-visible{color:var(--gold2);background:rgba(224,181,85,.12)}
+.ab .m .rbtn{border-bottom-width:2px}.stat .v .rbtn{border-bottom-width:2px}
+.rol-modo{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:8px}.rol-modo .lbl{font-size:12px;color:var(--muted);margin-right:2px}
+.rol-lista{display:flex;flex-direction:column}.rol-lista>div{padding:5px 0;border-top:1px solid var(--line);font-size:13px}.rol-lista .t{font-weight:700;font-size:15px}
+.rol-lista .n20{color:var(--green);font-weight:700}.rol-lista .n1{color:var(--red);font-weight:700}.rol-lista .x{color:var(--muted);text-decoration:line-through}
 .mas-ficha{display:flex;flex-direction:column;gap:12px}.mas-ficha .stats{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:0}.mas-ficha .stat{padding:6px 2px}.mas-ficha .stat .v{font-size:17px}.mas-ficha .stat .l{font-size:10px}.mas-ficha .abil{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.mas-ficha .ab{padding:6px 10px;min-width:0}.mas-ficha .ab .m{font-size:18px}.mas-ficha .ab .s{font-size:11px}
 .list{display:grid;gap:2px}
 .li{display:flex;justify-content:space-between;padding:4px 6px;border-radius:6px}
@@ -1258,7 +1263,7 @@ function lsGet(k){ try { return localStorage.getItem(k); } catch { return null; 
 function lsSet(k,v){ try { localStorage.setItem(k,v); } catch {} }
 const S = {
   mode:'carregando', isMaster:false, myId:null, user:null,
-  chars:[], reqDocs:{}, estado:{}, rolls:[], tab:'personagens', charId:null, actionType:'item',
+  chars:[], reqDocs:{}, estado:{}, rolls:[], rolModo:'', tab:'personagens', charId:null, actionType:'item',
   draft:null, names:{}, namesPending:new Set(), notice:'', loaded:false, delArm:null, deferred:false, regras:{}, pop:null, filtro:{status:'',campanha:''}, people:[], registered:false, isOwner:false, mestres:[], donoId:null,
   /* casca da Mesa: aba de cima, "Ver como", pessoas registradas (para a aba Mestres) */
   aba:lsGet('mesa-aba')||'', viewAs:'mestre', pessoas:[], busca:'', achados:[],
@@ -2591,12 +2596,10 @@ function attackPanel(c,d){
   if (temTalento(c,'Proteção')) reac.push(`<div class="li"><span><b>${ruleLink('Proteção','talento')}</b><br><span class="small muted">Reação: desvantagem no ataque contra quem está a até 1,5 m de você (com escudo)</span></span></div>`);
   if (temTalento(c,'Combate às Cegas')) reac.push(`<div class="li"><span><b>${ruleLink('Combate às Cegas','talento')}</b><br><span class="small muted">Percepção às cegas de 3 m</span></span></div>`);
   const magia = d.magia ? `<div class="li" style="align-items:center"><span><b>${ruleLink('Ataque com magia','regra')}</b><br><span class="small muted">${AB_NOME[d.magia.ab]}</span></span><span class="row" style="gap:6px;flex-wrap:nowrap"><span class="small">${sg(d.magia.atk)}</span><button class="btn sm" data-act="atk" data-id="_magia">Rolar</button></span></div>` : '';
-  const rolls = S.rolls.filter(r=>r.charId===c.id).slice(0,6);
   const mq = maeQtd(c), ml = maeLista(c), mf = Math.max(0, mq-ml.length), mpode = isMine(c);
   const maeBox = !mq ? '' : `<div class="${mf?'notice':'small'}" style="margin-bottom:8px">${ruleLink('Maestria em Armas','classe-'+c.classe)}: ${ml.length?ml.map(k=>`${h(WEAPONS[k].nome)} (${ruleLink(MAESTRIAS[MAESTRIA_ARMA[k]],'maestria')})`).join(', '):'nenhuma arma escolhida'}${mf?` · <b>falta escolher ${mf} ${mf>1?'tipos de arma':'tipo de arma'}</b>`:''}${mpode?` <button class="btn sm" data-act="maestria-open">${ml.length?'Escolher / trocar':'Escolher armas'}</button>`:''}</div>`;
   return `<div class="panel"><h3>Ataques</h3>${maeBox}<div class="list">${linhas}${magia}${reac.join('')}</div>
-    ${rolls.length?`<div style="margin-top:10px">${rolls.map(r=>`<div class="small" style="padding:4px 0;border-top:1px solid var(--line)">${h(r.texto)}</div>`).join('')}</div>`:''}
-    <div class="small muted" style="margin-top:8px">Rolagens rápidas, visíveis só para você.</div></div>`;
+    <div class="small muted" style="margin-top:8px">O resultado aparece no quadro Rolagens.</div></div>`;
 }
 
 function rollExpr(expr, crit, min3){
@@ -2606,20 +2609,50 @@ function rollExpr(expr, crit, min3){
   /* Combate com Armas Grandes: 1 e 2 contam como 3 */
   return {total:brutos.reduce((a,b)=>a+(min3?Math.max(3,b):b),0), dados:brutos.map(x=>min3&&x<3?x+'→3':x)};
 }
-function doAttack(c, id, modo){
-  const d=derive(c); const buf=new Uint32Array(1); crypto.getRandomValues(buf); const nat=1+(buf[0]%20);
-  let texto;
-  if (id==='_intercept'){
-    const r=rollExpr('1d10'); texto=`Interceptação: 1d10 (${r.total}) ${sg(d.P)} = dano reduzido em ${r.total+d.P}`;
-  } else if (id==='_magia'){
-    texto=`Ataque com magia: d20 (${nat}) ${sg(d.magia.atk)} = ${nat+d.magia.atk}${nat===20?' · CRÍTICO':nat===1?' · falha automática':''}`;
-  } else {
-    const a=d.ataques.find(x=>x.id===id); if(!a) return;
-    const m=(a.modos||[]).find(x=>x.k===modo);
-    const crit=nat===20; const dado=m?m.dado:a.dado, mod=m?m.mod:a.mod; const r=rollExpr(dado,crit,m?!!m.gwf:!!a.gwf); const dano=Math.max(1,r.total+mod);
-    texto=`${a.nome}${m?` (${m.rot})`:''}: d20 (${nat}) ${sg(a.atk)} = ${nat+a.atk}${crit?' · CRÍTICO':nat===1?' · falha automática':''} → dano ${r.dados.length?`${dado}${crit?' ×2':''} [${r.dados.join(', ')}]`:dado}${mod?sg(mod):''} = ${dano} ${a.dano}`;
-  }
-  S.rolls.unshift({charId:c.id, texto, at:Date.now()}); S.rolls=S.rolls.slice(0,30); render(true);
+/* ===== motor único de rolagem: d20 + bônus, vantagem/desvantagem, CD, oculta ===== */
+const d20 = () => { const b=new Uint32Array(1); crypto.getRandomValues(b); return 1+(b[0]%20); };
+/* junta as fontes de vantagem e desvantagem: as duas juntas se anulam */
+const modoJunto = (...ms) => { const v=ms.includes('vant'), x=ms.includes('desv'); return v&&x ? '' : v ? 'vant' : x ? 'desv' : ''; };
+function testeD20(o){
+  const a=d20(), b=o.modo?d20():null, nat=o.modo==='vant'?Math.max(a,b):o.modo==='desv'?Math.min(a,b):a, bonus=o.bonus||0, total=nat+bonus, cd=o.cd!=null?+o.cd:null;
+  return {charId:o.c?o.c.id:null, nome:o.c?o.c.nome:(o.nome||''), rot:o.rot||'', tipo:o.tipo||'', dados:b==null?[a]:[a,b], modo:o.modo||'', nat, bonus, total, cd, ok:cd!=null?total>=cd:null, oculta:!!o.oculta, at:Date.now()};
+}
+function registrarRolagem(r){ S.rolls.unshift(r); S.rolls=S.rolls.slice(0,60); S.rolModo=''; render(true); }
+function rolLinha(r){
+  if (!r.dados) return `<div>${h(r.texto||'')}</div>`;
+  const usado = r.dados.length>1 ? r.dados.indexOf(r.nat) : 0;
+  const ds = r.dados.map((x,i)=>{ const cl = i!==usado ? 'x' : x===20 ? 'n20' : x===1 ? 'n1' : ''; return cl ? `<span class="${cl}">${x}</span>` : x; }).join(', ');
+  const atk = r.tipo==='ataque';
+  const tag = r.nat===20 ? ` · <span class="n20">${atk?'CRÍTICO':'20 natural'}</span>` : r.nat===1 ? ` · <span class="n1">${atk?'falha automática':'1 natural'}</span>` : '';
+  const cd = r.cd!=null ? ` vs CD ${r.cd} ${r.ok?'<span class="n20">✅ sucesso</span>':'<span class="n1">❌ falha</span>'}` : '';
+  return `<div><b>${h(r.rot)}</b> <span class="muted">· d20${r.modo?` (${r.modo==='vant'?'vantagem':'desvantagem'})`:''} [${ds}] ${sg(r.bonus)} =</span> <span class="t">${r.total}</span>${cd}${tag}${r.extra?` <span class="muted">→</span> ${h(r.extra)}`:''}</div>`;
+}
+function rolBox(c){
+  const rs = S.rolls.filter(r=>r.charId===c.id).slice(0,5), m = S.rolModo||'';
+  return `<div class="panel"><h3>Rolagens</h3><div class="rol-modo" role="group" aria-label="Próxima rolagem"><span class="lbl">Próxima rolagem:</span>${[['','Normal'],['vant','Vantagem'],['desv','Desvantagem']].map(([k,l])=>`<button class="btn sm${m===k?' pri':''}" data-act="rol-modo" data-m="${k}" aria-pressed="${m===k}">${l}</button>`).join('')}</div>
+    ${rs.length ? `<div class="rol-lista" aria-live="polite">${rs.map(rolLinha).join('')}</div>` : `<div class="small muted">Toque no bônus sublinhado de uma perícia, atributo, resistência ou da iniciativa, ou em Rolar nos ataques.</div>`}
+    <div class="small muted" style="margin-top:6px">Vantagem e desvantagem valem só para a próxima rolagem (as da própria ficha entram sozinhas). Por enquanto as rolagens aparecem só neste aparelho.</div></div>`;
+}
+/* perícia (per:chave), atributo (atr:FOR), resistência (res:FOR) e iniciativa (ini) */
+function rolarFicha(c, k){
+  const d=derive(c), [t,x]=String(k).split(':'); let o;
+  if (t==='per'){ const s=d.skills.find(y=>y.k===x); if (!s) return; o={rot:s.n, tipo:'pericia', bonus:s.v, modo:modoJunto(S.rolModo, s.vant?'vant':'', s.desv?'desv':'')}; }
+  else if (t==='atr' && AB.includes(x)) o={rot:'Teste de '+AB_NOME[x], tipo:'atributo', bonus:d.m[x]+(d.ief.teste||0), modo:S.rolModo};
+  else if (t==='res' && AB.includes(x)){ const s=d.saves.find(y=>y.a===x); o={rot:'Resistência de '+AB_NOME[x], tipo:'resistencia', bonus:s.v, modo:S.rolModo}; }
+  else if (t==='ini') o={rot:'Iniciativa', tipo:'iniciativa', bonus:d.init, modo:modoJunto(S.rolModo, d.initVant?'vant':'')};
+  else return;
+  registrarRolagem(testeD20({c, ...o}));
+}
+function doAttack(c, id, forma){
+  const d=derive(c);
+  if (id==='_intercept'){ const r=rollExpr('1d10'); registrarRolagem({charId:c.id, nome:c.nome, tipo:'dano', texto:`Interceptação: 1d10 (${r.total}) ${sg(d.P)} = dano reduzido em ${r.total+d.P}`, at:Date.now()}); return; }
+  if (id==='_magia'){ registrarRolagem(testeD20({c, rot:'Ataque com magia', tipo:'ataque', bonus:d.magia.atk, modo:S.rolModo})); return; }
+  const a=d.ataques.find(x=>x.id===id); if(!a) return;
+  const m=(a.modos||[]).find(x=>x.k===forma);
+  const r=testeD20({c, rot:a.nome+(m?` (${m.rot})`:''), tipo:'ataque', bonus:a.atk, modo:S.rolModo});
+  const crit=r.nat===20, dado=m?m.dado:a.dado, mod=m?m.mod:a.mod, x=rollExpr(dado,crit,m?!!m.gwf:!!a.gwf), dano=Math.max(1,x.total+mod);
+  r.extra = `dano ${x.dados.length?`${dado}${crit?' ×2':''} [${x.dados.join(', ')}]`:dado}${mod?sg(mod):''} = ${dano} ${a.dano}`;
+  registrarRolagem(r);
 }
 
 /* dano, cura e PV temporários (usado na ficha e no painel do grupo nas masmorras) */
@@ -2683,15 +2716,15 @@ function fichaMini(aba, d, sel){
   const escolha = minhas.length>1 ? `<div class="row" style="gap:6px;margin-bottom:10px">${minhas.map(x=>`<button class="btn sm${x.id===c.id?' pri':''}" data-act="mini-ficha" data-id="${h(x.id)}" aria-pressed="${x.id===c.id}">${h(x.nome)}</button>`).join('')}</div>` : '';
   let corpo;
   if (aba==='ficha') corpo = `<div class="panel"><div class="row" style="justify-content:space-between;gap:8px"><div><b style="color:var(--gold2)">${h(c.nome)}</b><div class="muted small">${h(dd.sp.nome)} · ${h(dd.cls.nome)}${c.subclasse?` (${h(c.subclasse)})`:''} · nível ${c.nivel}</div></div><button class="btn sm" data-act="mini-abrir" data-id="${h(c.id)}">Ficha completa</button></div>
-      <div class="stats" style="margin:10px 0 0"><div class="stat"><div class="v">${dd.ac}</div><div class="l">CA</div></div><div class="stat"><div class="v">${sg(dd.init)}</div><div class="l">Iniciativa${dd.initVant?' <span style="color:var(--green)">vant.</span>':''}</div></div><div class="stat"><div class="v">${pesM(dd.desl)}</div><div class="l">Desloc. (m)</div></div><div class="stat"><div class="v">+${dd.P}</div><div class="l">Proficiência</div></div><div class="stat"><div class="v">${dd.passiva}</div><div class="l">Perc. passiva</div></div></div></div>
+      <div class="stats" style="margin:10px 0 0"><div class="stat"><div class="v">${dd.ac}</div><div class="l">CA</div></div><div class="stat"><div class="v"><button class="rbtn" data-act="rol" data-k="ini" title="Rolar iniciativa">${sg(dd.init)}</button></div><div class="l">Iniciativa${dd.initVant?' <span style="color:var(--green)">vant.</span>':''}</div></div><div class="stat"><div class="v">${pesM(dd.desl)}</div><div class="l">Desloc. (m)</div></div><div class="stat"><div class="v">+${dd.P}</div><div class="l">Proficiência</div></div><div class="stat"><div class="v">${dd.passiva}</div><div class="l">Perc. passiva</div></div></div></div>
     ${hpPanel(c,dd)}<div class="panel"><h3>Atributos e resistências</h3>${abilPanel(c,dd)}</div>${resPanel(c)}`;
   else if (aba==='ataques') corpo = attackPanel(c,dd) + spellPanel(c,dd) + magicPanel(c) + ammoPanel(c);
   else corpo = periciasPanel(c,dd) + tracosPanel(c,dd,ro);
-  return escolha + `<div class="mas-ficha" data-ficha="${h(c.id)}">${corpo}</div>`;
+  return escolha + `<div class="mas-ficha" data-ficha="${h(c.id)}">${rolBox(c)}${corpo}</div>`;
 }
 /* partes da ficha usadas também nas mini abas da masmorra */
-function abilPanel(c,d){ return `<div class="abil">${AB.map(a=>{ const s=d.saves.find(x=>x.a===a); return `<div class="ab"><div><div class="n">${AB_NOME[a]}</div><div class="s">valor ${d.atr[a]}${d.atr[a]!==c.atributos[a]?' (item)':''} · <span class="dot ${s.prof?'on':''}"></span>resist. ${sg(s.v)}</div></div><div class="m">${sg(d.m[a])}</div></div>`; }).join('')}</div>`; }
-function periciasPanel(c,d){ return `<div class="panel"><h3>Perícias</h3><div class="list">${d.skills.map(s=>`<div class="li small"><span><span class="dot ${s.prof?'on':''}"></span>${ruleLink(s.n,'pericia',` data-sk="${s.k}"`)}${s.desv?` <span class="chip" style="font-size:10px;color:var(--red)" title="Desvantagem em Furtividade usando ${h(s.desv)}">desvantagem</span>`:''}${s.vant?` <span class="chip" style="font-size:10px;color:var(--green)" title="Vantagem por ${h(s.vant)}">vantagem</span>`:''}</span><b>${sg(s.v)}</b></div>`).join('')}</div></div>`; }
+function abilPanel(c,d){ return `<div class="abil">${AB.map(a=>{ const s=d.saves.find(x=>x.a===a); return `<div class="ab"><div><div class="n">${AB_NOME[a]}</div><div class="s">valor ${d.atr[a]}${d.atr[a]!==c.atributos[a]?' (item)':''} · <span class="dot ${s.prof?'on':''}"></span>resist. <button class="rbtn" data-act="rol" data-k="res:${a}" title="Rolar resistência de ${AB_NOME[a]}">${sg(s.v)}</button></div></div><div class="m"><button class="rbtn" data-act="rol" data-k="atr:${a}" title="Rolar teste de ${AB_NOME[a]}">${sg(d.m[a])}</button></div></div>`; }).join('')}</div>`; }
+function periciasPanel(c,d){ return `<div class="panel"><h3>Perícias</h3><div class="list">${d.skills.map(s=>`<div class="li small"><span><span class="dot ${s.prof?'on':''}"></span>${ruleLink(s.n,'pericia',` data-sk="${s.k}"`)}${s.desv?` <span class="chip" style="font-size:10px;color:var(--red)" title="Desvantagem em Furtividade usando ${h(s.desv)}">desvantagem</span>`:''}${s.vant?` <span class="chip" style="font-size:10px;color:var(--green)" title="Vantagem por ${h(s.vant)}">vantagem</span>`:''}</span><b><button class="rbtn" data-act="rol" data-k="per:${s.k}" title="Rolar ${h(s.n)}">${sg(s.v)}</button></b></div>`).join('')}</div></div>`; }
 function tracosPanel(c,d,ro){ return `<div class="panel"><h3>Traços e talentos</h3>${LINHAGENS[c.especie]&&!LINHAGENS[c.especie].ops[c.linhagem]&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher a ${h(LINHAGENS[c.especie].rot)} de ${h(d.sp.nome)}. <button class="btn sm" data-act="linhagem-open">Escolher</button></div>`:''}${d.ordem&&!d.ordem.op&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher a ${h(d.ordem.O.rot)} (nível 1 de ${h(d.cls.nome)}). <button class="btn sm" data-act="ordem-open">Escolher</button></div>`:''}${d.ordem?.op?`<div class="small" style="margin-bottom:6px">• <b>${h(d.ordem.O.rot)}:</b> ${h(d.ordem.op.nome)} <span class="muted">· ${h(d.ordem.op.txt)}</span></div>`:''}${faltaEstilo(c)&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher o Estilo de Luta (nível ${estiloNivel(c.classe)} de ${h(d.cls.nome)}). <button class="btn sm" data-act="estilo-open">Escolher</button></div>`:''}<div class="small">${d.tracos.map(t=>`<div>• ${ruleLink(t,'traco')}${t===d.linTraco&&d.linMagias.length?` <span class="muted">· ${h(d.linMagias.join(', '))}</span>`:''}</div>`).join('')}${(c.talentos||[]).map(t=>`<div>• ${ruleLink(t,'talento')}</div>`).join('')}${(()=>{ const cf=clsFeats(c); return cf.length?`<div class="muted" style="margin-top:8px">Classe · ${h(d.cls.nome)}</div>${cf.map(([l,n])=>`<div>• ${ruleLink(n,'classe-'+c.classe)} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}${(()=>{ const sf=subFeats(c); return sf.length?`<div class="muted" style="margin-top:8px">Subclasse · ${h(subInfo(c).n)}</div>${sf.map(([l,n])=>`<div>• ${ruleLink(n,'subclasse')} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}</div></div>`; }
 function viewSheet(){
   const c=S.chars.find(x=>x.id===S.charId);
@@ -2724,12 +2757,13 @@ function viewSheet(){
       <div class="stack">
         <div class="stats">
           <div class="stat"><div class="v">${d.ac}</div><div class="l">CA</div></div>
-          <div class="stat"${d.initVant?` title="Vantagem na Iniciativa por ${h(d.initVant)}"`:''}><div class="v">${sg(d.init)}</div><div class="l">Iniciativa${d.initVant?` <span style="color:var(--green)">vantagem</span>`:''}</div></div>
+          <div class="stat"${d.initVant?` title="Vantagem na Iniciativa por ${h(d.initVant)}"`:''}><div class="v"><button class="rbtn" data-act="rol" data-k="ini" title="Rolar iniciativa">${sg(d.init)}</button></div><div class="l">Iniciativa${d.initVant?` <span style="color:var(--green)">vantagem</span>`:''}</div></div>
           <div class="stat" ${d.deslNota||d.deslPenNota?`title="${h([d.deslNota?d.deslNota+(d.deslExtra?': +'+pesM(d.deslExtra)+' m':''):'', d.deslPenNota].filter(Boolean).join(' · '))}"`:''}><div class="v">${pesM(d.desl)}</div><div class="l">Desloc. (m)${d.deslExtra?` <span style="color:var(--gold2)">+${pesM(d.deslExtra)}</span>`:''}${d.deslPen?` <span style="color:var(--red)">−${pesM(d.deslPen)}</span>`:''}</div></div>
           <div class="stat"><div class="v">+${d.P}</div><div class="l">Proficiência</div></div>
           <div class="stat"${d.passVant?` title="+5 pela Vantagem na Percepção"`:''}><div class="v">${d.passiva}</div><div class="l">Perc. passiva${d.passVant?` <span style="color:var(--green)">+5</span>`:''}</div></div>
         </div>
         ${hpPanel(c,d)}
+        ${rolBox(c)}
         ${resPanel(c)}
         ${attackPanel(c,d)}
         ${compPanel(c,d,ro)}
@@ -3147,6 +3181,8 @@ document.addEventListener('click', async e=>{
   else if (a==='ds'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const k=t.dataset.k, n=+t.dataset.n;
     await changeEstado(c,e=>{ e.morte[k] = e.morte[k]===n ? n-1 : n; }); }
   else if (a==='atk'){ const c=S.chars.find(x=>x.id===S.charId); if(c) doAttack(c,t.dataset.id,t.dataset.modo||''); }
+  else if (a==='rol'){ const c=S.chars.find(x=>x.id===S.charId); if(c) rolarFicha(c,t.dataset.k); }
+  else if (a==='rol-modo'){ S.rolModo=t.dataset.m||''; render(true); }
   else if (a==='approve-all'){ t.disabled=true; let ok=0; for (const i of pendingList()){ if(await approve(i.owner,i.id)) ok++; } toast(`${ok} solicitação(ões) aprovada(s).`); t.disabled=false; }
 });
 document.addEventListener('change', async e=>{
