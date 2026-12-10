@@ -4950,6 +4950,7 @@ function genDungeon(params){
   aplicarTracos(d, makeRng(semente+'|tracos')); /* rng próprio: não muda o resto da masmorra */
   genPerigos(d, makeRng(semente+'|perigos')); /* idem; só com perigos do Homebrew */
   /* névoa de guerra: os jogadores começam vendo só a entrada, onde o grupo está */
+  genObjetos(d, makeRng(semente+'|objetos')); /* rng próprio: não muda o resto da masmorra */
   d.nevoa = true; (d.andares ? d.andares[0].salas : d.salas)[0].revelada = true; d.grupoEm = {andar:0, sala:0};
   return d;
 }
@@ -5263,6 +5264,150 @@ function desenhaPlanta(x, c, m, at, TX, cor, col){
     x.fillStyle = cor('--wall'); poli([[X+dx*s,Y],[X,Y+dy*s],[X,Y+dy*(s+b)],[X+dx*(s+b),Y]]);
   });
 }
+/* ===== objetos nas salas: móveis e obstáculos (bloqueiam os tokens) =====
+   s.obj = [{t, x, y, w, h}] em quadrados do mapa do andar da sala. Gerados com rng próprio (semente+'|objetos'): o resto da masmorra não muda.
+   Masmorras antigas ficam sem objetos até o mestre usar "Pôr objetos nas salas". Os cantos (▲ ◆ G, escada) e o número da sala ficam livres,
+   e um caminho entre todas as entradas da sala continua aberto. */
+const OBJ = {
+  sarcofago:{nome:'Sarcófago', m:'pedra'}, urna:{nome:'Urna', m:'pedra'}, altar:{nome:'Altar', m:'pedra'}, estatua:{nome:'Estátua', m:'pedra'},
+  pilar:{nome:'Pilar', m:'pedra'}, banco:{nome:'Banco', m:'madeira'}, mesa:{nome:'Mesa', m:'madeira'}, estante:{nome:'Estante', m:'madeira'},
+  cama:{nome:'Cama', m:'madeira'}, barril:{nome:'Barril', m:'madeira'}, caixote:{nome:'Caixote', m:'madeira'}, bau:{nome:'Baú', m:'madeira'},
+  trono:{nome:'Trono', m:'pedra'}, braseiro:{nome:'Braseiro', m:'ferro'}, balcao:{nome:'Balcão', m:'madeira'}, lareira:{nome:'Lareira', m:'pedra'},
+  rocha:{nome:'Rocha', m:'rocha'}, estalagmite:{nome:'Estalagmite', m:'rocha'}, arvore:{nome:'Árvore', m:'planta'}, tronco:{nome:'Tronco caído', m:'planta'},
+  armas:{nome:'Suporte de armas', m:'ferro'}, carroca:{nome:'Carroça', m:'madeira'}
+};
+/* conjuntos por ambiente: [tipo, onde, w, h, min, max]. onde: parede | centro | livre | pilares | bancos */
+const OBJ_TEMA = {
+  cripta:   [['pilar','pilares',1,1],['sarcofago','livre',2,1,1,3],['urna','parede',1,1,1,3],['estatua','livre',1,1,0,1]],
+  templo:   [['pilar','pilares',1,1],['banco','bancos',3,1],['braseiro','livre',1,1,0,2],['estatua','parede',1,1,0,2]],
+  fortaleza:[['mesa','centro',3,2,0,1],['armas','parede',2,1,0,2],['barril','parede',1,1,1,3],['caixote','livre',1,1,0,2],['pilar','pilares',1,1]],
+  arcana:   [['estante','parede',3,1,1,3],['mesa','centro',2,2,0,1],['estatua','livre',1,1,0,1],['pilar','pilares',1,1]],
+  caverna:  [['rocha','livre',1,1,1,3],['rocha','livre',2,2,0,1],['estalagmite','livre',1,1,1,4]],
+  covil:    [['rocha','livre',1,1,1,3],['rocha','livre',2,2,0,1],['estalagmite','livre',1,1,0,2]],
+  esgoto:   [['caixote','livre',1,1,0,2],['barril','parede',1,1,0,2],['rocha','livre',1,1,0,2],['pilar','pilares',1,1]],
+  floresta: [['arvore','livre',1,1,2,5],['arvore','livre',2,2,0,1],['tronco','livre',3,1,0,1],['rocha','livre',1,1,0,2]],
+  pantano:  [['arvore','livre',1,1,1,3],['tronco','livre',3,1,0,1],['rocha','livre',1,1,0,2]],
+  montanha: [['rocha','livre',1,1,2,4],['rocha','livre',2,2,0,2],['estalagmite','livre',1,1,0,2]],
+  ermos:    [['rocha','livre',1,1,1,3],['arvore','livre',1,1,0,2],['tronco','livre',3,1,0,1],['carroca','livre',3,2,0,1]],
+  cidade:   [['caixote','livre',1,1,1,3],['barril','parede',1,1,1,3],['mesa','centro',2,1,0,1],['carroca','livre',3,2,0,1]],
+  docas:    [['caixote','livre',1,1,2,4],['barril','parede',1,1,1,4],['pilar','pilares',1,1]],
+  mansao:   [['mesa','centro',3,2,0,1],['estante','parede',3,1,0,2],['estatua','parede',1,1,0,1],['lareira','parede',2,1,0,1],['banco','parede',2,1,0,1]],
+  estalagem:[['mesa','livre',2,1,1,3],['banco','livre',2,1,0,2],['balcao','parede',4,1,0,1],['barril','parede',1,1,1,3],['lareira','parede',2,1,0,1]]
+};
+/* extras pelo tipo da sala */
+const OBJ_SALA = {
+  chefe:[['trono','centro',1,1,1,1],['braseiro','livre',1,1,1,2]], tesouro:[['bau','livre',1,1,1,3]], descanso:[['cama','parede',1,2,1,3]],
+  misterio:[['altar','centro',2,1,0,1],['estatua','livre',1,1,0,1]], entrada:[]
+};
+function objSala(d, i, rng, s){
+  const m = d.mapa, r = m.rooms[i], tema = d.params.tema; s = s || d.salas[i];
+  if (!r || !s || s.tipo==='secreta') return [];
+  const W = m.w, cel = (x, y) => y*W+x, dentro = (x, y) => x>=r.x && y>=r.y && x<r.x+r.w && y<r.y+r.h && m.grid[cel(x,y)]!=='0';
+  const salaCel = []; for (let y=r.y; y<r.y+r.h; y++) for (let x=r.x; x<r.x+r.w; x++) if (dentro(x,y)) salaCel.push(cel(x,y));
+  if (salaCel.length < 12) return [];
+  const peq = r.w < 8 || r.h < 8; /* salas das plantas compactas: reservas menores */
+  /* entradas: quadrados da sala encostados em chão de fora (porta, corredor, trilha) */
+  const fora = (x, y) => x>=0 && y>=0 && x<W && y<m.h && m.grid[cel(x,y)]!=='0' && !(x>=r.x && y>=r.y && x<r.x+r.w && y<r.y+r.h);
+  const entradas = salaCel.filter(n=>{ const x=n%W, y=(n-x)/W; return fora(x-1,y)||fora(x+1,y)||fora(x,y-1)||fora(x,y+1); });
+  /* reservados: perto das entradas, cantos com marcadores, número no centro, escada */
+  const res = new Set(), reserva = (x0, y0, x1, y1) => { for (let y=y0; y<=y1; y++) for (let x=x0; x<=x1; x++) res.add(cel(x,y)); };
+  entradas.forEach(n=>{ const x=n%W, y=(n-x)/W; reserva(x-1, y-1, x+1, y+1); });
+  const q = peq ? 0 : 1;
+  reserva(r.x, r.y, r.x+q, r.y+q); reserva(r.x+r.w-1-q, r.y, r.x+r.w-1, r.y+q); reserva(r.x, r.y+r.h-1-q, r.x+q, r.y+r.h-1);
+  const cx = Math.floor(r.x+r.w/2), cy = Math.floor(r.y+r.h/2); if (peq) reserva(cx-1, cy, cx, cy); else reserva(cx-2, cy-1, cx+1, cy);
+  if (i===0 || ehEscada(s,'descida') || ehEscada(s,'subida')) reserva(r.x, r.y, r.x+2, r.y+2);
+  const bloq = new Set(), out = [];
+  const livre = (x, y, w, h) => { for (let yy=y; yy<y+h; yy++) for (let xx=x; xx<x+w; xx++){ if (!dentro(xx,yy) || res.has(cel(xx,yy)) || bloq.has(cel(xx,yy))) return false; } return true; };
+  const folga = (x, y, w, h) => { for (let yy=y-1; yy<=y+h; yy++) for (let xx=x-1; xx<=x+w; xx++) if (bloq.has(cel(xx,yy))) return false; return true; };
+  /* todas as entradas continuam ligadas e quase toda a sala alcançável */
+  const conectada = () => {
+    const livres = salaCel.filter(n=>!bloq.has(n)), ini = entradas.find(n=>!bloq.has(n)); if (ini==null) return true;
+    const vis = new Set([ini]), fila = [ini];
+    while (fila.length){ const n = fila.pop(), x = n%W, y = (n-x)/W;
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{ const a = x+dx, b = y+dy; if (!dentro(a,b)) return; const k = cel(a,b); if (bloq.has(k) || vis.has(k)) return; vis.add(k); fila.push(k); }); }
+    return entradas.every(n=>vis.has(n)) && vis.size >= livres.length*.97;
+  };
+  const max = Math.floor(salaCel.length*(peq ? .22 : .16));
+  const por = (t, x, y, w, h) => {
+    if (!livre(x, y, w, h)) return false;
+    const novos = []; for (let yy=y; yy<y+h; yy++) for (let xx=x; xx<x+w; xx++){ novos.push(cel(xx,yy)); }
+    if (bloq.size + novos.length > max) return false;
+    novos.forEach(n=>bloq.add(n));
+    if (!conectada()){ novos.forEach(n=>bloq.delete(n)); return false; }
+    out.push({t, x, y, w, h}); return true;
+  };
+  const tenta = (t, onde, w, h) => {
+    for (let k=0; k<40; k++){
+      let x, y, ww = w, hh = h;
+      if (onde==='parede'){ const lado = rng.int(0,3); if (lado>1){ ww = h; hh = w; }
+        if (lado===0){ x = rng.int(r.x, r.x+r.w-ww); y = r.y; } else if (lado===1){ x = rng.int(r.x, r.x+r.w-ww); y = r.y+r.h-hh; }
+        else if (lado===2){ x = r.x; y = rng.int(r.y, r.y+r.h-hh); } else { x = r.x+r.w-ww; y = rng.int(r.y, r.y+r.h-hh); } }
+      else if (onde==='centro'){ x = cx - Math.floor(w/2) + rng.int(-1,1); y = cy + 1 + rng.int(0,1); }
+      else { if (rng.chance(.5)){ ww = h; hh = w; } x = rng.int(r.x+1, r.x+r.w-1-ww); y = rng.int(r.y+1, r.y+r.h-1-hh); }
+      if (onde!=='parede' && !folga(x, y, ww, hh)) continue;
+      if (por(t, x, y, ww, hh)) return true;
+    }
+    return false;
+  };
+  const conj = [...(OBJ_SALA[s.tipo]||[]), ...(OBJ_TEMA[tema] || OBJ_TEMA.cripta)];
+  conj.forEach(([t, onde, w, h, mi, ma])=>{
+    if (onde==='pilares'){ /* duas fileiras de pilares em salas grandes */
+      if (r.w < 8 || r.h < 7 || !rng.chance(.7)) return;
+      for (let y=r.y+2; y<=r.y+r.h-3; y+=3){ por(t, r.x+2, y, 1, 1); por(t, r.x+r.w-3, y, 1, 1); }
+      return; }
+    if (onde==='bancos'){ /* fileiras de bancos com corredor no meio, na metade de baixo */
+      if (r.w < 7 || r.h < 5) return;
+      const bw = Math.max(2, Math.min(w, Math.floor((r.w-3)/2)));
+      for (let y=cy+(peq?1:2); y<=r.y+r.h-2; y+=2){ por(t, cx-1-bw, y, bw, 1); por(t, cx+1, y, bw, 1); }
+      return; }
+    const n = rng.int(mi||0, ma||0);
+    for (let k=0; k<n; k++) tenta(t, onde, w, h);
+  });
+  return out;
+}
+/* gera os objetos de todas as salas de todos os andares (rng próprio) */
+function genObjetos(d, rng){
+  const ant = d.andar||0;
+  (d.andares||[d]).forEach((A, k)=>{ if (d.andares) irAndar(d, k); d.salas.forEach((s, i)=>{ s.obj = objSala(d, i, rng); }); });
+  if (d.andares) irAndar(d, ant);
+}
+const temObjetos = d => (d.andares||[d]).some(A=>(A.salas||[]).some(s=>s && s.obj && s.obj.length));
+/* quadrados bloqueados por objetos no andar aberto (os tokens não param neles) */
+function obstaculos(d){
+  const set = new Set(); if (!d || !d.mapa || !d.salas) return set; const W = d.mapa.w;
+  d.salas.forEach(s=>(s && Array.isArray(s.obj) ? s.obj : []).forEach(o=>{ for (let y=o.y; y<o.y+o.h; y++) for (let x=o.x; x<o.x+o.w; x++) set.add(y*W+x); }));
+  return set;
+}
+const objNomes = l => { const n = {}; (l||[]).forEach(o=>{ const k = (OBJ[o.t]||{nome:o.t}).nome; n[k] = (n[k]||0)+1; }); return Object.entries(n).map(([k,v])=>v>1 ? v+'× '+k : k).join(', '); };
+/* desenho: formas simples no tom do material */
+function desenhaObj(x, c, o){
+  const X0 = o.x*c, Y0 = o.y*c, W_ = o.w*c, H_ = o.h*c, p = c*.12, mx = X0+W_/2, my = Y0+H_/2, k = Math.min(W_, H_);
+  const M_ = {pedra:['#a9a49b','#4a453e'], madeira:['#8a5a32','#3b2614'], ferro:['#5d5f63','#222'], rocha:['#9a9284','#2e2924'], planta:['#5c9a48','#16260f']}[(OBJ[o.t]||{}).m||'pedra'];
+  x.save(); x.lineWidth = Math.max(1, c*.08); x.strokeStyle = M_[1]; x.fillStyle = M_[0];
+  x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = c*.25; x.shadowOffsetY = c*.06;
+  const rr = (a, b, w, h, rad) => { x.beginPath(); x.roundRect ? x.roundRect(a, b, w, h, rad) : x.rect(a, b, w, h); };
+  const circ = (a, b, rad) => { x.beginPath(); x.arc(a, b, rad, 0, Math.PI*2); };
+  switch (o.t){
+    case 'pilar': case 'estalagmite': circ(mx, my, k*.42); x.fill(); x.shadowColor='transparent'; x.stroke();
+      if (o.t==='pilar'){ circ(mx, my, k*.26); x.stroke(); } else { x.fillStyle = '#9c9484'; circ(mx-k*.08, my-k*.08, k*.16); x.fill(); } break;
+    case 'barril': case 'urna': case 'braseiro': circ(mx, my, k*.38); x.fill(); x.shadowColor='transparent'; x.stroke(); circ(mx, my, k*.22); x.stroke();
+      if (o.t==='braseiro'){ x.fillStyle = '#e0702a'; circ(mx, my, k*.18); x.fill(); } break;
+    case 'arvore': circ(mx, my, k*.5); x.fill(); x.shadowColor='transparent'; x.lineWidth = Math.max(1.5, c*.12); x.stroke(); x.fillStyle = '#86c06a'; circ(mx-k*.14, my-k*.14, k*.2); x.fill(); x.fillStyle = '#5a3a1e'; circ(mx, my, k*.08); x.fill(); break;
+    case 'rocha': x.beginPath(); for (let a=0;a<7;a++){ const ang = a/7*Math.PI*2, rad = k*(.42+.07*Math.sin(a*2.3+o.x)); const px = mx+Math.cos(ang)*rad, py = my+Math.sin(ang)*rad; a ? x.lineTo(px,py) : x.moveTo(px,py); }
+      x.closePath(); x.fill(); x.shadowColor='transparent'; x.stroke(); break;
+    default:
+      rr(X0+p, Y0+p, W_-2*p, H_-2*p, c*.15); x.fill(); x.shadowColor='transparent'; x.stroke();
+      x.beginPath();
+      if (o.t==='sarcofago'){ x.moveTo(mx, Y0+p*2.5); x.lineTo(mx, Y0+H_-p*2.5); if (W_>H_){ x.moveTo(X0+p*2.5, my); x.lineTo(X0+W_-p*2.5, my); } else { x.moveTo(X0+p*2.5, Y0+H_*.35); x.lineTo(X0+W_-p*2.5, Y0+H_*.35); } }
+      else if (o.t==='mesa' || o.t==='banco' || o.t==='balcao' || o.t==='tronco' || o.t==='carroca'){ const n = Math.max(1, Math.round((W_>H_?W_:H_)/c)); for (let q=1;q<n*2;q++){ if (W_>H_){ const xx = X0+W_*q/(n*2); x.moveTo(xx, Y0+p); x.lineTo(xx, Y0+H_-p); } else { const yy = Y0+H_*q/(n*2); x.moveTo(X0+p, yy); x.lineTo(X0+W_-p, yy); } } }
+      else if (o.t==='estante' || o.t==='armas'){ const n = 3; for (let q=1;q<n;q++){ if (W_>H_){ x.moveTo(X0+p, Y0+H_*q/n); x.lineTo(X0+W_-p, Y0+H_*q/n); } else { x.moveTo(X0+W_*q/n, Y0+p); x.lineTo(X0+W_*q/n, Y0+H_-p); } } }
+      else if (o.t==='cama'){ x.fillStyle = '#d8d2c4'; if (H_>W_) x.fillRect(X0+p*2, Y0+p*2, W_-p*4, H_*.22); else x.fillRect(X0+p*2, Y0+p*2, W_*.22, H_-p*4); }
+      else if (o.t==='bau' || o.t==='caixote'){ x.moveTo(X0+p, my); x.lineTo(X0+W_-p, my); if (o.t==='caixote'){ x.moveTo(X0+p, Y0+p); x.lineTo(X0+W_-p, Y0+H_-p); } else { x.fillStyle = '#c9a64f'; x.fillRect(mx-k*.08, my-k*.12, k*.16, k*.24); } }
+      else if (o.t==='altar' || o.t==='trono' || o.t==='estatua' || o.t==='lareira'){ x.fillStyle = o.t==='lareira' ? '#e0702a' : '#c9a64f'; const q = k*.28; x.fillRect(mx-q/2, my-q/2, q, q); }
+      x.stroke();
+  }
+  x.restore();
+}
 function drawMap(d){
   const cv = document.getElementById('mapa'); if (!cv || !d) return;
   const wrap = cv.parentElement, m = d.mapa;
@@ -5341,6 +5486,8 @@ function drawMap(d){
   const esc = [m.rooms[0], ...m.rooms.filter((r,i)=>ehEscada(d.salas[i],'descida'))];
   esc.forEach(e=>{ if (!e) return; const sx=(e.x+1)*c, sy=(e.y+1)*c; x.strokeStyle=col('--ink'); x.lineWidth=Math.max(1,c*.08); x.beginPath(); for(let k=0;k<5;k++){ const yy=sy+k*c/5+c*.1; x.moveTo(sx+c*.1,yy); x.lineTo(sx+c*.9,yy); } x.stroke(); });
   }
+  /* objetos das salas (os de salas escondidas não vêm na cópia dos jogadores) */
+  d.salas.forEach(s=>{ if (s && Array.isArray(s.obj)) s.obj.forEach(o=>{ if (oculto && oculto.has(o.y*m.w+o.x)) return; desenhaObj(x, c, o); }); });
   /* armadilhas: ▲ nos corredores/trilhas e no canto das salas/áreas com armadilha. Só o mestre vê */
   const tri = (gx, gy) => { const cx=(gx+.5)*c, cy=(gy+.5)*c, r=Math.max(5, c*.55);
     x.fillStyle = col('--sel'); x.beginPath(); x.moveTo(cx, cy-r); x.lineTo(cx+r*.9, cy+r*.7); x.lineTo(cx-r*.9, cy+r*.7); x.closePath(); x.fill();
@@ -5651,9 +5798,10 @@ function roomView(d, i, edit, parte){
       <h2>${i+1}. ${h(s.nome)}</h2>
       <p class="prose" style="margin:0">${h(s.desc)}</p>
       <p class="muted" style="margin:0"><i>${h(s.sentido)}</i></p>
+      ${s.obj && s.obj.length ? `<p class="small muted" style="margin:0">Objetos: ${h(objNomes(s.obj))}. Os tokens não param em cima deles.</p>` : ''}
       ${d.andares && ehEscada(s,'descida') && d.andar<d.andares.length-1 ? `<div class="row"><button class="btn sm pri" data-act="andar" data-k="${d.andar+1}" data-sel="0">Descer para o andar ${d.andar+2} →</button></div>` : ''}
       ${d.andares && ehEscada(s,'subida') && d.andar>0 ? `<div class="row"><button class="btn sm" data-act="andar" data-k="${d.andar-1}" data-sel="desce">← Subir para o andar ${d.andar}</button></div>` : ''}
-      ${edit?`<div class="row"><button class="btn sm" data-act="reroll-sala" data-i="${i}">Gerar ${W_.s} de novo</button>${s.encontro?`<button class="btn sm" data-act="reroll-enc" data-i="${i}">Trocar encontro</button>`:''}
+      ${edit?`<div class="row"><button class="btn sm" data-act="reroll-sala" data-i="${i}">Gerar ${W_.s} de novo</button>${temObjetos(d) ? `<button class="btn sm" data-act="obj-trocar" data-i="${i}">Trocar objetos</button>${s.obj&&s.obj.length?`<button class="btn sm" data-act="obj-tirar" data-i="${i}">Tirar objetos</button>`:''}` : ''}${s.encontro?`<button class="btn sm" data-act="reroll-enc" data-i="${i}">Trocar encontro</button>`:''}
         <select id="tipo-${i}" class="btn sm" data-act-change="tipo" data-i="${i}" aria-label="Mudar tipo da ${W_.s}">${tiposOpc.map(([k,v])=>opt(k,s.tipo,'Tipo: '+v)).join('')}</select></div>`:''}
       ${edit ? `<div class="row"><span class="muted small">${(d.nevoa===true || secreta) ? (s.revelada ? 'Os jogadores veem esta '+W_.s+' no mapa.' : 'Escondida dos jogadores até você revelar.') : 'Os jogadores veem esta '+W_.s+' (névoa de guerra desligada).'}</span>${(d.nevoa===true || secreta) ? `<button class="btn sm" data-act="revelar" data-i="${i}">${s.revelada?'Esconder dos jogadores':'Revelar aos jogadores'}</button>` : ''}${grupoAqui(d,i) ? '' : `<button class="btn sm" data-act="grupo-aqui" data-i="${i}">O grupo está aqui</button>`}</div>` : ''}
     </div>`;
@@ -5699,6 +5847,7 @@ function overview(d, edit){
   return `<div class="panel" style="display:flex;flex-direction:column;gap:10px">
       <div class="row"><span class="badge gold">${h(TEMAS[p.tema].nome)}</span><span class="badge">Nível ${p.nivel}</span><span class="badge">${p.jogadores} personagens</span>${d.andares?`<span class="badge gold">Andar ${d.andar+1} de ${d.andares.length}</span>${d.andar?`<span class="badge" style="color:var(--orange);border-color:var(--orange)">Desafio de nível ${pa.nivel}</span>`:''}`:''}<span class="badge">${vis.length} ${W_.p}${d.andares?' neste andar':''}${edit&&nSec?` (${nSec} secreta${nSec>1?'s':''})`:''}</span></div>
       <h3 style="margin:0">Gancho</h3><p class="prose" style="margin:0">${h(d.gancho)}</p>
+      ${edit && !temObjetos(d) ? `<div class="notice small">Esta masmorra não tem objetos nas salas (móveis, pilares, rochas). <button class="btn sm" data-act="obj-por">Pôr objetos nas salas</button></div>` : ''}
       <dl class="kv">${ondeGrupo(d)}${edit && d.aventura ? `<dt>Aventura</dt><dd>${h(d.aventura.titulo)}, capítulo ${h(d.aventura.n)}</dd>` : ''}${edit ? `<dt>${d.chefe||d.aventura?'Chefe':'Mente por trás'}</dt><dd>${h(cap(d.vilao))}${d.chefe&&MON_BY_EN[d.chefe.en]?`, <button class="rl" data-act="mon" data-en="${h(d.chefe.en)}">${h(d.chefe.b)}</button>`:''}</dd><dt>XP dos encontros</dt><dd>${fmt(xpTot)} XP ${d.andares?'neste andar':'no total'}</dd>` : ''}${d.andares?`<dt>Andares</dt><dd>${d.andares.length} · o chefe está no andar ${d.andares.length}. Cada andar abaixo do primeiro tem desafio de 1 nível a mais (${d.andares.map((_,k)=>'andar '+(k+1)+': nível '+nivelAndar(p.nivel,k)).join(', ')}).</dd>`:''}
         ${TEMAS[p.tema].aberto || !edit ?'':`<dt>Portas</dt><dd>${portas.normal||0} comuns · ${portas.trancada||0} trancadas (Destreza (Prestidigitação) CD ${TDC.det[tierOf(pa.nivel)-1]}) · ${portas.emperrada||0} emperradas (Força (Atletismo) CD ${TDC.det[tierOf(pa.nivel)-1]-2})${edit?` · ${portas.secreta||0} secretas`:''}</dd>`}</dl>
     </div>
@@ -6118,6 +6267,8 @@ document.addEventListener('click', e=>{
   else if (a==='andar'){ const d = mapaAtual(); if (!d || !d.andares) return; irAndar(d, +t.dataset.k);
     const sv = t.dataset.sel; S.sel = sv==='0' ? 0 : sv==='desce' ? Math.max(0, d.salas.findIndex(x=>ehEscada(x,'descida'))) : null; render(); }
   else if (a==='sel'){ e.stopPropagation(); S.sel = t.dataset.i===''?null:+t.dataset.i; render(); }
+  else if (a==='obj-por'){ const d = S.cur; if (!d) return; genObjetos(d, makeRng(d.semente+'|objetos')); mudouVisao(); M.toast('Objetos postos em todas as salas'+(d.andares?' de todos os andares':'')+'. Tokens que já estavam em cima de um continuam onde estão.'); }
+  else if (a==='obj-trocar' || a==='obj-tirar'){ const d = S.cur, i = +t.dataset.i; if (!d || !d.salas[i]) return; d.salas[i].obj = a==='obj-tirar' ? [] : objSala(d, i, makeRng(d.semente+'|obj|'+i+'|'+Date.now())); mudouVisao(); }
   else if (a==='salvas-f'){ S.salvasF = t.dataset.k; try { localStorage.setItem('mesa-salvas-f', S.salvasF); } catch {} render(); }
   else if (a==='mini-aba'){ const k = t.dataset.k; if (isMestre() && S.cur) S.miniM = k; else { S.mini = k; try { localStorage.setItem('mesa-mini', k); } catch {} } render(); }
   else if (a==='mini-ficha'){ S.miniFicha = t.dataset.id; render(); }
@@ -6151,7 +6302,7 @@ document.addEventListener('click', e=>{
   else if (a==='reroll-sala' || a==='reroll-enc'){
     const i = +t.dataset.i, d = S.cur, rng = makeRng(d.semente+':'+i+':'+Date.now()+Math.random());
     const old = d.salas[i];
-    if (a==='reroll-sala'){ const ns = genSala(rng, d, i, old.tipo, rng.pick(TEMAS[d.params.tema].salas)); ns.notas = old.notas||''; if (!['entrada','chefe','secreta','subida','descida'].includes(old.tipo)) ns.nome = rng.pick(TEMAS[d.params.tema].salas); ns.revelada = old.revelada; if (old.perigo) ns.perigo = old.perigo; tracosEncontro(rng, ns.encontro, ns.tipo==='chefe'); d.salas[i] = ns; }
+    if (a==='reroll-sala'){ const ns = genSala(rng, d, i, old.tipo, rng.pick(TEMAS[d.params.tema].salas)); ns.notas = old.notas||''; if (!['entrada','chefe','secreta','subida','descida'].includes(old.tipo)) ns.nome = rng.pick(TEMAS[d.params.tema].salas); ns.revelada = old.revelada; if (old.perigo) ns.perigo = old.perigo; tracosEncontro(rng, ns.encontro, ns.tipo==='chefe'); if (temObjetos(d)) ns.obj = objSala(d, i, rng, ns); d.salas[i] = ns; }
     else { const enc = buildEncounter(rng, paramsAndar(d), old.tipo==='chefe'?2:old.encontro.dif, old.tipo==='chefe', old.tipo==='chefe' ? chefeForcado(d) : null); enc.comport = old.encontro.comport; tracosEncontro(rng, enc, old.tipo==='chefe'); old.encontro = enc; }
     S.dirty = true; render();
   }
@@ -6193,6 +6344,7 @@ document.addEventListener('change', e=>{
   if (t.dataset.actChange==='tipo' && S.cur){
     const i = +t.dataset.i, d = S.cur, rng = makeRng(d.semente+':t:'+i+':'+Date.now());
     const old = d.salas[i]; const ns = genSala(rng, d, i, t.value, old.nome); ns.notas = old.notas||''; if (t.value!=='entrada' && t.value!=='chefe' && t.value!=='secreta') ns.nome = ['entrada','chefe','subida','descida'].includes(old.tipo) ? rng.pick(TEMAS[d.params.tema].salas) : old.nome; ns.revelada = old.revelada; if (old.perigo) ns.perigo = old.perigo;
+    if (temObjetos(d)) ns.obj = objSala(d, i, rng, ns);
     d.salas[i] = ns; S.dirty = true; render();
   }
 });
@@ -6345,7 +6497,7 @@ const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
   mapa: () => mapaAtual(), mestre: () => isMestre(), ocultas: d => celulasOcultas(d), render: () => render(), ativo: () => M.ativo(),
   img: en => { const x = imgDe(en); return x && (isMestre() || x.jogadores) ? imgSrc(x) : ''; },
   tamanho: en => { const t = tokTipo(en); return /imens|colossal|gargantuan/i.test(t) ? 4 : /enorme|huge/i.test(t) ? 3 : /grande|large/i.test(t) ? 2 : 1; },
-  pv: en => tokPv(en), temFicha: en => !!MON_BY_EN[en], ico: en => icoDe(en)
+  pv: en => tokPv(en), temFicha: en => !!MON_BY_EN[en], ico: en => icoDe(en), obstaculos: d => obstaculos(d)
 }) : {start(){}, papel(){}, desenhar(){}, ligar(){}, selecao:()=>'', controles:()=>'', botaoEnc:()=>'', acao(){}, mudou(){}, engoliu:()=>false, limparSel:()=>false, alvo:()=>null};
 const ctx = () => { if (!M.ativo()) return null; const d = mapaAtual(); if (!d || !d.id) return null; const g = d.grupoEm;
   return {mid:d.id, sala: g && (g.andar||0)===(d.andar||0) && d.salas[g.sala] ? palavras(d).S+' '+(g.sala+1) : ''}; };

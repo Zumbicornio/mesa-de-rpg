@@ -81,7 +81,8 @@ function posPadrao(d, n){
   const g = d.grupoEm || {andar:0, sala:0}, andar = g.andar||0;
   const A = d.andares ? d.andares[andar] : d; if (!A) return [];
   const dd = {mapa:A.mapa};
-  const cel = celulasSala(dd, g.sala).filter(c=>A.mapa.grid[c.y*A.mapa.w+c.x]!=='0');
+  const ob = X.obstaculos ? X.obstaculos({mapa:A.mapa, salas:A.salas}) : null;
+  const cel = celulasSala(dd, g.sala).filter(c=>A.mapa.grid[c.y*A.mapa.w+c.x]!=='0' && !(ob && ob.has(c.y*A.mapa.w+c.x)));
   /* uma casa de folga entre eles quando a sala comporta */
   const esp = cel.filter(c=>(c.x+c.y)%2===0), lista = esp.length>=n ? esp : cel;
   return Array.from({length:n}, (_,k)=>lista[k] ? {x:lista[k].x, y:lista[k].y, andar} : null);
@@ -211,13 +212,14 @@ function desenhar(){
 }
 
 /* ---------------- mover ---------------- */
-function cabe(d, x0, y0, tam){
-  const m = d.mapa, mestre = X.mestre(), oc = mestre ? null : (T.oc || X.ocultas(d));
+function cabe(d, x0, y0, tam, semObj){
+  const m = d.mapa, mestre = X.mestre(), oc = mestre ? null : (T.oc || X.ocultas(d)), ob = semObj || !X.obstaculos ? null : X.obstaculos(d);
   for (let j=0;j<tam;j++) for (let i=0;i<tam;i++){
     const x = x0+i, y = y0+j;
     if (x<0 || y<0 || x>=m.w || y>=m.h) return false;
     if (m.grid[y*m.w+x]==='0') return false;
     if (oc && oc.has(y*m.w+x)) return false;
+    if (ob && ob.has(y*m.w+x)) return false;
   }
   return true;
 }
@@ -288,6 +290,7 @@ function arrastar(cx, cy){
   dr.px = px - dr.ox + dr.t.tam/2; dr.py = py - dr.oy + dr.t.tam/2;
   dr.nx = Math.round(px - dr.ox); dr.ny = Math.round(py - dr.oy);
   dr.ocupado = cabe(G.d, dr.nx, dr.ny, dr.t.tam) && (dr.nx!==dr.t.x || dr.ny!==dr.t.y) && ocupado(G.d, dr.t, dr.nx, dr.ny);
+  dr.obst = !cabe(G.d, dr.nx, dr.ny, dr.t.tam) && cabe(G.d, dr.nx, dr.ny, dr.t.tam, true);
   dr.ok = cabe(G.d, dr.nx, dr.ny, dr.t.tam) && !dr.ocupado;
   desenhar();
 }
@@ -300,8 +303,8 @@ function soltar(id, cancelou){
   if (cancelou){ desenhar(); return; }
   if (dr.moveu){
     if (dr.ok && (dr.nx!==dr.t.x || dr.ny!==dr.t.y)) mover(G.d, dr.t, dr.nx, dr.ny);
-    else if (dr.ocupado && X.mestre()){ T.pend = {tid:dr.t.tid, nx:dr.nx, ny:dr.ny}; T.sel = null; X.render(); }
-    else { if (!dr.ok) M.toast(dr.ocupado ? 'Aí não dá: esse espaço já tem outro token.' : X.mestre() ? 'Aí não dá: o token precisa ficar no chão.' : 'Aí não dá: o token precisa ficar no chão que vocês já veem.'); desenhar(); }
+    else if ((dr.ocupado || dr.obst) && X.mestre()){ T.pend = {tid:dr.t.tid, nx:dr.nx, ny:dr.ny, obj:!!dr.obst}; T.sel = null; X.render(); }
+    else { if (!dr.ok) M.toast(dr.ocupado ? 'Aí não dá: esse espaço já tem outro token.' : dr.obst ? 'Aí não dá: tem um objeto nesse espaço (móvel, pilar, rocha…).' : X.mestre() ? 'Aí não dá: o token precisa ficar no chão.' : 'Aí não dá: o token precisa ficar no chão que vocês já veem.'); desenhar(); }
     return;
   }
   /* toque sem arrastar: seleciona (ou tira a seleção) */
@@ -362,7 +365,7 @@ function painel(d, edit){
   let sel = '';
   const pt = T.pend && mestre ? toks.find(x=>x.tid===T.pend.tid) : null;
   if (T.pend && !pt) T.pend = null;
-  if (pt) sel = `<div class="tok-sel" role="alert"><b>⚠ Esse espaço já tem outro token.</b> <span class="small muted">Alguns monstros podem dividir o espaço (enxames, criaturas que engolem ou atravessam).</span>
+  if (pt) sel = `<div class="tok-sel" role="alert">${T.pend.obj ? '<b>⚠ Esse espaço tem um objeto (móvel, pilar, rocha…).</b> <span class="small muted">Dá para pôr mesmo assim, por exemplo se a criatura subiu na mesa.</span>' : '<b>⚠ Esse espaço já tem outro token.</b> <span class="small muted">Alguns monstros podem dividir o espaço (enxames, criaturas que engolem ou atravessam).</span>'}
       <button class="btn sm pri" data-act="tok-pend-ok">Pôr ${h(pt.nome)} mesmo assim</button><button class="btn sm" data-act="tok-pend-x">Cancelar</button></div>`;
   else if (t && t.pj){
     const meu = t.dono && t.dono===M.myId();
@@ -412,6 +415,7 @@ function porEncontro(d, i){
   const ocupado = new Set();
   const marca = (x0, y0, tam) => { for (let j=0;j<tam;j++) for (let k=0;k<tam;k++) ocupado.add((y0+j)*m.w + x0+k); };
   lista(d).forEach(t=>marca(t.x, t.y, t.tam));
+  if (X.obstaculos) X.obstaculos(d).forEach(n=>ocupado.add(n)); /* objetos das salas */
   const cel = celulasSala(d, i), livre = (x0, y0, tam) => { for (let j=0;j<tam;j++) for (let k=0;k<tam;k++){ const x = x0+k, y = y0+j;
     if (x>=m.w || y>=m.h || m.grid[y*m.w+x]==='0' || ocupado.has(y*m.w+x)) return false; } return true; };
   const r = m.rooms[i], dentro = (x, y, tam) => x>=r.x && y>=r.y && x+tam<=r.x+r.w && y+tam<=r.y+r.h;
@@ -437,7 +441,7 @@ function acao(a, el, d){
   if (a==='tok-sel-x'){ T.sel = null; X.render(); return; }
   if (a==='tok-pend-x'){ T.pend = null; X.render(); return; }
   if (!X.mestre() || !d.id) return;
-  if (a==='tok-pend-ok'){ const p = T.pend, pt = p && lista(d).find(x=>x.tid===p.tid); T.pend = null; if (pt && cabe(d, p.nx, p.ny, pt.tam)) mover(d, pt, p.nx, p.ny); X.render(); return; }
+  if (a==='tok-pend-ok'){ const p = T.pend, pt = p && lista(d).find(x=>x.tid===p.tid); T.pend = null; if (pt && cabe(d, p.nx, p.ny, pt.tam, true)) mover(d, pt, p.nx, p.ny); X.render(); return; }
   const doc = docMest(d.id), mid = T.sel && T.sel.startsWith('mon:') ? T.sel.slice(4) : null, t = mid ? doc.mon[mid] : null;
   if (a==='tok-enc'){ porEncontro(d, +el.dataset.i); X.render(); return; }
   if (a==='tok-enc-tirar'){ const i = +el.dataset.i; Object.keys(doc.mon).forEach(k=>{ const x = doc.mon[k]; if (x.sala===i && (x.andar||0)===(d.andar||0)) delete doc.mon[k]; });
