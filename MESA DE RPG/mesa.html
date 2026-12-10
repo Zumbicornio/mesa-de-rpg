@@ -2631,6 +2631,46 @@ async function changeEstado(c, fn){
   if (d.max-e.dano>0) e.morte={s:0,f:0};
   try { await store.setEstado(c.ownerId,c.id,e); } catch(err){ toast('Não foi possível salvar ('+(err.code||'erro')+').'); }
 }
+/* anotações do jogador por masmorra: ficam no estado da ficha (estado/<dono>.chars[ficha].notasMas[masmorra] = {nome, txt, at}),
+   que o jogador pode gravar. Rascunho na memória enquanto digita; grava 1,2 s depois de parar e ao sair do campo. */
+const NOTA_MAX = 4000, NOTA_RASC = {}, NOTA_TIMER = {}, NOTA_NOME = {};
+const notaChave = (c, mid) => c.id+'|'+mid;
+function notaMasTxt(c, mid){ const k = notaChave(c, mid); if (k in NOTA_RASC) return NOTA_RASC[k]; const n = (est(c).notasMas||{})[mid]; return n && typeof n.txt==='string' ? n.txt : ''; }
+function notaMasCampo(c, mid, nome, rotulo){
+  const id = 'nm-'+c.id+'-'+mid, n = (est(c).notasMas||{})[mid];
+  NOTA_NOME[notaChave(c, mid)] = nome;
+  return `<div class="f" style="margin-top:8px"><label for="${h(id)}">${rotulo}</label>
+    <textarea id="${h(id)}" data-notamas="${h(mid)}" data-char="${h(c.id)}" maxlength="${NOTA_MAX}" style="min-height:110px" placeholder="Pistas, nomes, mapas, desconfianças… Só você e o mestre veem.">${h(notaMasTxt(c, mid))}</textarea>
+    <span class="hint small muted" id="${h(id)}-st">${n && n.at ? 'Salva em '+new Date(n.at).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}) : 'Salva sozinha enquanto você escreve.'}</span></div>`;
+}
+async function notaMasSalvar(c, mid){
+  const k = notaChave(c, mid); clearTimeout(NOTA_TIMER[k]); delete NOTA_TIMER[k];
+  if (!(k in NOTA_RASC) || !isMine(c)) return;
+  const txt = String(NOTA_RASC[k]).slice(0, NOTA_MAX), nome = String(NOTA_NOME[k] || (((est(c).notasMas||{})[mid])||{}).nome || 'Masmorra').slice(0, 120);
+  const atual = (est(c).notasMas||{})[mid]; if (atual && atual.txt===txt) return;
+  const st = document.getElementById('nm-'+c.id+'-'+mid+'-st'); if (st) st.textContent = 'Salvando…';
+  await changeEstado(c, e => { e.notasMas = {...(e.notasMas||{}), [mid]:{nome, txt, at:Date.now()}}; });
+  const st2 = document.getElementById('nm-'+c.id+'-'+mid+'-st'); if (st2) st2.textContent = 'Salva às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+}
+function notaMasEvento(e, agora){
+  const t = e.target; if (!t || !t.dataset || t.dataset.notamas===undefined) return;
+  const c = S.chars.find(x=>x.id===t.dataset.char); if (!c) return;
+  const mid = t.dataset.notamas, k = notaChave(c, mid);
+  if (!agora){ NOTA_RASC[k] = t.value; const st = document.getElementById(t.id+'-st'); if (st) st.textContent = 'Escrevendo…';
+    clearTimeout(NOTA_TIMER[k]); NOTA_TIMER[k] = setTimeout(()=>notaMasSalvar(c, mid), 1200); }
+  else notaMasSalvar(c, mid);
+}
+document.addEventListener('input', e=>notaMasEvento(e, false));
+document.addEventListener('focusout', e=>notaMasEvento(e, true));
+window.addEventListener('pagehide', ()=>Object.keys(NOTA_TIMER).forEach(k=>{ const [cid, mid] = k.split('|'); const c = S.chars.find(x=>x.id===cid); if (c) notaMasSalvar(c, mid); }));
+/* painel da ficha: as anotações de todas as masmorras (só o dono e o mestre) */
+function notasMasFicha(c){
+  if (!isMine(c)) return '';
+  const ns = Object.entries(est(c).notasMas||{}).filter(([mid, n]) => n && (String(n.txt||'').trim() || (notaChave(c, mid) in NOTA_RASC))).sort((a,b)=>(b[1].at||0)-(a[1].at||0));
+  if (!ns.length) return '';
+  return `<div class="panel"><h3>Anotações das masmorras</h3><p class="small muted" style="margin:0">Escritas na aba Masmorra${S.isMaster?' pelo jogador':''}. Dá para editar aqui também.</p>
+    ${ns.map(([mid, n]) => notaMasCampo(c, mid, n.nome||'Masmorra', h(n.nome||'Masmorra'))).join('')}</div>`;
+}
 
 function viewSheet(){
   const c=S.chars.find(x=>x.id===S.charId);
@@ -2694,6 +2734,7 @@ function viewSheet(){
         </div>
         ${mine.length?`<div class="panel"><h3>Aguardando aprovação</h3>${mine.map(m=>`<div class="small" style="margin-bottom:6px">• ${h(describe(m.type,m.payload,c))}</div>`).join('')}${S.isMaster?`<button class="btn sm" data-act="tab" data-tab="aprovacoes">Ver aprovações</button>`:''}</div>`:''}
         <div class="panel"><h3>Anotações</h3>${S.isMaster?`<form data-form="notas"><textarea name="notas" maxlength="4000" style="min-height:110px">${h(c.notas)}</textarea><button class="btn sm" style="margin-top:8px">Salvar anotações</button></form>`:`<div class="small" style="white-space:pre-wrap">${h(c.notas)||'<span class="muted">Sem anotações.</span>'}</div>`}</div>
+        ${notasMasFicha(c)}
 `}
         <div class="panel"><h3>Histórico de mudanças</h3><div class="log">${(c.log||[]).map(l=>`<div class="e"><div>${h(l.text)}${l.dono?` para ${h(nameOf(l.dono))}`:''}${l.motivo?` <span class="muted">· ${h(l.motivo)}</span>`:''}</div><div class="muted">${fmtDate(l.at)} · por ${h(nameOf(l.by))}${l.approvedBy&&l.approvedBy!==l.by?`, aprovado por ${h(nameOf(l.approvedBy))}`:''}</div></div>`).join('')||'<div class="muted small">Sem registros.</div>'}</div></div>
       </div>
@@ -3185,6 +3226,8 @@ const MESA_API = {
   candidatos: (camp, extras) => candidatosGrupo(camp||'', extras||[]),
   mudarPv: (id, modo, n) => { const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, modo, n); },
   abrirFicha: id => abrirFicha(id), toast: m => toast(m), fichas: () => S.chars,
+  notasMas: d => { const minhas = S.chars.filter(c=>c.ownerId===S.myId); if (!d || !d.id || !minhas.length) return '';
+    return `<div class="panel"><h3>Minhas anotações</h3>${minhas.map(c=>notaMasCampo(c, d.id, d.nome, minhas.length>1 ? 'De '+h(c.nome) : 'De '+h(c.nome)+' · fica guardada na ficha')).join('')}</div>`; },
   abaAv: () => S.aba==='aventuras', abaHb: () => S.aba==='homebrew', abaEv: () => S.aba==='eventos', abaMundo: () => S.aba==='mundo', abaMagias: () => S.aba==='magias', magias: () => SPELL_DB,
   fichasMagia: () => (S.isMaster ? S.chars : S.chars.filter(c=>c.ownerId===S.myId)).map(c=>({id:c.id, nome:c.nome, classe:c.classe, classeNome:(CLASSES[c.classe]||{}).nome||''})),
   addMagia: (id, nome, circ) => { if (!S.chars.some(c=>c.id===id)) return; abrirFicha(id); S.actionType='magia_nova'; render(true);
@@ -5420,7 +5463,7 @@ function viewMesa(d, edit){
   return `${toolbar}<div class="mesa">
     <div class="mapbox">${andaresHtml(d)}${TOK.selecao(d, edit)}<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="tokens" aria-hidden="true"></canvas></div>
       <div class="legend"><span>${legenda(d, edit)}</span>${botoesZoom()}</div>${TOK.controles(d, edit)}</div>
-    <aside class="side">${S.sel==null || !salaVisivel(d,S.sel) ? overview(d,edit) : roomView(d,S.sel,edit)}</aside></div>`;
+    <aside class="side">${S.sel==null || !salaVisivel(d,S.sel) ? overview(d,edit) : roomView(d,S.sel,edit)}${edit ? '' : M.notasMas(d)}</aside></div>`;
 }
 function cards(map, actOpen, master){
   const list = Object.values(map).sort((a,b)=>(b.atualizada||0)-(a.atualizada||0));
