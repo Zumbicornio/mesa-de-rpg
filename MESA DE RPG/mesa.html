@@ -2183,7 +2183,7 @@ function render(force){
   const selStart = focusId && 'selectionStart' in a ? a.selectionStart : null;
   renderChrome();
   let html = S.notice ? `<div class="notice">${S.notice}</div>` : '';
-  if (S.mode!=='carregando') html += cmbAlerta() + semCuraAlerta();
+  if (S.mode!=='carregando') html += cmbAlerta() + semCuraAlerta() + sessaoAlerta();
   html += S.mode==='carregando' ? `<div class="empty">Carregando…</div>` : viewAba();
   const sc = window.scrollY;
   $('#app').innerHTML = html;
@@ -2801,6 +2801,11 @@ function cmbBarra(d, grupo){
     <div class="cmb-fila">${com.map(chip).join('')}${pend}</div>${ctl}</div></div>`;
 }
 /* alertas para o jogador (em qualquer aba): rolar iniciativa e testes pedidos pelo mestre */
+/* masmorra da sessão: o mestre marca uma (d.sessao = quando marcou); todos veem o aviso fora dela */
+function sessaoAlerta(){
+  const s = MAS.sessao(); if (!s || MAS.naSessao()) return '';
+  return `<div class="cmb-alerta"><b>🎲 Sessão de hoje: ${h(s.nome)}</b><button class="btn pri" data-act="sessao-entrar">${S.isMaster ? 'Abrir a masmorra' : 'Entrar'}</button></div>`;
+}
 function cmbAlerta(){
   if (S.isMaster) return '';
   const minhas = S.chars.filter(c=>c.ownerId===S.myId); if (!minhas.length) return '';
@@ -3359,7 +3364,9 @@ document.addEventListener('click', async e=>{
   const a=t.dataset.act;
   const mf = t.closest('.mas-ficha');
   /* a janela de regra (#pop) fica fora das mini abas: os botões dela (Fechar, Editar...) valem em qualquer aba */
-  if (!mf && !t.closest('#pop') && (MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='mundo' || S.aba==='magias') && a!=='aba' && a!=='ver-como') return;
+  if (!mf && !t.closest('#pop') && (MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='mundo' || S.aba==='magias') && a!=='aba' && a!=='ver-como' && a!=='sessao-entrar') return;
+  /* aviso "Sessão de hoje" (em qualquer aba): leva direto à masmorra marcada pelo mestre */
+  if (a==='sessao-entrar'){ const k = S.isMaster ? 'masmorras' : 'masmorra'; if (S.aba!==k) entrarAba(k); MAS.entrarSessao(); render(true); window.scrollTo(0,0); return; }
   if (mf) S.charId = mf.dataset.ficha;
   if (a==='mini-abrir'){ entrarAba(S.isMaster ? 'fichas' : 'minha'); S.charId = t.dataset.id; S.tab = 'ficha'; render(true); window.scrollTo(0,0); return; }
   if (a==='regra'){ openPop(t); return; }
@@ -6238,17 +6245,19 @@ function viewMesa(d, edit){
         <button class="btn ${S.dirty||!d.id?'pri':''}" data-act="salvar" ${S.saving?'disabled':''}>${S.saving?'Salvando…':'Salvar'}</button>
         <button class="btn" data-act="publicar" ${S.saving?'disabled':''}>${d.publicada?'Ocultar dos jogadores':'Mostrar aos jogadores'}</button>
         ${d.publicada?'<span class="badge gold">Visível aos jogadores</span>':'<span class="badge">Só o mestre vê</span>'}
+        <button class="btn${d.sessao?'':' pri'}" data-act="sessao" ${S.saving?'disabled':''}>${d.sessao?'Encerrar sessão':'🎲 Usar na sessão de hoje'}</button>
+        ${d.sessao?'<span class="badge gold">🎲 Sessão de hoje</span>':''}
       </div></div>`
-    : `<div class="toolbar"><h2 style="color:var(--gold2);font-size:20px">${h(d.nome)}</h2><button class="btn" data-act="voltar">← Todas as masmorras</button></div>`;
+    : `<div class="toolbar"><h2 style="color:var(--gold2);font-size:20px">${h(d.nome)}${d.sessao?' <span class="badge gold" style="vertical-align:middle">🎲 Sessão de hoje</span>':''}</h2>${!d.sessao || Object.keys(pubVisiveis()).length>1 ? `<button class="btn" data-act="voltar">${d.sessao?'Outras masmorras':'← Todas as masmorras'}</button>` : ''}</div>`;
   return `${toolbar}<div class="mesa">
     <div class="mapbox">${andaresHtml(d)}${TOK.selecao(d, edit)}<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="tokens" aria-hidden="true"></canvas></div>
       <div class="legend"><span>${legenda(d, edit)}</span>${botoesZoom()}</div>${TOK.controles(d, edit)}</div>
     <aside class="side">${ladoMesa(d, edit)}</aside></div>`;
 }
 function cards(map, actOpen, master, porCap){
-  const list = Object.values(map).sort(porCap ? (a,b)=>(+a.aventura.n||0)-(+b.aventura.n||0) : (a,b)=>(b.atualizada||0)-(a.atualizada||0));
-  return `<div class="grid-cards">${list.map(d=>`<div class="card" tabindex="0" role="button" data-act="${actOpen}" data-id="${h(d.id)}">
-    <h2>${h(d.nome)}</h2>
+  const list = Object.values(map).sort(porCap ? (a,b)=>(+a.aventura.n||0)-(+b.aventura.n||0) : (a,b)=>(+!!b.sessao)-(+!!a.sessao) || (b.atualizada||0)-(a.atualizada||0));
+  return `<div class="grid-cards">${list.map(d=>`<div class="card" tabindex="0" role="button" data-act="${actOpen}" data-id="${h(d.id)}"${d.sessao?' style="border-color:var(--gold)"':''}>
+    ${d.sessao?'<div><span class="badge gold">🎲 Sessão de hoje</span></div>':''}<h2>${h(d.nome)}</h2>
     <div class="row"><span class="badge gold">${h(TEMAS[d.params.tema]?.nome||'')}</span><span class="badge">Nível ${d.params.nivel}</span>${d.andares?`<span class="badge">${d.andares.length} andares</span>`:''}<span class="badge">${(d.andares||[d]).reduce((t,A)=>t+(master ? A.salas.length : A.salas.filter((x,i)=>x.revelada===true || (d.nevoa!==true && !(A.mapa.secretas||[]).some(y=>y.sala===i))).length),0)} ${palavras(d).p}</span>${master?(d.publicada?'<span class="badge gold">Visível aos jogadores</span>':'<span class="badge">Só o mestre</span>'):''}</div>
     ${master && d.aventura ? `<div class="row"><span class="badge" style="border-color:var(--gold);color:var(--gold2)" title="Criada a partir de um capítulo da aba Aventuras">📜 ${h(d.aventura.titulo||'Aventura')}${d.aventura.n ? ' · cap. '+h(d.aventura.n) : ''}</span></div>` : ''}
     <p class="muted small" style="margin:0">${h(d.gancho)}</p>
@@ -6282,8 +6291,23 @@ function barrado(d){
   return minhas.some(c=>fora.includes(c.id)) && !minhas.some(c=>g.has(c.id));
 }
 const pubVisiveis = () => Object.fromEntries(Object.entries(S.publicas).filter(([, d])=>!barrado(d)));
+/* masmorra da sessão: a marcada por último (d.sessao = quando o mestre marcou) */
+const ultimaSessao = map => Object.values(map).filter(d=>d && d.sessao).sort((a,b)=>b.sessao-a.sessao)[0] || null;
+const sessaoAtual = () => isMestre() ? ultimaSessao(S.lista) : ultimaSessao(pubVisiveis());
+function abrirPub(id){ S.openPub = id; const d = S.publicas[id]; S.sel = d && d.grupoEm && (d.grupoEm.andar||0)===(d.andar||0) && salaVisivel(d, d.grupoEm.sala) ? d.grupoEm.sala : null; }
+function entrarSessao(){
+  const s = sessaoAtual(); if (!s) return;
+  if (!isMestre()){ S.sesVista = s.id+'|'+s.sessao; abrirPub(s.id); return; }
+  S.tab = 'gerar';
+  if (S.cur && S.cur.id===s.id) return;
+  if (S.dirty && S.cur && !confirmLeave()) return;
+  S.cur = prepar(clone(s)); S.sel = null; S.dirty = false;
+}
 function viewJogador(){
   const vis = pubVisiveis();
+  /* ao entrar na aba, o jogador cai direto na masmorra da sessão (uma vez por marcação; "Outras masmorras" volta à lista) */
+  const ses = ultimaSessao(vis);
+  if (!S.openPub && ses && S.sesVista!==ses.id+'|'+ses.sessao){ S.sesVista = ses.id+'|'+ses.sessao; abrirPub(ses.id); }
   if (S.openPub && vis[S.openPub]) return viewMesa(vis[S.openPub], false);
   if (S.openPub && S.publicas[S.openPub]) S.openPub = null;
   const n = Object.keys(vis).length;
@@ -6424,7 +6448,14 @@ document.addEventListener('click', e=>{
     if (d.mapa.planta) d.mapa.corrRev = a==='revelar-todas' ? [...corredoresPlanta(d.mapa).ids] : [];
     mudouVisao(); }
   else if (a==='salvar') salvar();
-  else if (a==='publicar'){ if (!S.cur) return; S.cur.publicada = !S.cur.publicada; S.dirty = true; salvar(); }
+  else if (a==='publicar'){ if (!S.cur) return; S.cur.publicada = !S.cur.publicada; if (!S.cur.publicada) S.cur.sessao = 0; S.dirty = true; salvar(); }
+  else if (a==='sessao'){ const d = S.cur; if (!d) return;
+    if (d.sessao){ d.sessao = 0; M.toast('Sessão encerrada: o aviso some para os jogadores.'); }
+    else { d.sessao = Date.now(); d.publicada = true;
+      /* só uma masmorra da sessão por vez: desmarca as outras */
+      Object.values(S.lista).forEach(x=>{ if (x.sessao && x.id!==d.id){ const y = clone(x); y.sessao = 0; store.save(y).catch(err=>{ S.notice='Não foi possível desmarcar "'+h(x.nome)+'" ('+h(err && (err.code||err.message))+').'; render(); }); } });
+      M.toast('Masmorra da sessão de hoje: os jogadores veem o aviso para entrar.'); }
+    S.dirty = true; salvar(); }
   else if (a==='reroll-sala' || a==='reroll-enc'){
     const i = +t.dataset.i, d = S.cur, rng = makeRng(d.semente+':'+i+':'+Date.now()+Math.random());
     const old = d.salas[i];
@@ -6438,7 +6469,7 @@ document.addEventListener('click', e=>{
     S.delArm = null; store.remove(id).catch(err=>{ S.notice='Não foi possível excluir ('+h(err && (err.code||err.message))+').'; render(); });
     if (S.cur && S.cur.id===id){ S.cur.id = null; S.cur.publicada = false; S.dirty = true; }
   }
-  else if (a==='ver'){ S.openPub = t.dataset.id; const d = S.publicas[S.openPub]; S.sel = d && d.grupoEm && (d.grupoEm.andar||0)===(d.andar||0) && salaVisivel(d, d.grupoEm.sala) ? d.grupoEm.sala : null; render(); window.scrollTo(0,0); }
+  else if (a==='ver'){ abrirPub(t.dataset.id); render(); window.scrollTo(0,0); }
   else if (a==='voltar'){ S.openPub = null; S.sel = null; render(); }
 });
 /* abrir uma masmorra salva por cima de alterações não salvas: segundo clique confirma */
@@ -6631,7 +6662,9 @@ const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
 }) : {start(){}, papel(){}, desenhar(){}, ligar(){}, selecao:()=>'', controles:()=>'', botaoEnc:()=>'', acao(){}, mudou(){}, engoliu:()=>false, limparSel:()=>false, alvo:()=>null};
 const ctx = () => { if (!M.ativo()) return null; const d = mapaAtual(); if (!d || !d.id) return null; const g = d.grupoEm;
   return {mid:d.id, sala: g && (g.andar||0)===(d.andar||0) && d.salas[g.sala] ? palavras(d).S+' '+(g.sala+1) : ''}; };
-return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, itens:ITENS, pop: () => S.pop ? '<div class="mas">'+popView()+'</div>' : ''};
+return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, itens:ITENS,
+  sessao: () => { const s = sessaoAtual(); return s ? {id:s.id, nome:s.nome} : null; }, entrarSessao,
+  naSessao: () => { const s = sessaoAtual(), d = M.ativo() && mapaAtual(); return !!(s && d && d.id===s.id); }, pop: () => S.pop ? '<div class="mas">'+popView()+'</div>' : ''};
 })(MESA_API);
 
 /* aba Aventuras (gerador de aventuras; só mestres). Código no arquivo mesa-aventuras.js. */
