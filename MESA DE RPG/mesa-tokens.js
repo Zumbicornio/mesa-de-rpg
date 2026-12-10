@@ -200,6 +200,11 @@ function cabe(d, x0, y0, tam){
   }
   return true;
 }
+/* dois tokens não ocupam o mesmo espaço; monstro caído (corpo) não bloqueia. O jogador só esbarra no que ele vê. */
+function ocupado(d, t, x0, y0){
+  const tam = t.tam||1;
+  return lista(d).some(o=>o.tid!==t.tid && !(o.mon && o.caido) && x0 < o.x+(o.tam||1) && o.x < x0+tam && y0 < o.y+(o.tam||1) && o.y < y0+tam);
+}
 function mover(d, t, nx, ny){
   if (!podeMover(d, t)) return;
   const andar = d.andar||0, at = Date.now();
@@ -260,7 +265,8 @@ function arrastar(cx, cy){
   const {px, py} = noPonto(G, {clientX:cx, clientY:cy});
   dr.px = px - dr.ox + dr.t.tam/2; dr.py = py - dr.oy + dr.t.tam/2;
   dr.nx = Math.round(px - dr.ox); dr.ny = Math.round(py - dr.oy);
-  dr.ok = cabe(G.d, dr.nx, dr.ny, dr.t.tam);
+  dr.ocupado = cabe(G.d, dr.nx, dr.ny, dr.t.tam) && (dr.nx!==dr.t.x || dr.ny!==dr.t.y) && ocupado(G.d, dr.t, dr.nx, dr.ny);
+  dr.ok = cabe(G.d, dr.nx, dr.ny, dr.t.tam) && !dr.ocupado;
   desenhar();
 }
 function soltar(id, cancelou){
@@ -271,7 +277,7 @@ function soltar(id, cancelou){
   if (cancelou){ desenhar(); return; }
   if (dr.moveu){
     if (dr.ok && (dr.nx!==dr.t.x || dr.ny!==dr.t.y)) mover(G.d, dr.t, dr.nx, dr.ny);
-    else { if (!dr.ok) M.toast(X.mestre() ? 'Aí não dá: o token precisa ficar no chão.' : 'Aí não dá: o token precisa ficar no chão que vocês já veem.'); desenhar(); }
+    else { if (!dr.ok) M.toast(dr.ocupado ? 'Aí não dá: esse espaço já tem outro token.' : X.mestre() ? 'Aí não dá: o token precisa ficar no chão.' : 'Aí não dá: o token precisa ficar no chão que vocês já veem.'); desenhar(); }
     return;
   }
   /* toque sem arrastar: seleciona (ou tira a seleção) */
@@ -452,6 +458,7 @@ function papel(){
 return {
   start, papel, desenhar, ligar, selecao, controles, botaoEnc, acao, mudou,
   lista: () => lista(X.mapa()), /* usado nos testes */
+  tamMapa: () => { const d = X.mapa(); return d && d.mapa ? {w:d.mapa.w, h:d.mapa.h} : null; }, /* usado nos testes */
   alvo: () => alvo(X.mapa()),
   engoliu: () => Date.now() < T.engolir,
   limparSel: () => { const tinha = !!T.sel; T.sel = null; return tinha; }
