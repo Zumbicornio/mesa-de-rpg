@@ -143,10 +143,10 @@ function desenhar(){
   const toks = lista(d), dr = T.drag && T.drag.moveu ? T.drag : null;
   /* arrastando: quadrado de destino (verde = pode, vermelho = não) e régua desde a posição de origem */
   if (dr){
-    const t = dr.t, nx = dr.nx, ny = dr.ny, ok = dr.ok;
+    const t = dr.t, nx = dr.nx, ny = dr.ny, ok = dr.ok, ow = dr.obj ? dr.obj.w : t.tam, oh = dr.obj ? dr.obj.h : t.tam;
     x.fillStyle = ok ? 'rgba(90,190,110,.30)' : 'rgba(210,70,60,.30)'; x.strokeStyle = ok ? '#5abe6e' : '#d2463c'; x.lineWidth = 2;
-    x.fillRect(nx*c, ny*c, t.tam*c, t.tam*c); x.strokeRect(nx*c+1, ny*c+1, t.tam*c-2, t.tam*c-2);
-    const ox = (t.x+t.tam/2)*c, oy = (t.y+t.tam/2)*c, tx = (nx+t.tam/2)*c, ty = (ny+t.tam/2)*c;
+    x.fillRect(nx*c, ny*c, ow*c, oh*c); x.strokeRect(nx*c+1, ny*c+1, ow*c-2, oh*c-2);
+    const ox = (t.x+ow/2)*c, oy = (t.y+oh/2)*c, tx = (nx+ow/2)*c, ty = (ny+oh/2)*c;
     x.setLineDash([6,4]); x.strokeStyle = 'rgba(255,244,220,.85)'; x.beginPath(); x.moveTo(ox, oy); x.lineTo(tx, ty); x.stroke(); x.setLineDash([]);
     const dist = metros(Math.max(Math.abs(nx-t.x), Math.abs(ny-t.y)));
     x.font = '700 13px system-ui, sans-serif'; const tw = x.measureText(dist).width + 12;
@@ -273,8 +273,16 @@ function acertou(G, px, py, folgaPx){
     if (d2 <= r*r && d2 < md - 1e-9){ md = d2; melhor = t; } });
   return melhor;
 }
+/* mestre arrastando um objeto da sala (modo Mover no mapa) */
+function pegarObj(G, cx, cy, id, px, py){
+  const i = X.objEdit ? X.objEdit() : null; if (i==null) return null;
+  const l = X.objetos(G.d, i), k = l.findIndex(o=>px>=o.x && px<o.x+o.w && py>=o.y && py<o.y+o.h); if (k<0) return null;
+  const o = l[k], t = {tid:'obj', x:o.x, y:o.y, tam:1};
+  T.drag = {obj:{i, k, w:o.w, h:o.h}, t, sx:cx, sy:cy, ox:px - o.x, oy:py - o.y, px, py, nx:o.x, ny:o.y, ok:true, moveu:false, pode:true, id, avisou:false};
+  return t;
+}
 function pegar(G, cx, cy, id, folgaPx){
-  const {px, py} = noPonto(G, {clientX:cx, clientY:cy}), t = acertou(G, px, py, folgaPx); if (!t) return null;
+  const {px, py} = noPonto(G, {clientX:cx, clientY:cy}), t = acertou(G, px, py, folgaPx); if (!t) return pegarObj(G, cx, cy, id, px, py);
   T.oc = X.mestre() ? null : X.ocultas(G.d);
   const limpou = !!T.pend; T.pend = null; /* a barra do aviso some quando soltar (redesenhar a página agora quebraria o arraste) */
   T.drag = {limpou, t, sx:cx, sy:cy, ox:px - t.x, oy:py - t.y, px, py, nx:t.x, ny:t.y, ok:true, moveu:false, pode:podeMover(G.d, t), id, avisou:false};
@@ -289,6 +297,7 @@ function arrastar(cx, cy){
   const {px, py} = noPonto(G, {clientX:cx, clientY:cy});
   dr.px = px - dr.ox + dr.t.tam/2; dr.py = py - dr.oy + dr.t.tam/2;
   dr.nx = Math.round(px - dr.ox); dr.ny = Math.round(py - dr.oy);
+  if (dr.obj){ dr.ok = X.objCabe(G.d, dr.obj.i, dr.obj.k, dr.nx, dr.ny); dr.ocupado = dr.obst = false; desenhar(); return; }
   dr.ocupado = cabe(G.d, dr.nx, dr.ny, dr.t.tam) && (dr.nx!==dr.t.x || dr.ny!==dr.t.y) && ocupado(G.d, dr.t, dr.nx, dr.ny);
   dr.obst = !cabe(G.d, dr.nx, dr.ny, dr.t.tam) && cabe(G.d, dr.nx, dr.ny, dr.t.tam, true);
   dr.ok = cabe(G.d, dr.nx, dr.ny, dr.t.tam) && !dr.ocupado;
@@ -301,6 +310,11 @@ function soltar(id, cancelou){
   const G = geometria(); if (G) G.mapa.style.cursor = '';
   if (!G) return;
   if (cancelou){ desenhar(); return; }
+  if (dr.obj){
+    if (dr.moveu && dr.ok && (dr.nx!==dr.t.x || dr.ny!==dr.t.y)) X.objMover(G.d, dr.obj.i, dr.obj.k, dr.nx, dr.ny);
+    else { if (dr.moveu && !dr.ok) M.toast('Aí não dá: o objeto fica dentro da sala, no chão livre, sem encostar em outro objeto.'); desenhar(); }
+    return;
+  }
   if (dr.moveu){
     if (dr.ok && (dr.nx!==dr.t.x || dr.ny!==dr.t.y)) mover(G.d, dr.t, dr.nx, dr.ny);
     else if ((dr.ocupado || dr.obst) && X.mestre()){ T.pend = {tid:dr.t.tid, nx:dr.nx, ny:dr.ny, obj:!!dr.obst}; T.sel = null; X.render(); }
