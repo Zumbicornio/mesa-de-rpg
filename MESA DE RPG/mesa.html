@@ -5735,7 +5735,7 @@ const verCtl = (k, i, on) => `<span class="row" style="gap:6px"><span class="mut
 const tracosHtml = g => (g.tracos||[]).map(n=>`<div class="small" style="flex-basis:100%;padding-left:12px;border-left:2px solid var(--gold)"><b>${g.qtd>1?'Um deles':'Traço'} · ${h(n)}.</b> ${h(TRACOS[n]||'')}</div>`).join('');
 function encHtml(e, extra, jog){
   if (!e) return '';
-  if (jog) return `<div class="panel"><h3>Monstros</h3><div class="mon">${e.grupos.map(g=>`<div class="m"><span>${imgMini(g)||icoMini(g)}<span class="q num">${g.qtd}×</span> ${imgMini(g) ? `<button class="rl" data-act="img-ver" data-en="${h(g.en)}">${h(g.pt)}</button>` : h(g.pt)}</span></div>`).join('')}</div></div>`;
+  if (jog) return `<div class="panel"><h3>Monstros</h3><div class="mon">${e.grupos.map(g=>`<div class="m"><span>${imgMini(g)||icoMini(g)}<span class="q num">${g.qtd}×</span> ${fichaJog(g.en) ? `<button class="rl" data-act="jog-ver" data-en="${h(g.en)}">${h(g.pt)}</button>` : imgMini(g) ? `<button class="rl" data-act="img-ver" data-en="${h(g.en)}">${h(g.pt)}</button>` : h(g.pt)}</span></div>`).join('')}</div></div>`;
   return `<div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">Encontro · dificuldade ${h(DIFS[e.dif])}</h3>${extra||''}</div>
     <div class="mon">${e.grupos.map(g=>`<div class="m"><span>${imgMini(g)||icoMini(g)}<span class="q num">${g.qtd}×</span> ${MON_BY_EN[g.en] ? `<button class="rl" data-act="mon" data-en="${h(g.en)}">${h(g.pt)}</button> <span class="en">(${h(g.en)})</span>` : `${h(g.pt)} <span class="en">(ficha nas anotações)</span>`}</span><span class="muted small num">ND ${h(g.cr)} · ${fmt(g.xp)} XP cada</span>${tracosHtml(g)}</div>`).join('')}</div>
     <p class="small muted num" style="margin:8px 0 0">Total ${fmt(e.xp)} XP · orçamento ${fmt(e.orcamento)} XP</p>
@@ -6116,11 +6116,56 @@ function imgPopView(){
     <div class="row" style="justify-content:space-between;align-items:flex-start"><h2>${h(nome)}</h2><button class="btn sm" data-act="pop-close" id="pop-close">Fechar</button></div>
     <figure class="mon-img grande"><img src="${h(imgSrc(im))}" alt="Imagem de ${h(nome)}"></figure></div></div>`;
 }
-const imgMini = g => { const im = imgDe(g.en); return im && (isMestre() || im.jogadores) ? `<button class="mon-mini" data-act="img-ver" data-en="${h(g.en)}" aria-label="Ver a imagem de ${h(g.pt)}"><img src="${h(imgSrc(im))}" alt=""></button>` : ''; };
+const imgMini = g => { const im = imgDe(g.en); return im && (isMestre() || im.jogadores) ? `<button class="mon-mini" data-act="${fichaJog(g.en)?'jog-ver':'img-ver'}" data-en="${h(g.en)}" aria-label="Ver ${fichaJog(g.en)?'a ficha':'a imagem'} de ${h(g.pt)}"><img src="${h(imgSrc(im))}" alt=""></button>` : ''; };
+/* ===== ficha resumida para os jogadores: coleção "monstros", doc jog-<slug> = {ver:true, autor, at}.
+   O jogador vê só nome, resistências, imunidades, sentidos e traços (nada de CA, PV, atributos ou ações). */
+const jogSlug = en => 'jog-'+monSlug(en);
+const fichaJog = en => { const x = S.monTxt[jogSlug(en)]; return !!(x && x.ver); };
+async function fichaJogMudar(en, v){
+  const slug = jogSlug(en);
+  if (v){ const doc = {ver:true, autor:M.myId()||'', at:Date.now()}; S.monTxt = {...S.monTxt, [slug]:doc}; await store.saveMonstro(slug, doc); }
+  else { const n = {...S.monTxt}; delete n[slug]; S.monTxt = n; await store.delMonstro(slug); }
+}
+/* tira do texto da ficha (o do mestre, o do Homebrew/resumo ou o do SRD) só a seção de traços e as linhas de informação */
+const MON_ACAO = /Acerto:|^(Multiataque|Ataque Múltiplo)\b|\(Recarga|Salvaguarda de (For|Des|Con|Int|Sab|Car)/i;
+function fichaJogDados(en){
+  const m = MON_BY_EN[en], st = monFicha(en, S.monTxt[monSlug(en)]), o = st.oficial, hbm = HB_MON[en] || null;
+  const info = (o ? o.info : hbm && hbm.ficha ? hbm.ficha.info : null) || [];
+  const r = {nome: m ? m.pt : en, resist:[], imun:[], sentidos:[], tracos:[]}, txt = {resist:[], imun:[], sentidos:[]};
+  const poe = (k, v, alvo) => { const c = semAcento(k).trim(); v = String(v||'').trim(); if (!v) return false;
+    const q = /^resist/.test(c) ? 'resist' : /^imun/.test(c) ? 'imun' : /^sentid/.test(c) ? 'sentidos' : ''; if (!q) return false; alvo[q].push(v); return true; };
+  info.forEach(x => { if (Array.isArray(x)) poe(x[0], x[1], r); });
+  const linhas = st.texto.trim() ? st.texto.split('\n').map(x=>x.trim()).filter(Boolean) : o ? o.secoes.flatMap(([t,ls]) => ['— '+t+' —', ...ls]) : [];
+  const temSecao = linhas.some(l => /^—.*—$/.test(l));
+  let sec = '';
+  linhas.forEach(l => {
+    const t = l.match(/^—\s*(.*?)\s*—$/); if (t){ sec = semAcento(t[1]); return; }
+    /* linhas "Sentidos. ..." / "Resistências: ..." (resumos sem seções) contam como informação */
+    const k = l.match(/^([^.:]{3,40})[.:]\s+(.*)$/); if (k && poe(k[1], k[2], txt)) return;
+    if (temSecao ? /^tracos?\b/.test(sec) : !MON_ACAO.test(l)) r.tracos.push(l);
+  });
+  /* o que está escrito no texto (do mestre ou do resumo) vale no lugar da informação oficial */
+  ['resist','imun','sentidos'].forEach(k => r[k] = [...new Set(txt[k].length ? txt[k] : r[k])]);
+  return r;
+}
+function jogPopView(){
+  const en = S.pop.slice(4); if (!MON_BY_EN[en] || (!isMestre() && !fichaJog(en))) return '';
+  const r = fichaJogDados(en), im = imgDe(en), verImg = im && (isMestre() || im.jogadores), ico = !verImg && icoDe(en);
+  const fig = verImg ? `<figure class="mon-img${S.imgZoom?' grande':''}"><button class="mon-img-b" data-act="img-zoom" aria-label="${S.imgZoom?'Diminuir':'Ampliar'} a imagem"><img src="${h(imgSrc(im))}" alt="Imagem de ${h(r.nome)}"></button></figure>`
+    : ico ? `<figure class="mon-img mon-ico-fig">${icoSvg(en, 'Ícone de '+r.nome)}<figcaption class="credito">Ícone: ${h(ico.aut)}, game-icons.net (CC BY 3.0)</figcaption></figure>` : '';
+  const lin = (rot, xs, vazio) => `<dt>${rot}</dt><dd>${xs.length ? h(xs.join('; ')) : `<span class="muted">${vazio}</span>`}</dd>`;
+  return `<div class="mpop-bg" data-act="pop-bg"><div class="mpop" data-act="noop" role="dialog" aria-modal="true" aria-label="Ficha de ${h(r.nome)}">
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2>${h(r.nome)}</h2>${isMestre()?'<div class="en">Como os jogadores veem a ficha</div>':''}</div><span class="row">${isMestre()?`<button class="btn sm" data-act="mon" data-en="${h(en)}">Ficha completa</button>`:''}<button class="btn sm" data-act="pop-close" id="pop-close">Fechar</button></span></div>
+    ${fig}
+    <dl class="kv info">${lin('Resistências', r.resist, 'Nenhuma')}${lin('Imunidades', r.imun, 'Nenhuma')}${lin('Sentidos', r.sentidos, 'Nenhum especial')}</dl>
+    <div class="sb"><h4>Traços</h4>${r.tracos.length ? statLinesHtml(r.tracos) : '<p class="muted">Nenhum traço.</p>'}</div>
+  </div></div>`;
+}
 /* ações da janela de ficha (usadas também na aba Eventos, que abre as fichas dos monstros ligados aos eventos) */
-const POP_ACTS = new Set(['mon','item','noop','pop-close','pop-bg','img-zoom','img-ver','img-jog','img-del','mon-edit','mon-cancel','mon-save','mon-reset']);
+const POP_ACTS = new Set(['mon','item','noop','pop-close','pop-bg','img-zoom','img-ver','img-jog','img-del','mon-edit','mon-cancel','mon-save','mon-reset','jog-ver','mon-jog']);
 function popView(){
   if (typeof S.pop==='string' && S.pop.startsWith('img:')) return imgPopView();
+  if (typeof S.pop==='string' && S.pop.startsWith('jog:')) return jogPopView();
   if (isItemPop()) return itemPopView();
   const m = MON_BY_EN[S.pop]; if (!m) return '';
   const slug = monSlug(m.en), st = monFicha(m.en, S.monTxt[slug]), o = st.oficial, hbm = HB_MON[m.en] || null;
@@ -6159,6 +6204,10 @@ function popView(){
     ${corpo}
     ${S.popEdit?'':`<div class="row" style="justify-content:space-between"><span class="small muted">${nota}</span>
       ${isMestre()?`<span class="row"><button class="btn sm" data-act="mon-edit">${o||STATS[m.en]||st.editada?'Editar ficha':'Preencher ficha'}</button>${st.editada?`<button class="btn sm danger" data-act="mon-reset">${S.popResetArm?'Confirmar: apagar o que escrevi':'Apagar o que escrevi'}</button>`:''}</span>`:''}</div>
+    ${isMestre()?`<div class="row img-ctl"><button class="btn sm${fichaJog(m.en)?'':' pri'}" data-act="mon-jog">${fichaJog(m.en)?'Esconder ficha dos jogadores':'Mostrar ficha aos jogadores'}</button>
+      <button class="btn sm" data-act="jog-ver" data-en="${h(m.en)}">Ver como os jogadores</button>
+      ${fichaJog(m.en)?'<span class="badge gold">Os jogadores veem a ficha</span>':'<span class="badge">Ficha só do mestre</span>'}
+      <span class="small muted" style="flex-basis:100%">Os jogadores veem só nome, resistências, imunidades, sentidos e traços.</span></div>`:''}
     ${o?`<p class="credito">${h(SRD_CREDITO)}</p>`:''}`}
   </div></div>`;
 }
@@ -6304,6 +6353,8 @@ document.addEventListener('click', e=>{
   if (a==='pop-close' || (a==='pop-bg' && e.target===t)){ S.pop = null; S.popEdit = false; S.imgZoom = false; S.imgMsg = ''; render(); return; }
   if (a==='img-zoom'){ S.imgZoom = !S.imgZoom; render(); return; }
   if (a==='img-ver'){ S.pop = 'img:'+t.dataset.en; S.popEdit = false; render(); const c=document.getElementById('pop-close'); if (c) c.focus(); return; }
+  if (a==='jog-ver'){ S.pop = 'jog:'+t.dataset.en; S.popEdit = false; S.imgZoom = false; render(); const c=document.getElementById('pop-close'); if (c) c.focus(); return; }
+  if (a==='mon-jog' && typeof S.pop==='string' && MON_BY_EN[S.pop]){ fichaJogMudar(S.pop, !fichaJog(S.pop)).catch(err=>{ S.notice='Não foi possível mudar a ficha dos jogadores ('+h(err && (err.code||err.message))+').'; render(); }); render(); return; }
   if (a==='img-jog' && typeof S.pop==='string'){ const im = imgDe(S.pop); if (im) imgJogadores(S.pop, !im.jogadores).catch(e=>{ S.imgMsg = erroImg(e); render(); }); render(); return; }
   if (a==='img-del' && typeof S.pop==='string'){ if (!S.imgDelArm){ S.imgDelArm = true; render(); return; } S.imgDelArm = false; removerImg(S.pop).catch(e=>{ S.imgMsg = erroImg(e); render(); }); S.imgZoom = false; render(); return; }
   if (a==='mon-edit'){ S.popEdit = true; render(); const ta=document.getElementById('mon-txt'); if (ta) ta.focus(); return; }
@@ -6573,7 +6624,7 @@ const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
   mapa: () => mapaAtual(), mestre: () => isMestre(), ocultas: d => celulasOcultas(d), render: () => render(), ativo: () => M.ativo(),
   img: en => { const x = imgDe(en); return x && (isMestre() || x.jogadores) ? imgSrc(x) : ''; },
   tamanho: en => { const t = tokTipo(en); return /imens|colossal|gargantuan/i.test(t) ? 4 : /enorme|huge/i.test(t) ? 3 : /grande|large/i.test(t) ? 2 : 1; },
-  pv: en => tokPv(en), temFicha: en => !!MON_BY_EN[en], ico: en => icoDe(en), obstaculos: d => obstaculos(d),
+  pv: en => tokPv(en), temFicha: en => !!MON_BY_EN[en], fichaJog: en => !!MON_BY_EN[en] && fichaJog(en), ico: en => icoDe(en), obstaculos: d => obstaculos(d),
   /* mestre movendo os objetos da sala aberta (botão Mover no mapa) */
   objEdit: () => S.tab==='gerar' && S.cur && isMestre() && S.objEdit!=null && S.objEdit===S.sel ? S.objEdit : null,
   objetos: (d, i) => (d.salas[i] && d.salas[i].obj) || [], objCabe: (d, i, k, nx, ny) => objCabe(d, i, k, nx, ny), objMover: (d, i, k, nx, ny) => objMover(d, i, k, nx, ny)
