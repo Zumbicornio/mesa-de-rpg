@@ -109,6 +109,13 @@ textarea{min-height:70px;resize:vertical}
 .rol-modo{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:8px}.rol-modo .lbl{font-size:12px;color:var(--muted);margin-right:2px}
 .rol-lista{display:flex;flex-direction:column}.rol-lista>div{padding:5px 0;border-top:1px solid var(--line);font-size:13px}.rol-lista .t{font-weight:700;font-size:15px}
 .tst{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}.tst-pass{font-size:13px;background:rgba(224,181,85,.1);border:1px solid rgba(224,181,85,.35);border-radius:var(--r);padding:6px 8px}
+.cmb{border-color:rgba(224,181,85,.5)}.cmb-fila{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.cmb-chip{display:flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:3px 8px 3px 3px;font-size:13px}
+.cmb-chip.on{border-color:var(--gold);box-shadow:0 0 0 2px rgba(224,181,85,.35);background:rgba(224,181,85,.14)}.cmb-chip.pend{opacity:.85;border-style:dashed}
+.cmb-ico{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#7a3b33;color:#fff;font-weight:700;font-size:12px}.cmb-chip.pj .cmb-ico{background:#2f5d7a}
+.cmb-x{background:none;border:0;color:var(--muted);cursor:pointer;padding:0 2px;font-size:12px}.cmb-x:hover{color:var(--red)}
+.cmb-emp{font-size:13px;margin:4px 0;padding:6px 8px;border:1px solid var(--line);border-radius:var(--r)}.cmb-mais{margin-top:8px}
+.cmb-alerta{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 14px;margin-bottom:10px;border:2px solid var(--gold);border-radius:var(--r);background:rgba(224,181,85,.12);font-size:16px}
 .rol-lista .n20{color:var(--green);font-weight:700}.rol-lista .n1{color:var(--red);font-weight:700}.rol-lista .x{color:var(--muted);text-decoration:line-through}
 .mas-ficha{display:flex;flex-direction:column;gap:12px}.mas-ficha .stats{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:0}.mas-ficha .stat{padding:6px 2px}.mas-ficha .stat .v{font-size:17px}.mas-ficha .stat .l{font-size:10px}.mas-ficha .abil{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.mas-ficha .ab{padding:6px 10px;min-width:0}.mas-ficha .ab .m{font-size:18px}.mas-ficha .ab .s{font-size:11px}
 .list{display:grid;gap:2px}
@@ -2168,6 +2175,7 @@ function render(force){
   const selStart = focusId && 'selectionStart' in a ? a.selectionStart : null;
   renderChrome();
   let html = S.notice ? `<div class="notice">${S.notice}</div>` : '';
+  if (S.mode!=='carregando') html += cmbAlerta();
   html += S.mode==='carregando' ? `<div class="empty">Carregando…</div>` : viewAba();
   const sc = window.scrollY;
   $('#app').innerHTML = html;
@@ -2631,7 +2639,7 @@ const rolArr = x => Array.isArray(x) ? x : [];
 const ROL_MAX = 150, ROL = {db:null, pub:{}, oc:{}, leu:false, fila:Promise.resolve()};
 const rolId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
 const hojeStr = () => { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
-const rolPub = r => r.oculta ? {id:r.id, by:r.by, charId:r.charId, nome:r.nome, rot:r.rot, tipo:r.tipo, oculta:true, mid:r.mid||'', sessao:r.sessao, at:r.at} : r;
+const rolPub = r => r.oculta ? {id:r.id, by:r.by, charId:r.charId, nome:r.nome, rot:r.rot, tipo:r.tipo, oculta:true, mid:r.mid||'', pedido:r.pedido||'', sessao:r.sessao, at:r.at} : r;
 const rolLimpo = x => JSON.parse(JSON.stringify(x));
 function rolStart(db){
   ROL.db = db || null; if (!db) return;
@@ -2691,6 +2699,100 @@ async function rolLimpar(esc, mid){
   }
   toast('Histórico limpo.'); render(true);
 }
+/* ===== iniciativa e pedidos de teste: combate/<masmorra> (só mestres gravam; todos leem)
+   {ativo, inicio, rodada, vez, pjs:[{charId,nome,bonus}], mons:[{id,nome,bonus,total,nat,qtd,fora}], ocultar, regraBonus, desemp:[ids],
+    pedido:{id,chave,rot,cd,oculta,local,sala,alvos:[charIds],at}|null}
+   A iniciativa dos personagens vem do histórico de rolagens (tipo iniciativa desta masmorra, depois do início do combate). */
+const CMB = {db:null, docs:{}};
+const cmbDoc = mid => mid && CMB.docs[mid] && CMB.docs[mid].ativo ? CMB.docs[mid] : null;
+function cmbStart(db){
+  CMB.db = db || null; if (!db) return;
+  db.collection('combate').onSnapshot(sn=>{ const m={}; sn.docs.forEach(x=>{ if (x.exists) m[x.id]=clone(x.data()); }); CMB.docs=m; render(true); }, ()=>{});
+}
+async function cmbSalvar(mid, doc){
+  CMB.docs[mid] = doc; render(true);
+  if (CMB.db){ try { await CMB.db.doc('combate/'+mid).set(rolLimpo(doc)); } catch(err){ toast('Não foi possível salvar o combate ('+(err.code||'erro')+').'); } }
+}
+function iniPj(doc, mid, charId){
+  const r = rolFeed().find(x=>x.tipo==='iniciativa' && x.charId===charId && x.mid===mid && (x.at||0)>=doc.inicio && x.dados);
+  return r ? {total:r.total, bonus:r.bonus, nat:r.nat} : null;
+}
+function cmbOrdem(doc, mid){
+  const L = [...rolArr(doc.pjs).map(p=>{ const i=iniPj(doc, mid, p.charId); return {id:'pj:'+p.charId, pj:true, charId:p.charId, nome:p.nome, total:i?i.total:null, nat:i?i.nat:null, bonus:i?i.bonus:(p.bonus||0)}; }),
+    ...rolArr(doc.mons).filter(m=>!m.fora).map(m=>({id:m.id, mon:true, nome:m.nome, qtd:m.qtd||1, total:m.total, nat:m.nat, bonus:m.bonus||0}))];
+  const des = rolArr(doc.desemp), di = id => { const k=des.indexOf(id); return k<0 ? 999 : k; };
+  const rb = doc.regraBonus!==false;
+  const com = L.filter(x=>x.total!=null).sort((a,b)=>b.total-a.total || (rb ? b.bonus-a.bonus : 0) || di(a.id)-di(b.id) || a.nome.localeCompare(b.nome));
+  const emp = []; for (let i=1;i<com.length;i++){ const a=com[i-1], b=com[i]; if (a.total===b.total && (!rb || a.bonus===b.bonus)) emp.push([a,b]); }
+  return {com, sem:L.filter(x=>x.total==null), emp};
+}
+/* monstros: em grupo (um valor por tipo) ou um por um; a rolagem entra no histórico (oculta se a iniciativa dos monstros estiver escondida) */
+function cmbRolarMons(mid, lista, oculta){
+  return lista.map(m=>{ const r = testeD20({nome:m.nome, rot:'Iniciativa', tipo:'iniciativa', bonus:m.bonus, oculta}); r.mid = mid; registrarRolagem(r, true);
+    return {id:'m:'+rolId(), nome:m.nome, bonus:m.bonus, total:r.total, nat:r.nat, qtd:m.qtd||1, fora:false}; });
+}
+function cmbIniciar(mid, pjs, mons, op){
+  const velho = cmbDoc(mid);
+  if (velho){ const doc = clone(velho); doc.mons = [...rolArr(doc.mons), ...cmbRolarMons(mid, mons, doc.ocultar)];
+    const ja = new Set(rolArr(doc.pjs).map(p=>p.charId)); doc.pjs = [...rolArr(doc.pjs), ...pjs.filter(p=>!ja.has(p.charId))]; cmbSalvar(mid, doc); return; }
+  let rb = true; try { rb = localStorage.getItem('mesa-desempate')!=='0'; } catch {}
+  const doc = {ativo:true, inicio:Date.now(), rodada:1, vez:null, pjs, mons:[], ocultar:!!op.ocultar, regraBonus:rb, desemp:[], pedido:(CMB.docs[mid]||{}).pedido||null};
+  doc.mons = cmbRolarMons(mid, mons, doc.ocultar);
+  cmbSalvar(mid, doc); render(true);
+}
+function cmbMexer(mid, fn){ const d0 = cmbDoc(mid); if (!d0) return; const doc = clone(d0); if (fn(doc)!==false) cmbSalvar(mid, doc); }
+function cmbProximo(mid){
+  cmbMexer(mid, doc=>{ const {com} = cmbOrdem(doc, mid); if (!com.length) return false;
+    const k = com.findIndex(x=>x.id===doc.vez);
+    if (k<0) doc.vez = com[0].id; else if (k+1>=com.length){ doc.vez = com[0].id; doc.rodada = (doc.rodada||1)+1; } else doc.vez = com[k+1].id; });
+}
+function cmbTrocar(mid, a, b){
+  cmbMexer(mid, doc=>{ const {com} = cmbOrdem(doc, mid); const des = com.map(x=>x.id); const i=des.indexOf(a), j=des.indexOf(b); if (i<0||j<0) return false; des[i]=b; des[j]=a; doc.desemp = des; });
+}
+/* barra do combate: no topo da coluna ao lado do mapa, para todos */
+function cmbBarra(d, grupo){
+  const mid = d && d.id, doc = cmbDoc(mid); if (!doc) return '';
+  const M_ = S.isMaster, {com, sem, emp} = cmbOrdem(doc, mid), vez = com.find(x=>x.id===doc.vez);
+  const chip = x => { const on = x.id===doc.vez, val = x.mon && doc.ocultar && !M_ ? '' : `<b class="num">${x.total}</b>`;
+    return `<div class="cmb-chip${on?' on':''}${x.pj?' pj':''}"><span class="cmb-ico">${h((x.nome||'?').charAt(0).toUpperCase())}</span><span class="cmb-nm">${h(x.nome)}${x.qtd>1?` <span class="muted">×${x.qtd}</span>`:''}</span>${val}
+      ${M_ ? `<button class="cmb-x" data-act="cmb-tirar" data-mid="${h(mid)}" data-id="${h(x.id)}" title="${x.mon?'Derrotado: sai da fila':'Tirar do combate'}" aria-label="Tirar ${h(x.nome)} da fila">✕</button>` : ''}</div>`; };
+  const pend = sem.map(x=>`<div class="cmb-chip pend"><span class="cmb-ico">⏳</span><span class="cmb-nm">${h(x.nome)}</span>${M_ ? `<button class="btn sm" data-act="cmb-rolar-por" data-mid="${h(mid)}" data-id="${h(x.charId)}">Rolar por ${h(x.nome)}</button><button class="cmb-x" data-act="cmb-tirar" data-mid="${h(mid)}" data-id="${h(x.id)}" aria-label="Tirar ${h(x.nome)} do combate">✕</button>` : ''}</div>`).join('');
+  const quem = rolArr(doc.pjs).map(p=>{ const ok = com.some(x=>x.charId===p.charId); return `${ok?'✅':'⏳'} ${h(p.nome)}`; }).join(' · ');
+  const fora = new Set(rolArr(doc.pjs).map(p=>p.charId)), add = (grupo||[]).filter(c=>!fora.has(c.id));
+  const ctl = !M_ ? '' : `
+    ${emp.length ? emp.map(([a,b])=>`<div class="cmb-emp">⚖️ Empate: <b>${h(a.nome)}</b> × <b>${h(b.nome)}</b> (${a.total}) <button class="btn sm" data-act="cmb-trocar" data-mid="${h(mid)}" data-a="${h(a.id)}" data-b="${h(b.id)}">Trocar a ordem</button></div>`).join('') : ''}
+    <div class="row" style="gap:6px">
+      <button class="btn sm pri" data-act="cmb-prox" data-mid="${h(mid)}" ${com.length?'':'disabled'}>${doc.vez ? 'Próximo turno' : 'Começar a 1ª rodada'}</button>
+      <button class="btn sm" data-act="cmb-fim" data-mid="${h(mid)}">Encerrar combate</button>
+    </div>
+    <details class="cmb-mais"><summary class="small">Participantes e opções</summary>
+      <div class="small muted" style="margin:6px 0">${quem || 'Nenhum personagem no combate.'}</div>
+      ${add.length ? `<div class="row" style="gap:6px"><select class="btn sm" data-cmb-add-pj="${h(mid)}" aria-label="Personagem para entrar no combate"><option value="">Pôr personagem no combate…</option>${add.map(c=>`<option value="${h(c.id)}">${h(c.nome)}</option>`).join('')}</select></div>` : ''}
+      <div class="row" style="gap:6px;margin-top:6px"><input id="cmb-nome" placeholder="Nome (ex.: Goblin 5)" maxlength="40" style="width:150px" aria-label="Nome do participante novo"><input id="cmb-bonus" type="number" value="0" style="width:64px" aria-label="Bônus de iniciativa"><button class="btn sm" data-act="cmb-add-mon" data-mid="${h(mid)}">Adicionar e rolar</button></div>
+      <label class="small row" style="gap:4px;margin-top:6px"><input type="checkbox" data-cmb-opt="ocultar" data-mid="${h(mid)}" ${doc.ocultar?'checked':''}> Esconder dos jogadores a iniciativa dos monstros</label>
+      <label class="small row" style="gap:4px"><input type="checkbox" data-cmb-opt="regraBonus" data-mid="${h(mid)}" ${doc.regraBonus!==false?'checked':''}> Desempate pelo bônus de iniciativa (regra da casa; sem ela, o mestre decide)</label>
+    </details>`;
+  return `<div class="mas-ficha" data-ficha=""><div class="panel cmb"><div class="row" style="justify-content:space-between"><h3 style="margin:0">⚔️ Combate · rodada ${doc.rodada||1}</h3>${vez ? `<span class="badge gold">Vez de ${h(vez.nome)}</span>` : '<span class="badge">Rolando iniciativa</span>'}</div>
+    <div class="cmb-fila">${com.map(chip).join('')}${pend}</div>${ctl}</div></div>`;
+}
+/* alertas para o jogador (em qualquer aba): rolar iniciativa e testes pedidos pelo mestre */
+function cmbAlerta(){
+  if (S.isMaster) return '';
+  const minhas = S.chars.filter(c=>c.ownerId===S.myId); if (!minhas.length) return '';
+  const out = [];
+  Object.entries(CMB.docs).forEach(([mid, doc])=>{
+    if (!doc) return;
+    if (doc.ativo) rolArr(doc.pjs).forEach(p=>{ const c = minhas.find(x=>x.id===p.charId); if (!c || iniPj(doc, mid, c.id)) return;
+      out.push(`<div class="cmb-alerta" role="alert"><b>⚔️ Combate! Role iniciativa</b><button class="btn pri" data-act="cmb-ini" data-mid="${h(mid)}" data-id="${h(c.id)}">🎲 ${h(c.nome)} (${sg(derive(c).init)})</button></div>`); });
+    const pd = doc.pedido;
+    if (pd && Date.now()-(pd.at||0) < 3*3600e3) rolArr(pd.alvos).forEach(id=>{ const c = minhas.find(x=>x.id===id); if (!c) return;
+      if (rolFeed().some(r=>r.pedido===pd.id && r.charId===id)) return;
+      out.push(`<div class="cmb-alerta" role="alert"><b>🎲 O mestre pede: ${h(pd.rot)}</b><button class="btn pri" data-act="cmb-pedido" data-mid="${h(mid)}" data-id="${h(c.id)}">Rolar com ${h(c.nome)}</button></div>`); });
+  });
+  return out.length ? `<div class="mas-ficha" data-ficha="">${out.join('')}</div>` : '';
+}
+function cmbPedir(mid, p){ const doc = clone(CMB.docs[mid] || {ativo:false}); doc.pedido = {...p, id:rolId(), at:Date.now()}; cmbSalvar(mid, doc); return doc.pedido.id; }
+function cmbRespostas(mid, id){ return rolFeed().filter(r=>r.pedido===id && r.mid===mid); }
 function rolLinha(r, hist){
   const hora = hist && r.at ? (()=>{ const t=new Date(r.at), hj=r.sessao===hojeStr(); return ` <span class="muted small">· ${hj?'':t.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' '}${t.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>`; })() : '';
   const quem = hist && r.nome ? `<b>${h(r.nome)}</b> · ` : '';
@@ -2719,7 +2821,7 @@ function rolarFicha(c, k, op){
   else if (t==='ini') o={rot:'Iniciativa', tipo:'iniciativa', bonus:d.init, modo:modoJunto(S.rolModo, d.initVant?'vant':'')};
   else return null;
   const r = testeD20({c, ...o, cd:op.cd, oculta:op.oculta});
-  if (op.local) r.local = op.local; if (op.sala) r.sala = op.sala;
+  if (op.local) r.local = op.local; if (op.sala) r.sala = op.sala; if (op.mid) r.mid = op.mid; if (op.pedido) r.pedido = op.pedido;
   registrarRolagem(r, op.quieto); return r;
 }
 function doAttack(c, id, forma){
@@ -3263,12 +3365,26 @@ document.addEventListener('click', async e=>{
   else if (a==='rol'){ const c=S.chars.find(x=>x.id===S.charId); if(c) rolarFicha(c,t.dataset.k); }
   else if (a==='rol-modo'){ S.rolModo=t.dataset.m||''; render(true); }
   else if (a==='rol-limpar'){ S.rolLimp=true; render(true); }
+  else if (a==='cmb-ini' || a==='cmb-pedido' || a==='cmb-rolar-por'){ const c=S.chars.find(x=>x.id===t.dataset.id), mid=t.dataset.mid; if (!c) return;
+    if (a==='cmb-pedido'){ const pd=(CMB.docs[mid]||{}).pedido; if (pd) rolarFicha(c, pd.chave, {cd:pd.cd, oculta:pd.oculta, local:pd.local, sala:pd.sala, mid, pedido:pd.id}); }
+    else rolarFicha(c, 'ini', {mid}); }
+  else if (a==='cmb-prox'){ if (S.isMaster) cmbProximo(t.dataset.mid); }
+  else if (a==='cmb-fim'){ if (S.isMaster) cmbMexer(t.dataset.mid, doc=>{ doc.ativo=false; }); }
+  else if (a==='cmb-trocar'){ if (S.isMaster) cmbTrocar(t.dataset.mid, t.dataset.a, t.dataset.b); }
+  else if (a==='cmb-tirar'){ const mid=t.dataset.mid, id=t.dataset.id; if (S.isMaster) cmbMexer(mid, doc=>{
+      if (doc.vez===id){ const {com}=cmbOrdem(doc, mid), k=com.findIndex(x=>x.id===id); const nx=com[k+1]||com[0]; doc.vez = nx && nx.id!==id ? nx.id : null; if (!com[k+1]) doc.rodada=(doc.rodada||1)+1; }
+      if (id.startsWith('pj:')) doc.pjs = rolArr(doc.pjs).filter(p=>'pj:'+p.charId!==id); else doc.mons = rolArr(doc.mons).map(m=>m.id===id ? {...m, fora:true} : m); }); }
+  else if (a==='cmb-add-mon'){ const mid=t.dataset.mid, nm=($('#cmb-nome')?.value||'').trim().slice(0,40), b=Math.max(-10,Math.min(20,Math.round(+($('#cmb-bonus')?.value)||0)));
+    if (!nm){ toast('Escreva o nome do participante.'); return; } if (S.isMaster) cmbMexer(mid, doc=>{ doc.mons = [...rolArr(doc.mons), ...cmbRolarMons(mid, [{nome:nm, bonus:b}], doc.ocultar)]; }); }
   else if (a==='rol-limpar-nao'){ S.rolLimp=false; render(true); }
   else if (a==='rol-limpar-ok'){ if (S.isMaster) rolLimpar(t.dataset.esc, t.dataset.mid||''); }
   else if (a==='approve-all'){ t.disabled=true; let ok=0; for (const i of pendingList()){ if(await approve(i.owner,i.id)) ok++; } toast(`${ok} solicitação(ões) aprovada(s).`); t.disabled=false; }
 });
 document.addEventListener('change', async e=>{
   const el=e.target;
+  if (el.dataset && el.dataset.cmbAddPj){ const mid=el.dataset.cmbAddPj, c=S.chars.find(x=>x.id===el.value); if (c && S.isMaster) cmbMexer(mid, doc=>{ if (rolArr(doc.pjs).some(p=>p.charId===c.id)) return false; doc.pjs=[...rolArr(doc.pjs), {charId:c.id, nome:c.nome}]; }); return; }
+  if (el.dataset && el.dataset.cmbOpt){ const k=el.dataset.cmbOpt, v=el.checked; if (k==='regraBonus') try { localStorage.setItem('mesa-desempate', v?'1':'0'); } catch {}
+    if (S.isMaster) cmbMexer(el.dataset.mid, doc=>{ doc[k]=v; }); return; }
   if (el.dataset && el.dataset.rolf){ S.rolF = {...S.rolF, [el.dataset.rolf]:el.value}; if (el.dataset.rolf==='esc') S.rolF.sala=''; S.rolLimp=false; render(true); return; }
   if (el.matches('[data-sub-sel]')){ const i=el.form&&el.form.querySelector('[data-sub-outra]'); if(i){ i.hidden=el.value!=='__outra'; i.required=!i.hidden; if(!i.hidden) i.focus(); } return; }
   if (el.matches('input[type=file][data-img]')){
@@ -3373,6 +3489,8 @@ const MESA_API = {
   mudarPv: (id, modo, n) => { const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, modo, n); },
   abrirFicha: id => abrirFicha(id), toast: m => toast(m), fichas: () => S.chars,
   fichaMini: (aba, d, sel) => fichaMini(aba, d, sel), rolHist: d => rolHist(d),
+  cmbIniciar: (mid, pjs, mons, op) => cmbIniciar(mid, pjs, mons, op||{}), cmbAtivo: mid => !!cmbDoc(mid), cmbBarra: (d, g) => cmbBarra(d, g),
+  cmbPedir: (mid, p) => cmbPedir(mid, p), cmbPedido: mid => (CMB.docs[mid]||{}).pedido || null, cmbRespostas: (mid, id) => cmbRespostas(mid, id),
   notasMas: d => { const minhas = S.chars.filter(c=>c.ownerId===S.myId); if (!d || !d.id || !minhas.length) return '';
     return `<div class="panel"><h3>Minhas anotações</h3>${minhas.map(c=>notaMasCampo(c, d.id, d.nome, minhas.length>1 ? 'De '+h(c.nome) : 'De '+h(c.nome)+' · fica guardada na ficha')).join('')}</div>`; },
   abaAv: () => S.aba==='aventuras', abaHb: () => S.aba==='homebrew', abaEv: () => S.aba==='eventos', abaMundo: () => S.aba==='mundo', abaMagias: () => S.aba==='magias', magias: () => SPELL_DB,
@@ -5311,6 +5429,26 @@ function elem(d, k){
   if (t==='s' && sl) return {o:sl, flag:'portaAchada', nome:'Porta secreta', det:TDC.det[tierOf(paramsAndar(d).nivel)-1], lugar:'Sala '+(n+1)};
   return null;
 }
+/* bônus de iniciativa do monstro: ficha do SRD (ini), Homebrew (ficha.ini) ou Destreza do resumo */
+function monIni(en){
+  const num = v => { const m = /([+\-−]?\d+)/.exec(String(v==null?'':v)); return m ? +m[1].replace('−','-') : null; };
+  const o = SRD[en]; if (o && num(o.ini)!=null) return num(o.ini);
+  const hb = HB_MON[en]; if (hb && hb.ficha && num(hb.ficha.ini)!=null) return num(hb.ficha.ini);
+  const st = STATS[en]; if (st && st.atr && st.atr[1]) return Math.floor((st.atr[1]-10)/2);
+  return 0;
+}
+function cmbBtn(d, i){
+  if (!d.id) return '<span class="muted small">Salve a masmorra para rolar iniciativa.</span>';
+  const ja = M.cmbAtivo(d.id);
+  return `<button class="btn sm pri" data-act="cmb-come" data-i="${i}">${ja ? '⚔️ Pôr estes monstros no combate' : '⚔️ Rolar iniciativa'}</button><label class="small row" style="gap:4px"><input type="checkbox" data-act-change="cmb-um" ${S.cmbUm?'checked':''}> monstros um por um</label>`;
+}
+function pedir(d, k){
+  const e = elem(d, k); if (!e || !d.id) return;
+  const T = S.tst[k] = S.tst[k] || {alvo:'cada'}, g = grupoTst(d), quem = T.alvo==='cada' || T.alvo==='grupo' ? g : g.filter(c=>c.id===T.alvo);
+  if (!quem.length){ M.toast('Ponha personagens no grupo desta masmorra.'); return; }
+  T.pedido = M.cmbPedir(d.id, {chave:'per:percepcao', rot:'Sabedoria (Percepção)', cd:e.det, oculta:!!T.oculta, local:e.lugar+' · Procurar', sala:e.lugar, alvos:quem.map(c=>c.id), k});
+  M.toast('Pedido enviado: aparece na tela de '+quem.map(c=>c.nome).join(', ')+'.'); render();
+}
 const grupoTst = d => M.grupo((d.params&&d.params.campanha)||'', (d.params&&d.params.extras)||[]).filter(c=>!c.segredo);
 function testar(d, k, tp){
   const e = elem(d, k); if (!e) return;
@@ -5319,7 +5457,7 @@ function testar(d, k, tp){
   if (!quem.length){ M.toast('Ponha personagens no grupo desta masmorra para rolar.'); return; }
   const cfg = {per:['per:percepcao', e.det, 'Procurar'], inv:['per:investigacao', e.det, 'Investigar'], des:['per:'+(e.des||'prestidigitacao'), e.det, 'Desarmar'], sv:e.sv ? ['res:'+e.sv.ab, e.sv.cd, 'Resistência'] : null}[tp];
   if (!cfg) return;
-  const [chave, cd, rot] = cfg, local = e.lugar+' · '+rot+': '+e.nome;
+  const [chave, cd, rot] = cfg, local = e.lugar+' · '+rot; /* sem o nome do elemento: o histórico é visto pelos jogadores */
   T.tipo = tp; T.cd = cd; T.dano = null;
   T.res = quem.map(c=>{ const r = M.teste(c.id, chave, {cd, local, quieto:true, oculta:!!T.oculta, sala:e.lugar}); return r && {id:c.id, nome:c.nome, total:r.total, nat:r.nat, dados:r.dados, bonus:r.bonus, ok:r.ok}; }).filter(Boolean);
   const n = T.res.filter(x=>x.ok).length;
@@ -5353,6 +5491,7 @@ function testeCtl(d, k){
   if (!achada){ bts.push('<button class="btn sm pri" data-act="tst" data-k="'+k+'" data-t="per">Procurar (Percepção)</button>'); bts.push('<button class="btn sm" data-act="tst" data-k="'+k+'" data-t="inv">Investigação</button>'); }
   if (e.trap && achada && !desarm) bts.push('<button class="btn sm pri" data-act="tst" data-k="'+k+'" data-t="des">Desarmar</button>');
   if (e.sv && !desarm) bts.push('<button class="btn sm" data-act="tst" data-k="'+k+'" data-t="sv">Teste de resistência ('+e.sv.nome+' CD '+e.sv.cd+')</button>');
+  if (!achada && d.id) bts.push('<button class="btn sm" data-act="tst-pedir" data-k="'+k+'" title="Aparece na tela de cada jogador para ele rolar Percepção pela própria ficha">📱 Pedir aos jogadores</button>');
   if (achada && !desarm) bts.push('<button class="btn sm" data-act="tst-esconder" data-k="'+k+'" title="Marcar como não encontrada">Esconder de novo</button>');
   let res = '';
   if (T.res && T.res.length){
@@ -5370,7 +5509,15 @@ function testeCtl(d, k){
     res = '<div class="rol-lista" aria-live="polite" style="margin-top:6px"><div class="small muted">'+nome+' CD '+T.cd+'</div>'+lin+dn+'<div>'+resumo+'</div></div>';
   }
   const oc = '<label class="small row" style="gap:4px;align-items:center"><input type="checkbox" data-act-change="tst-oculta" data-k="'+k+'"'+(T.oculta?' checked':'')+'> Rolagem oculta</label>';
-  return '<div class="tst"><div class="row" style="gap:6px;align-items:center">'+st+alvo+oc+'</div>'+passiva+'<div class="row" style="gap:6px">'+bts.join('')+'</div>'+res+'</div>';
+  let resp = '';
+  const pdv = d.id && M.cmbPedido(d.id); if (!T.pedido && pdv && pdv.k===k) T.pedido = pdv.id;
+  if (T.pedido && d.id){ const rs = M.cmbRespostas(d.id, T.pedido), esperam = grupoTst(d).filter(c=>!rs.some(r=>r.charId===c.id));
+    const okR = rs.some(r=>r.ok);
+    resp = '<div class="rol-lista" style="margin-top:6px"><div class="small muted">Pedido aos jogadores · Percepção CD '+e.det+'</div>'
+      + rs.map(r=>'<div><b>'+h(r.nome)+'</b> '+(r.dados ? '<span class="muted">· d20 ['+r.dados.join(', ')+'] =</span> <span class="t">'+r.total+'</span> '+(r.ok?'<span class="n20">✅</span>':'<span class="n1">❌</span>') : '<span class="muted">· rolou</span>')+'</div>').join('')
+      + (esperam.length ? '<div class="small muted">⏳ Esperando: '+esperam.map(c=>h(c.nome)).join(', ')+'</div>' : '')
+      + (okR && !achada ? '<div><button class="btn sm pri" data-act="tst-achar" data-k="'+k+'">Marcar como encontrada</button></div>' : '') + '</div>'; }
+  return '<div class="tst"><div class="row" style="gap:6px;align-items:center">'+st+alvo+oc+'</div>'+passiva+'<div class="row" style="gap:6px">'+bts.join('')+'</div>'+res+resp+'</div>';
 }
 function roomView(d, i, edit, parte){
   const s = d.salas[i], r = d.mapa.rooms[i], W_ = palavras(d);
@@ -5401,6 +5548,7 @@ function roomView(d, i, edit, parte){
     ${edit && !semEv ? armCorrHtml(d, i) + perCorrHtml(d, i) : ''}
     ${!soEv && portasSec.length ? `<div class="panel"><h3>Porta secreta</h3><ul class="plain">${portasSec.map(t=>`<li>${h(t)}</li>`).join('')}</ul><p class="muted small" style="margin:6px 0 0">Sabedoria (Percepção) CD ${det} para encontrar. Os jogadores não veem este quadro.</p>${testeCtl(d, 's'+i)}</div>` : ''}
     ${semEv ? '' : encHtml(s.encontro, edit ? '<span class="row">'+TOK.botaoEnc(d, i)+verCtl('enc', i, s.verEnc)+'</span>' : '', !edit)}
+    ${!semEv && edit && s.encontro ? `<div class="row" style="gap:8px;margin:-4px 0 0">${cmbBtn(d, i)}</div>` : ''}
     ${soEv ? '' : grupoHtml(d, edit)}
     ${!semEv && s.armadilha?`<div class="panel"><h3>Armadilha · ${h(s.armadilha.nome)}</h3><dl class="kv"><dt>Gatilho</dt><dd>${h(s.armadilha.gatilho)}</dd><dt>Perceber</dt><dd>Sabedoria (Percepção) CD ${s.armadilha.det}</dd><dt>Desarmar</dt><dd>${s.armadilha.desarmar ? h(s.armadilha.desarmar)+' (CD '+s.armadilha.det+')' : 'Destreza (Prestidigitação) com Ferramentas de Ladrão CD '+s.armadilha.det}</dd></dl><p style="margin:8px 0 0">${h(s.armadilha.efeito)}</p>${edit ? testeCtl(d, 'a'+i) : ''}</div>`:''}
     ${!edit && !soEv && s.armAchada ? `<div class="panel"><h3>Armadilha encontrada · ${h(s.armAchada.nome)}</h3><p style="margin:0">Gatilho: ${h(s.armAchada.gatilho)}</p><p class="small ${s.armAchada.desarmada?'':'muted'}" style="margin:6px 0 0">${s.armAchada.desarmada ? 'Desarmada.' : 'Ainda armada.'}</p></div>` : ''}
@@ -5695,7 +5843,7 @@ function ladoMesa(d, edit){
   if (am==='sala' || am==='eventos') corpo = naSala ? roomView(d, S.sel, edit, edit && abas.some(x=>x[0]==='eventos') ? am : undefined) : overview(d, edit);
   else if (am==='rolagens') corpo = M.rolHist(d);
   else corpo = M.fichaMini(am, d, S.miniFicha);
-  return bar + corpo;
+  return M.cmbBarra(d, edit ? grupoTst(d) : []) + bar + corpo;
 }
 function viewMesa(d, edit){
   const toolbar = edit ? `<div class="toolbar">
@@ -5840,6 +5988,12 @@ document.addEventListener('click', e=>{
   else if (a==='foco-sair'){ S.foco = 0; render(); }
   else if (a==='tst'){ if (S.cur) testar(S.cur, t.dataset.k, t.dataset.t); }
   else if (a==='tst-dano'){ danoTeste(t.dataset.k, t.dataset.id); }
+  else if (a==='tst-pedir'){ if (S.cur) pedir(S.cur, t.dataset.k); }
+  else if (a==='tst-achar'){ const e = S.cur && elem(S.cur, t.dataset.k); if (e){ e.o[e.flag] = true; mudouVisao(); } }
+  else if (a==='cmb-come'){ const d = S.cur, sl = d && d.salas[+t.dataset.i]; if (!d || !d.id || !sl || !sl.encontro) return;
+    const pjs = grupoTst(d).map(c=>({charId:c.id, nome:c.nome})), mons = [];
+    sl.encontro.grupos.forEach(g=>{ const b = monIni(g.en); if (S.cmbUm && g.qtd>1) for (let k=1;k<=g.qtd;k++) mons.push({nome:g.pt+' '+k, bonus:b}); else mons.push({nome:g.pt, bonus:b, qtd:g.qtd}); });
+    M.cmbIniciar(d.id, pjs, mons, {ocultar:true}); }
   else if (a==='tst-esconder'){ const e = S.cur && elem(S.cur, t.dataset.k); if (e){ e.o[e.flag] = false; delete S.tst[t.dataset.k]; mudouVisao(); } }
   else if (a==='revelar'){ const sl = S.cur && S.cur.salas[+t.dataset.i]; if (!sl) return; sl.revelada = !sl.revelada; mudouVisao(); }
   else if (a==='ver-enc' || a==='ver-tes'){ const sl = S.cur && S.cur.salas[+t.dataset.i]; if (!sl) return; const k = a==='ver-enc' ? 'verEnc' : 'verTes'; sl[k] = !sl[k]; if (sl[k]) sl.revelada = true; mudouVisao(); }
@@ -5885,6 +6039,7 @@ document.addEventListener('change', e=>{
   if (t.dataset.imgMon){ const f = t.files && t.files[0]; const en = t.dataset.imgMon; t.value = ''; imgDoArquivo(en, f); return; }
   if (t.dataset.tok){ TOK.mudou(t, mapaAtual()); return; }
   if (t.dataset.actChange==='tst-alvo'){ const k = t.dataset.k; (S.tst[k] = S.tst[k] || {alvo:'cada'}).alvo = t.value; return; }
+  if (t.dataset.actChange==='cmb-um'){ S.cmbUm = t.checked; return; }
   if (t.dataset.actChange==='tst-oculta'){ const k = t.dataset.k; (S.tst[k] = S.tst[k] || {alvo:'cada'}).oculta = t.checked; return; }
   if (t.dataset.actChange==='grupo-incluir' && S.cur){ if (!t.value) return; const ex = S.cur.params.extras = S.cur.params.extras||[]; if (!ex.includes(t.value)) ex.push(t.value);
     S.dirty = true; render(); M.toast(S.cur.publicada ? 'Incluído. Salve para os jogadores verem.' : 'Incluído no grupo desta masmorra.'); return; }
@@ -6413,7 +6568,7 @@ async function init(){
     S.notice='<b>Modo demonstração.</b> O banco compartilhado não está disponível nesta visualização, então os dados ficam só nesta aba. Use "Ver como" para testar o fluxo de jogador e mestre.';
     store=makeLocalStore();
   }
-  rolStart(S.mode==='db' ? db : null);
+  rolStart(S.mode==='db' ? db : null); cmbStart(S.mode==='db' ? db : null);
   MAS.start(S.mode==='db' ? db : null);
   AV.start(S.mode==='db' ? db : null);
   HB.start(S.mode==='db' ? db : null);
