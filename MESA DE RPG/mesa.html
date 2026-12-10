@@ -5904,11 +5904,22 @@ function viewSalvas(){
 }
 const nomeDe = id => M.nomeDe(id);
 function carregarNomes(){ M.loadNames(); }
+/* jogador tirado do grupo da masmorra (params.fora) deixa de vê-la, se nenhuma ficha dele continua no grupo.
+   É só na tela: os dados das masmorras à vista continuam no banco que todos leem. */
+function barrado(d){
+  const fora = (d && d.params && d.params.fora) || []; if (isMestre() || !fora.length) return false;
+  const minhas = (M.fichas()||[]).filter(c=>c.ownerId===M.myId()); if (!minhas.length) return false;
+  const g = new Set(grupoTst(d).map(c=>c.id));
+  return minhas.some(c=>fora.includes(c.id)) && !minhas.some(c=>g.has(c.id));
+}
+const pubVisiveis = () => Object.fromEntries(Object.entries(S.publicas).filter(([, d])=>!barrado(d)));
 function viewJogador(){
-  if (S.openPub && S.publicas[S.openPub]) return viewMesa(S.publicas[S.openPub], false);
-  const n = Object.keys(S.publicas).length;
+  const vis = pubVisiveis();
+  if (S.openPub && vis[S.openPub]) return viewMesa(vis[S.openPub], false);
+  if (S.openPub && S.publicas[S.openPub]) S.openPub = null;
+  const n = Object.keys(vis).length;
   if (!n) return `<div class="panel empty"><h2>Nenhuma masmorra à vista</h2><p>Quando o mestre mostrar uma masmorra, ela aparece aqui com o mapa.</p></div>`;
-  return cards(S.publicas, 'ver', false);
+  return cards(vis, 'ver', false);
 }
 /* conteúdo das abas Masmorras (mestre) e Masmorra (jogador); a Mesa põe isto no <main> */
 function view(){
