@@ -68,7 +68,7 @@ function gravarMest(id, doc){
 }
 
 /* ---------------- tokens do mapa aberto ---------------- */
-function grupoDe(d){ return M.grupo((d.params && d.params.campanha) || '', (d.params && d.params.extras) || []); }
+function grupoDe(d){ return M.grupo((d.params && d.params.campanha) || '', (d.params && d.params.extras) || [], (d.params && d.params.fora) || []); }
 /* quadrados de uma sala, do meio para fora */
 function celulasSala(d, i){
   const r = d.mapa.rooms[i]; if (!r) return [];

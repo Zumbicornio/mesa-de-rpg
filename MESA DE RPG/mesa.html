@@ -3486,14 +3486,16 @@ function infoGrupo(c, extra){
   const d=derive(c), e=est(c), pv=pvAtual(c,d);
   return {id:c.id, nome:c.nome, nivel:c.nivel, classe:d.cls.nome, ca:d.ac, pv, max:d.max, temp:e.temp||0, cor:hpColor(d.max?pv/d.max:0), extra, oculta};
 }
-function grupoFichas(camp, extras){
-  const auto = elegiveis().filter(c=>!camp || statusOf(c).campanha===camp), ja = new Set(auto.map(c=>c.id));
+/* fora = fichas que o mestre tirou do grupo desta masmorra (params.fora), mesmo sendo da campanha */
+function grupoFichas(camp, extras, fora){
+  const tirados = new Set(fora||[]);
+  const auto = elegiveis().filter(c=>(!camp || statusOf(c).campanha===camp) && !tirados.has(c.id)), ja = new Set(auto.map(c=>c.id));
   const ext = [...new Set(extras||[])].map(id=>S.chars.find(c=>c.id===id)).filter(c=>c && !ja.has(c.id));
   return [...auto.map(c=>infoGrupo(c,false)), ...ext.map(c=>infoGrupo(c,true))].sort((a,b)=>a.nome.localeCompare(b.nome));
 }
 /* fichas que o mestre pode incluir no grupo de uma masmorra (as que ainda não estão nele) */
-function candidatosGrupo(camp, extras){
-  const no = new Set(grupoFichas(camp, extras).map(x=>x.id));
+function candidatosGrupo(camp, extras, fora){
+  const no = new Set(grupoFichas(camp, extras, fora).map(x=>x.id));
   return S.chars.filter(c=>!no.has(c.id)).sort((a,b)=>a.nome.localeCompare(b.nome)).map(c=>{ const st=statusOf(c);
     return {id:c.id, rotulo:c.nome+' · '+STATUS[st.tipo].nome+(st.campanha?' · '+st.campanha:'')+(fichaOculta(c)?' · ficha do mestre, oculta':isMasterId(c.ownerId)?' · ficha do mestre':'')}; });
 }
@@ -3506,8 +3508,8 @@ const MESA_API = {
   podeMestrar: () => podeMestrar(), isMestre: () => S.isMaster, myId: () => S.myId, mestres: () => S.mestres,
   nomeDe: id => nameOf(id), loadNames: () => loadNames(), render: () => render(true),
   ativo: () => S.aba==='masmorras' || S.aba==='masmorra',
-  grupo: (camp, extras) => grupoFichas(camp||'', extras||[]), campanhas: () => campaigns(elegiveis()),
-  candidatos: (camp, extras) => candidatosGrupo(camp||'', extras||[]),
+  grupo: (camp, extras, fora) => grupoFichas(camp||'', extras||[], fora||[]), campanhas: () => campaigns(elegiveis()),
+  candidatos: (camp, extras, fora) => candidatosGrupo(camp||'', extras||[], fora||[]),
   teste: (id, k, o) => { const c=S.chars.find(x=>x.id===id); return c ? rolarFicha(c, k, o) : null; },
   passiva: id => { const c=S.chars.find(x=>x.id===id); return c ? derive(c).passiva : null; },
   mudarPv: (id, modo, n) => { const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, modo, n); },
@@ -5341,9 +5343,9 @@ function grupoInfo(){
 }
 function grupoHtml(d, edit){
   const camp = (d.params && d.params.campanha) || '';
-  const extras = (d.params && d.params.extras) || [], g = M.grupo(camp, extras), camps = M.campanhas();
+  const extras = (d.params && d.params.extras) || [], fora = (d.params && d.params.fora) || [], g = M.grupo(camp, extras, fora), camps = M.campanhas();
   const sel = edit && (camps.length || camp) ? `<select class="btn sm" data-act-change="grupo" aria-label="Grupo desta masmorra">${opt('',camp,'Todos os ativos')}${[...new Set([...camps, ...(camp?[camp]:[])])].map(c=>opt(c,camp,c)).join('')}</select>` : '';
-  const tirar = c => edit && c.extra ? `<button class="btn sm" data-act="grupo-tirar" data-id="${h(c.id)}" aria-label="Tirar ${h(c.nome)} do grupo">Tirar do grupo</button>` : '';
+  const tirar = c => edit ? `<button class="btn sm" data-act="grupo-tirar" data-id="${h(c.id)}" aria-label="Tirar ${h(c.nome)} do grupo">Tirar do grupo</button>` : '';
   const lista = g.length ? g.map(c=>{
     if (c.segredo) return `<div class="pvc"><div class="row" style="justify-content:space-between"><span>${h(c.nome)}</span><span class="chip t-vazia">Ficha do mestre</span></div></div>`;
     const r = c.max ? Math.max(0,Math.min(1,c.pv/c.max)) : 0;
@@ -5354,7 +5356,7 @@ function grupoHtml(d, edit){
       ${edit?`<div class="row"><input id="pvn-${h(c.id)}" type="number" min="1" inputmode="numeric" placeholder="Qtd." aria-label="Pontos para ${h(c.nome)}" style="width:80px">
         <button class="btn sm danger" data-act="pv" data-mode="dano" data-id="${h(c.id)}">Dano</button><button class="btn sm" data-act="pv" data-mode="cura" data-id="${h(c.id)}">Cura</button><button class="btn sm" data-act="pv" data-mode="temp" data-id="${h(c.id)}">Temporários</button>${tirar(c)}</div>`:''}</div>`; }).join('')
     : `<p class="muted small" style="margin:0">${camp?'Nenhuma ficha ativa nesta campanha.':'Nenhuma ficha ativa de jogador ainda.'}</p>`;
-  const cand = edit ? M.candidatos(camp, extras) : [];
+  const cand = edit ? M.candidatos(camp, extras, fora) : [];
   const incluir = edit && cand.length ? `<div class="row" style="margin-top:12px"><select class="btn sm" data-act-change="grupo-incluir" aria-label="Incluir personagem no grupo"><option value="">Incluir personagem no grupo…</option>${cand.map(c=>`<option value="${h(c.id)}">${h(c.rotulo)}</option>`).join('')}</select></div>` : '';
   return `<div class="panel"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Grupo · pontos de vida</h3>${sel}</div><div class="pvlist">${lista}</div>${incluir}</div>`;
 }
@@ -5473,7 +5475,7 @@ function pedir(d, k){
   T.pedido = M.cmbPedir(d.id, {chave:'per:percepcao', rot:'Sabedoria (Percepção)', cd:e.det, oculta:!!T.oculta, local:e.lugar+' · Procurar', sala:e.lugar, alvos:quem.map(c=>c.id), k});
   M.toast('Pedido enviado: aparece na tela de '+quem.map(c=>c.nome).join(', ')+'.'); render();
 }
-const grupoTst = d => M.grupo((d.params&&d.params.campanha)||'', (d.params&&d.params.extras)||[]).filter(c=>!c.segredo);
+const grupoTst = d => M.grupo((d.params&&d.params.campanha)||'', (d.params&&d.params.extras)||[], (d.params&&d.params.fora)||[]).filter(c=>!c.segredo);
 function testar(d, k, tp){
   const e = elem(d, k); if (!e) return;
   const T = S.tst[k] = S.tst[k] || {alvo:'cada'}, g = grupoTst(d);
@@ -5995,7 +5997,11 @@ document.addEventListener('click', e=>{
   else if (a==='pv'){ const inp = document.getElementById('pvn-'+t.dataset.id); const n = Math.floor(+(inp && inp.value) || 0);
     if (n<1){ M.toast('Digite a quantidade.'); if (inp) inp.focus(); return; } M.mudarPv(t.dataset.id, t.dataset.mode, n); }
   else if (a==='abrir-ficha'){ M.abrirFicha(t.dataset.id); }
-  else if (a==='grupo-tirar'){ const d = S.cur; if (!d) return; d.params.extras = (d.params.extras||[]).filter(x=>x!==t.dataset.id); if (!d.params.extras.length) delete d.params.extras; S.dirty = true; render(); }
+  else if (a==='grupo-tirar'){ const d = S.cur, id = t.dataset.id; if (!d) return;
+    const ex = d.params.extras||[];
+    if (ex.includes(id)){ d.params.extras = ex.filter(x=>x!==id); if (!d.params.extras.length) delete d.params.extras; }
+    else { const fo = d.params.fora = d.params.fora||[]; if (!fo.includes(id)) fo.push(id); }
+    S.dirty = true; render(); M.toast(d.publicada ? 'Tirado do grupo. Salve para os jogadores verem.' : 'Tirado do grupo desta masmorra. Dá para incluir de novo pela lista "Incluir personagem no grupo".'); }
   else if (a==='gerar'){
     if (S.dirty && !S.genArm){ S.genArm = true; render(); return; }
     S.genArm = false; S.cur = genDungeon(S.params); S.sel = null; S.dirty = true; render();
@@ -6065,7 +6071,10 @@ document.addEventListener('change', e=>{
   if (t.dataset.actChange==='tst-alvo'){ const k = t.dataset.k; (S.tst[k] = S.tst[k] || {alvo:'cada'}).alvo = t.value; return; }
   if (t.dataset.actChange==='cmb-um'){ S.cmbUm = t.checked; return; }
   if (t.dataset.actChange==='tst-oculta'){ const k = t.dataset.k; (S.tst[k] = S.tst[k] || {alvo:'cada'}).oculta = t.checked; return; }
-  if (t.dataset.actChange==='grupo-incluir' && S.cur){ if (!t.value) return; const ex = S.cur.params.extras = S.cur.params.extras||[]; if (!ex.includes(t.value)) ex.push(t.value);
+  if (t.dataset.actChange==='grupo-incluir' && S.cur){ if (!t.value) return;
+    const fo = S.cur.params.fora||[];
+    if (fo.includes(t.value)){ S.cur.params.fora = fo.filter(x=>x!==t.value); if (!S.cur.params.fora.length) delete S.cur.params.fora; }
+    else { const ex = S.cur.params.extras = S.cur.params.extras||[]; if (!ex.includes(t.value)) ex.push(t.value); }
     S.dirty = true; render(); M.toast(S.cur.publicada ? 'Incluído. Salve para os jogadores verem.' : 'Incluído no grupo desta masmorra.'); return; }
   if (t.dataset.actChange==='grupo' && S.cur){ S.cur.params.campanha = t.value; S.dirty = true; render(); return; }
   if (t.dataset.p==='campanha'){ S.params.campanha = t.value; render(); return; }
