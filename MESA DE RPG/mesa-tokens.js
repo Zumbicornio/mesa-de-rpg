@@ -112,7 +112,8 @@ function lista(d, todosAndares){
       cor:'#8e2b22', img:t.en ? X.img(t.en) : '', ico:t.en && X.ico ? X.ico(t.en) : null, pv:t.pv, max:t.max||0, vis:mestre ? !!t.vis : true, caido:!!t.caido || (t.max>0 && t.pv<=0), sala:t.sala});
     { const u = out[out.length-1]; if (!u.img && u.ico) u.cor = u.ico.cor; else u.ico = null; }
   });
-  return todosAndares ? out : out.filter(t=>t.andar===(d.andar||0));
+  const res = todosAndares ? out : out.filter(t=>t.andar===(d.andar||0));
+  return X.luz ? X.luz.filtrar(d, res) : res; /* iluminação: monstros no escuro somem para os jogadores */
 }
 const podeMover = (d, t) => !!(d && d.id) && (X.mestre() || (t.pj && t.dono && t.dono===M.myId()));
 
@@ -141,6 +142,7 @@ function desenhar(){
   cv.style.width = cssW+'px'; cv.style.height = cssH+'px';
   const x = cv.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0); x.clearRect(0,0,cssW,cssH);
   const toks = lista(d), dr = T.drag && T.drag.moveu ? T.drag : null;
+  if (X.luz) X.luz.pintar(x, c, cssW, cssH, d, toks, dr); /* iluminação: escuro e luz por baixo dos tokens */
   /* arrastando: quadrado de destino (verde = pode, vermelho = não) e régua desde a posição de origem */
   if (dr){
     const t = dr.t, nx = dr.nx, ny = dr.ny, ok = dr.ok, ow = dr.obj ? dr.obj.w : t.tam, oh = dr.obj ? dr.obj.h : t.tam;

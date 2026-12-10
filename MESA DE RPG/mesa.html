@@ -421,6 +421,7 @@ button.cond-chip{cursor:pointer}button.cond-chip:hover{border-color:var(--red)}.
 <script src="mesa-homebrew.js"></script>
 <script src="mesa-magias.js"></script>
 <script src="mapa-mundo.js"></script>
+<script src="mesa-luz.js"></script>
 <script src="mesa-tokens.js"></script>
 <script>
 /* ============ DADOS DE REGRAS (mecânicas do D&D 5.5 / SRD 5.2) ============ */
@@ -3597,6 +3598,15 @@ function abrirFicha(id){
   S.aba = S.isMaster ? 'fichas' : c.ownerId===S.myId ? 'minha' : 'grupo'; lsSet('mesa-aba',S.aba);
   S.charId=id; S.tab='ficha'; S.delArm=null; S.cloneArm=null; render(true); window.scrollTo(0,0);
 }
+/* visão no escuro da ficha em metros (traço da espécie/linhagem: "Visão no escuro (18 m)"). Usada pela iluminação das masmorras */
+const VE_CACHE = new Map();
+function visaoEscuro(id){
+  const c = (S.chars||[]).find(x=>x.id===id); if (!c) return 0;
+  const k = c.especie+'|'+(c.linhagem||'')+'|'+c.nivel, v = VE_CACHE.get(id);
+  if (v && v.k===k) return v.m;
+  let m = 0; try { (derive(c).tracos||[]).forEach(t=>{ const x = /vis[aã]o no escuro \((\d+(?:,\d+)?) ?m\)/i.exec(t); if (x) m = Math.max(m, parseFloat(x[1].replace(',','.'))); }); } catch(e){}
+  VE_CACHE.set(id, {k, m}); return m;
+}
 const MESA_API = {
   podeMestrar: () => podeMestrar(), isMestre: () => S.isMaster, myId: () => S.myId, mestres: () => S.mestres,
   nomeDe: id => nameOf(id), loadNames: () => loadNames(), render: () => render(true),
@@ -3606,7 +3616,7 @@ const MESA_API = {
   teste: (id, k, o) => { const c=S.chars.find(x=>x.id===id); return c ? rolarFicha(c, k, o) : null; },
   passiva: id => { const c=S.chars.find(x=>x.id===id); return c ? derive(c).passiva : null; },
   mudarPv: (id, modo, n) => { const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, modo, n); },
-  abrirFicha: id => abrirFicha(id), toast: m => toast(m), fichas: () => S.chars,
+  abrirFicha: id => abrirFicha(id), toast: m => toast(m), fichas: () => S.chars, visaoEscuro: id => visaoEscuro(id),
   fichaMini: (aba, d, sel) => fichaMini(aba, d, sel), condLista: () => CONDICOES, exaustTxt: EXAUST_TXT, rolHist: d => rolHist(d),
   cmbIniciar: (mid, pjs, mons, op) => cmbIniciar(mid, pjs, mons, op||{}), cmbAtivo: mid => !!cmbDoc(mid), cmbBarra: (d, g) => cmbBarra(d, g),
   cmbPedir: (mid, p) => cmbPedir(mid, p), cmbPedido: mid => (CMB.docs[mid]||{}).pedido || null, cmbRespostas: (mid, id) => cmbRespostas(mid, id),
@@ -5534,8 +5544,16 @@ function drawMap(d){
   }
   /* portas */
   const showSecret = isMestre();
+  /* iluminação ligada: porta aberta = batentes e a folha encostada na parede (passagem livre) */
+  const abertas = LUZ && LUZ.ativa(d) ? new Set(m.abertas||[]) : null;
+  const portaAberta = dr => { const cx=dr.x*c+c/2, cy=dr.y*c+c/2, horiz = dr.o==='h', L_ = c*.86, k = Math.max(2, c*.16);
+    x.fillStyle = cor('--wall'); x.strokeStyle = '#6b4a2b'; x.lineWidth = Math.max(1.5, c*.14); x.lineCap = 'round'; x.beginPath();
+    if (horiz){ x.fillRect(cx-k/2, cy-L_/2-k/2, k, k); x.fillRect(cx-k/2, cy+L_/2-k/2, k, k); x.moveTo(cx, cy-L_/2); x.lineTo(cx+L_*.85, cy-L_/2+k*.6); }
+    else { x.fillRect(cx-L_/2-k/2, cy-k/2, k, k); x.fillRect(cx+L_/2-k/2, cy-k/2, k, k); x.moveTo(cx-L_/2, cy); x.lineTo(cx-L_/2+k*.6, cy+L_*.85); }
+    x.stroke(); x.lineCap = 'square'; };
   m.doors.forEach(dr=>{
     if (oculto && oculto.has(dr.y*m.w+dr.x)) return;
+    if (abertas && abertas.has(dr.y*m.w+dr.x)){ portaAberta(dr); return; }
     const revelada = !showSecret && dr.t==='secreta' && (m.secretas||[]).some(x=>x.x===dr.x&&x.y===dr.y);
     const cx=dr.x*c+c/2, cy=dr.y*c+c/2, horiz = dr.o==='h'; const dw = horiz? c*.32 : c*.86, dh = horiz? c*.86 : c*.32;
     if (dr.t==='secreta' && !revelada){
@@ -5610,6 +5628,7 @@ function drawMap(d){
 function mapClick(e, d){
   const cv = e.currentTarget, rc = cv.getBoundingClientRect(), m = d.mapa;
   const i = Math.floor((e.clientX-rc.left)/rc.width*m.w), j = Math.floor((e.clientY-rc.top)/rc.height*m.h);
+  if (LUZ && LUZ.clique(d, i, j)) return; /* iluminação: mestre abre/fecha porta ou põe tocha */
   const idx = m.rooms.findIndex(r => i>=r.x && i<r.x+r.w && j>=r.y && j<r.y+r.h);
   if (idx>=0 && salaVisivel(d,idx)){ S.sel = S.sel===idx ? null : idx; render(); const side=document.querySelector('.side'); if (side && window.innerWidth<=920) side.scrollIntoView({behavior:'smooth', block:'start'}); return; }
   /* planta compacta com névoa: o mestre toca num corredor para revelar ou esconder dos jogadores */
@@ -6251,7 +6270,7 @@ function viewMesa(d, edit){
     : `<div class="toolbar"><h2 style="color:var(--gold2);font-size:20px">${h(d.nome)}${d.sessao?' <span class="badge gold" style="vertical-align:middle">🎲 Sessão de hoje</span>':''}</h2>${!d.sessao || Object.keys(pubVisiveis()).length>1 ? `<button class="btn" data-act="voltar">${d.sessao?'Outras masmorras':'← Todas as masmorras'}</button>` : ''}</div>`;
   return `${toolbar}<div class="mesa">
     <div class="mapbox">${andaresHtml(d)}${TOK.selecao(d, edit)}<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="tokens" aria-hidden="true"></canvas></div>
-      <div class="legend"><span>${legenda(d, edit)}</span>${botoesZoom()}</div>${TOK.controles(d, edit)}</div>
+      <div class="legend"><span>${legenda(d, edit)}</span>${botoesZoom()}</div>${TOK.controles(d, edit)}${LUZ ? LUZ.controles(d, edit) : ''}</div>
     <aside class="side">${ladoMesa(d, edit)}</aside></div>`;
 }
 function cards(map, actOpen, master, porCap){
@@ -6372,6 +6391,7 @@ document.addEventListener('click', e=>{
   if (a!=='mon-reset') S.popResetArm = false;
   if (a==='noop') return;
   if (a.startsWith('tok-')){ TOK.acao(a, t, mapaAtual()); return; }
+  if (a.startsWith('luz-')){ if (LUZ) LUZ.acao(a, t, mapaAtual()); return; }
   if (a==='mon' || a==='item'){ S.pop = a==='item' ? 'item:'+t.dataset.it : t.dataset.en; S.popEdit = false; S.imgZoom = false; S.imgMsg = ''; render(); const c=document.getElementById('pop-close'); if (c) c.focus(); return; }
   if (a!=='img-del') S.imgDelArm = false;
   if (a==='pop-close' || (a==='pop-bg' && e.target===t)){ S.pop = null; S.popEdit = false; S.imgZoom = false; S.imgMsg = ''; render(); return; }
@@ -6486,6 +6506,7 @@ document.addEventListener('change', e=>{
   const t = e.target; if (!M.ativo() && !(M.abaEv() && t.dataset.imgMon)) return; if (t.closest && t.closest('.mas-ficha')) return;
   if (t.dataset.imgMon){ const f = t.files && t.files[0]; const en = t.dataset.imgMon; t.value = ''; imgDoArquivo(en, f); return; }
   if (t.dataset.tok){ TOK.mudou(t, mapaAtual()); return; }
+  if (t.dataset.luz){ if (LUZ) LUZ.mudou(t, mapaAtual()); return; }
   if (t.dataset.actChange==='tst-alvo'){ const k = t.dataset.k; (S.tst[k] = S.tst[k] || {alvo:'cada'}).alvo = t.value; return; }
   if (t.dataset.actChange==='obj-add' && S.cur){ if (!t.value) return; if (!objPor(S.cur, +t.dataset.i, t.value)) M.toast('Não coube: a sala não tem espaço livre para esse objeto.'); return; }
   if (t.dataset.actChange==='cmb-um'){ S.cmbUm = t.checked; return; }
@@ -6651,11 +6672,29 @@ function tokTipo(en){ const o = SRD[en], hm = HB_MON[en]; return String((o && o.
 function tokPv(en){ const cu = S.monTxt[monSlug(en)], hm = HB_MON[en];
   for (const v of [cu && cu.pv, SRD[en] && SRD[en].pv, STATS[en] && STATS[en].pv, hm && hm.ficha && hm.ficha.pv]){ const n = parseInt(String(v||''), 10); if (n>0) return n; }
   return 0; }
+/* iluminação com a névoa por salas ligada: salas e corredores (planta compacta) que o grupo enxerga são revelados
+   sozinhos pelo mestre que está com a masmorra aberta */
+function luzRevelar(d, vis){
+  if (!d || d!==S.cur || d.nevoa!==true || !isMestre() || !d.id) return;
+  const m = d.mapa, W = m.w; let mudou = false;
+  m.rooms.forEach((r, i)=>{ const s = d.salas[i]; if (!s || s.revelada===true) return;
+    for (let y=r.y;y<r.y+r.h;y++) for (let x=r.x;x<r.x+r.w;x++) if (vis[y*W+x]){ s.revelada = true; mudou = true; return; } });
+  if (m.planta){ const comp = corredoresPlanta(m).comp, rev = new Set(m.corrRev||[]), n0 = rev.size;
+    for (let n=0;n<vis.length;n++) if (vis[n] && comp[n]>=0) rev.add(comp[n]);
+    if (rev.size>n0){ m.corrRev = [...rev]; mudou = true; } }
+  if (mudou) setTimeout(()=>{ if (S.cur===d) mudouVisao(); }, 0);
+}
+/* iluminação dinâmica (teste). Código no arquivo mesa-luz.js */
+const LUZ = window.MESA_LUZ ? window.MESA_LUZ(M, {
+  mapa: () => mapaAtual(), mestre: () => isMestre(), render: () => render(), mudou: () => mudouVisao(),
+  tema: d => TEMAS[d.params.tema], dv: id => M.visaoEscuro ? M.visaoEscuro(id) : 0, tokens: () => TOK.lista(),
+  revelar: (d, vis) => luzRevelar(d, vis)
+}) : null;
 const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
   mapa: () => mapaAtual(), mestre: () => isMestre(), ocultas: d => celulasOcultas(d), render: () => render(), ativo: () => M.ativo(),
   img: en => { const x = imgDe(en); return x && (isMestre() || x.jogadores) ? imgSrc(x) : ''; },
   tamanho: en => { const t = tokTipo(en); return /imens|colossal|gargantuan/i.test(t) ? 4 : /enorme|huge/i.test(t) ? 3 : /grande|large/i.test(t) ? 2 : 1; },
-  pv: en => tokPv(en), temFicha: en => !!MON_BY_EN[en], fichaJog: en => !!MON_BY_EN[en] && fichaJog(en), ico: en => icoDe(en), obstaculos: d => obstaculos(d),
+  pv: en => tokPv(en), temFicha: en => !!MON_BY_EN[en], fichaJog: en => !!MON_BY_EN[en] && fichaJog(en), ico: en => icoDe(en), obstaculos: d => obstaculos(d), luz: LUZ,
   /* mestre movendo os objetos da sala aberta (botão Mover no mapa) */
   objEdit: () => S.tab==='gerar' && S.cur && isMestre() && S.objEdit!=null && S.objEdit===S.sel ? S.objEdit : null,
   objetos: (d, i) => (d.salas[i] && d.salas[i].obj) || [], objCabe: (d, i, k, nx, ny) => objCabe(d, i, k, nx, ny), objMover: (d, i, k, nx, ny) => objMover(d, i, k, nx, ny)

@@ -1,0 +1,245 @@
+/* Iluminação dinâmica nas masmorras (teste).
+   window.MESA_LUZ(M, X) devolve o módulo. X vem do gerador de masmorras (MAS):
+   mapa(), mestre(), render(), mudou() (salva o que os jogadores veem), tema(d), dv(fichaId) = visão no escuro em metros.
+   Dados guardados na masmorra:
+     d.luz = {on, amb:'escuro'|'penumbra'|'claro', pj:{fichaId:'tocha'|...}, indiv}
+     mapa de cada andar: m.luzes = [{x,y}] (tochas que o mestre põe), m.abertas = [índices das portas abertas]
+   Visão: sombreamento simétrico na grade (paredes, portas fechadas e objetos altos bloqueiam).
+   O que cada jogador já viu fica só no aparelho dele (localStorage). */
+window.MESA_LUZ = function(M, X){
+'use strict';
+const h = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* raios em quadrados de 1,5 m: b = luz plena, f = penumbra depois dela */
+const LUZ_PJ = {
+  nada:{nome:'Sem luz', b:0, f:0}, vela:{nome:'Vela (1,5 m + 1,5 m)', b:1, f:1}, tocha:{nome:'Tocha (6 m + 6 m)', b:4, f:4},
+  luz:{nome:'Magia Luz (6 m + 6 m)', b:4, f:4}, lanterna:{nome:'Lanterna com capuz (9 m + 9 m)', b:6, f:6}
+};
+const FIXA = {b:4, f:4};                                    /* tocha na parede */
+const OBJ_LUZ = {braseiro:{b:2, f:2}, lareira:{b:3, f:3}};  /* objetos que iluminam sozinhos */
+const opacoObj = o => o.t==='pilar' || o.t==='estalagmite' || o.t==='estante' || o.t==='arvore' || (o.t==='rocha' && o.w>=2 && o.h>=2);
+const AMB = {escuro:'Escuro', penumbra:'Penumbra', claro:'Claro (luz do dia)'};
+const L = {prev:false, por:false, cache:null, vistos:null, salvarT:0};
+
+const ativa = d => !!(d && d.mapa && d.luz && d.luz.on);
+function ambiente(d){
+  if (d.luz && AMB[d.luz.amb]) return d.luz.amb;
+  const t = X.tema(d) || {}; return t.aberto || t.urbano ? 'claro' : 'escuro';
+}
+const dvQ = cid => Math.floor((+X.dv(cid)||0)/1.5);
+function luzDe(d, cid){ const k = d.luz && d.luz.pj && d.luz.pj[cid]; return LUZ_PJ[k] ? k : (dvQ(cid) > 0 ? 'nada' : 'tocha'); }
+
+/* ---------------- grade: o que bloqueia a visão ---------------- */
+function opacos(d){
+  const m = d.mapa, W = m.w, H = m.h, G = m.grid, op = new Uint8Array(W*H), ab = new Set(m.abertas||[]);
+  for (let n=0;n<W*H;n++) if (G[n]==='0') op[n] = 1;
+  (m.doors||[]).forEach(p=>{ const n = p.y*W+p.x; if (!ab.has(n)) op[n] = 1; });
+  (d.salas||[]).forEach(s=>{ if (s && Array.isArray(s.obj)) s.obj.forEach(o=>{ if (!opacoObj(o)) return;
+    for (let j=0;j<o.h;j++) for (let i=0;i<o.w;i++){ const x = o.x+i, y = o.y+j; if (x>=0 && y>=0 && x<W && y<H) op[y*W+x] = 1; } }); });
+  return op;
+}
+/* sombreamento simétrico (symmetric shadowcasting), por quadrante. ver(x, y, distância) para cada quadrado visto */
+function fov(ox, oy, W, H, op, maxR, ver){
+  if (ox>=0 && oy>=0 && ox<W && oy<H) ver(ox, oy, 0);
+  const E = 1e-9, opaco = (x,y) => x<0 || y<0 || x>=W || y>=H || op[y*W+x]===1;
+  for (let q=0;q<4;q++){
+    const tr = (r, c) => q===0 ? [ox+c, oy-r] : q===1 ? [ox+r, oy+c] : q===2 ? [ox+c, oy+r] : [ox-r, oy+c];
+    const scan = (r, s0, s1) => {
+      if (r > maxR) return;
+      let prev = -1;
+      const c0 = Math.floor(r*s0 + .5 + E), c1 = Math.ceil(r*s1 - .5 - E);
+      for (let c=c0; c<=c1; c++){
+        const [x, y] = tr(r, c), w = opaco(x, y);
+        if (w || (c >= r*s0 - E && c <= r*s1 + E)){ if (x>=0 && y>=0 && x<W && y<H){ const dd = Math.hypot(r, c); if (dd <= maxR + .5) ver(x, y, dd); } }
+        if (prev===1 && !w) s0 = (2*c-1)/(2*r);
+        if (prev===0 && w) scan(r+1, s0, (2*c-1)/(2*r));
+        prev = w ? 1 : 0;
+      }
+      if (prev===0) scan(r+1, s0, s1);
+    };
+    scan(1, -1, 1);
+  }
+}
+
+/* ---------------- cálculo: luz no mapa e o que os personagens veem ----------------
+   pjs = tokens de personagem neste andar ({cid,x,y}); quem = os que enxergam (todos ou só os do jogador).
+   vis: 0 = não vê, 1 = só pela visão no escuro (cinza), 2 = penumbra, 3 = luz plena */
+function calcular(d, pjs, quem){
+  const m = d.mapa, W = m.w, H = m.h, N = W*H, amb = ambiente(d);
+  const chave = JSON.stringify([d.id, d.andar||0, amb, pjs.map(p=>[p.cid, p.x, p.y, luzDe(d, p.cid), dvQ(p.cid)]), quem.map(p=>p.cid), m.abertas||[], m.luzes||[],
+    (d.salas||[]).map(s=>s && s.obj ? s.obj.map(o=>o.t+o.x+','+o.y).join(';') : '')]);
+  if (L.cache && L.cache.chave===chave && L.cache.m===m) return L.cache.r;
+  const op = opacos(d), base = amb==='claro' ? 2 : amb==='penumbra' ? 1 : 0, lit = new Uint8Array(N), fogo = new Uint8Array(N);
+  if (base < 2){
+    const fontes = [...(m.luzes||[]).map(l=>({x:l.x, y:l.y, ...FIXA}))];
+    (d.salas||[]).forEach(s=>{ if (s && Array.isArray(s.obj)) s.obj.forEach(o=>{ const z = OBJ_LUZ[o.t]; if (z) fontes.push({x:o.x, y:o.y, ...z}); }); });
+    pjs.forEach(p=>{ const z = LUZ_PJ[luzDe(d, p.cid)]; if (z.b+z.f>0) fontes.push({x:p.x, y:p.y, b:z.b, f:z.f}); });
+    fontes.forEach(f=>{
+      /* fonte dentro de um quadrado que bloqueia (braseiro ao lado da parede, tocha posta numa porta): a luz sai pelos vizinhos */
+      const opF = op[f.y*W+f.x] ? (()=>{ const c = op.slice(); c[f.y*W+f.x] = 0; return c; })() : op;
+      fov(f.x, f.y, W, H, opF, f.b+f.f, (x, y, dd)=>{ const n = y*W+x, v = dd <= f.b + .5 ? 2 : 1; if (v > lit[n]) lit[n] = v; fogo[n] = 1; });
+    });
+  }
+  const vis = new Uint8Array(N);
+  quem.forEach(p=>{
+    const dv = dvQ(p.cid);
+    fov(p.x, p.y, W, H, op, Math.max(W, H), (x, y, dd)=>{
+      const n = y*W+x, l = Math.max(base, lit[n]), perto = dd <= dv + .5 && dv > 0;
+      const s = l===2 ? 3 : l===1 ? (perto ? 3 : 2) : (perto ? 1 : 0);
+      if (s > vis[n]) vis[n] = s;
+    });
+    vis[p.y*W+p.x] = Math.max(vis[p.y*W+p.x], 1); /* o próprio quadrado sempre aparece */
+  });
+  const r = {vis, lit, fogo, base, W, H};
+  L.cache = {chave, m, r}; return r;
+}
+/* quem enxerga: personagens de pé neste andar. Jogador com "cada um vê pelo seu" usa só os dele */
+function olhos(d, toks, drag){
+  const andar = d.andar||0;
+  const pjs = toks.filter(t=>t.pj && (t.andar||0)===andar).map(t=>{
+    const p = {cid:t.cid, x:t.x, y:t.y, dono:t.dono, caido:t.max>0 && t.pv<=0};
+    if (drag && drag.ok && drag.t && drag.t.tid===t.tid){ p.x = drag.nx; p.y = drag.ny; }
+    return p; });
+  let quem = pjs.filter(p=>!p.caido);
+  if (!X.mestre() && d.luz && d.luz.indiv){ const meus = quem.filter(p=>p.dono && p.dono===M.myId()); if (meus.length) quem = meus; }
+  return {pjs, quem};
+}
+function ver(d, toks, drag){
+  if (!ativa(d)) return null;
+  const o = olhos(d, toks, drag); return calcular(d, o.pjs, o.quem);
+}
+
+/* ---------------- o que o jogador já viu (só neste aparelho) ---------------- */
+const KV = 'mesa-luz-vistos', A64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+function vistosCarregar(){ if (L.vistos) return; try { L.vistos = JSON.parse(localStorage.getItem(KV) || '{}') || {}; } catch { L.vistos = {}; } }
+const chaveV = d => (d.id||'') + '|' + (d.andar||0) + '|' + (M.myId()||'');
+function vistosDe(d, N){
+  vistosCarregar(); const s = L.vistos[chaveV(d)] || '', out = new Uint8Array(N);
+  for (let k=0;k<s.length;k++){ const v = A64.indexOf(s[k]); for (let b=0;b<6;b++) if (v & (1<<b)){ const n = k*6+b; if (n<N) out[n] = 1; } }
+  return out;
+}
+function vistosGuardar(d, arr){
+  let s = ''; for (let k=0;k<arr.length;k+=6){ let v = 0; for (let b=0;b<6;b++) if (arr[k+b]) v |= 1<<b; s += A64[v]; }
+  L.vistos[chaveV(d)] = s;
+  clearTimeout(L.salvarT); L.salvarT = setTimeout(()=>{ try { localStorage.setItem(KV, JSON.stringify(L.vistos)); } catch {} }, 600);
+}
+function esquecer(d){ vistosCarregar(); Object.keys(L.vistos).forEach(k=>{ if (k.startsWith((d.id||'')+'|')) delete L.vistos[k]; }); try { localStorage.setItem(KV, JSON.stringify(L.vistos)); } catch {} }
+
+/* ---------------- desenho (no canvas dos tokens, antes deles) ---------------- */
+let off = null;
+function pintar(x, c, cssW, cssH, d, toks, drag){
+  if (!ativa(d)) return;
+  const mestre = X.mestre(), modo = mestre ? (L.prev ? 'prev' : 'mestre') : 'jog';
+  const r = ver(d, toks, drag); if (!r) return;
+  const {vis, lit, fogo, base, W, H} = r, N = W*H, quente = base===0;
+  let vist = null;
+  if (mestre && !drag && X.revelar) X.revelar(d, vis); /* névoa por salas: o que o grupo enxerga vai sendo revelado */
+  if (modo==='jog'){ vist = vistosDe(d, N); let mudou = false; for (let n=0;n<N;n++) if (vis[n] && !vist[n]){ vist[n] = 1; mudou = true; } if (mudou) vistosGuardar(d, vist); }
+  if (!off) off = document.createElement('canvas');
+  off.width = W; off.height = H;
+  const ox = off.getContext('2d'), img = ox.createImageData(W, H), px = img.data;
+  const pon = (n, r_, g, b, a) => { const k = n*4; px[k] = r_; px[k+1] = g; px[k+2] = b; px[k+3] = Math.round(a*255); };
+  for (let n=0;n<N;n++){
+    if (modo==='mestre'){ const l = Math.max(base, lit[n]); if (l===0) pon(n, 6, 5, 4, .34); else if (l===1) pon(n, 6, 5, 4, .15); else if (quente && fogo[n]) pon(n, 255, 150, 50, .07); continue; }
+    const v = vis[n];
+    if (v===3){ if (quente && fogo[n]) pon(n, 255, 150, 50, .08); }
+    else if (v===2) pon(n, 6, 5, 4, .4);
+    else if (v===1) pon(n, 22, 27, 40, .44);
+    else if (modo==='jog' && vist[n]) pon(n, 6, 5, 4, .74);
+    else pon(n, 6, 5, 4, modo==='prev' ? .84 : 1);
+  }
+  ox.putImageData(img, 0, 0);
+  x.save(); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(off, 0, 0, W, H, 0, 0, cssW, cssH); x.restore();
+  /* tochas da parede: chama pequena (jogador só vê as que estão à vista) */
+  (d.mapa.luzes||[]).forEach(l=>{ const n = l.y*W+l.x; if (modo!=='mestre' && !vis[n] && !(vist && vist[n])) return;
+    const cx = (l.x+.5)*c, cy = (l.y+.5)*c, rr = Math.max(4, c*.3);
+    x.save(); x.shadowColor = 'rgba(255,170,60,.9)'; x.shadowBlur = c*.6;
+    x.fillStyle = '#e0702a'; x.beginPath(); x.moveTo(cx, cy-rr*1.3); x.quadraticCurveTo(cx+rr, cy, cx, cy+rr); x.quadraticCurveTo(cx-rr, cy, cx, cy-rr*1.3); x.fill();
+    x.shadowColor = 'transparent'; x.fillStyle = '#ffd36b'; x.beginPath(); x.arc(cx, cy+rr*.25, rr*.38, 0, Math.PI*2); x.fill(); x.restore(); });
+  if (modo==='mestre' && L.por){ x.save(); x.strokeStyle = 'rgba(224,181,85,.9)'; x.lineWidth = 3; x.setLineDash([8,5]); x.strokeRect(1.5, 1.5, cssW-3, cssH-3); x.restore(); }
+}
+/* monstros que os jogadores não enxergam somem do mapa deles */
+function filtrar(d, toks){
+  if (X.mestre() || !ativa(d)) return toks;
+  const r = ver(d, toks); if (!r) return toks;
+  const {vis, W, H} = r, andar = d.andar||0;
+  return toks.filter(t=>{ if (!t.mon || (t.andar||0)!==andar) return true;
+    for (let j=0;j<t.tam;j++) for (let i=0;i<t.tam;i++){ const x = t.x+i, y = t.y+j; if (x<W && y<H && vis[y*W+x]) return true; }
+    return false; });
+}
+
+/* ---------------- mestre: toques no mapa ---------------- */
+function clique(d, i, j){
+  if (!X.mestre() || !ativa(d)) return false;
+  const m = d.mapa, W = m.w;
+  if (i<0 || j<0 || i>=W || j>=m.h) return false;
+  if (L.por){
+    if (m.grid[j*W+i]==='0') return true;
+    const l = m.luzes || (m.luzes = []), k = l.findIndex(p=>p.x===i && p.y===j);
+    if (k>=0) l.splice(k, 1); else l.push({x:i, y:j});
+    X.mudou(); return true;
+  }
+  /* porta: o quadrado tocado ou um vizinho (porta é pequena no celular) */
+  const doors = m.doors||[], dentroSala = (m.rooms||[]).some(r=>i>=r.x && i<r.x+r.w && j>=r.y && j<r.y+r.h);
+  let p = doors.find(q=>q.x===i && q.y===j);
+  if (!p && !dentroSala) p = doors.find(q=>Math.abs(q.x-i)<=1 && Math.abs(q.y-j)<=1);
+  if (!p) return false;
+  const n = p.y*W+p.x, ab = new Set(m.abertas||[]);
+  if (ab.has(n)) ab.delete(n); else ab.add(n);
+  m.abertas = [...ab];
+  if (p.t==='trancada' && ab.has(n)) M.toast('Porta trancada aberta.');
+  X.mudou(); return true;
+}
+
+/* ---------------- controles ---------------- */
+function controles(d, edit){
+  if (!d || !d.mapa) return '';
+  const mestre = X.mestre() && edit;
+  if (!mestre){
+    if (!ativa(d)) return '';
+    return `<div class="tokbar luzbar"><span class="muted small">💡 Iluminação: você vê o que a luz e a visão no escuro do grupo alcançam${d.luz.indiv?' (pelo seu personagem)':''}. Partes apagadas = já exploradas. Cinza azulado = visto só pela visão no escuro.</span>
+      <span class="row" style="gap:6px"><button class="btn sm" data-act="luz-esquecer">Esquecer o que já explorei</button></span></div>`;
+  }
+  if (!ativa(d)) return `<div class="tokbar luzbar"><span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="luz-on">💡 Ligar iluminação dinâmica</button><span class="muted small">Teste: paredes e portas fechadas bloqueiam a visão; tochas e visão no escuro definem o que os jogadores enxergam.</span></span></div>`;
+  const amb = ambiente(d), toks = X.tokens ? X.tokens(d) : [], pjs = toks.filter(t=>t.pj);
+  const m = d.mapa, nPortas = (m.doors||[]).length, nAb = (m.abertas||[]).length;
+  const sel = (cid) => `<select class="btn sm" data-luz="pj" data-id="${h(cid)}" aria-label="Luz que este personagem carrega">${Object.entries(LUZ_PJ).map(([k,z])=>`<option value="${k}" ${luzDe(d,cid)===k?'selected':''}>${h(z.nome)}</option>`).join('')}</select>`;
+  return `<div class="tokbar luzbar">
+    <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><b class="small" style="color:var(--gold2)">💡 Iluminação (teste)</b>
+      <select class="btn sm" data-luz="amb" aria-label="Luz do ambiente">${Object.entries(AMB).map(([k,n])=>`<option value="${k}" ${amb===k?'selected':''}>${n}</option>`).join('')}</select>
+      <button class="btn sm${L.prev?' pri':''}" data-act="luz-prev">${L.prev?'Voltar à visão do mestre':'Ver o que o grupo vê'}</button>
+      <button class="btn sm${L.por?' pri':''}" data-act="luz-por">${L.por?'Pronto (tochas)':'🔥 Pôr tochas no mapa'}</button>
+      <button class="btn sm danger" data-act="luz-off">Desligar</button></div>
+    ${L.por ? `<span class="small" style="color:var(--gold2)">Toque num quadrado do mapa para pôr ou tirar uma tocha na parede (6 m de luz plena + 6 m de penumbra).</span>` : ''}
+    ${nPortas ? `<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="muted small">Portas abertas: ${nAb} de ${nPortas}. Toque numa porta no mapa para abrir ou fechar.</span><button class="btn sm" data-act="luz-portas" data-v="1">Abrir todas</button><button class="btn sm" data-act="luz-portas" data-v="0">Fechar todas</button></div>` : ''}
+    ${pjs.length ? `<div class="row" style="gap:6px 12px;flex-wrap:wrap;align-items:center">${pjs.map(t=>{ const dv = +X.dv(t.cid)||0;
+      return `<span class="row" style="gap:4px;align-items:center"><span class="small">${h(t.nome)}</span>${sel(t.cid)}${dv?`<span class="muted small">visão no escuro ${String(dv).replace('.',',')} m</span>`:''}</span>`; }).join('')}</div>` : ''}
+    <label class="small row" style="gap:6px;align-items:center"><input type="checkbox" data-luz="indiv" ${d.luz.indiv?'checked':''}> Cada jogador vê só pelo próprio personagem (sem marcar: todos veem o que o grupo vê)</label>
+    <span class="muted small">Braseiros e lareiras iluminam sozinhos. Pilares, estantes, árvores e rochas grandes fazem sombra. ${amb==='escuro'?'Na sua visão normal, o mapa fica mais escuro onde a luz não chega.':''}</span>
+    ${d.nevoa===true ? `<span class="small" style="color:var(--gold2)">A névoa por salas está ligada: cada sala ou corredor que o grupo enxergar é revelado sozinho (com esta tela aberta). Você ainda pode revelar à mão.</span>` : ''}
+  </div>`;
+}
+function acao(a, el, d){
+  if (!d) return;
+  if (a==='luz-esquecer'){ esquecer(d); L.cache = null; X.render(); return; }
+  if (!X.mestre()) return;
+  if (a==='luz-on'){ d.luz = Object.assign({pj:{}}, d.luz||{}, {on:true}); X.mudou(); return; }
+  if (a==='luz-off'){ if (d.luz) d.luz.on = false; L.por = false; L.prev = false; X.mudou(); return; }
+  if (a==='luz-prev'){ L.prev = !L.prev; L.por = false; X.render(); return; }
+  if (a==='luz-por'){ L.por = !L.por; if (L.por) L.prev = false; X.render(); return; }
+  if (a==='luz-portas'){ const m = d.mapa; m.abertas = el.dataset.v==='1' ? (m.doors||[]).map(p=>p.y*m.w+p.x) : []; X.mudou(); return; }
+}
+function mudou(el, d){
+  if (!d || !X.mestre() || !ativa(d)) return;
+  const k = el.dataset.luz;
+  if (k==='amb') d.luz.amb = el.value;
+  else if (k==='indiv') d.luz.indiv = el.checked;
+  else if (k==='pj'){ d.luz.pj = d.luz.pj || {}; d.luz.pj[el.dataset.id] = el.value; }
+  X.mudou();
+}
+return {
+  ativa, pintar, filtrar, clique, controles, acao, mudou,
+  porTochas: () => L.por && X.mestre(),
+  reset: () => { L.prev = false; L.por = false; L.cache = null; },
+  ver: (d, toks) => ver(d, toks), fov /* usados nos testes */
+};
+};
