@@ -116,6 +116,7 @@ textarea{min-height:70px;resize:vertical}
 .cmb-x{background:none;border:0;color:var(--muted);cursor:pointer;padding:0 2px;font-size:12px}.cmb-x:hover{color:var(--red)}
 .cmb-emp{font-size:13px;margin:4px 0;padding:6px 8px;border:1px solid var(--line);border-radius:var(--r)}.cmb-mais{margin-top:8px}
 .cmb-alerta{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 14px;margin-bottom:10px;border:2px solid var(--gold);border-radius:var(--r);background:rgba(224,181,85,.12);font-size:16px}
+.rol-dados{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}.rol-dados .btn{font-weight:700}
 .rol-lista .n20{color:var(--green);font-weight:700}.rol-lista .n1{color:var(--red);font-weight:700}.rol-lista .x{color:var(--muted);text-decoration:line-through}
 .mas-ficha{display:flex;flex-direction:column;gap:12px}.mas-ficha .stats{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:0}.mas-ficha .stat{padding:6px 2px}.mas-ficha .stat .v{font-size:17px}.mas-ficha .stat .l{font-size:10px}.mas-ficha .abil{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.mas-ficha .ab{padding:6px 10px;min-width:0}.mas-ficha .ab .m{font-size:18px}.mas-ficha .ab .s{font-size:11px}
 .list{display:grid;gap:2px}
@@ -1271,7 +1272,7 @@ function lsGet(k){ try { return localStorage.getItem(k); } catch { return null; 
 function lsSet(k,v){ try { localStorage.setItem(k,v); } catch {} }
 const S = {
   mode:'carregando', isMaster:false, myId:null, user:null,
-  chars:[], reqDocs:{}, estado:{}, rolls:[], rolModo:'', rolF:{}, rolLimp:false, tab:'personagens', charId:null, actionType:'item',
+  chars:[], reqDocs:{}, estado:{}, rolls:[], rolModo:'', rolF:{}, rolLimp:false, rolQtd:1, rolQuem:'', rolOculta:false, tab:'personagens', charId:null, actionType:'item',
   draft:null, names:{}, namesPending:new Set(), notice:'', loaded:false, delArm:null, deferred:false, regras:{}, pop:null, filtro:{status:'',campanha:''}, people:[], registered:false, isOwner:false, mestres:[], donoId:null,
   /* casca da Mesa: aba de cima, "Ver como", pessoas registradas (para a aba Mestres) */
   aba:lsGet('mesa-aba')||'', viewAs:'mestre', pessoas:[], busca:'', achados:[],
@@ -2666,7 +2667,7 @@ function rolFeed(){
   Object.values(ROL.pub).forEach(x=>rolArr(x && x.lista).forEach(add));
   return [...m.values()].filter(r=>r.id).sort((a,b)=>(b.at||0)-(a.at||0));
 }
-const ROL_TIPOS = [['','Todos os tipos'],['pericia','Perícias'],['atributo','Atributos'],['resistencia','Resistências'],['ataque','Ataques'],['iniciativa','Iniciativa']];
+const ROL_TIPOS = [['','Todos os tipos'],['livre','Dados livres'],['pericia','Perícias'],['atributo','Atributos'],['resistencia','Resistências'],['ataque','Ataques'],['iniciativa','Iniciativa']];
 function rolEscopo(esc, mid){ const hoje = hojeStr(); return r => esc==='tudo' || !mid || (r.mid===mid && (esc==='mas' || r.sessao===hoje)); }
 function rolHist(d){
   const F = S.rolF, mid = d && d.id || '', esc = mid ? (F.esc || 'sessao') : 'tudo';
@@ -2682,11 +2683,27 @@ function rolHist(d){
     ? `<div class="notice"><b>Apagar ${base.length} ${base.length===1?'rolagem':'rolagens'}</b> (${esc==='tudo'?'todo o histórico':esc==='mas'?'todas as sessões desta masmorra':'esta masmorra, hoje'})? Não dá para desfazer.
         <div class="row" style="gap:6px;margin-top:6px"><button class="btn sm" style="color:var(--red)" data-act="rol-limpar-ok" data-esc="${esc}" data-mid="${h(mid)}">Apagar</button><button class="btn sm" data-act="rol-limpar-nao">Cancelar</button></div></div>`
     : `<button class="btn sm" data-act="rol-limpar" ${base.length?'':'disabled'}>Limpar histórico</button>`;
-  return `<div class="mas-ficha" data-ficha=""><div class="panel"><h3>Histórico de rolagens</h3>
+  return `<div class="mas-ficha" data-ficha="">${rolLivrePainel()}<div class="panel"><h3>Histórico de rolagens</h3>
     <div class="row" style="gap:6px;margin-bottom:8px">${filtros}</div>
     ${l.length ? `<div class="rol-lista" aria-live="polite">${l.slice(0,120).map(r=>rolLinha(r, true)).join('')}</div>` : '<div class="small muted">Nenhuma rolagem com estes filtros.</div>'}
     ${l.length>120 ? `<div class="small muted" style="margin-top:6px">Mostrando as 120 mais recentes de ${l.length}.</div>` : ''}
     <div class="row" style="justify-content:space-between;margin-top:10px;gap:6px"><span class="small muted">${ROL.db ? (S.isMaster ? 'Rolagens ocultas (🔒) aparecem completas só para os mestres.' : 'Todos da mesa veem estas rolagens.') : 'Na demonstração o histórico fica só nesta aba.'}</span>${limpar}</div></div></div>`;
+}
+/* dados livres: d4 a d100, 1 a 20 de cada vez; vão para o histórico (tipo livre) */
+const DADOS_LIVRES = [4, 6, 8, 10, 12, 20, 100];
+function rolLivrePainel(){
+  const n = S.rolQtd || 1, minhas = S.chars.filter(c=>c.ownerId===S.myId);
+  const quem = S.isMaster ? '' : minhas.length>1 ? `<select class="btn sm" data-rolquem aria-label="Quem rola">${minhas.map(c=>`<option value="${h(c.id)}"${c.id===S.rolQuem?' selected':''}>${h(c.nome)}</option>`).join('')}</select>` : '';
+  return `<div class="panel"><h3>Rolar dados</h3>
+    <div class="row" style="gap:6px;align-items:center;margin-bottom:8px"><span class="small muted">Quantidade</span>
+      <button class="btn sm" data-act="rol-qtd" data-d="-1" aria-label="Menos um dado" ${n<=1?'disabled':''}>−</button><b class="num" style="min-width:22px;text-align:center" aria-live="polite">${n}</b><button class="btn sm" data-act="rol-qtd" data-d="1" aria-label="Mais um dado" ${n>=20?'disabled':''}>+</button>
+      ${quem}${S.isMaster ? `<label class="small row" style="gap:4px"><input type="checkbox" data-roloculta ${S.rolOculta?'checked':''}> Rolagem oculta</label>` : ''}</div>
+    <div class="rol-dados">${DADOS_LIVRES.map(f=>`<button class="btn" data-act="rol-livre" data-f="${f}">${n>1?n:''}d${f}</button>`).join('')}</div></div>`;
+}
+function rolLivre(f){
+  const n = Math.max(1, Math.min(20, S.rolQtd||1)), x = rollExpr(n+'d'+f);
+  const minhas = S.chars.filter(c=>c.ownerId===S.myId), c = S.isMaster ? null : (minhas.find(y=>y.id===S.rolQuem) || minhas[0] || null);
+  registrarRolagem({charId:c?c.id:null, nome:c ? c.nome : (S.isMaster ? 'Mestre' : nameOf(S.myId)||'Jogador'), rot:n+'d'+f, tipo:'livre', livre:true, dados:x.dados, total:x.total, oculta:S.isMaster && !!S.rolOculta, at:Date.now()});
 }
 async function rolLimpar(esc, mid){
   const tira = rolEscopo(esc, mid);
@@ -2796,6 +2813,8 @@ function cmbRespostas(mid, id){ return rolFeed().filter(r=>r.pedido===id && r.mi
 function rolLinha(r, hist){
   const hora = hist && r.at ? (()=>{ const t=new Date(r.at), hj=r.sessao===hojeStr(); return ` <span class="muted small">· ${hj?'':t.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' '}${t.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>`; })() : '';
   const quem = hist && r.nome ? `<b>${h(r.nome)}</b> · ` : '';
+  if (r.livre && r.dados){ const f = +String(r.rot).split('d')[1], cor = x => x===f && f>1 ? 'n20' : x===1 ? 'n1' : '';
+    return `<div>${r.oculta?'🔒 ':''}${quem}<b>${h(r.rot)}</b> <span class="muted">·</span> ${r.dados.length>1 ? `<span class="muted">[${r.dados.map(x=>cor(x)?`<span class="${cor(x)}">${x}</span>`:x).join(', ')}] =</span> ` : ''}<span class="t${r.dados.length===1&&cor(r.dados[0])?' '+cor(r.dados[0]):''}">${r.total}</span>${hora}</div>`; }
   if (r.oculta && !r.dados) return `<div>🎲 ${quem}${h(r.rot||'')} <span class="muted">· rolagem oculta</span>${hora}</div>`;
   if (!r.dados) return `<div>${quem}${h(r.texto||'')}${hora}</div>`;
   const usado = r.dados.length>1 ? r.dados.indexOf(r.nat) : 0;
@@ -3366,6 +3385,8 @@ document.addEventListener('click', async e=>{
   else if (a==='rol'){ const c=S.chars.find(x=>x.id===S.charId); if(c) rolarFicha(c,t.dataset.k); }
   else if (a==='rol-modo'){ S.rolModo=t.dataset.m||''; render(true); }
   else if (a==='rol-limpar'){ S.rolLimp=true; render(true); }
+  else if (a==='rol-qtd'){ S.rolQtd = Math.max(1, Math.min(20, (S.rolQtd||1) + (+t.dataset.d||0))); render(true); }
+  else if (a==='rol-livre'){ rolLivre(+t.dataset.f); }
   else if (a==='cmb-ini' || a==='cmb-pedido' || a==='cmb-rolar-por'){ const c=S.chars.find(x=>x.id===t.dataset.id), mid=t.dataset.mid; if (!c) return;
     if (a==='cmb-pedido'){ const pd=(CMB.docs[mid]||{}).pedido; if (pd) rolarFicha(c, pd.chave, {cd:pd.cd, oculta:pd.oculta, local:pd.local, sala:pd.sala, mid, pedido:pd.id}); }
     else rolarFicha(c, 'ini', {mid}); }
@@ -3386,6 +3407,8 @@ document.addEventListener('change', async e=>{
   if (el.dataset && el.dataset.cmbAddPj){ const mid=el.dataset.cmbAddPj, c=S.chars.find(x=>x.id===el.value); if (c && S.isMaster) cmbMexer(mid, doc=>{ if (rolArr(doc.pjs).some(p=>p.charId===c.id)) return false; doc.pjs=[...rolArr(doc.pjs), {charId:c.id, nome:c.nome}]; }); return; }
   if (el.dataset && el.dataset.cmbOpt){ const k=el.dataset.cmbOpt, v=el.checked; if (k==='regraBonus') try { localStorage.setItem('mesa-desempate', v?'1':'0'); } catch {}
     if (S.isMaster) cmbMexer(el.dataset.mid, doc=>{ doc[k]=v; }); return; }
+  if (el.dataset && el.dataset.rolquem!==undefined){ S.rolQuem = el.value; return; }
+  if (el.dataset && el.dataset.roloculta!==undefined){ S.rolOculta = el.checked; return; }
   if (el.dataset && el.dataset.rolf){ S.rolF = {...S.rolF, [el.dataset.rolf]:el.value}; if (el.dataset.rolf==='esc') S.rolF.sala=''; S.rolLimp=false; render(true); return; }
   if (el.matches('[data-sub-sel]')){ const i=el.form&&el.form.querySelector('[data-sub-outra]'); if(i){ i.hidden=el.value!=='__outra'; i.required=!i.hidden; if(!i.hidden) i.focus(); } return; }
   if (el.matches('input[type=file][data-img]')){
