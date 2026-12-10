@@ -103,6 +103,8 @@ textarea{min-height:70px;resize:vertical}
 .stat{background:var(--panel2);border:1px solid var(--line);border-radius:var(--r);padding:8px;text-align:center}
 .stat .v{font-size:20px;font-weight:700}
 .stat .l{font-size:11px;color:var(--muted)}
+.mini-abas{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.mas-ficha{display:flex;flex-direction:column;gap:12px}.mas-ficha .stats{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:0}.mas-ficha .stat{padding:6px 2px}.mas-ficha .stat .v{font-size:17px}.mas-ficha .stat .l{font-size:10px}.mas-ficha .abil{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.mas-ficha .ab{padding:6px 10px;min-width:0}.mas-ficha .ab .m{font-size:18px}.mas-ficha .ab .s{font-size:11px}
 .list{display:grid;gap:2px}
 .li{display:flex;justify-content:space-between;padding:4px 6px;border-radius:6px}
 .li:nth-child(odd){background:#1a1612}
@@ -2167,7 +2169,7 @@ function render(force){
   if (S.aba==='mundo' && S.mode!=='carregando') MUNDO.depois();
   window.scrollTo(0, sc);
   if (focusId){ const el=document.getElementById(focusId); if (el){ el.focus(); if (selStart!=null && el.setSelectionRange) try{ el.setSelectionRange(selStart,selStart); }catch{} } }
-  if (S.pop && S.tab!=='ficha') S.pop=null;
+  if (S.pop && S.tab!=='ficha' && !(MESA_API.ativo() && document.querySelector('.mas-ficha'))) S.pop=null;
   renderPop();
 }
 function renderChrome(){
@@ -2672,6 +2674,25 @@ function notasMasFicha(c){
     ${ns.map(([mid, n]) => notaMasCampo(c, mid, n.nome||'Masmorra', h(n.nome||'Masmorra'))).join('')}</div>`;
 }
 
+/* ficha resumida nas mini abas da masmorra (jogador): mesmas partes e botões da ficha completa */
+function fichaMini(aba, d, sel){
+  const minhas = S.chars.filter(c=>c.ownerId===S.myId);
+  if (aba==='notas') return MESA_API.notasMas(d) || `<div class="panel empty small">${minhas.length ? 'Abra uma masmorra salva para anotar.' : 'As anotações ficam na ficha: quando o mestre aprovar seu personagem, elas aparecem aqui.'}</div>`;
+  if (!minhas.length) return `<div class="panel empty small">Você ainda não tem personagem aprovado. Quando o mestre aprovar, a ficha aparece aqui.</div>`;
+  const c = minhas.find(x=>x.id===sel) || minhas[0], dd = derive(c), ro = !isMine(c);
+  const escolha = minhas.length>1 ? `<div class="row" style="gap:6px;margin-bottom:10px">${minhas.map(x=>`<button class="btn sm${x.id===c.id?' pri':''}" data-act="mini-ficha" data-id="${h(x.id)}" aria-pressed="${x.id===c.id}">${h(x.nome)}</button>`).join('')}</div>` : '';
+  let corpo;
+  if (aba==='ficha') corpo = `<div class="panel"><div class="row" style="justify-content:space-between;gap:8px"><div><b style="color:var(--gold2)">${h(c.nome)}</b><div class="muted small">${h(dd.sp.nome)} · ${h(dd.cls.nome)}${c.subclasse?` (${h(c.subclasse)})`:''} · nível ${c.nivel}</div></div><button class="btn sm" data-act="mini-abrir" data-id="${h(c.id)}">Ficha completa</button></div>
+      <div class="stats" style="margin:10px 0 0"><div class="stat"><div class="v">${dd.ac}</div><div class="l">CA</div></div><div class="stat"><div class="v">${sg(dd.init)}</div><div class="l">Iniciativa${dd.initVant?' <span style="color:var(--green)">vant.</span>':''}</div></div><div class="stat"><div class="v">${pesM(dd.desl)}</div><div class="l">Desloc. (m)</div></div><div class="stat"><div class="v">+${dd.P}</div><div class="l">Proficiência</div></div><div class="stat"><div class="v">${dd.passiva}</div><div class="l">Perc. passiva</div></div></div></div>
+    ${hpPanel(c,dd)}<div class="panel"><h3>Atributos e resistências</h3>${abilPanel(c,dd)}</div>${resPanel(c)}`;
+  else if (aba==='ataques') corpo = attackPanel(c,dd) + spellPanel(c,dd) + magicPanel(c) + ammoPanel(c);
+  else corpo = periciasPanel(c,dd) + tracosPanel(c,dd,ro);
+  return escolha + `<div class="mas-ficha" data-ficha="${h(c.id)}">${corpo}</div>`;
+}
+/* partes da ficha usadas também nas mini abas da masmorra */
+function abilPanel(c,d){ return `<div class="abil">${AB.map(a=>{ const s=d.saves.find(x=>x.a===a); return `<div class="ab"><div><div class="n">${AB_NOME[a]}</div><div class="s">valor ${d.atr[a]}${d.atr[a]!==c.atributos[a]?' (item)':''} · <span class="dot ${s.prof?'on':''}"></span>resist. ${sg(s.v)}</div></div><div class="m">${sg(d.m[a])}</div></div>`; }).join('')}</div>`; }
+function periciasPanel(c,d){ return `<div class="panel"><h3>Perícias</h3><div class="list">${d.skills.map(s=>`<div class="li small"><span><span class="dot ${s.prof?'on':''}"></span>${ruleLink(s.n,'pericia',` data-sk="${s.k}"`)}${s.desv?` <span class="chip" style="font-size:10px;color:var(--red)" title="Desvantagem em Furtividade usando ${h(s.desv)}">desvantagem</span>`:''}${s.vant?` <span class="chip" style="font-size:10px;color:var(--green)" title="Vantagem por ${h(s.vant)}">vantagem</span>`:''}</span><b>${sg(s.v)}</b></div>`).join('')}</div></div>`; }
+function tracosPanel(c,d,ro){ return `<div class="panel"><h3>Traços e talentos</h3>${LINHAGENS[c.especie]&&!LINHAGENS[c.especie].ops[c.linhagem]&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher a ${h(LINHAGENS[c.especie].rot)} de ${h(d.sp.nome)}. <button class="btn sm" data-act="linhagem-open">Escolher</button></div>`:''}${d.ordem&&!d.ordem.op&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher a ${h(d.ordem.O.rot)} (nível 1 de ${h(d.cls.nome)}). <button class="btn sm" data-act="ordem-open">Escolher</button></div>`:''}${d.ordem?.op?`<div class="small" style="margin-bottom:6px">• <b>${h(d.ordem.O.rot)}:</b> ${h(d.ordem.op.nome)} <span class="muted">· ${h(d.ordem.op.txt)}</span></div>`:''}${faltaEstilo(c)&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher o Estilo de Luta (nível ${estiloNivel(c.classe)} de ${h(d.cls.nome)}). <button class="btn sm" data-act="estilo-open">Escolher</button></div>`:''}<div class="small">${d.tracos.map(t=>`<div>• ${ruleLink(t,'traco')}${t===d.linTraco&&d.linMagias.length?` <span class="muted">· ${h(d.linMagias.join(', '))}</span>`:''}</div>`).join('')}${(c.talentos||[]).map(t=>`<div>• ${ruleLink(t,'talento')}</div>`).join('')}${(()=>{ const cf=clsFeats(c); return cf.length?`<div class="muted" style="margin-top:8px">Classe · ${h(d.cls.nome)}</div>${cf.map(([l,n])=>`<div>• ${ruleLink(n,'classe-'+c.classe)} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}${(()=>{ const sf=subFeats(c); return sf.length?`<div class="muted" style="margin-top:8px">Subclasse · ${h(subInfo(c).n)}</div>${sf.map(([l,n])=>`<div>• ${ruleLink(n,'subclasse')} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}</div></div>`; }
 function viewSheet(){
   const c=S.chars.find(x=>x.id===S.charId);
   if (!c || !canSee(c)) return `<div class="empty">Personagem não encontrado. <button class="btn" data-act="tab" data-tab="personagens">Voltar</button></div>`;
@@ -2697,8 +2718,8 @@ function viewSheet(){
           ${c.retrato?`<button class="btn sm" data-act="img-remove">${S.delArm==='img:'+c.id?'Confirmar remoção':'Remover'}</button>`:''}</div>${AVISO_APP}
           ${!S.isMaster?'<div class="small muted" style="margin-top:8px;text-align:center">A imagem entra na ficha depois que o mestre aprovar.</div>':''}`}
         </div>
-        <div class="abil">${AB.map(a=>{ const s=d.saves.find(x=>x.a===a); return `<div class="ab"><div><div class="n">${AB_NOME[a]}</div><div class="s">valor ${d.atr[a]}${d.atr[a]!==c.atributos[a]?' (item)':''} · <span class="dot ${s.prof?'on':''}"></span>resist. ${sg(s.v)}</div></div><div class="m">${sg(d.m[a])}</div></div>`; }).join('')}</div>
-        <div class="panel"><h3>Perícias</h3><div class="list">${d.skills.map(s=>`<div class="li small"><span><span class="dot ${s.prof?'on':''}"></span>${ruleLink(s.n,'pericia',` data-sk="${s.k}"`)}${s.desv?` <span class="chip" style="font-size:10px;color:var(--red)" title="Desvantagem em Furtividade usando ${h(s.desv)}">desvantagem</span>`:''}${s.vant?` <span class="chip" style="font-size:10px;color:var(--green)" title="Vantagem por ${h(s.vant)}">vantagem</span>`:''}</span><b>${sg(s.v)}</b></div>`).join('')}</div></div>
+        ${abilPanel(c,d)}
+        ${periciasPanel(c,d)}
       </div>
       <div class="stack">
         <div class="stats">
@@ -2715,7 +2736,7 @@ function viewSheet(){
         <div class="cols2">
           <div class="stack">
             ${spellPanel(c,d)}
-            <div class="panel"><h3>Traços e talentos</h3>${LINHAGENS[c.especie]&&!LINHAGENS[c.especie].ops[c.linhagem]&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher a ${h(LINHAGENS[c.especie].rot)} de ${h(d.sp.nome)}. <button class="btn sm" data-act="linhagem-open">Escolher</button></div>`:''}${d.ordem&&!d.ordem.op&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher a ${h(d.ordem.O.rot)} (nível 1 de ${h(d.cls.nome)}). <button class="btn sm" data-act="ordem-open">Escolher</button></div>`:''}${d.ordem?.op?`<div class="small" style="margin-bottom:6px">• <b>${h(d.ordem.O.rot)}:</b> ${h(d.ordem.op.nome)} <span class="muted">· ${h(d.ordem.op.txt)}</span></div>`:''}${faltaEstilo(c)&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher o Estilo de Luta (nível ${estiloNivel(c.classe)} de ${h(d.cls.nome)}). <button class="btn sm" data-act="estilo-open">Escolher</button></div>`:''}<div class="small">${d.tracos.map(t=>`<div>• ${ruleLink(t,'traco')}${t===d.linTraco&&d.linMagias.length?` <span class="muted">· ${h(d.linMagias.join(', '))}</span>`:''}</div>`).join('')}${(c.talentos||[]).map(t=>`<div>• ${ruleLink(t,'talento')}</div>`).join('')}${(()=>{ const cf=clsFeats(c); return cf.length?`<div class="muted" style="margin-top:8px">Classe · ${h(d.cls.nome)}</div>${cf.map(([l,n])=>`<div>• ${ruleLink(n,'classe-'+c.classe)} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}${(()=>{ const sf=subFeats(c); return sf.length?`<div class="muted" style="margin-top:8px">Subclasse · ${h(subInfo(c).n)}</div>${sf.map(([l,n])=>`<div>• ${ruleLink(n,'subclasse')} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}</div></div>
+            ${tracosPanel(c,d,ro)}
           </div>
           <div class="stack">
             <div class="panel"><h3>Equipamento</h3><div class="small">${ARMORS[c.armadura]?ruleLink(ARMORS[c.armadura].nome,'armadura',` data-arm="${h(c.armadura)}"`):''}${c.escudo?` · ${ruleLink('Escudo','armadura')}`:''}${+c.caBonus?` · bônus ${sg(+c.caBonus)} CA`:''}${(c.talentos||[]).some(t=>/^ *(?:defesa|defense) *$/i.test(t))?` · ${ruleLink('Defesa','talento')} ${c.armadura!=='nenhuma'?'+1 CA':'(sem armadura, não soma)'}`:''}</div></div>
@@ -3023,7 +3044,10 @@ function setPath(obj,path,val){ const ks=path.split('.'); let o=obj; ks.slice(0,
 document.addEventListener('click', async e=>{
   const t=e.target.closest('[data-act]'); if(!t || t.tagName==='SELECT') return;
   const a=t.dataset.act;
-  if ((MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='mundo' || S.aba==='magias') && a!=='aba' && a!=='ver-como') return;
+  const mf = t.closest('.mas-ficha');
+  if (!mf && (MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='mundo' || S.aba==='magias') && a!=='aba' && a!=='ver-como') return;
+  if (mf) S.charId = mf.dataset.ficha;
+  if (a==='mini-abrir'){ entrarAba(S.isMaster ? 'fichas' : 'minha'); S.charId = t.dataset.id; S.tab = 'ficha'; render(true); window.scrollTo(0,0); return; }
   if (a==='regra'){ openPop(t); return; }
   if (a==='pop-close'){ closePop(); return; }
   if (a==='pop-edit'){ S.pop.edit=true; renderPop(true); $('#pop-txt')?.focus(); return; }
@@ -3176,6 +3200,7 @@ document.addEventListener('input', async e=>{
   } if(!S.draft || !el.hasAttribute('data-live') || !el.closest('form[data-form="criar"]')) return;
   setPath(S.draft, el.dataset.f, el.value);
 });
+['pointerdown','focusin','keydown'].forEach(ev=>document.addEventListener(ev, e=>{ const mf = e.target.closest && e.target.closest('.mas-ficha'); if (mf) S.charId = mf.dataset.ficha; }, true));
 document.addEventListener('focusin', e=>{ if (e.target.matches && e.target.matches('[data-busca-mestre]') && !S.busca.trim() && !S.achados.length) buscar(''); });
 document.addEventListener('keydown', e=>{ if(e.key==='Escape' && S.pop) closePop(); });
 document.addEventListener('focusout', ()=>setTimeout(()=>{ if(S.deferred) render(); },0));
@@ -3226,6 +3251,7 @@ const MESA_API = {
   candidatos: (camp, extras) => candidatosGrupo(camp||'', extras||[]),
   mudarPv: (id, modo, n) => { const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, modo, n); },
   abrirFicha: id => abrirFicha(id), toast: m => toast(m), fichas: () => S.chars,
+  fichaMini: (aba, d, sel) => fichaMini(aba, d, sel),
   notasMas: d => { const minhas = S.chars.filter(c=>c.ownerId===S.myId); if (!d || !d.id || !minhas.length) return '';
     return `<div class="panel"><h3>Minhas anotações</h3>${minhas.map(c=>notaMasCampo(c, d.id, d.nome, minhas.length>1 ? 'De '+h(c.nome) : 'De '+h(c.nome)+' · fica guardada na ficha')).join('')}</div>`; },
   abaAv: () => S.aba==='aventuras', abaHb: () => S.aba==='homebrew', abaEv: () => S.aba==='eventos', abaMundo: () => S.aba==='mundo', abaMagias: () => S.aba==='magias', magias: () => SPELL_DB,
@@ -4581,7 +4607,7 @@ function genDungeon(params){
 const S = {
   mode:'local', isOwner:true, viewAs:'mestre', tab:'gerar', myId:null,
   params:{tema:'cripta', tamanho:'media', nivel:3, jogadores:4, ritmo:'padrao', itens:'normal', andares:1, semente:'', nome:''}, andarDe:{},
-  cur:null, sel:null, dirty:false, genArm:false, zoom:false, foco:0, focoCentrar:false,
+  cur:null, sel:null, mini:(()=>{ try { return localStorage.getItem('mesa-mini')||'sala'; } catch { return 'sala'; } })(), miniM:'sala', miniFicha:'', dirty:false, genArm:false, zoom:false, foco:0, focoCentrar:false,
   lista:{}, publicas:{}, openPub:null, notice:'', saving:false, delArm:null, loaded:false,
   monTxt:{}, pop:null, popEdit:false, popResetArm:false, imgs:{}, assets:null, dbMode:false, imgZoom:false, imgBusy:false, imgMsg:'', imgDelArm:false,
   mestres:[], pessoas:[], nomes:{}, busca:'', achados:[], userApi:null
@@ -5143,7 +5169,7 @@ function encHtml(e, extra, jog){
     <p class="small muted num" style="margin:8px 0 0">Total ${fmt(e.xp)} XP · orçamento ${fmt(e.orcamento)} XP</p>
     ${e.comport?`<p style="margin:8px 0 0">${h(e.comport)}</p>`:''}</div>`;
 }
-function roomView(d, i, edit){
+function roomView(d, i, edit, parte){
   const s = d.salas[i], r = d.mapa.rooms[i], W_ = palavras(d);
   const vis = d.salas.map((_,j)=>j).filter(j=>salaVisivel(d,j)), pos = vis.indexOf(i), ant = vis[(pos-1+vis.length)%vis.length], prox = vis[(pos+1)%vis.length];
   const secreta = (d.mapa.secretas||[]).some(x=>x.sala===i);
@@ -5154,7 +5180,8 @@ function roomView(d, i, edit){
     const dst = destinoPorta(d.mapa, dr, i);
     return 'Parede '+dir+(dst>=0?' → sala '+(dst+1)+((d.mapa.secretas||[]).some(y=>y.sala===dst)?' (secreta)':''):'');
   }).filter(Boolean);
-  return `<div class="panel" style="display:flex;flex-direction:column;gap:10px">
+  const soEv = parte==='eventos', semEv = parte==='sala';
+  const cab = `<div class="panel" style="display:flex;flex-direction:column;gap:10px">
       <div class="row" style="justify-content:space-between"><button class="btn sm" data-act="sel" data-i="">← Visão geral</button>
         <span class="row"><button class="btn sm" data-act="sel" data-i="${ant}" aria-label="${W_.S} anterior">‹</button><button class="btn sm" data-act="sel" data-i="${prox}" aria-label="Próxima ${W_.s}">›</button></span></div>
       <div class="row">${s.tipo?`<span class="chip t-${h(s.tipo)}">${h(TIPOS[s.tipo]||s.tipo)}</span>`:''}${grupoAqui(d,i)?'<span class="badge gold">O grupo está aqui</span>':''}${d.andares?`<span class="badge">Andar ${d.andar+1}</span>`:''}<span class="muted small num">${fmt(r.w*1.5)} × ${fmt(r.h*1.5)} m</span></div>
@@ -5166,19 +5193,22 @@ function roomView(d, i, edit){
       ${edit?`<div class="row"><button class="btn sm" data-act="reroll-sala" data-i="${i}">Gerar ${W_.s} de novo</button>${s.encontro?`<button class="btn sm" data-act="reroll-enc" data-i="${i}">Trocar encontro</button>`:''}
         <select id="tipo-${i}" class="btn sm" data-act-change="tipo" data-i="${i}" aria-label="Mudar tipo da ${W_.s}">${tiposOpc.map(([k,v])=>opt(k,s.tipo,'Tipo: '+v)).join('')}</select></div>`:''}
       ${edit ? `<div class="row"><span class="muted small">${(d.nevoa===true || secreta) ? (s.revelada ? 'Os jogadores veem esta '+W_.s+' no mapa.' : 'Escondida dos jogadores até você revelar.') : 'Os jogadores veem esta '+W_.s+' (névoa de guerra desligada).'}</span>${(d.nevoa===true || secreta) ? `<button class="btn sm" data-act="revelar" data-i="${i}">${s.revelada?'Esconder dos jogadores':'Revelar aos jogadores'}</button>` : ''}${grupoAqui(d,i) ? '' : `<button class="btn sm" data-act="grupo-aqui" data-i="${i}">O grupo está aqui</button>`}</div>` : ''}
-    </div>
-    ${edit ? armCorrHtml(d, i) + perCorrHtml(d, i) : ''}
-    ${portasSec.length ? `<div class="panel"><h3>Porta secreta</h3><ul class="plain">${portasSec.map(t=>`<li>${h(t)}</li>`).join('')}</ul><p class="muted small" style="margin:6px 0 0">Sabedoria (Percepção) CD ${det} para encontrar. Os jogadores não veem este quadro.</p></div>` : ''}
-    ${encHtml(s.encontro, edit ? '<span class="row">'+TOK.botaoEnc(d, i)+verCtl('enc', i, s.verEnc)+'</span>' : '', !edit)}
-    ${grupoHtml(d, edit)}
-    ${s.armadilha?`<div class="panel"><h3>Armadilha · ${h(s.armadilha.nome)}</h3><dl class="kv"><dt>Gatilho</dt><dd>${h(s.armadilha.gatilho)}</dd><dt>Perceber</dt><dd>Sabedoria (Percepção) CD ${s.armadilha.det}</dd><dt>Desarmar</dt><dd>${s.armadilha.desarmar ? h(s.armadilha.desarmar)+' (CD '+s.armadilha.det+')' : 'Destreza (Prestidigitação) com Ferramentas de Ladrão CD '+s.armadilha.det}</dd></dl><p style="margin:8px 0 0">${h(s.armadilha.efeito)}</p></div>`:''}
-    ${s.perigo && edit ? `<div class="panel"><h3>Perigo · ${h(s.perigo.nome)}</h3>${perDl(s.perigo)}<p class="muted small" style="margin:8px 0 0">Os jogadores não veem este quadro.</p></div>` : ''}
-    ${s.misterio?`<div class="panel"><h3>Mistério</h3><p class="prose" style="margin:0">${h(s.misterio)}</p></div>`:''}
-    ${s.descanso?`<div class="panel"><h3>Lugar seguro</h3><p style="margin:0">${h(s.descanso)}</p></div>`:''}
-    ${s.pista?`<div class="panel"><h3>Pista</h3><p style="margin:0">${h(s.pista)}</p></div>`:''}
-    ${s.tesouro?`<div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">Tesouro</h3>${edit ? verCtl('tes', i, s.verTes) : ''}</div><dl class="kv"><dt>Moedas</dt><dd>${h(s.tesouro.moedas)}</dd></dl>${s.tesouro.itens.length?`<ul class="plain" style="margin-top:8px">${s.tesouro.itens.map(t=>`<li>${linkItem(t)}</li>`).join('')}</ul>`:''}</div>`:''}
-    ${edit?`<div class="panel"><h3>Anotações do mestre</h3><textarea id="notas-${i}" data-notas="${i}" placeholder="Só você vê estas anotações.">${h(s.notas||'')}</textarea></div>`:''}`;
+    </div>`;
+  return `${soEv ? '' : cab}
+    ${edit && !semEv ? armCorrHtml(d, i) + perCorrHtml(d, i) : ''}
+    ${!soEv && portasSec.length ? `<div class="panel"><h3>Porta secreta</h3><ul class="plain">${portasSec.map(t=>`<li>${h(t)}</li>`).join('')}</ul><p class="muted small" style="margin:6px 0 0">Sabedoria (Percepção) CD ${det} para encontrar. Os jogadores não veem este quadro.</p></div>` : ''}
+    ${semEv ? '' : encHtml(s.encontro, edit ? '<span class="row">'+TOK.botaoEnc(d, i)+verCtl('enc', i, s.verEnc)+'</span>' : '', !edit)}
+    ${soEv ? '' : grupoHtml(d, edit)}
+    ${!semEv && s.armadilha?`<div class="panel"><h3>Armadilha · ${h(s.armadilha.nome)}</h3><dl class="kv"><dt>Gatilho</dt><dd>${h(s.armadilha.gatilho)}</dd><dt>Perceber</dt><dd>Sabedoria (Percepção) CD ${s.armadilha.det}</dd><dt>Desarmar</dt><dd>${s.armadilha.desarmar ? h(s.armadilha.desarmar)+' (CD '+s.armadilha.det+')' : 'Destreza (Prestidigitação) com Ferramentas de Ladrão CD '+s.armadilha.det}</dd></dl><p style="margin:8px 0 0">${h(s.armadilha.efeito)}</p></div>`:''}
+    ${!semEv && s.perigo && edit ? `<div class="panel"><h3>Perigo · ${h(s.perigo.nome)}</h3>${perDl(s.perigo)}<p class="muted small" style="margin:8px 0 0">Os jogadores não veem este quadro.</p></div>` : ''}
+    ${!soEv && s.misterio?`<div class="panel"><h3>Mistério</h3><p class="prose" style="margin:0">${h(s.misterio)}</p></div>`:''}
+    ${!soEv && s.descanso?`<div class="panel"><h3>Lugar seguro</h3><p style="margin:0">${h(s.descanso)}</p></div>`:''}
+    ${!soEv && s.pista?`<div class="panel"><h3>Pista</h3><p style="margin:0">${h(s.pista)}</p></div>`:''}
+    ${!soEv && s.tesouro?`<div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">Tesouro</h3>${edit ? verCtl('tes', i, s.verTes) : ''}</div><dl class="kv"><dt>Moedas</dt><dd>${h(s.tesouro.moedas)}</dd></dl>${s.tesouro.itens.length?`<ul class="plain" style="margin-top:8px">${s.tesouro.itens.map(t=>`<li>${linkItem(t)}</li>`).join('')}</ul>`:''}</div>`:''}
+    ${edit && !soEv?`<div class="panel"><h3>Anotações do mestre</h3><textarea id="notas-${i}" data-notas="${i}" placeholder="Só você vê estas anotações.">${h(s.notas||'')}</textarea></div>`:''}`;
 }
+/* o mestre vê a mini aba Eventos quando a sala tem encontro, armadilha, perigo ou armadilha/perigo de corredor perto */
+const temEventos = (d, i) => { const s = d.salas[i]; return !!(s && (s.encontro || s.armadilha || s.perigo || (armCorrHtml(d, i) + perCorrHtml(d, i)).trim())); };
 /* onde o grupo está (todos veem) */
 function ondeGrupo(d){
   const g = d.grupoEm; if (!g) return '';
@@ -5449,6 +5479,19 @@ function andaresHtml(d){
   if (!d.andares) return '';
   return `<div class="andares" role="group" aria-label="Andares"><span class="muted small">Andar</span>${d.andares.map((A,k)=>`<button class="btn sm ${k===d.andar?'on':''}" data-act="andar" data-k="${k}" title="Desafio de nível ${nivelAndar(d.params.nivel,k)}" ${k===d.andar?'aria-current="true"':''}>${k+1}${k===d.andares.length-1?' · chefe':''}</button>`).join('')}</div>`;
 }
+/* coluna ao lado do mapa com mini abas. Jogador: Sala · Ficha · Ataques e magias · Talentos e perícias · Anotações.
+   Mestre: Sala · Eventos, só quando a sala aberta tem encontro, armadilha ou perigo. */
+function ladoMesa(d, edit){
+  const W_ = palavras(d), naSala = S.sel!=null && salaVisivel(d, S.sel);
+  const abas = edit ? (naSala && temEventos(d, S.sel) ? [['sala', W_.S+' '+(S.sel+1)], ['eventos', 'Eventos']] : [])
+    : [['sala', naSala ? W_.S+' '+(S.sel+1) : 'Visão geral'], ['ficha', 'Ficha'], ['ataques', 'Ataques e magias'], ['pericias', 'Talentos e perícias'], ['notas', 'Anotações']];
+  let am = edit ? S.miniM : S.mini; if (!abas.some(x=>x[0]===am)) am = 'sala';
+  const bar = abas.length ? `<div class="mini-abas" role="tablist" aria-label="Painéis ao lado do mapa">${abas.map(([k, l])=>`<button class="btn sm${k===am?' pri':''}" role="tab" aria-selected="${k===am}" data-act="mini-aba" data-k="${k}">${h(l)}</button>`).join('')}</div>` : '';
+  let corpo;
+  if (am==='sala' || am==='eventos') corpo = naSala ? roomView(d, S.sel, edit, abas.length && edit ? am : undefined) : overview(d, edit);
+  else corpo = M.fichaMini(am, d, S.miniFicha);
+  return bar + corpo;
+}
 function viewMesa(d, edit){
   const toolbar = edit ? `<div class="toolbar">
       <input class="nm" id="nome-masmorra" data-nome value="${h(d.nome)}" aria-label="Nome da masmorra">
@@ -5463,7 +5506,7 @@ function viewMesa(d, edit){
   return `${toolbar}<div class="mesa">
     <div class="mapbox">${andaresHtml(d)}${TOK.selecao(d, edit)}<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="tokens" aria-hidden="true"></canvas></div>
       <div class="legend"><span>${legenda(d, edit)}</span>${botoesZoom()}</div>${TOK.controles(d, edit)}</div>
-    <aside class="side">${S.sel==null || !salaVisivel(d,S.sel) ? overview(d,edit) : roomView(d,S.sel,edit)}${edit ? '' : M.notasMas(d)}</aside></div>`;
+    <aside class="side">${ladoMesa(d, edit)}</aside></div>`;
 }
 function cards(map, actOpen, master){
   const list = Object.values(map).sort((a,b)=>(b.atualizada||0)-(a.atualizada||0));
@@ -5541,6 +5584,7 @@ document.addEventListener('click', e=>{
   const t = e.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act;
   if (!(M.ativo() || (M.abaEv() && POP_ACTS.has(a))) || a==='aba' || a==='ver-como') return;
+  if (t.closest('.mas-ficha')) return; /* ficha resumida nas mini abas: quem cuida é a parte das fichas */
   if (a!=='excluir') S.delArm = null;
   if (a!=='mon-reset') S.popResetArm = false;
   if (a==='noop') return;
@@ -5582,6 +5626,8 @@ document.addEventListener('click', e=>{
   else if (a==='andar'){ const d = mapaAtual(); if (!d || !d.andares) return; irAndar(d, +t.dataset.k);
     const sv = t.dataset.sel; S.sel = sv==='0' ? 0 : sv==='desce' ? Math.max(0, d.salas.findIndex(x=>ehEscada(x,'descida'))) : null; render(); }
   else if (a==='sel'){ e.stopPropagation(); S.sel = t.dataset.i===''?null:+t.dataset.i; render(); }
+  else if (a==='mini-aba'){ const k = t.dataset.k; if (isMestre() && S.cur) S.miniM = k; else { S.mini = k; try { localStorage.setItem('mesa-mini', k); } catch {} } render(); }
+  else if (a==='mini-ficha'){ S.miniFicha = t.dataset.id; render(); }
   else if (a==='zoom'){ S.zoom = !S.zoom; S.foco = 0; render(); }
   else if (a==='foco'){ S.foco = 2; S.zoom = false; S.focoCentrar = true; render(); }
   else if (a==='foco-nivel'){ S.foco = S.foco===2 ? 3 : 2; S.focoCentrar = true; render(); }
@@ -5621,13 +5667,13 @@ let leaveArm = 0;
 function confirmLeave(){ if (Date.now()-leaveArm < 4000) return true; leaveArm = Date.now(); S.notice = 'A masmorra aberta no Gerador tem alterações não salvas. Clique de novo na masmorra para abri-la mesmo assim.'; render(); return false; }
 document.addEventListener('keydown', e=>{ if (!M.ativo() && !(M.abaEv() && e.key==='Escape')) return; if (e.key==='Escape' && S.pop){ S.pop = null; S.popEdit = false; render(); return; }if ((e.key==='Enter'||e.key===' ') && e.target.classList && e.target.classList.contains('card')){ e.preventDefault(); e.target.click(); } });
 document.addEventListener('input', e=>{
-  const t = e.target; if (!M.ativo()) return;
+  const t = e.target; if (!M.ativo() || (t.closest && t.closest('.mas-ficha'))) return;
   if (t.dataset.p){ S.params[t.dataset.p] = t.value; return; }
   if (t.dataset.notas!==undefined && S.cur){ S.cur.salas[+t.dataset.notas].notas = t.value; if (!S.dirty){ S.dirty = true; const tb=document.querySelector('.toolbar .row'); if (tb) render(); } return; }
   if (t.dataset.nome!==undefined && S.cur){ S.cur.nome = t.value; if (!S.dirty){ S.dirty = true; render(); } }
 });
 document.addEventListener('change', e=>{
-  const t = e.target; if (!M.ativo() && !(M.abaEv() && t.dataset.imgMon)) return;
+  const t = e.target; if (!M.ativo() && !(M.abaEv() && t.dataset.imgMon)) return; if (t.closest && t.closest('.mas-ficha')) return;
   if (t.dataset.imgMon){ const f = t.files && t.files[0]; const en = t.dataset.imgMon; t.value = ''; imgDoArquivo(en, f); return; }
   if (t.dataset.tok){ TOK.mudou(t, mapaAtual()); return; }
   if (t.dataset.actChange==='grupo-incluir' && S.cur){ if (!t.value) return; const ex = S.cur.params.extras = S.cur.params.extras||[]; if (!ex.includes(t.value)) ex.push(t.value);
