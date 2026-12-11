@@ -4984,6 +4984,7 @@ function genDungeon(params){
   /* névoa de guerra: os jogadores começam vendo só a entrada, onde o grupo está */
   genObjetos(d, makeRng(semente+'|objetos')); /* rng próprio: não muda o resto da masmorra */
   d.nevoa = true; (d.andares ? d.andares[0].salas : d.salas)[0].revelada = true; d.grupoEm = {andar:0, sala:0};
+  d.luz = {on:true, pj:{}}; /* iluminação dinâmica ligada por padrão nas masmorras novas (o mestre pode desligar) */
   return d;
 }
 
