@@ -131,14 +131,15 @@ function fonteDe(r, f){
 /* chave da imagem: monstro pelo nome original, item pelo nome (X.img.item) */
 const imgK = x => x.tipo === 'item' ? X.img.item(x.nome) : (x.en || x.pt);
 /* imagem do monstro ou do item na revisão: modo recorte (de um print), arquivo, atual (já salva) ou nenhuma */
-function imgInicial(r, f){
+/* jogadores: monstro começa escondido; item (e arma) começa visível */
+function imgInicial(r, f, jog = false){
   const im = r && r.imagem && typeof r.imagem === 'object' ? r.imagem : null, n = parseInt(im && im.print, 10);
   const cx = im && Array.isArray(im.caixa) && im.caixa.length === 4 && im.caixa.every(v => Number.isFinite(+v)) ? im.caixa.map(Number) : null;
   if (f.imgs.length && n >= 1 && n <= f.imgs.length && cx && cx[2] > cx[0] && cx[3] > cx[1]){
     const m = .02; /* folga para não cortar a borda da arte */
-    return {modo:'recorte', i:n - 1, caixa:[Math.max(0, cx[0] - m), Math.max(0, cx[1] - m), Math.min(1, cx[2] + m), Math.min(1, cx[3] + m)], achou:true, jogadores:false, arquivo:null};
+    return {modo:'recorte', i:n - 1, caixa:[Math.max(0, cx[0] - m), Math.max(0, cx[1] - m), Math.min(1, cx[2] + m), Math.min(1, cx[3] + m)], achou:true, jogadores:jog, arquivo:null};
   }
-  return {modo:'nenhuma', i:0, caixa:[0, 0, 1, 1], achou:false, jogadores:false, arquivo:null};
+  return {modo:'nenhuma', i:0, caixa:[0, 0, 1, 1], achou:false, jogadores:jog, arquivo:null};
 }
 function revDe(r, f){
   r = r && typeof r === 'object' ? r : {};
@@ -184,7 +185,7 @@ function revDe(r, f){
   if (rar.startsWith('artef')){ rar = 'lendaria'; tes = false; }
   rar = rar.startsWith('muito') ? 'muitorara' : rar.startsWith('lend') ? 'lendaria' : rar.startsWith('rar') ? 'rara' : rar.startsWith('incom') ? 'incomum' : rar.startsWith('com') ? 'comum' : '';
   return {tipo:'item', nome:str(r.nome), original:str(r.original), raridade:rar, categoria:str(r.categoria), sint:str(r.sint),
-    linhasTxt:arr(r.linhas).map(str).filter(Boolean).join('\n'), tesouro:tes, fonte:fonteDe(r, f), arma:armaLida(r), usos:String(Math.max(0, Math.min(20, Math.floor(+r.usos || 0)))), img:imgInicial(r, f)};
+    linhasTxt:arr(r.linhas).map(str).filter(Boolean).join('\n'), tesouro:tes, fonte:fonteDe(r, f), arma:armaLida(r), usos:String(Math.max(0, Math.min(20, Math.floor(+r.usos || 0)))), img:imgInicial(r, f, true)};
 }
 /* arma do item lido: base pela chave, ou pelo nome da arma na categoria ("Arma (espada longa)"); bônus do campo ou do nome (+1) */
 function armaLida(r){
@@ -412,7 +413,7 @@ function editar(id){
     reqMin:x.reqMin ? String(x.reqMin) : '13', reqMagia:!!x.reqMagia, reqOutro:x.reqOutro || '', repetivel:!!x.repetivel, texto:x.texto || '', fonte:{...(x.fonte || {})}};
   else if (x.tipo === 'perigo') S.rev = {id, tipo:'perigo', nome:x.nome || '', original:x.original || '', descricao:x.descricao || '', efeito:x.efeito || '', cd:str(x.cd), lidar:x.lidar || '', nivelMin:str(x.nivelMin), nivelMax:str(x.nivelMax), temas:arr(x.temas).slice(), soSalas:!!x.soSalas, fonte:{...(x.fonte || {})}};
   else S.rev = {id, tipo:'item', nome:x.nome || '', original:x.original || '', raridade:x.raridade || '', categoria:x.categoria || '', sint:x.sint || '', linhasTxt:arr(x.linhas).join('\n'), tesouro:x.tesouro !== false, usos:String(x.usos || 0), arma:armaRev(x.arma), fonte:{...(x.fonte || {})}};
-  if (x.tipo === 'item'){ const a = X.img.de(imgK(x)); S.rev.img = {modo:a ? 'atual' : 'nenhuma', i:0, caixa:[0, 0, 1, 1], achou:false, jogadores:!!(a && a.jogadores), arquivo:null}; }
+  if (x.tipo === 'item'){ const a = X.img.de(imgK(x)); S.rev.img = {modo:a ? 'atual' : 'nenhuma', i:0, caixa:[0, 0, 1, 1], achou:false, jogadores:a ? !!a.jogadores : true, arquivo:null}; }
   S.rev.fonte = {nome:'', pagina:'', link:'', certeza:'', como:'', ...S.rev.fonte};
   S.tela = 'revisar'; S.erro = ''; S.msg = ''; render(); window.scrollTo(0, 0);
 }
