@@ -173,6 +173,8 @@ button.cond-chip{cursor:pointer}button.cond-chip:hover{border-color:var(--red)}.
 .pop-box h3{font-size:18px;color:var(--gold2);margin-top:2px}
 .pop-body{margin-top:10px;font-size:13.5px}
 .pop-body p{margin:0 0 8px}
+.pop-img{margin:0 0 10px}
+.pop-img img{display:block;width:100%;max-height:260px;object-fit:contain;border:1px solid var(--line2);border-radius:8px;background:var(--bg)}
 .pop-body h4{font-size:13px;color:var(--gold);margin:10px 0 4px}
 .pop-stats{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 10px;margin-bottom:10px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;font-size:13px}
 .pop-grid{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;padding:8px 10px;margin-bottom:10px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;font-size:12.5px}
@@ -3327,6 +3329,10 @@ function popData(p){
   } else add(ruleBuiltin(p.n, p.ctx));
   if (p.ctx==='prop') titulo = titulo.charAt(0).toUpperCase()+titulo.slice(1);
   if (!tipo) tipo = {magia:'Magia', item:'Item', talento:'Talento', traco:'Traço', subclasse:'Característica de subclasse', }[p.ctx] || (String(p.ctx).startsWith('classe') ? 'Característica de classe' : 'Regra');
+  /* imagem do item ou da arma do Homebrew */
+  const nomeImg = p.ctx==='item' ? p.n : p.ctx==='arma' && c ? (d=>{ const a=d.ataques.find(x=>x.id===p.w); return a && String(a.base).startsWith('hb:') ? a.base.slice(3) : ''; })(derive(c)) : '';
+  let src = ''; if (nomeImg){ try { src = MAS.imgItem(nomeImg); } catch {} }
+  if (src) corpo = `<figure class="pop-img"><img src="${h(src)}" alt="Imagem de ${h(nomeImg)}"></figure>` + corpo;
   return {titulo, tipo, corpo, srd, comp, slug:ruleSlug(comp)};
 }
 function renderPop(force){
@@ -5985,13 +5991,14 @@ function itemPopView(){
   const txt = S.pop.slice(5), k = itemKey(txt); if (!k) return '';
   const [nome, rar] = txt.split(' · '), it = ITEM_DESC[k], slug = itemSlug(k);
   const custom = S.monTxt[slug] && typeof S.monTxt[slug].texto==='string' ? S.monTxt[slug].texto : null;
-  const base = it.linhas.join('\n');
+  const base = it.linhas.join('\n'), im = HB_ITEM[k] && !S.popEdit ? imgDe({item:k}) : null, verImg = im && (isMestre() || im.jogadores);
   const body = S.popEdit ? `<textarea id="mon-txt" aria-label="Descrição do item">${h(custom ?? base)}</textarea>
       <p class="small muted" style="margin:0">Uma linha por item. O trecho até o primeiro ponto aparece em destaque.${k!==nome?' O texto vale para todos os itens "'+h(k)+'".':''}</p>
       <div class="row"><button class="btn pri" data-act="mon-save">Salvar texto</button><button class="btn" data-act="mon-cancel">Cancelar</button></div>`
     : statLinesHtml((custom ?? base).split('\n').filter(x=>x.trim()));
   return `<div class="mpop-bg" data-act="pop-bg"><div class="mpop" data-act="noop" role="dialog" aria-modal="true" aria-label="Descrição de ${h(nome)}">
     <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2>${h(nome)}</h2><div class="en">Item mágico${rar?' '+h(rar):''} · ${h(it.sint||'Não exige sintonia')}</div></div><button class="btn sm" data-act="pop-close" id="pop-close">Fechar</button></div>
+    ${verImg?`<figure class="mon-img${S.imgZoom?' grande':''}"><button class="mon-img-b" data-act="img-zoom" aria-label="${S.imgZoom?'Diminuir':'Ampliar'} a imagem"><img src="${h(imgSrc(im))}" alt="Imagem de ${h(nome)}"></button></figure>${isMestre()?'<div class="row">'+(im.jogadores?'<span class="badge gold">Os jogadores veem a imagem</span>':'<span class="badge">Só o mestre vê a imagem</span>')+'</div>':''}`:''}
     <div class="sb">${body}</div>
     ${S.popEdit?'':`<div class="row" style="justify-content:space-between"><span class="small muted">${HB_ITEM[k]?'Homebrew · Fonte: '+h(fonteTxt(HB_ITEM[k].fonte))+(custom!=null?' · texto editado pelo mestre':''):custom!=null?'Texto editado pelo mestre.':'Resumo do app; confira o Livro do Mestre em caso de dúvida.'}</span>
       ${isMestre()?`<span class="row"><button class="btn sm" data-act="mon-edit">Editar texto</button>${custom!=null?`<button class="btn sm danger" data-act="mon-reset">${S.popResetArm?'Confirmar: voltar ao resumo':'Voltar ao resumo'}</button>`:''}</span>`:''}</div>`}
@@ -6035,7 +6042,8 @@ function lerFichaForm(){
 }
 /* ===== imagem dos monstros (coleção "imagens", doc m-<slug>: {asset, jogadores, autor, at}; na demonstração, {url} em dataURL) =====
    O arquivo fica no armazenamento da Mesa (assets, só Editores enviam); jogadores só veem quando jogadores=true. */
-const imgSlug = en => 'm-'+monSlug(en);
+/* chave da imagem: nome do monstro (texto) ou {item:nome} para itens do Homebrew */
+const imgSlug = en => en && typeof en==='object' ? 'i-'+itemSlug(en.item).slice(5) : 'm-'+monSlug(en);
 const imgDe = en => S.imgs[imgSlug(en)] || null;
 /* ícones do game-icons.net (dados-icones.js) para os monstros do SRD que não têm imagem enviada */
 const ICO = window.MESA_ICONES || {m:{}, i:[]};
@@ -6670,7 +6678,7 @@ const hb = {
   armas: () => ({lista:Object.fromEntries(Object.entries(WEAPONS).map(([k,w])=>[k,w.nome])), danos:DANO_TIPOS,
     resumo:Object.fromEntries(Object.entries(WEAPONS).map(([k,w])=>[k,armaResumo(w)])),
     txt: a => { const w = hbArmaObj('x', a); return w ? (a.base!=='custom' ? WEAPONS[a.base].nome+' · ' : '')+armaResumo(w)+(w.hbBonus ? ` · +${w.hbBonus} no ataque e no dano` : '') : ''; }}),
-  img: {pode:podeImg, de:en=>{ const x = imgDe(en); return x ? {src:imgSrc(x), jogadores:!!x.jogadores} : null; }, recortar:recortarImg, salvar:salvarImg, remover:removerImg, jogadores:imgJogadores, mover:moverImg, erro:erroImg},
+  img: {pode:podeImg, de:en=>{ const x = imgDe(en); return x ? {src:imgSrc(x), jogadores:!!x.jogadores} : null; }, item:nome=>({item:nome}), recortar:recortarImg, salvar:salvarImg, remover:removerImg, jogadores:imgJogadores, mover:moverImg, erro:erroImg},
   temas: () => Object.fromEntries(Object.entries(TEMAS).map(([k,t])=>[k,{nome:t.nome, aberto:!!t.aberto}])),
   CRXP, RAR_NOME, conflito: hbConflito, fonteTxt,
   ativo: id => hbRegrasFeitas.some(f => f.cls ? CLASSES[f.cls].id===id : f.sub ? f.sub.e.id===id : f.tal.id===id) || hbFeitos.some(f => f.arm ? f.arm===id : f.per ? f.per===id : f.m ? HB_MON[f.m.en] && HB_MON[f.m.en].id===id : HB_ITEM[f.nome] && HB_ITEM[f.nome].id===id),
@@ -6721,6 +6729,8 @@ const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
 const ctx = () => { if (!M.ativo()) return null; const d = mapaAtual(); if (!d || !d.id) return null; const g = d.grupoEm;
   return {mid:d.id, sala: g && (g.andar||0)===(d.andar||0) && d.salas[g.sala] ? palavras(d).S+' '+(g.sala+1) : ''}; };
 return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, itens:ITENS,
+  /* imagem de um item do Homebrew (para a ficha): src ou '' */
+  imgItem: nome => { const n = String(nome||'').trim().toLowerCase(), k = Object.keys(HB_ITEM).find(x=>x.toLowerCase()===n); const x = k && imgDe({item:k}); return x && (isMestre() || x.jogadores) ? imgSrc(x) : ''; },
   sessao: () => { const s = sessaoAtual(); return s ? {id:s.id, nome:s.nome} : null; }, entrarSessao,
   naSessao: () => { const s = sessaoAtual(), d = M.ativo() && mapaAtual(); return !!(s && d && d.id===s.id); }, pop: () => S.pop ? '<div class="mas">'+popView()+'</div>' : ''};
 })(MESA_API);

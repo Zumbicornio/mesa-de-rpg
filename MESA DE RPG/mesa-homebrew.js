@@ -86,7 +86,7 @@ function prompt(f){
   if (str(f.link)) mat.push('- Link de onde o conteúdo veio (você não consegue abrir; use só o endereço como pista da fonte): ' + str(f.link).slice(0, 500));
   if (str(f.fonte)) mat.push('- Fonte informada pelo mestre: ' + str(f.fonte).slice(0, 200));
   const mon = f.tipo === 'monstro', arm = f.tipo === 'armadilha', per = f.tipo === 'perigo';
-  const imgFmt = mon && f.imgs.length ? ', "imagem": {"print": 1, "caixa": [0.05, 0.1, 0.5, 0.6]}' : '';
+  const it = f.tipo === 'item', imgFmt = (mon || it) && f.imgs.length ? ', "imagem": {"print": 1, "caixa": [0.05, 0.1, 0.5, 0.6]}' : '';
   const fonteFmt = '"fonte": {"nome": "", "pagina": "", "certeza": "alta, media ou baixa", "como": "uma frase dizendo como identificou"}';
   const cls = f.tipo === 'classe', scl = f.tipo === 'subclasse', tal = f.tipo === 'talento';
   const feitos = '"caracteristicas": [[nível de 1 a 20, "Nome da característica", "o que ela faz, completo"], ...]';
@@ -102,7 +102,7 @@ function prompt(f){
     ? `{"nome": "nome em português", "original": "nome original, como está na fonte", "gatilho": "o que dispara a armadilha", "efeito": "o que acontece, com salvaguardas, CDs e dano", "cd": "CD para perceber e desarmar, só o número, ou vazio", "desarmar": "como desarmar, se a fonte disser, ou vazio", "temas": ["chaves dos temas"], ${fonteFmt}}`
     : mon
     ? `{"pt": "nome em português", "en": "nome original, como está na fonte", "cr": "Nível de Desafio só com o número: 0, 1/8, 1/4, 1/2, 1 a 30", "tipo": "Tamanho, tipo e tendência, ex.: Médio Morto-Vivo, Neutro e Mau", "ca": "16", "pv": "45 (6d10+12)", "desl": "9 m, voo 18 m", "ini": "+2 (12), ou vazio", "atr": [FOR, DES, CON, INT, SAB, CAR], "info": [["Salvaguardas", "..."], ["Perícias", "..."], ["Resistências", "..."], ["Imunidades", "..."], ["Sentidos", "..."], ["Idiomas", "..."]], "linhas": ["— Traços —", "Nome do traço. Texto.", "— Ações —", "Ataque Múltiplo. Texto.", "Nome do ataque. Corpo a corpo +5 (1,5 m). Acerto: 8 (1d10+3) Perfurante."], "temas": ["chaves dos temas"], "fonte": {"nome": "", "pagina": "", "certeza": "alta, media ou baixa", "como": "uma frase dizendo como identificou"}${imgFmt}}`
-    : `{"nome": "nome em português", "original": "nome original, como está na fonte", "raridade": "comum, incomum, rara, muitorara, lendaria ou artefato", "categoria": "ex.: Arma (espada longa), Anel, Poção, Item Maravilhoso", "sint": "Exige sintonia (e por quem), ou vazio se não exige", "linhas": ["Nome da propriedade. Texto.", "..."], "usos": quantas vezes por dia o item pode ser usado (cargas que voltam ao amanhecer ou num descanso longo), só o número, 0 se não tiver, "arma": null se o item não for uma arma; se for, {"base": "chave da arma comum em que ela se baseia (${Object.keys(X.armas().lista).join(', ')}) ou custom se não houver", "bonus": bônus mágico no ataque e no dano (0, 1, 2 ou 3), "dado": "dado de dano, ex.: 1d8 (só para custom)", "dano": "tipo de dano em português (só para custom)", "categoria": "simples ou marcial (só para custom)", "distancia": true se for arma à distância, "propriedades": ["propriedades em português, ex.: acuidade, leve, versátil (só para custom)"], "versatil": "dado com duas mãos, se versátil (só para custom)", "alcance": "alcance em pés, ex.: 80/320 (só para custom)"}, "fonte": {"nome": "", "pagina": "", "certeza": "alta, media ou baixa", "como": "uma frase dizendo como identificou"}}`;
+    : `{"nome": "nome em português", "original": "nome original, como está na fonte", "raridade": "comum, incomum, rara, muitorara, lendaria ou artefato", "categoria": "ex.: Arma (espada longa), Anel, Poção, Item Maravilhoso", "sint": "Exige sintonia (e por quem), ou vazio se não exige", "linhas": ["Nome da propriedade. Texto.", "..."], "usos": quantas vezes por dia o item pode ser usado (cargas que voltam ao amanhecer ou num descanso longo), só o número, 0 se não tiver, "arma": null se o item não for uma arma; se for, {"base": "chave da arma comum em que ela se baseia (${Object.keys(X.armas().lista).join(', ')}) ou custom se não houver", "bonus": bônus mágico no ataque e no dano (0, 1, 2 ou 3), "dado": "dado de dano, ex.: 1d8 (só para custom)", "dano": "tipo de dano em português (só para custom)", "categoria": "simples ou marcial (só para custom)", "distancia": true se for arma à distância, "propriedades": ["propriedades em português, ex.: acuidade, leve, versátil (só para custom)"], "versatil": "dado com duas mãos, se versátil (só para custom)", "alcance": "alcance em pés, ex.: 80/320 (só para custom)"}, "fonte": {"nome": "", "pagina": "", "certeza": "alta, media ou baixa", "como": "uma frase dizendo como identificou"}${imgFmt}}`;
   const oQue = mon ? 'a ficha do monstro' : arm ? 'a descrição da armadilha' : per ? 'a descrição do perigo' : cls ? 'a descrição da classe' : scl ? 'a descrição da subclasse' : tal ? 'a descrição do talento' : 'a descrição do item', ser = mon ? 'a ficha de um monstro' : arm ? 'uma armadilha' : per ? 'um perigo' : cls ? 'uma classe' : scl ? 'uma subclasse' : tal ? 'um talento' : 'um item';
   const passo3 = cls ? 'Em "caracteristicas", ponha uma entrada para cada característica da tabela da classe, com o nível em que ela é ganha (inclua as que se repetem com nome diferente, mas não a escolha de subclasse nem as Melhorias de Atributo, que a Mesa já trata). Se a característica melhora em níveis mais altos, explique no próprio texto. Em "truques", use 0 se a classe não conhece truques.'
     : scl ? 'Em "caracteristicas", ponha uma entrada para cada característica da subclasse, com o nível em que ela é ganha. Se a característica melhora em níveis mais altos, explique no próprio texto.'
@@ -117,7 +117,7 @@ ${mat.join('\n')}
 2. Não invente nada. Se uma parte estiver ilegível ou cortada, escreva [ilegível] no lugar. Se o material não for ${ser}, devolva os campos vazios e explique em fonte.como.
 3. ${passo3 ? passo3 : per ? 'Em "descricao", diga como o perigo é (aparência, onde fica). Em "efeito", escreva em texto corrido o que acontece (salvaguardas, CDs, dano, condições, duração). Em "cd", ponha só o número da CD para perceber ou identificar o perigo; as outras CDs ficam no efeito. Se a fonte disser como evitar, destruir ou remover (ex.: fogo, luz do sol, frio), explique em "lidar". Em "niveis", ponha a faixa de níveis do grupo para a qual a fonte indica o perigo (se ela disser como escalar para níveis mais altos, vá até 20; se não disser nada, use [1, 20]); se houver tabela de níveis mais altos, inclua os valores dela no efeito.' : arm ? 'Em "efeito", escreva em texto corrido o que acontece (salvaguardas, CDs, dano, condições, duração). Em "cd", ponha só o número da CD para perceber ou desarmar a armadilha; as outras CDs ficam no efeito. Se a fonte disser como desarmar, explique em "desarmar".' : 'Cada linha de "linhas" começa com o nome do traço, ação ou propriedade seguido de ponto. Use linhas de seção como "— Ações —" quando a ficha tiver seções.'}
 4. Fonte: diga de onde o conteúdo foi tirado (livro, suplemento, revista, site ou autor). Use logotipos, rodapé, número de página, marca d'água, o estilo da diagramação, o endereço do link e o seu conhecimento. Dê a página só se ela aparecer no material ou se você tiver certeza. Se não conseguir identificar, use o nome do site do link; sem link, escreva "Homebrew (fonte não identificada)" com certeza baixa. Se o mestre informou a fonte, use a dele.
-${mon || arm || per ? `5. Escolha de 1 a 3 temas de masmorra em que ${mon ? 'esta criatura' : arm ? 'esta armadilha' : 'este perigo'} faz sentido, usando só estas chaves: ${temas}.\n` : ''}${mon && f.imgs.length ? `6. Se algum print mostrar a ilustração da criatura (desenho ou arte), diga em qual print ela está (1 = o primeiro) e a caixa que contém só a ilustração, em frações da largura e da altura da imagem: [esquerda, topo, direita, base], de 0 a 1. Sem ilustração, use "print": 0.\n` : ''}
+${mon || arm || per ? `5. Escolha de 1 a 3 temas de masmorra em que ${mon ? 'esta criatura' : arm ? 'esta armadilha' : 'este perigo'} faz sentido, usando só estas chaves: ${temas}.\n` : ''}${(mon || it) && f.imgs.length ? `${mon ? 6 : 5}. Se algum print mostrar a ilustração ${mon ? 'da criatura' : 'do item'} (desenho ou arte), diga em qual print ela está (1 = o primeiro) e a caixa que contém só a ilustração, em frações da largura e da altura da imagem: [esquerda, topo, direita, base], de 0 a 1. Sem ilustração, use "print": 0.\n` : ''}
 ## Formato
 Responda somente com um objeto JSON, sem texto antes ou depois:
 ${formato}`;
@@ -128,7 +128,9 @@ function fonteDe(r, f){
   const o = r && typeof r.fonte === 'object' && r.fonte ? r.fonte : {};
   return {nome:str(o.nome) || str(f.fonte), pagina:str(o.pagina), link:str(f.link), certeza:certeza(o.certeza), como:str(o.como)};
 }
-/* imagem do monstro na revisão: modo recorte (de um print), arquivo, atual (já salva) ou nenhuma */
+/* chave da imagem: monstro pelo nome original, item pelo nome (X.img.item) */
+const imgK = x => x.tipo === 'item' ? X.img.item(x.nome) : (x.en || x.pt);
+/* imagem do monstro ou do item na revisão: modo recorte (de um print), arquivo, atual (já salva) ou nenhuma */
 function imgInicial(r, f){
   const im = r && r.imagem && typeof r.imagem === 'object' ? r.imagem : null, n = parseInt(im && im.print, 10);
   const cx = im && Array.isArray(im.caixa) && im.caixa.length === 4 && im.caixa.every(v => Number.isFinite(+v)) ? im.caixa.map(Number) : null;
@@ -182,7 +184,7 @@ function revDe(r, f){
   if (rar.startsWith('artef')){ rar = 'lendaria'; tes = false; }
   rar = rar.startsWith('muito') ? 'muitorara' : rar.startsWith('lend') ? 'lendaria' : rar.startsWith('rar') ? 'rara' : rar.startsWith('incom') ? 'incomum' : rar.startsWith('com') ? 'comum' : '';
   return {tipo:'item', nome:str(r.nome), original:str(r.original), raridade:rar, categoria:str(r.categoria), sint:str(r.sint),
-    linhasTxt:arr(r.linhas).map(str).filter(Boolean).join('\n'), tesouro:tes, fonte:fonteDe(r, f), arma:armaLida(r), usos:String(Math.max(0, Math.min(20, Math.floor(+r.usos || 0))))};
+    linhasTxt:arr(r.linhas).map(str).filter(Boolean).join('\n'), tesouro:tes, fonte:fonteDe(r, f), arma:armaLida(r), usos:String(Math.max(0, Math.min(20, Math.floor(+r.usos || 0)))), img:imgInicial(r, f)};
 }
 /* arma do item lido: base pela chave, ou pelo nome da arma na categoria ("Arma (espada longa)"); bônus do campo ou do nome (+1) */
 function armaLida(r){
@@ -365,7 +367,7 @@ async function salvar(){
   S.salvando = true; S.erro = ''; render();
   try {
     await salvarDoc(id, doc);
-    const avisoImg = doc.tipo === 'monstro' ? await gravarImg(r, antigo, doc) : '';
+    const avisoImg = doc.tipo === 'monstro' || doc.tipo === 'item' ? await gravarImg(r, antigo, doc) : '';
     const nome = nomeDe(doc), temasTxt = () => arr(doc.temas).map(t => (X.temas()[t] || {}).nome || t).join(', ');
     const fem = doc.tipo === 'armadilha' || doc.tipo === 'classe' || doc.tipo === 'subclasse';
     S.msg = h(nome) + (antigo ? (fem ? ' foi atualizada.' : ' foi atualizado.') : ' entrou no catálogo.') + ' ' + (REGRA_T[doc.tipo]
@@ -380,12 +382,12 @@ async function salvar(){
   } catch (e){ S.erro = 'Não foi possível salvar (' + h((e && (e.code || e.message)) || 'erro') + ').'; }
   S.salvando = false; render(); window.scrollTo(0, 0);
 }
-/* grava a imagem escolhida na revisão (depois do monstro salvo); devolve um aviso se falhar */
+/* grava a imagem escolhida na revisão (depois do monstro ou item salvo); devolve um aviso se falhar */
 async function gravarImg(r, antigo, doc){
   const I = X.img, im = r.img; if (!im || !I.pode()) return '';
-  const enVelho = antigo && antigo.tipo === 'monstro' ? (antigo.en || antigo.pt) : null, en = doc.en;
+  const enVelho = antigo && antigo.tipo === doc.tipo ? imgK(antigo) : null, en = imgK(doc);
   try {
-    if (enVelho && enVelho !== en && I.de(enVelho)) await I.mover(enVelho, en);
+    if (enVelho && JSON.stringify(enVelho) !== JSON.stringify(en) && I.de(enVelho)) await I.mover(enVelho, en);
     if (im.modo === 'recorte'){ const p = S.form.imgs[im.i]; if (p) await I.salvar(en, await I.recortar(p.blob, im.caixa), im.jogadores); }
     else if (im.modo === 'arquivo'){ if (im.arquivo) await I.salvar(en, await I.recortar(im.arquivo, null), im.jogadores); }
     else if (im.modo === 'atual'){ const a = I.de(en); if (a && a.jogadores !== !!im.jogadores) await I.jogadores(en, im.jogadores); }
@@ -410,6 +412,7 @@ function editar(id){
     reqMin:x.reqMin ? String(x.reqMin) : '13', reqMagia:!!x.reqMagia, reqOutro:x.reqOutro || '', repetivel:!!x.repetivel, texto:x.texto || '', fonte:{...(x.fonte || {})}};
   else if (x.tipo === 'perigo') S.rev = {id, tipo:'perigo', nome:x.nome || '', original:x.original || '', descricao:x.descricao || '', efeito:x.efeito || '', cd:str(x.cd), lidar:x.lidar || '', nivelMin:str(x.nivelMin), nivelMax:str(x.nivelMax), temas:arr(x.temas).slice(), soSalas:!!x.soSalas, fonte:{...(x.fonte || {})}};
   else S.rev = {id, tipo:'item', nome:x.nome || '', original:x.original || '', raridade:x.raridade || '', categoria:x.categoria || '', sint:x.sint || '', linhasTxt:arr(x.linhas).join('\n'), tesouro:x.tesouro !== false, usos:String(x.usos || 0), arma:armaRev(x.arma), fonte:{...(x.fonte || {})}};
+  if (x.tipo === 'item'){ const a = X.img.de(imgK(x)); S.rev.img = {modo:a ? 'atual' : 'nenhuma', i:0, caixa:[0, 0, 1, 1], achou:false, jogadores:!!(a && a.jogadores), arquivo:null}; }
   S.rev.fonte = {nome:'', pagina:'', link:'', certeza:'', como:'', ...S.rev.fonte};
   S.tela = 'revisar'; S.erro = ''; S.msg = ''; render(); window.scrollTo(0, 0);
 }
@@ -450,7 +453,7 @@ function fichaHtml(x){
     <p><b>Perceber.</b> ${x.cd ? 'CD ' + h(x.cd) : 'CD da faixa de nível do grupo'}</p>
     <p><b>Níveis.</b> ${niveisTxt(x)}</p>
     <p><b>Efeito.</b> ${h(x.efeito)}</p>${x.lidar ? `<p><b>Como lidar.</b> ${h(x.lidar)}</p>` : ''}</div>`;
-  if (x.tipo === 'item') return `<div class="ficha">${x.categoria || x.sint ? `<p class="muted small">${h([x.categoria, x.sint || 'Não exige sintonia'].filter(Boolean).join(' · '))}</p>` : ''}${+x.usos ? `<p class="small"><b>Usos por dia:</b> ${+x.usos} (o descanso longo recarrega)</p>` : ''}${x.arma && X.armas().txt(x.arma) ? `<p class="small"><b>Arma na ficha:</b> ${h(X.armas().txt(x.arma))}</p>` : ''}${arr(x.linhas).map(linhaHtml).join('')}</div>`;
+  if (x.tipo === 'item'){ const im = X.img.de(imgK(x)); return `<div class="ficha">${im ? `<img class="hb-img" src="${h(im.src)}" alt="Imagem de ${h(x.nome)}"><p class="small muted">${im.jogadores ? 'Os jogadores veem esta imagem.' : 'Só o mestre vê esta imagem.'}</p>` : ''}${x.categoria || x.sint ? `<p class="muted small">${h([x.categoria, x.sint || 'Não exige sintonia'].filter(Boolean).join(' · '))}</p>` : ''}${+x.usos ? `<p class="small"><b>Usos por dia:</b> ${+x.usos} (o descanso longo recarrega)</p>` : ''}${x.arma && X.armas().txt(x.arma) ? `<p class="small"><b>Arma na ficha:</b> ${h(X.armas().txt(x.arma))}</p>` : ''}${arr(x.linhas).map(linhaHtml).join('')}</div>`; }
   const f = x.ficha || {}, im = X.img.de(x.en || x.pt);
   const kv = [['CA', f.ca], ['PV', f.pv], ['Deslocamento', f.desl], ['Iniciativa', f.ini]].filter(([, v]) => str(v));
   return `<div class="ficha">${im ? `<img class="hb-img" src="${h(im.src)}" alt="Imagem de ${h(x.pt)}"><p class="small muted">${im.jogadores ? 'Os jogadores veem esta imagem.' : 'Só o mestre vê esta imagem.'}</p>` : ''}${f.tipo ? `<p class="muted small">${h(f.tipo)}</p>` : ''}
@@ -536,9 +539,9 @@ function novo(){
       ${semIa ? `<span class="small muted">${S.negado ? 'O Claude não foi liberado nesta página.' : 'O Claude não está disponível nesta visualização.'}</span>` : '<span class="small muted">A leitura gasta um pedido ao Claude.</span>'}</div>
     ${ger}</div>`;
 }
-/* painel "Imagem do monstro" na revisão: recorte de um print (com bordas ajustáveis), outro arquivo, a atual ou nenhuma */
+/* painel "Imagem do monstro" (ou do item) na revisão: recorte de um print (com bordas ajustáveis), outro arquivo, a atual ou nenhuma */
 function imgPainel(r){
-  const im = r.img, orig = r.id && S.lista[r.id], atual = orig ? X.img.de(orig.en || orig.pt) : null, prints = S.form.imgs;
+  const im = r.img, orig = r.id && S.lista[r.id], atual = orig ? X.img.de(imgK(orig)) : null, prints = S.form.imgs;
   if (im.modo === 'recorte' && !prints[im.i]) im.modo = 'nenhuma';
   const bt = (m, l) => `<button class="btn sm${im.modo === m ? ' pri' : ''}" data-act="hb-img-modo" data-m="${m}" aria-pressed="${im.modo === m}">${l}</button>`;
   let corpo = '';
@@ -550,10 +553,10 @@ function imgPainel(r){
   } else if (im.modo === 'arquivo'){
     corpo = `<label class="hb-drop"><input type="file" data-hb-imgfile accept="image/png,image/jpeg,image/webp,image/gif"><b>${im.arquivo ? 'Trocar arquivo' : 'Escolher imagem'}</b><span class="muted small">PNG, JPG ou WebP</span></label>${AVISO_APP}${im.mini ? `<img class="hb-img" src="${im.mini}" alt="Imagem escolhida">` : ''}`;
   } else if (im.modo === 'atual' && atual) corpo = `<img class="hb-img" src="${h(atual.src)}" alt="Imagem atual">`;
-  return `<div class="panel"><h3>Imagem do monstro</h3><div class="stack" style="gap:10px">
+  return `<div class="panel"><h3>Imagem do ${r.tipo === 'item' ? 'item' : 'monstro'}</h3><div class="stack" style="gap:10px">
     <div class="row" style="gap:6px">${atual ? bt('atual', 'Manter a atual') : ''}${prints.length ? bt('recorte', 'Recorte do print') : ''}${bt('arquivo', atual ? 'Trocar por outro arquivo' : 'Outro arquivo')}${bt('nenhuma', atual ? 'Remover a imagem' : 'Sem imagem')}</div>
     ${corpo}
-    ${im.modo !== 'nenhuma' ? `<label class="hb-check" style="margin-top:0"><input type="checkbox" data-hbc="rev.img.jogadores" ${im.jogadores ? 'checked' : ''}> <span><b>Mostrar aos jogadores</b><br><span class="muted small">Eles veem a imagem na ficha do monstro. Dá para mudar depois, na própria ficha.</span></span></label>` : ''}
+    ${im.modo !== 'nenhuma' ? `<label class="hb-check" style="margin-top:0"><input type="checkbox" data-hbc="rev.img.jogadores" ${im.jogadores ? 'checked' : ''}> <span><b>Mostrar aos jogadores</b><br><span class="muted small">${r.tipo === 'item' ? 'Eles veem a imagem ao abrir o item no tesouro e na ficha do personagem.' : 'Eles veem a imagem na ficha do monstro. Dá para mudar depois, na própria ficha.'}</span></span></label>` : ''}
   </div></div>`;
 }
 /* prévia do recorte: o print inteiro num quadro de tamanho fixo (nada na tela muda de lugar ao mexer nas bordas),
@@ -684,7 +687,7 @@ function revisar(){
     ${armaPainel(r)}`;
   return `<div class="stack">
     <p class="notice">${r.id ? 'Editando um homebrew do catálogo.' : 'Confira o que o Claude leu. Corrija o que precisar antes de salvar.'}</p>
-    ${corpo}${mon && r.img && X.img.pode() ? imgPainel(r) : ''}
+    ${corpo}${(mon || r.tipo === 'item') && r.img && X.img.pode() ? imgPainel(r) : ''}
     <div class="panel"><h3>Fonte *</h3><div class="form">
       ${inp('fonte.nome', 'De onde veio (livro, site, autor)', fo.nome, 'half')}${inp('fonte.pagina', 'Página', fo.pagina)}${inp('fonte.link', 'Link', fo.link)}
     </div>${fo.como || cert ? `<p class="small muted" style="margin:10px 0 0">${cert} ${fo.como ? 'Como o Claude identificou: ' + h(fo.como) : ''}</p>` : ''}</div>
@@ -1010,7 +1013,7 @@ document.addEventListener('click', e => {
     if (S.apagar !== id){ S.apagar = id; render(); return; }
     const x = S.lista[id], nome = x ? x.pt || x.nome : '';
     S.apagar = null;
-    excluirDoc(id).then(() => { S.msg = h(nome) + ' saiu do catálogo.'; if (x && x.tipo === 'monstro' && X.img.de(x.en || x.pt)) X.img.remover(x.en || x.pt).catch(() => {}); render(); }, err => { S.msg = 'Não foi possível excluir (' + h((err && (err.code || err.message)) || 'erro') + ').'; render(); });
+    excluirDoc(id).then(() => { S.msg = h(nome) + ' saiu do catálogo.'; if (x && (x.tipo === 'monstro' || x.tipo === 'item') && X.img.de(imgK(x))) X.img.remover(imgK(x)).catch(() => {}); render(); }, err => { S.msg = 'Não foi possível excluir (' + h((err && (err.code || err.message)) || 'erro') + ').'; render(); });
     return;
   }
 });
