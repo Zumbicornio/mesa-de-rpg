@@ -267,7 +267,7 @@ function controles(d, edit){
       return `<span class="row" style="gap:4px;align-items:center"><span class="small">${h(t.nome)}</span>${sel(t.cid)}${dv?`<span class="muted small">visão no escuro ${String(dv).replace('.',',')} m</span>`:''}</span>`; }).join('')}</div>` : ''}
     <label class="small row" style="gap:6px;align-items:center"><input type="checkbox" data-luz="indiv" ${d.luz.indiv?'checked':''}> Cada jogador vê só pelo próprio personagem (sem marcar: todos veem o que o grupo vê)</label>
     <span class="muted small">Braseiros (luz de tocha), lareiras, 10% dos pilares e 1 em cada 4 corredores (com tocha) iluminam sozinhos. Porta fechada barra os tokens. Pilares, estantes, árvores e rochas grandes fazem sombra. ${amb==='escuro'?'Na sua visão normal, o mapa fica mais escuro onde a luz não chega.':''}</span>
-    ${d.nevoa===true ? `<span class="small" style="color:var(--gold2)">A névoa por salas está ligada: cada sala ou corredor que o grupo enxergar é revelado sozinho (com esta tela aberta). Você ainda pode revelar à mão.</span>` : ''}
+    ${d.nevoa===true ? `<span class="small" style="color:var(--gold2)">A névoa por salas está ligada: com a iluminação, o mapa dos jogadores segue a luz (eles podem entrar em qualquer sala que enxergarem). Nome, descrição e objetos de uma sala aparecem quando ela é revelada: sozinha, quando o grupo a enxerga com esta tela aberta, ou à mão.</span>` : ''}
   </div>`;
 }
 function acao(a, el, d){

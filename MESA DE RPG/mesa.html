@@ -4693,7 +4693,10 @@ function corredoresPlanta(m){
 function celulasOcultas(d){
   if (isMestre()) return null;
   const m = d.mapa, W=m.w, H=m.h, G=m.grid, V4=[[1,0],[-1,0],[0,1],[0,-1]];
-  const vis = m.rooms.map((_,i)=>reveladaJog(d,i));
+  /* iluminação ligada: quem esconde o mapa é a luz (o escuro cobre o que o grupo não vê). A névoa por salas deixa de esconder
+     o chão; só as salas atrás de porta secreta continuam escondidas até o mestre revelar */
+  const luz = !!(LUZ && LUZ.ativa(d)), nev = d.nevoa===true && !luz;
+  const vis = m.rooms.map((_,i)=> luz && !(m.secretas||[]).some(x=>x.sala===i) ? true : reveladaJog(d,i));
   const salaDe = new Int16Array(W*H).fill(-1);
   m.rooms.forEach((r,i)=>{ for(let y=r.y;y<r.y+r.h;y++) for(let x=r.x;x<r.x+r.w;x++) salaDe[y*W+x]=i; });
   const bloq = new Set(m.doors.filter(x=>x.t==='secreta').map(x=>x.y*W+x.x));
@@ -4702,7 +4705,7 @@ function celulasOcultas(d){
   /* planta compacta: com névoa, cada corredor fica escondido até o mestre revelar (m.corrRev). Portas e vãos desabados
      aparecem junto de uma sala ou corredor visível; porta secreta fechada nunca aparece */
   if (m.planta){
-    const fog = d.nevoa===true, rev = new Set(m.corrRev||[]), comp = corredoresPlanta(m).comp;
+    const fog = nev, rev = new Set(m.corrRev||[]), comp = corredoresPlanta(m).comp;
     const vivo = n => salaDe[n]>=0 ? vis[salaDe[n]] : comp[n]>=0 ? (!fog || rev.has(comp[n])) : false;
     const outP = new Set();
     for (let n=0;n<W*H;n++){
@@ -4715,10 +4718,10 @@ function celulasOcultas(d){
   }
   const ver = new Uint8Array(W*H), dist = new Int32Array(W*H).fill(-1), fila = [];
   for (let n=0;n<W*H;n++) if (G[n]!=='0' && salaDe[n]>=0 && vis[salaDe[n]]){ ver[n]=1; dist[n]=0; fila.push(n); }
-  const LIM = d.nevoa===true ? 6 : 1e9;
+  const LIM = nev ? 6 : 1e9;
   for (let q=0;q<fila.length;q++){ const c=fila[q], x=c%W, y=(c-x)/W; if (dist[c]>=LIM) continue;
     for (const [dx,dy] of V4){ const i=x+dx, j=y+dy, n=j*W+i; if (i<0||j<0||i>=W||j>=H||dist[n]>=0||!corredor(n)) continue; dist[n]=dist[c]+1; ver[n]=1; fila.push(n); } }
-  if (d.nevoa===true){ /* trechos de corredor que só ligam salas reveladas aparecem inteiros */
+  if (nev){ /* trechos de corredor que só ligam salas reveladas aparecem inteiros */
     const seen = new Uint8Array(W*H);
     for (let n=0;n<W*H;n++){ if (seen[n] || !corredor(n)) continue;
       const cells=[], f=[n], salas=new Set(); seen[n]=1;
