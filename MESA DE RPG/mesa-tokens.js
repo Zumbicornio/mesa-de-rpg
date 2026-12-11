@@ -440,7 +440,7 @@ function painel(d, edit){
   }
   const monAndar = toks.filter(x=>x.mon), escondidos = monAndar.filter(x=>!x.vis).length;
   const ctl = mestre && edit ? `<div class="row">
-      ${d.grupoEm ? `<button class="btn sm" data-act="tok-reunir">Levar o grupo para a sala do G</button>` : ''}
+      ${d.grupoEm ? `<button class="btn sm" data-act="tok-reunir">Reunir os tokens na sala do grupo</button>` : ''}
       ${monAndar.length ? `<button class="btn sm" data-act="tok-vis-todos" data-v="${escondidos?1:0}">${escondidos ? 'Mostrar todos os monstros do andar' : 'Esconder todos os monstros do andar'}</button>
       <button class="btn sm" data-act="tok-limpar-caidos">Tirar os derrubados</button>` : ''}</div>` : '';
   const dica = mestre
