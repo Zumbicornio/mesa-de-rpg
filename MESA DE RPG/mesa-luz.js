@@ -17,6 +17,30 @@ const LUZ_PJ = {
 const FIXA = {b:4, f:4};                                    /* tocha na parede */
 const OBJ_LUZ = {braseiro:{b:4, f:4}, lareira:{b:3, f:3}};  /* objetos que iluminam sozinhos (braseiro = luz de tocha) */
 /* 10% dos pilares de cada andar têm uma tocha presa (sempre os mesmos, pela semente da masmorra) */
+/* corredores: cada trecho de corredor (quadrados de passagem fora das salas, separados por portas e salas) tem 25% de chance
+   de ter 1 tocha, num ponto dele. Sempre o mesmo resultado para a mesma masmorra (semente + posição). Campo aberto não tem. */
+const CORR_T = new WeakMap();
+function tochasCorredor(d){
+  const m = d.mapa, t = X.tema(d) || {}; if (t.aberto) return [];
+  if (CORR_T.has(m)) return CORR_T.get(m);
+  const W = m.w, H = m.h, G = m.grid, sala = new Uint8Array(W*H), comp = new Uint8Array(W*H), out = []; let trechos = 0;
+  (m.rooms||[]).forEach(r=>{ for (let y=r.y;y<r.y+r.h;y++) for (let x=r.x;x<r.x+r.w;x++) sala[y*W+x] = 1; });
+  const fora = new Set([...(m.doors||[]).map(p=>p.y*W+p.x), ...(m.escombros||[])]);
+  const passa = n => G[n]!=='0' && !sala[n] && !fora.has(n);
+  const sem = String(d.semente||d.id||''), hs = [...sem].reduce((a,ch)=>(Math.imul(a, 31) + ch.charCodeAt(0))|0, 11);
+  const hx = (n, k) => { let v = Math.imul(n+1, 2654435761) ^ hs ^ Math.imul(k, 40503); v ^= v>>>15; v = Math.imul(v, 2246822519); v ^= v>>>13; return v>>>0; };
+  for (let n=0;n<W*H;n++){ if (!passa(n) || comp[n]) continue;
+    const cel = [n], f = [n]; comp[n] = 1;
+    while (f.length){ const c = f.pop(), x = c%W, y = (c-x)/W;
+      for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const i = x+dx, j = y+dy, k = j*W+i; if (i<0||j<0||i>=W||j>=H||comp[k]||!passa(k)) continue; comp[k] = 1; cel.push(k); f.push(k); } }
+    if (cel.length < 3) continue; trechos++;
+    if (hx(n, 1) % 100 >= 25) continue;
+    const c = cel[hx(n, 2) % cel.length]; out.push({x:c%W, y:(c-c%W)/W});
+  }
+  out.trechos = trechos; /* usado nos testes */
+  CORR_T.set(m, out); return out;
+}
+const tochasFixas = d => [...tochasPilar(d), ...tochasCorredor(d)];
 function tochasPilar(d){
   const sem = String(d.semente||d.id||''), hs = [...sem].reduce((a,ch)=>(Math.imul(a, 31) + ch.charCodeAt(0))|0, 7);
   const pil = []; (d.salas||[]).forEach(s=>{ if (s && Array.isArray(s.obj)) s.obj.forEach(o=>{ if (o.t==='pilar') pil.push(o); }); });
@@ -77,7 +101,7 @@ function calcular(d, pjs, quem){
   if (L.cache && L.cache.chave===chave && L.cache.m===m) return L.cache.r;
   const op = opacos(d), base = amb==='claro' ? 2 : amb==='penumbra' ? 1 : 0, lit = new Uint8Array(N), fogo = new Uint8Array(N);
   if (base < 2){
-    const fontes = [...(m.luzes||[]), ...tochasPilar(d)].map(l=>({x:l.x, y:l.y, ...FIXA}));
+    const fontes = [...(m.luzes||[]), ...tochasFixas(d)].map(l=>({x:l.x, y:l.y, ...FIXA}));
     (d.salas||[]).forEach(s=>{ if (s && Array.isArray(s.obj)) s.obj.forEach(o=>{ const z = OBJ_LUZ[o.t]; if (z) fontes.push({x:o.x, y:o.y, ...z}); }); });
     pjs.forEach(p=>{ const z = LUZ_PJ[luzDe(d, p.cid)]; if (z.b+z.f>0) fontes.push({x:p.x, y:p.y, b:z.b, f:z.f}); });
     fontes.forEach(f=>{
@@ -157,7 +181,7 @@ function pintar(x, c, cssW, cssH, d, toks, drag){
   ox.putImageData(img, 0, 0);
   x.save(); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(off, 0, 0, W, H, 0, 0, cssW, cssH); x.restore();
   /* tochas da parede: chama pequena (jogador só vê as que estão à vista) */
-  [...(d.mapa.luzes||[]), ...tochasPilar(d)].forEach(l=>{ const n = l.y*W+l.x; if (modo!=='mestre' && !vis[n] && !(vist && vist[n])) return;
+  [...(d.mapa.luzes||[]), ...tochasFixas(d)].forEach(l=>{ const n = l.y*W+l.x; if (modo!=='mestre' && !vis[n] && !(vist && vist[n])) return;
     const cx = (l.x+.5)*c, cy = (l.y+.5)*c, rr = Math.max(4, c*.3);
     x.save(); x.shadowColor = 'rgba(255,170,60,.9)'; x.shadowBlur = c*.6;
     x.fillStyle = '#e0702a'; x.beginPath(); x.moveTo(cx, cy-rr*1.3); x.quadraticCurveTo(cx+rr, cy, cx, cy+rr); x.quadraticCurveTo(cx-rr, cy, cx, cy-rr*1.3); x.fill();
@@ -242,7 +266,7 @@ function controles(d, edit){
     ${pjs.length ? `<div class="row" style="gap:6px 12px;flex-wrap:wrap;align-items:center">${pjs.map(t=>{ const dv = +X.dv(t.cid)||0;
       return `<span class="row" style="gap:4px;align-items:center"><span class="small">${h(t.nome)}</span>${sel(t.cid)}${dv?`<span class="muted small">visão no escuro ${String(dv).replace('.',',')} m</span>`:''}</span>`; }).join('')}</div>` : ''}
     <label class="small row" style="gap:6px;align-items:center"><input type="checkbox" data-luz="indiv" ${d.luz.indiv?'checked':''}> Cada jogador vê só pelo próprio personagem (sem marcar: todos veem o que o grupo vê)</label>
-    <span class="muted small">Braseiros (luz de tocha), lareiras e 10% dos pilares (com tocha) iluminam sozinhos. Porta fechada barra os tokens. Pilares, estantes, árvores e rochas grandes fazem sombra. ${amb==='escuro'?'Na sua visão normal, o mapa fica mais escuro onde a luz não chega.':''}</span>
+    <span class="muted small">Braseiros (luz de tocha), lareiras, 10% dos pilares e 1 em cada 4 corredores (com tocha) iluminam sozinhos. Porta fechada barra os tokens. Pilares, estantes, árvores e rochas grandes fazem sombra. ${amb==='escuro'?'Na sua visão normal, o mapa fica mais escuro onde a luz não chega.':''}</span>
     ${d.nevoa===true ? `<span class="small" style="color:var(--gold2)">A névoa por salas está ligada: cada sala ou corredor que o grupo enxergar é revelado sozinho (com esta tela aberta). Você ainda pode revelar à mão.</span>` : ''}
   </div>`;
 }
@@ -265,7 +289,7 @@ function mudou(el, d){
   X.mudou();
 }
 return {
-  ativa, pintar, filtrar, clique, controles, acao, mudou, passa, tochasPilar,
+  ativa, pintar, filtrar, clique, controles, acao, mudou, passa, tochasPilar, tochasCorredor,
   porTochas: () => L.por && X.mestre(),
   reset: () => { L.prev = false; L.por = false; L.cache = null; },
   ver: (d, toks) => ver(d, toks), fov /* usados nos testes */
