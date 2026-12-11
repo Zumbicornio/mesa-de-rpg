@@ -5565,7 +5565,7 @@ function drawMap(d){
     x.fillStyle = TX && TX.tons ? TX.tons[0] : col('--floor');
     x.fillRect(cx-dw/2, cy-dh/2, dw, dh);
     x.strokeStyle = cor('--wall'); x.lineWidth = Math.max(1, c*.08); x.strokeRect(cx-dw/2, cy-dh/2, dw, dh);
-    if (dr.t==='emperrada'){ x.beginPath(); x.moveTo(cx-dw/2,cy-dh/2); x.lineTo(cx+dw/2,cy+dh/2); x.stroke(); }
+    if (dr.t==='emperrada' && showSecret){ /* só o mestre vê que a porta está emperrada */ x.beginPath(); x.moveTo(cx-dw/2,cy-dh/2); x.lineTo(cx+dw/2,cy+dh/2); x.stroke(); }
     /* trancada: cadeado dourado em cima da porta */
     if (dr.t==='trancada' && showSecret){ /* só o mestre vê que a porta está trancada */
       const k = Math.max(11, c*.85), bw = k*.78, bh = k*.58, by = cy - bh*.25;
@@ -5704,7 +5704,7 @@ function legenda(d, edit){
     + (d.grupoEm ? ' · G = onde o grupo está' : '') + (edit && d.nevoa===true ? ` · ${W_.s} escurecida = os jogadores ainda não veem` : '');
   return TEMAS[d.params.tema] && TEMAS[d.params.tema].aberto
     ? `1 quadrado = 1,5 m · toque numa ${W_.s} para ver os detalhes${arm}`
-    : `1 quadrado = 1,5 m · toque numa ${W_.s} para ver os detalhes${edit?' · S = porta secreta':''} ·${edit?' cadeado = porta trancada ·':''} traço = porta emperrada${arm}`;
+    : `1 quadrado = 1,5 m · toque numa ${W_.s} para ver os detalhes${edit?' · S = porta secreta · cadeado = porta trancada · traço = porta emperrada':''}${arm}`;
 }
 /* armadilhas nos corredores/trilhas: todas (visão geral) ou só as que encostam na sala i */
 function armCorrHtml(d, i){
