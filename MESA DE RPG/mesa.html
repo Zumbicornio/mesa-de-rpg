@@ -1287,8 +1287,22 @@ const S = {
 let store = null;
 
 /* ============ ARMAZENAMENTO ============ */
+/* demonstração (artifacts de teste, sem banco): duas fichas prontas do "Jogador (demo)", com atributos rolados (4d6, tira o menor) */
+function demoFichas(){
+  const rolar = () => { const d = [0,0,0,0].map(()=>1+Math.floor(Math.random()*6)).sort((a,b)=>a-b); return d[1]+d[2]+d[3]; };
+  const base = () => Object.fromEntries(AB.map(a=>[a, rolar()]));
+  const fichas = [
+    {nome:'Aldric (teste)', especie:'humano', classe:'guerreiro', antecedente:'soldado', b2:'FOR', b1:'CON', classSkills:['acrobacia','percepcao'], extraSkill:'sobrevivencia',
+      estilo:'Defesa', armadura:'malha', escudo:true, arma1:'espada_longa', arma2:'besta_leve', ouro:10},
+    {nome:'Lyra (teste)', especie:'elfo', linhagem:'silvestre', classe:'druida', ordem:'magico', antecedente:'sabio', b2:'SAB', b1:'CON', classSkills:['natureza','medicina'], extraSkill:'percepcao',
+      armadura:'couro', escudo:true, arma1:'bordao', arma2:'', ouro:10}
+  ];
+  const out = {};
+  fichas.forEach(f=>{ try { const d = Object.assign(newDraft(), f, {metodo:'manual', manual:base()}); const c = buildCharacter(d, 'demo-jogador'); out[c.id] = c; } catch(e){ console.warn('ficha de teste', f.nome, e.message); } });
+  return out;
+}
 function makeLocalStore(){
-  const mem = {chars:{}, reqs:{}, est:{}, regras:{}, mestres:[]}; const cc=[], rc=[], ec=[], gc=[], mc=[];
+  const mem = {chars:demoFichas(), reqs:{}, est:{}, regras:{}, mestres:[]}; const cc=[], rc=[], ec=[], gc=[], mc=[];
   const emitG = () => gc.forEach(f=>f(clone(mem.regras)));
   const emitC = () => cc.forEach(f=>f(Object.values(mem.chars).map(clone)));
   const emitR = () => rc.forEach(f=>f(clone(mem.reqs)));
