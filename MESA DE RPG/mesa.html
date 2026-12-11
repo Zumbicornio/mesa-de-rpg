@@ -4897,7 +4897,8 @@ function irAndar(d, k){
   d.andar = k; d.mapa = A.mapa; d.salas = A.salas; d.armCorr = A.armCorr; d.perCorr = A.perCorr;
   if (d.id) S.andarDe[d.id] = k;
 }
-function prepar(d){ if (d && d.andares) irAndar(d, d.id && S.andarDe[d.id]!=null ? S.andarDe[d.id] : d.grupoEm ? d.grupoEm.andar : (d.andar||0)); return d; }
+function prepar(d){ if (d && !d.luz) d.luz = {on:true, pj:{}}; /* masmorras antigas, sem configuração de luz: iluminação ligada (o mestre pode desligar) */
+  if (d && d.andares) irAndar(d, d.id && S.andarDe[d.id]!=null ? S.andarDe[d.id] : d.grupoEm ? d.grupoEm.andar : (d.andar||0)); return d; }
 function paraSalvar(d){ const c = clone(d); if (c.andares){ delete c.mapa; delete c.salas; delete c.armCorr; delete c.perCorr; delete c.andar; } return c; }
 const nAndares = d => d.andares ? d.andares.length : 1;
 /* andares mais fundos são mais difíceis: cada andar abaixo do primeiro conta como 1 nível a mais
