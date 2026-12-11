@@ -1286,18 +1286,16 @@ const S = {
 let store = null;
 
 /* ============ ARMAZENAMENTO ============ */
-/* demonstração (artifacts de teste, sem banco): duas fichas prontas do "Jogador (demo)", com atributos rolados (4d6, tira o menor) */
+/* demonstração (artifacts de teste, sem banco): duas fichas prontas do "Jogador (demo)", com atributos fixos (antes do antecedente) */
 function demoFichas(){
-  const rolar = () => { const d = [0,0,0,0].map(()=>1+Math.floor(Math.random()*6)).sort((a,b)=>a-b); return d[1]+d[2]+d[3]; };
-  const base = () => Object.fromEntries(AB.map(a=>[a, rolar()]));
   const fichas = [
-    {nome:'Aldric (teste)', especie:'humano', classe:'guerreiro', antecedente:'soldado', b2:'FOR', b1:'CON', classSkills:['acrobacia','percepcao'], extraSkill:'sobrevivencia',
+    {nome:'Aldric (teste)', especie:'humano', classe:'guerreiro', antecedente:'soldado', b2:'FOR', b1:'CON', classSkills:['acrobacia','percepcao'], extraSkill:'sobrevivencia', manual:{FOR:15, DES:13, CON:14, INT:8, SAB:12, CAR:10},
       estilo:'Defesa', armadura:'malha', escudo:true, arma1:'espada_longa', arma2:'besta_leve', ouro:10},
-    {nome:'Lyra (teste)', especie:'elfo', linhagem:'silvestre', classe:'druida', ordem:'magico', antecedente:'sabio', b2:'SAB', b1:'CON', classSkills:['natureza','medicina'], extraSkill:'percepcao',
+    {nome:'Lyra (teste)', especie:'elfo', linhagem:'silvestre', classe:'druida', ordem:'magico', antecedente:'sabio', b2:'SAB', b1:'CON', classSkills:['natureza','medicina'], extraSkill:'percepcao', manual:{FOR:8, DES:13, CON:14, INT:12, SAB:15, CAR:10},
       armadura:'couro', escudo:true, arma1:'bordao', arma2:'', ouro:10}
   ];
   const out = {};
-  fichas.forEach(f=>{ try { const d = Object.assign(newDraft(), f, {metodo:'manual', manual:base()}); const c = buildCharacter(d, 'demo-jogador'); out[c.id] = c; } catch(e){ console.warn('ficha de teste', f.nome, e.message); } });
+  fichas.forEach(f=>{ try { const d = Object.assign(newDraft(), f, {metodo:'manual'}); const c = buildCharacter(d, 'demo-jogador'); out[c.id] = c; } catch(e){ console.warn('ficha de teste', f.nome, e.message); } });
   return out;
 }
 function makeLocalStore(){
@@ -5613,12 +5611,13 @@ function drawMap(d){
     x.fillStyle = col('--ink'); x.fillText(String(i+1), cx, cy);
     if (S.sel===i){ x.strokeStyle = col('--sel'); x.lineWidth = Math.max(2,c*.2); x.strokeRect(r.x*c+c*.2, r.y*c+c*.2, r.w*c-c*.4, r.h*c-c*.4); }
   });
-  /* onde o grupo está: ficha dourada no canto de baixo da sala (todos veem) */
-  m.rooms.forEach((r,i)=>{ if (!grupoAqui(d,i) || !salaVisivel(d,i)) return;
-    const cx=(r.x+1)*c, cy=(r.y+r.h-1)*c, rr=Math.max(6, c*.62);
-    x.fillStyle = '#e0b555'; x.beginPath(); x.arc(cx, cy, rr, 0, Math.PI*2); x.fill();
-    x.strokeStyle = '#2a1d10'; x.lineWidth = Math.max(1.5, c*.12); x.stroke();
-    x.fillStyle = '#2a1d10'; x.font = `700 ${Math.max(8, rr*1.1)}px ${col('--display')}`; x.textAlign='center'; x.textBaseline='middle'; x.fillText('G', cx, cy+rr*.05); });
+  /* entrada da masmorra: etiqueta dourada no canto de baixo da sala inicial (andar 1, sala 1; todos veem) */
+  if (!(d.andar||0) && m.rooms[0] && salaVisivel(d,0)){ const r = m.rooms[0];
+    const fs = Math.max(8, Math.min(c*.75, 14)); x.font = `700 ${fs}px ${col('--display')}`;
+    const tw = x.measureText('Entrada').width + fs*.9, th = fs*1.5, bx = r.x*c + c*.25, by = (r.y+r.h)*c - c*.25 - th;
+    x.fillStyle = '#e0b555'; x.beginPath(); x.roundRect ? x.roundRect(bx, by, tw, th, th/3) : x.rect(bx, by, tw, th); x.fill();
+    x.strokeStyle = '#2a1d10'; x.lineWidth = Math.max(1, c*.08); x.stroke();
+    x.fillStyle = '#2a1d10'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('Entrada', bx+tw/2, by+th/2+fs*.05); }
   TOK.desenhar(); /* tokens no canvas de cima */
 }
 function mapClick(e, d){
@@ -5696,7 +5695,7 @@ function temaOpts(cur){
 function legenda(d, edit){
   const W_ = palavras(d), arm = (edit && ((d.armCorr||[]).length || d.salas.some(s=>s.armadilha)) ? ' · ▲ = armadilha (só você vê)' : '')
     + (edit && ((d.perCorr||[]).length || d.salas.some(s=>s.perigo)) ? ' · ◆ = perigo (só você vê)' : '')
-    + (d.grupoEm ? ' · G = onde o grupo está' : '') + (edit && d.nevoa===true ? ` · ${W_.s} escurecida = os jogadores ainda não veem` : '');
+    + (edit && d.nevoa===true ? ` · ${W_.s} escurecida = os jogadores ainda não veem` : '');
   return TEMAS[d.params.tema] && TEMAS[d.params.tema].aberto
     ? `1 quadrado = 1,5 m · toque numa ${W_.s} para ver os detalhes${arm}`
     : `1 quadrado = 1,5 m · toque numa ${W_.s} para ver os detalhes${edit?' · S = porta secreta · cadeado = porta trancada · traço = porta emperrada':''}${arm}`;
@@ -5885,7 +5884,7 @@ function roomView(d, i, edit, parte){
   }).filter(Boolean);
   const soEv = parte==='eventos', semEv = parte==='sala';
   const cab = `<div class="panel" style="display:flex;flex-direction:column;gap:10px">
-      <div class="row" style="justify-content:space-between"><button class="btn sm" data-act="sel" data-i="">← Visão geral</button>
+      <div class="row" style="justify-content:space-between"><button class="btn sm" data-act="sel" data-i="">${edit?'← Visão geral':'Fechar'}</button>
         <span class="row"><button class="btn sm" data-act="sel" data-i="${ant}" aria-label="${W_.S} anterior">‹</button><button class="btn sm" data-act="sel" data-i="${prox}" aria-label="Próxima ${W_.s}">›</button></span></div>
       <div class="row">${s.tipo?`<span class="chip t-${h(s.tipo)}">${h(TIPOS[s.tipo]||s.tipo)}</span>`:''}${grupoAqui(d,i)?'<span class="badge gold">O grupo está aqui</span>':''}${d.andares?`<span class="badge">Andar ${d.andar+1}</span>`:''}<span class="muted small num">${fmt(r.w*1.5)} × ${fmt(r.h*1.5)} m</span></div>
       <h2>${i+1}. ${h(s.nome)}</h2>
@@ -6241,8 +6240,8 @@ function andaresHtml(d){
 function ladoMesa(d, edit){
   const W_ = palavras(d), naSala = S.sel!=null && salaVisivel(d, S.sel);
   const abas = edit ? [['sala', naSala ? W_.S+' '+(S.sel+1) : 'Visão geral'], ...(naSala && temEventos(d, S.sel) ? [['eventos', 'Eventos']] : []), ...(d.id ? [['rolagens', 'Rolagens']] : [])]
-    : [['sala', naSala ? W_.S+' '+(S.sel+1) : 'Visão geral'], ['ficha', 'Ficha'], ['ataques', 'Ataques e magias'], ['pericias', 'Talentos e perícias'], ['rolagens', 'Rolagens'], ['notas', 'Anotações']];
-  let am = edit ? S.miniM : S.mini; if (!abas.some(x=>x[0]===am)) am = 'sala';
+    : [...(naSala ? [['sala', W_.S+' '+(S.sel+1)]] : []), ['ficha', 'Ficha'], ['ataques', 'Ataques e magias'], ['pericias', 'Talentos e perícias'], ['rolagens', 'Rolagens'], ['notas', 'Anotações']];
+  let am = edit ? S.miniM : S.mini; if (!abas.some(x=>x[0]===am)) am = abas[0][0];
   const bar = abas.length>1 ? `<div class="mini-abas" role="tablist" aria-label="Painéis ao lado do mapa">${abas.map(([k, l])=>`<button class="btn sm${k===am?' pri':''}" role="tab" aria-selected="${k===am}" data-act="mini-aba" data-k="${k}">${h(l)}</button>`).join('')}</div>` : '';
   let corpo;
   if (am==='sala' || am==='eventos') corpo = naSala ? roomView(d, S.sel, edit, edit && abas.some(x=>x[0]==='eventos') ? am : undefined) : overview(d, edit);
