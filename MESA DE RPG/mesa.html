@@ -5647,7 +5647,7 @@ function mapClick(e, d){
   const i = Math.floor((e.clientX-rc.left)/rc.width*m.w), j = Math.floor((e.clientY-rc.top)/rc.height*m.h);
   if (LUZ && LUZ.clique(d, i, j)) return; /* iluminação: mestre abre/fecha porta ou põe tocha */
   const idx = m.rooms.findIndex(r => i>=r.x && i<r.x+r.w && j>=r.y && j<r.y+r.h);
-  if (idx>=0 && salaVisivel(d,idx)){ S.sel = S.sel===idx ? null : idx; render(); const side=document.querySelector('.side'); if (side && window.innerWidth<=920) side.scrollIntoView({behavior:'smooth', block:'start'}); return; }
+  if (idx>=0 && salaVisivel(d,idx)){ if (!(isMestre() && S.cur)) return; S.sel = S.sel===idx ? null : idx; render(); const side=document.querySelector('.side'); if (side && window.innerWidth<=920) side.scrollIntoView({behavior:'smooth', block:'start'}); return; }
   /* planta compacta com névoa: o mestre toca num corredor para revelar ou esconder dos jogadores */
   if (idx<0 && m.planta && isMestre() && d.nevoa===true && i>=0 && j>=0 && i<m.w && j<m.h){
     const id = corredoresPlanta(m).comp[j*m.w+i]; if (id<0) return;
@@ -5907,7 +5907,7 @@ function roomView(d, i, edit, parte){
   }).filter(Boolean);
   const soEv = parte==='eventos', semEv = parte==='sala';
   const cab = `<div class="panel" style="display:flex;flex-direction:column;gap:10px">
-      <div class="row" style="justify-content:space-between"><button class="btn sm" data-act="sel" data-i="">${edit?'← Visão geral':'Fechar'}</button>
+      <div class="row" style="justify-content:space-between"><button class="btn sm" data-act="sel" data-i="">← Visão geral</button>
         <span class="row"><button class="btn sm" data-act="sel" data-i="${ant}" aria-label="${W_.S} anterior">‹</button><button class="btn sm" data-act="sel" data-i="${prox}" aria-label="Próxima ${W_.s}">›</button></span></div>
       <div class="row">${s.tipo?`<span class="chip t-${h(s.tipo)}">${h(TIPOS[s.tipo]||s.tipo)}</span>`:''}${grupoAqui(d,i)?'<span class="badge gold">O grupo está aqui</span>':''}${d.andares?`<span class="badge">Andar ${d.andar+1}</span>`:''}<span class="muted small num">${fmt(r.w*1.5)} × ${fmt(r.h*1.5)} m</span></div>
       <h2>${i+1}. ${h(s.nome)}</h2>
@@ -6258,12 +6258,12 @@ function andaresHtml(d){
   if (!d.andares) return '';
   return `<div class="andares" role="group" aria-label="Andares"><span class="muted small">Andar</span>${d.andares.map((A,k)=>`<button class="btn sm ${k===d.andar?'on':''}" data-act="andar" data-k="${k}" title="Desafio de nível ${nivelAndar(d.params.nivel,k)}" ${k===d.andar?'aria-current="true"':''}>${k+1}${k===d.andares.length-1?' · chefe':''}</button>`).join('')}</div>`;
 }
-/* coluna ao lado do mapa com mini abas. Jogador: Sala · Ficha · Ataques e magias · Talentos e perícias · Anotações.
+/* coluna ao lado do mapa com mini abas. Jogador (sem painel da sala nem do grupo): Ficha · Ataques e magias · Talentos e perícias · Anotações.
    Mestre: Sala · Eventos, só quando a sala aberta tem encontro, armadilha ou perigo. */
 function ladoMesa(d, edit){
   const W_ = palavras(d), naSala = S.sel!=null && salaVisivel(d, S.sel);
   const abas = edit ? [['sala', naSala ? W_.S+' '+(S.sel+1) : 'Visão geral'], ...(naSala && temEventos(d, S.sel) ? [['eventos', 'Eventos']] : []), ...(d.id ? [['rolagens', 'Rolagens']] : [])]
-    : [...(naSala ? [['sala', W_.S+' '+(S.sel+1)]] : []), ['ficha', 'Ficha'], ['ataques', 'Ataques e magias'], ['pericias', 'Talentos e perícias'], ['rolagens', 'Rolagens'], ['notas', 'Anotações']];
+    : [['ficha', 'Ficha'], ['ataques', 'Ataques e magias'], ['pericias', 'Talentos e perícias'], ['rolagens', 'Rolagens'], ['notas', 'Anotações']];
   let am = edit ? S.miniM : S.mini; if (!abas.some(x=>x[0]===am)) am = abas[0][0];
   const bar = abas.length>1 ? `<div class="mini-abas" role="tablist" aria-label="Painéis ao lado do mapa">${abas.map(([k, l])=>`<button class="btn sm${k===am?' pri':''}" role="tab" aria-selected="${k===am}" data-act="mini-aba" data-k="${k}">${h(l)}</button>`).join('')}</div>` : '';
   let corpo;
@@ -6330,7 +6330,7 @@ const pubVisiveis = () => Object.fromEntries(Object.entries(S.publicas).filter((
 /* masmorra da sessão: a marcada por último (d.sessao = quando o mestre marcou) */
 const ultimaSessao = map => Object.values(map).filter(d=>d && d.sessao).sort((a,b)=>b.sessao-a.sessao)[0] || null;
 const sessaoAtual = () => isMestre() ? ultimaSessao(S.lista) : ultimaSessao(pubVisiveis());
-function abrirPub(id){ S.openPub = id; const d = S.publicas[id]; S.sel = d && d.grupoEm && (d.grupoEm.andar||0)===(d.andar||0) && salaVisivel(d, d.grupoEm.sala) ? d.grupoEm.sala : null; }
+function abrirPub(id){ S.openPub = id; S.sel = null; } /* jogador não abre o painel da sala: o lado do mapa começa na Ficha */
 function entrarSessao(){
   const s = sessaoAtual(); if (!s) return;
   if (!isMestre()){ S.sesVista = s.id+'|'+s.sessao; abrirPub(s.id); return; }
