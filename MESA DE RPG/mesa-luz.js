@@ -15,7 +15,14 @@ const LUZ_PJ = {
   luz:{nome:'Magia Luz (6 m + 6 m)', b:4, f:4}, lanterna:{nome:'Lanterna com capuz (9 m + 9 m)', b:6, f:6}
 };
 const FIXA = {b:4, f:4};                                    /* tocha na parede */
-const OBJ_LUZ = {braseiro:{b:2, f:2}, lareira:{b:3, f:3}};  /* objetos que iluminam sozinhos */
+const OBJ_LUZ = {braseiro:{b:4, f:4}, lareira:{b:3, f:3}};  /* objetos que iluminam sozinhos (braseiro = luz de tocha) */
+/* 10% dos pilares de cada andar têm uma tocha presa (sempre os mesmos, pela semente da masmorra) */
+function tochasPilar(d){
+  const sem = String(d.semente||d.id||''), hs = [...sem].reduce((a,ch)=>(Math.imul(a, 31) + ch.charCodeAt(0))|0, 7);
+  const pil = []; (d.salas||[]).forEach(s=>{ if (s && Array.isArray(s.obj)) s.obj.forEach(o=>{ if (o.t==='pilar') pil.push(o); }); });
+  const hx = o => ((Math.imul(o.x+1, 73856093) ^ Math.imul(o.y+1, 19349663) ^ hs) >>> 0) % 1000003;
+  return pil.sort((a,b)=>hx(a)-hx(b)).slice(0, Math.round(pil.length*.1)).map(o=>({x:o.x, y:o.y}));
+}
 const opacoObj = o => o.t==='pilar' || o.t==='estalagmite' || o.t==='estante' || o.t==='arvore' || (o.t==='rocha' && o.w>=2 && o.h>=2);
 const AMB = {escuro:'Escuro', penumbra:'Penumbra', claro:'Claro (luz do dia)'};
 const L = {prev:false, por:false, cache:null, vistos:null, salvarT:0};
@@ -26,7 +33,7 @@ function ambiente(d){
   const t = X.tema(d) || {}; return t.aberto || t.urbano ? 'claro' : 'escuro';
 }
 const dvQ = cid => Math.floor((+X.dv(cid)||0)/1.5);
-function luzDe(d, cid){ const k = d.luz && d.luz.pj && d.luz.pj[cid]; return LUZ_PJ[k] ? k : (dvQ(cid) > 0 ? 'nada' : 'tocha'); }
+function luzDe(d, cid){ const k = d.luz && d.luz.pj && d.luz.pj[cid]; return LUZ_PJ[k] ? k : 'vela'; } /* padrão: todo personagem tem ao menos uma vela */
 
 /* ---------------- grade: o que bloqueia a visão ---------------- */
 function opacos(d){
@@ -70,7 +77,7 @@ function calcular(d, pjs, quem){
   if (L.cache && L.cache.chave===chave && L.cache.m===m) return L.cache.r;
   const op = opacos(d), base = amb==='claro' ? 2 : amb==='penumbra' ? 1 : 0, lit = new Uint8Array(N), fogo = new Uint8Array(N);
   if (base < 2){
-    const fontes = [...(m.luzes||[]).map(l=>({x:l.x, y:l.y, ...FIXA}))];
+    const fontes = [...(m.luzes||[]), ...tochasPilar(d)].map(l=>({x:l.x, y:l.y, ...FIXA}));
     (d.salas||[]).forEach(s=>{ if (s && Array.isArray(s.obj)) s.obj.forEach(o=>{ const z = OBJ_LUZ[o.t]; if (z) fontes.push({x:o.x, y:o.y, ...z}); }); });
     pjs.forEach(p=>{ const z = LUZ_PJ[luzDe(d, p.cid)]; if (z.b+z.f>0) fontes.push({x:p.x, y:p.y, b:z.b, f:z.f}); });
     fontes.forEach(f=>{
@@ -150,7 +157,7 @@ function pintar(x, c, cssW, cssH, d, toks, drag){
   ox.putImageData(img, 0, 0);
   x.save(); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(off, 0, 0, W, H, 0, 0, cssW, cssH); x.restore();
   /* tochas da parede: chama pequena (jogador só vê as que estão à vista) */
-  (d.mapa.luzes||[]).forEach(l=>{ const n = l.y*W+l.x; if (modo!=='mestre' && !vis[n] && !(vist && vist[n])) return;
+  [...(d.mapa.luzes||[]), ...tochasPilar(d)].forEach(l=>{ const n = l.y*W+l.x; if (modo!=='mestre' && !vis[n] && !(vist && vist[n])) return;
     const cx = (l.x+.5)*c, cy = (l.y+.5)*c, rr = Math.max(4, c*.3);
     x.save(); x.shadowColor = 'rgba(255,170,60,.9)'; x.shadowBlur = c*.6;
     x.fillStyle = '#e0702a'; x.beginPath(); x.moveTo(cx, cy-rr*1.3); x.quadraticCurveTo(cx+rr, cy, cx, cy+rr); x.quadraticCurveTo(cx-rr, cy, cx, cy-rr*1.3); x.fill();
@@ -165,6 +172,27 @@ function filtrar(d, toks){
   return toks.filter(t=>{ if (!t.mon || (t.andar||0)!==andar) return true;
     for (let j=0;j<t.tam;j++) for (let i=0;i<t.tam;i++){ const x = t.x+i, y = t.y+j; if (x<W && y<H && vis[y*W+x]) return true; }
     return false; });
+}
+
+/* ---------------- portas fechadas barram os tokens ----------------
+   passa(d, x0,y0, x1,y1): dá para ir de um quadrado ao outro andando pelo chão sem atravessar porta fechada */
+let walk = null;
+function passa(d, x0, y0, x1, y1){
+  if (!ativa(d)) return true;
+  const m = d.mapa, W = m.w, H = m.h, chave = (m.abertas||[]).join(',');
+  if (!walk || walk.m!==m || walk.chave!==chave || walk.n!==(m.doors||[]).length){
+    const ab = new Set(m.abertas||[]), bloq = new Uint8Array(W*H), comp = new Int32Array(W*H).fill(-1);
+    for (let n=0;n<W*H;n++) if (m.grid[n]==='0') bloq[n] = 1;
+    (m.doors||[]).forEach(p=>{ const n = p.y*W+p.x; if (!ab.has(n)) bloq[n] = 1; });
+    for (let n=0;n<W*H;n++){ if (bloq[n] || comp[n]>=0) continue; comp[n] = n; const f = [n];
+      while (f.length){ const c = f.pop(), x = c%W, y = (c-x)/W;
+        for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const i = x+dx, j = y+dy, k = j*W+i; if (i<0||j<0||i>=W||j>=H||bloq[k]||comp[k]>=0) continue; comp[k] = n; f.push(k); } } }
+    walk = {m, chave, n:(m.doors||[]).length, comp};
+  }
+  if (x0<0||y0<0||x1<0||y1<0||x0>=W||x1>=W||y0>=H||y1>=H) return true;
+  const a = walk.comp[y0*W+x0], b = walk.comp[y1*W+x1];
+  if (a<0) return true; /* token parado em cima de uma porta que fechou: pode sair */
+  return a===b;
 }
 
 /* ---------------- mestre: toques no mapa ---------------- */
@@ -214,7 +242,7 @@ function controles(d, edit){
     ${pjs.length ? `<div class="row" style="gap:6px 12px;flex-wrap:wrap;align-items:center">${pjs.map(t=>{ const dv = +X.dv(t.cid)||0;
       return `<span class="row" style="gap:4px;align-items:center"><span class="small">${h(t.nome)}</span>${sel(t.cid)}${dv?`<span class="muted small">visão no escuro ${String(dv).replace('.',',')} m</span>`:''}</span>`; }).join('')}</div>` : ''}
     <label class="small row" style="gap:6px;align-items:center"><input type="checkbox" data-luz="indiv" ${d.luz.indiv?'checked':''}> Cada jogador vê só pelo próprio personagem (sem marcar: todos veem o que o grupo vê)</label>
-    <span class="muted small">Braseiros e lareiras iluminam sozinhos. Pilares, estantes, árvores e rochas grandes fazem sombra. ${amb==='escuro'?'Na sua visão normal, o mapa fica mais escuro onde a luz não chega.':''}</span>
+    <span class="muted small">Braseiros (luz de tocha), lareiras e 10% dos pilares (com tocha) iluminam sozinhos. Porta fechada barra os tokens. Pilares, estantes, árvores e rochas grandes fazem sombra. ${amb==='escuro'?'Na sua visão normal, o mapa fica mais escuro onde a luz não chega.':''}</span>
     ${d.nevoa===true ? `<span class="small" style="color:var(--gold2)">A névoa por salas está ligada: cada sala ou corredor que o grupo enxergar é revelado sozinho (com esta tela aberta). Você ainda pode revelar à mão.</span>` : ''}
   </div>`;
 }
@@ -222,7 +250,7 @@ function acao(a, el, d){
   if (!d) return;
   if (a==='luz-esquecer'){ esquecer(d); L.cache = null; X.render(); return; }
   if (!X.mestre()) return;
-  if (a==='luz-on'){ d.luz = Object.assign({pj:{}}, d.luz||{}, {on:true}); X.mudou(); return; }
+  if (a==='luz-on'){ d.luz = Object.assign({pj:{}}, d.luz||{}, {on:true}); if (X.mostrarAuto) X.mostrarAuto(d); X.mudou(); return; }
   if (a==='luz-off'){ if (d.luz) d.luz.on = false; L.por = false; L.prev = false; X.mudou(); return; }
   if (a==='luz-prev'){ L.prev = !L.prev; L.por = false; X.render(); return; }
   if (a==='luz-por'){ L.por = !L.por; if (L.por) L.prev = false; X.render(); return; }
@@ -237,7 +265,7 @@ function mudou(el, d){
   X.mudou();
 }
 return {
-  ativa, pintar, filtrar, clique, controles, acao, mudou,
+  ativa, pintar, filtrar, clique, controles, acao, mudou, passa, tochasPilar,
   porTochas: () => L.por && X.mestre(),
   reset: () => { L.prev = false; L.por = false; L.cache = null; },
   ver: (d, toks) => ver(d, toks), fov /* usados nos testes */

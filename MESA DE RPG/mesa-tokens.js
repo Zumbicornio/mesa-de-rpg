@@ -143,6 +143,7 @@ function desenhar(){
   const x = cv.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0); x.clearRect(0,0,cssW,cssH);
   const toks = lista(d), dr = T.drag && T.drag.moveu ? T.drag : null;
   if (X.luz) X.luz.pintar(x, c, cssW, cssH, d, toks, dr); /* iluminação: escuro e luz por baixo dos tokens */
+  if (X.mestre() && d.id && T.mestPronto && !(T.mest[d.id] && T.mest[d.id].auto && T.mest[d.id].auto[d.andar||0])) setTimeout(()=>autoMonstros(X.mapa()));
   /* arrastando: quadrado de destino (verde = pode, vermelho = não) e régua desde a posição de origem */
   if (dr){
     const t = dr.t, nx = dr.nx, ny = dr.ny, ok = dr.ok, ow = dr.obj ? dr.obj.w : t.tam, oh = dr.obj ? dr.obj.h : t.tam;
@@ -211,6 +212,34 @@ function desenhar(){
       x.fillStyle = '#2a1d10'; x.font = `800 ${Math.max(8, br*1.25)}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(pl.n), bx, by+.5); }
     x.restore();
   });
+}
+
+/* ---------------- monstros da masmorra no mapa por padrão ----------------
+   Na primeira vez que o mestre abre um andar de uma masmorra salva, os encontros de todas as salas entram no mapa
+   (menos a sala onde o grupo está e as que já têm tokens). Fica marcado em doc.auto[andar]: o que o mestre tirar não volta.
+   Entram à mostra se a iluminação ou a névoa decidem o que os jogadores veem; senão, escondidos. */
+function autoMonstros(d){
+  if (!d || !d.id || !d.mapa || !X.mestre() || !T.mestPronto || !T.store || T.drag) return;
+  const andar = d.andar||0, d0 = T.mest[d.id];
+  if (d0 && d0.auto && d0.auto[andar]) return;
+  const vis = !!(X.luz && X.luz.ativa(d)) || d.nevoa===true;
+  let n = 0;
+  d.salas.forEach((s, i)=>{
+    if (!s || !s.encontro || !(s.encontro.grupos||[]).length) return;
+    if (d.grupoEm && (d.grupoEm.andar||0)===andar && d.grupoEm.sala===i) return;
+    if (Object.values((T.mest[d.id]||{}).mon||{}).some(t=>t.sala===i && (t.andar||0)===andar)) return;
+    n += porEncontro(d, i, {quieto:true, vis, auto:true}) || 0;
+  });
+  const doc = docMest(d.id); doc.auto = Object.assign({}, doc.auto||{}, {[andar]:true}); gravarMest(d.id, doc);
+  if (n) M.toast(n + (n>1 ? ' monstros postos' : ' monstro posto') + ' no mapa' + (vis ? '' : ', escondidos dos jogadores') + '. Para tirar, use "Tirar do mapa" no encontro da sala.');
+  X.render();
+}
+/* iluminação ligada depois: os monstros postos sozinhos passam a aparecer quando a luz alcança */
+function mostrarAuto(d){
+  if (!d || !d.id || !X.mestre()) return;
+  const doc = docMest(d.id); let m = false;
+  Object.values(doc.mon).forEach(t=>{ if (t.auto && !t.vis){ t.vis = true; m = true; } });
+  if (m) gravarMest(d.id, doc);
 }
 
 /* ---------------- mover ---------------- */
@@ -303,6 +332,9 @@ function arrastar(cx, cy){
   dr.ocupado = cabe(G.d, dr.nx, dr.ny, dr.t.tam) && (dr.nx!==dr.t.x || dr.ny!==dr.t.y) && ocupado(G.d, dr.t, dr.nx, dr.ny);
   dr.obst = !cabe(G.d, dr.nx, dr.ny, dr.t.tam) && cabe(G.d, dr.nx, dr.ny, dr.t.tam, true);
   dr.ok = cabe(G.d, dr.nx, dr.ny, dr.t.tam) && !dr.ocupado;
+  /* iluminação ligada: porta fechada no caminho barra o token */
+  dr.porta = false;
+  if ((dr.ok || dr.ocupado) && X.luz && !X.luz.passa(G.d, dr.t.x, dr.t.y, dr.nx, dr.ny)){ dr.porta = true; dr.ok = false; dr.ocupado = false; }
   desenhar();
 }
 function soltar(id, cancelou){
@@ -319,8 +351,8 @@ function soltar(id, cancelou){
   }
   if (dr.moveu){
     if (dr.ok && (dr.nx!==dr.t.x || dr.ny!==dr.t.y)) mover(G.d, dr.t, dr.nx, dr.ny);
-    else if ((dr.ocupado || dr.obst) && X.mestre()){ T.pend = {tid:dr.t.tid, nx:dr.nx, ny:dr.ny, obj:!!dr.obst}; T.sel = null; X.render(); }
-    else { if (!dr.ok) M.toast(dr.ocupado ? 'Aí não dá: esse espaço já tem outro token.' : dr.obst ? 'Aí não dá: tem um objeto nesse espaço (móvel, pilar, rocha…).' : X.mestre() ? 'Aí não dá: o token precisa ficar no chão.' : 'Aí não dá: o token precisa ficar no chão que vocês já veem.'); desenhar(); }
+    else if ((dr.ocupado || dr.obst || dr.porta) && X.mestre()){ T.pend = {tid:dr.t.tid, nx:dr.nx, ny:dr.ny, obj:!!dr.obst, porta:!!dr.porta}; T.sel = null; X.render(); }
+    else { if (!dr.ok) M.toast(dr.porta ? 'Aí não dá: uma porta fechada está no caminho. Peça ao mestre para abrir.' : dr.ocupado ? 'Aí não dá: esse espaço já tem outro token.' : dr.obst ? 'Aí não dá: tem um objeto nesse espaço (móvel, pilar, rocha…).' : X.mestre() ? 'Aí não dá: o token precisa ficar no chão.' : 'Aí não dá: o token precisa ficar no chão que vocês já veem.'); desenhar(); }
     return;
   }
   /* toque sem arrastar: seleciona (ou tira a seleção) */
@@ -368,7 +400,7 @@ document.addEventListener('keydown', ev=>{
   if (!dir) return;
   const d = X.mapa(), t = lista(d).find(x=>x.tid===T.sel); if (!t || !podeMover(d, t)) return;
   ev.preventDefault(); T.oc = null;
-  const nx = t.x+dir[0], ny = t.y+dir[1]; if (cabe(d, nx, ny, t.tam)) mover(d, t, nx, ny);
+  const nx = t.x+dir[0], ny = t.y+dir[1]; if (cabe(d, nx, ny, t.tam) && (!X.luz || X.luz.passa(d, t.x, t.y, nx, ny))) mover(d, t, nx, ny);
 });
 
 /* ---------------- painel e ações ---------------- */
@@ -381,7 +413,7 @@ function painel(d, edit){
   let sel = '';
   const pt = T.pend && mestre ? toks.find(x=>x.tid===T.pend.tid) : null;
   if (T.pend && !pt) T.pend = null;
-  if (pt) sel = `<div class="tok-sel" role="alert">${T.pend.obj ? '<b>⚠ Esse espaço tem um objeto (móvel, pilar, rocha…).</b> <span class="small muted">Dá para pôr mesmo assim, por exemplo se a criatura subiu na mesa.</span>' : '<b>⚠ Esse espaço já tem outro token.</b> <span class="small muted">Alguns monstros podem dividir o espaço (enxames, criaturas que engolem ou atravessam).</span>'}
+  if (pt) sel = `<div class="tok-sel" role="alert">${T.pend.porta ? '<b>⚠ Uma porta fechada está no caminho.</b> <span class="small muted">Toque na porta no mapa para abrir, ou ponha mesmo assim.</span>' : T.pend.obj ? '<b>⚠ Esse espaço tem um objeto (móvel, pilar, rocha…).</b> <span class="small muted">Dá para pôr mesmo assim, por exemplo se a criatura subiu na mesa.</span>' : '<b>⚠ Esse espaço já tem outro token.</b> <span class="small muted">Alguns monstros podem dividir o espaço (enxames, criaturas que engolem ou atravessam).</span>'}
       <button class="btn sm pri" data-act="tok-pend-ok">Pôr ${h(pt.nome)} mesmo assim</button><button class="btn sm" data-act="tok-pend-x">Cancelar</button></div>`;
   else if (t && t.pj){
     const meu = t.dono && t.dono===M.myId();
@@ -425,7 +457,8 @@ function botaoEnc(d, i){
   const tem = Object.values((T.mest[d.id]||{}).mon||{}).some(t=>t.sala===i && (t.andar||0)===(d.andar||0));
   return tem ? `<button class="btn sm" data-act="tok-enc-tirar" data-i="${i}">Tirar do mapa</button>` : `<button class="btn sm pri" data-act="tok-enc" data-i="${i}">Pôr no mapa</button>`;
 }
-function porEncontro(d, i){
+function porEncontro(d, i, op){
+  op = op || {};
   const s = d.salas[i], enc = s && s.encontro; if (!enc) return;
   const doc = docMest(d.id), andar = d.andar||0, m = d.mapa;
   const ocupado = new Set();
@@ -445,10 +478,11 @@ function porEncontro(d, i){
       if (!p){ falta++; continue; }
       const t = p && dentro(p.x, p.y, tam) && livre(p.x, p.y, tam) ? tam : 1;
       marca(p.x, p.y, t);
-      doc.mon[novoId()] = {nome:g.pt + (total>1 ? ' ' + n : ''), en:g.en||'', n:total>1 ? n : 0, x:p.x, y:p.y, andar, tam:t, vis:false, pv:pv, max:pv, caido:false, sala:i};
+      doc.mon[novoId()] = {nome:g.pt + (total>1 ? ' ' + n : ''), en:g.en||'', n:total>1 ? n : 0, x:p.x, y:p.y, andar, tam:t, vis:!!op.vis, pv:pv, max:pv, caido:false, sala:i, ...(op.auto ? {auto:true} : {})};
     }
   });
   gravarMest(d.id, doc);
+  if (op.quieto) return n - falta;
   M.toast(falta ? `Não coube todo mundo na sala (${falta} ficaram de fora).` : 'Monstros no mapa, escondidos dos jogadores. Toque num token para mostrar.');
 }
 function acao(a, el, d){
@@ -510,11 +544,11 @@ function papel(){
     const n = m||{};
     /* uma gravação minha ainda a caminho vale mais que o snapshot antigo */
     Object.keys(T.mestLocalAt).forEach(id=>{ if (n[id] && (n[id].at||0) >= T.mestLocalAt[id]) delete T.mestLocalAt[id]; else if (T.mest[id]) n[id] = T.mest[id]; });
-    T.mest = n; chegou(); }, ()=>{}) || (()=>{});
+    T.mest = n; T.mestPronto = true; chegou(); }, ()=>{}) || (()=>{});
   if (!pode && T.unsubM){ try { T.unsubM(); } catch {} T.unsubM = null; T.mest = {}; }
 }
 return {
-  start, papel, desenhar, ligar, selecao, controles, botaoEnc, acao, mudou,
+  start, papel, desenhar, ligar, selecao, controles, botaoEnc, acao, mudou, mostrarAuto,
   lista: () => lista(X.mapa()), /* usado nos testes */
   tamMapa: () => { const d = X.mapa(); return d && d.mapa ? {w:d.mapa.w, h:d.mapa.h} : null; }, /* usado nos testes */
   alvo: () => alvo(X.mapa()),

@@ -6688,7 +6688,7 @@ function luzRevelar(d, vis){
 const LUZ = window.MESA_LUZ ? window.MESA_LUZ(M, {
   mapa: () => mapaAtual(), mestre: () => isMestre(), render: () => render(), mudou: () => mudouVisao(),
   tema: d => TEMAS[d.params.tema], dv: id => M.visaoEscuro ? M.visaoEscuro(id) : 0, tokens: () => TOK.lista(),
-  revelar: (d, vis) => luzRevelar(d, vis)
+  revelar: (d, vis) => luzRevelar(d, vis), mostrarAuto: d => TOK.mostrarAuto && TOK.mostrarAuto(d)
 }) : null;
 const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
   mapa: () => mapaAtual(), mestre: () => isMestre(), ocultas: d => celulasOcultas(d), render: () => render(), ativo: () => M.ativo(),
