@@ -4994,11 +4994,12 @@ let store = null;
 /* Salas não reveladas vão vazias; monstros e tesouro só se o mestre mostrou (verEnc/verTes); o tipo da sala só aparece na Entrada; textos de Mistério e Pista ficam só com o mestre;
    sem monstros errantes nem ficha do chefe. */
 function playerCopy(d){
-  const c = paraSalvar(d), fog = c.nevoa===true;
+  const c = paraSalvar(d), fog = c.nevoa===true, luzObj = !!(c.luz && c.luz.on);
   (c.andares||[c]).forEach(a=>{
     a.salas = a.salas.map((s,i)=>{
       const sec = (a.mapa.secretas||[]).some(x=>x.sala===i);
-      if ((fog || sec) && s.revelada!==true) return {tipo:'', nome:'', desc:'', sentido:'', revelada:false};
+      /* sala ainda não revelada: vai vazia. Com a iluminação ligada, os objetos vão junto (o escuro esconde o que o grupo não viu) */
+      if ((fog || sec) && s.revelada!==true) return {tipo:'', nome:'', desc:'', sentido:'', revelada:false, ...(luzObj && !sec && Array.isArray(s.obj) ? {obj:s.obj} : {})};
       if (s.armadilha && s.armadilha.achada) s.armAchada = {nome:s.armadilha.nome, gatilho:s.armadilha.gatilho, desarmada:!!s.armadilha.desarmada};
       delete s.notas; delete s.armadilha; delete s.perigo; delete s.misterio; delete s.pista;
       if (s.tipo==='descida' || s.tipo==='subida') s.escada = s.tipo; /* a escada continua desenhada e com os botões de andar */
