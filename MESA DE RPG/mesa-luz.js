@@ -128,7 +128,6 @@ function olhos(d, toks, drag){
   const andar = d.andar||0;
   const pjs = toks.filter(t=>t.pj && (t.andar||0)===andar).map(t=>{
     const p = {cid:t.cid, x:t.x, y:t.y, dono:t.dono, caido:t.max>0 && t.pv<=0};
-    if (drag && drag.ok && drag.t && drag.t.tid===t.tid){ p.x = drag.nx; p.y = drag.ny; }
     return p; });
   let quem = pjs.filter(p=>!p.caido);
   if (!X.mestre() && d.luz && d.luz.indiv){ const meus = quem.filter(p=>p.dono && p.dono===M.myId()); if (meus.length) quem = meus; }
@@ -137,6 +136,37 @@ function olhos(d, toks, drag){
 function ver(d, toks, drag){
   if (!ativa(d)) return null;
   const o = olhos(d, toks, drag); return calcular(d, o.pjs, o.quem);
+}
+
+/* ---------------- rastro: o que o personagem viu pelo caminho ----------------
+   Enquanto arrasta, a visão fica onde o token estava. Quando a posição muda (soltou, ou chegou a jogada de outro jogador),
+   cada aparelho refaz o caminho mais curto pelo chão (sem atravessar parede nem porta fechada) e junta o que o personagem
+   veria em cada quadrado dele, com a luz que carrega. */
+const ULT = new Map();
+function caminho(d, x0, y0, x1, y1){
+  const m = d.mapa, W = m.w, H = m.h, ab = new Set(m.abertas||[]), portas = new Set((m.doors||[]).map(p=>p.y*W+p.x));
+  const anda = (x, y) => x>=0 && y>=0 && x<W && y<H && m.grid[y*W+x]!=='0' && !(portas.has(y*W+x) && !ab.has(y*W+x));
+  const ini = y0*W+x0, fimN = y1*W+x1, prev = new Int32Array(W*H).fill(-1), f = [ini]; prev[ini] = ini;
+  for (let q=0;q<f.length && prev[fimN]<0;q++){ const c = f[q], x = c%W, y = (c-x)/W;
+    for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){ const i = x+dx, j = y+dy, k = j*W+i;
+      if (!anda(i, j) || prev[k]>=0) continue; if (dx && dy && !(anda(x+dx, y) && anda(x, y+dy))) continue; /* não corta quina */
+      prev[k] = c; f.push(k); } }
+  if (prev[fimN]>=0){ const out = []; for (let c=fimN; c!==ini; c=prev[c]) out.push([c%W, (c-c%W)/W]); out.push([x0, y0]); return out.reverse(); }
+  /* sem caminho pelo chão (o mestre pôs mesmo assim): linha reta */
+  const out = [], n = Math.max(Math.abs(x1-x0), Math.abs(y1-y0)); for (let k=0;k<=n;k++) out.push([Math.round(x0+(x1-x0)*k/n), Math.round(y0+(y1-y0)*k/n)]); return out;
+}
+function rastros(d, r, quem){
+  const m = d.mapa, W = m.w, H = m.h; let out = null, op = null;
+  quem.forEach(p=>{
+    const k = (d.id||'') + '|' + (d.andar||0) + '|' + p.cid, u = ULT.get(k); ULT.set(k, {x:p.x, y:p.y});
+    if (!u || (u.x===p.x && u.y===p.y) || Math.max(Math.abs(u.x-p.x), Math.abs(u.y-p.y)) > 80) return;
+    const cam = caminho(d, u.x, u.y, p.x, p.y), z = LUZ_PJ[luzDe(d, p.cid)], dv = dvQ(p.cid);
+    if (!out) out = new Uint8Array(W*H); if (!op) op = opacos(d);
+    cam.forEach(([cx, cy])=> fov(cx, cy, W, H, op, Math.max(W, H), (x, y, dd)=>{
+      const n = y*W+x, prop = dd <= z.b + .5 ? 2 : dd <= z.b + z.f + .5 ? 1 : 0;
+      if (Math.max(r.base, r.lit[n], prop) > 0 || (dv > 0 && dd <= dv + .5)) out[n] = 1; }));
+  });
+  return out;
 }
 
 /* ---------------- o que o jogador já viu (só neste aparelho) ---------------- */
@@ -163,8 +193,9 @@ function pintar(x, c, cssW, cssH, d, toks, drag){
   const r = ver(d, toks, drag); if (!r) return;
   const {vis, lit, fogo, base, W, H} = r, N = W*H, quente = base===0;
   let vist = null;
-  if (mestre && !drag && X.revelar) X.revelar(d, vis); /* névoa por salas: o que o grupo enxerga vai sendo revelado */
-  if (modo==='jog'){ vist = vistosDe(d, N); let mudou = false; for (let n=0;n<N;n++) if (vis[n] && !vist[n]){ vist[n] = 1; mudou = true; } if (mudou) vistosGuardar(d, vist); }
+  const rs = rastros(d, r, olhos(d, toks).quem); /* posição mudou: o que foi visto pelo caminho */
+  if (mestre && X.revelar){ X.revelar(d, vis); if (rs) X.revelar(d, rs); } /* névoa por salas: o que o grupo enxerga vai sendo revelado */
+  if (modo==='jog'){ vist = vistosDe(d, N); let mudou = false; for (let n=0;n<N;n++) if ((vis[n] || (rs && rs[n])) && !vist[n]){ vist[n] = 1; mudou = true; } if (mudou) vistosGuardar(d, vist); }
   if (!off) off = document.createElement('canvas');
   off.width = W; off.height = H;
   const ox = off.getContext('2d'), img = ox.createImageData(W, H), px = img.data;
@@ -292,6 +323,6 @@ return {
   ativa, pintar, filtrar, clique, controles, acao, mudou, passa, tochasPilar, tochasCorredor,
   porTochas: () => L.por && X.mestre(),
   reset: () => { L.prev = false; L.por = false; L.cache = null; },
-  ver: (d, toks) => ver(d, toks), fov /* usados nos testes */
+  ver: (d, toks) => ver(d, toks), fov, caminho, vistos: d => vistosDe(d, d.mapa.w*d.mapa.h) /* usados nos testes */
 };
 };
