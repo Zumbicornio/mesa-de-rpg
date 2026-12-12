@@ -273,7 +273,7 @@ function assinar(){
   unsubs.push(S.db.collection('capitulos').onSnapshot(snap => {
     const novo = {}; snap.docs.forEach(d => { const x = d.data(); if (x && x.aventura) (novo[x.aventura] ||= {})[x.n] = x.dados; });
     S.caps = novo; render();
-  }, () => {}));
+  }, falhouLeitura('capítulos das aventuras')));
 }
 
 /* ================= geração ================= */

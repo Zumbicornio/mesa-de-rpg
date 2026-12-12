@@ -2490,13 +2490,13 @@ async function salvarImg(en, blob, jogadores){
   } else doc = {url:await lerDataUrl(await recortarImg(blob, null, 500)), jogadores:!!jogadores, autor:M.myId()||'', at:Date.now()};
   S.imgs = {...S.imgs, [slug]:doc};
   await store.saveImagem(slug, doc);
-  if (velho && velho.asset && S.assets && velho.asset!==doc.asset) S.assets.delete(velho.asset).catch(()=>{});
+  if (velho && velho.asset && S.assets && velho.asset!==doc.asset) S.assets.delete(velho.asset).catch(e=>falhou('apagar imagem antiga', e));
 }
 async function removerImg(en){
   const slug = imgSlug(en), velho = S.imgs[slug]; if (!velho) return;
   const novo = {...S.imgs}; delete novo[slug]; S.imgs = novo;
   await store.delImagem(slug);
-  if (velho.asset && S.assets) S.assets.delete(velho.asset).catch(()=>{});
+  if (velho.asset && S.assets) S.assets.delete(velho.asset).catch(e=>falhou('apagar imagem', e));
 }
 async function imgJogadores(en, v){ const slug = imgSlug(en), x = S.imgs[slug]; if (!x) return; const doc = {...x, jogadores:!!v}; S.imgs = {...S.imgs, [slug]:doc}; await store.saveImagem(slug, doc); }
 async function moverImg(de, para){ const a = imgSlug(de), b = imgSlug(para), x = S.imgs[a]; if (!x || a===b) return; S.imgs = {...S.imgs, [b]:x}; await store.saveImagem(b, x); const n = {...S.imgs}; delete n[a]; S.imgs = n; await store.delImagem(a); }
@@ -2952,7 +2952,7 @@ function start(db){
   const err = what => e => { S.notice = 'Não foi possível carregar '+what+' ('+h(e && (e.code||e.message))+').'; render(); };
   store.onMonstros(m=>{ S.monTxt = m; if (!S.popEdit) render(); }, err('os textos dos monstros'));
   S.dbMode = !!db;
-  store.onImagens(m=>{ const n = {}; Object.entries(m||{}).forEach(([k,v])=>{ const {id, ...r} = v||{}; n[k] = r; }); S.imgs = n; if (!S.popEdit) render(); }, ()=>{});
+  store.onImagens(m=>{ const n = {}; Object.entries(m||{}).forEach(([k,v])=>{ const {id, ...r} = v||{}; n[k] = r; }); S.imgs = n; if (!S.popEdit) render(); }, falhouLeitura('imagens dos monstros'));
   if (db && window.claude && typeof window.claude.use==='function') Promise.resolve(window.claude.use('assets')).then(a=>{ S.assets = a || null; render(); }, ()=>{});
   store.onPublicas(m=>{ Object.values(m).forEach(prepar); S.publicas = m; if (S.openPub && !m[S.openPub]) S.openPub = null; render(); }, err('as masmorras visíveis'));
   S.loaded = true; papel(); TOK.start(db);

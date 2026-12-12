@@ -14,7 +14,9 @@ const MAX_HIST = 12;
 
 const S = {tela:'sortear', db:null, docs:{}, carregou:false, aviso:'', erro:'',
   cat:'cidade', camp:'', atual:null, usados:{}, hist:[], aviso2:'',
-  edEv:null, rasc:null, apagarEv:null, apagarCat:false, restaurar:false, salvando:false};
+  edEv:null, rasc:null, apagarEv:null, apagarCat:false, restaurar:false, salvando:false,
+  /* importar de prints: imp = null (fechado) ou {imgs, dica, lendo, erro, rev}; sample/lim = Claude da página */
+  imp:null, sample:null, lim:null, negado:false};
 
 /* ---------- guardado neste navegador: categoria, grupo, eventos já sorteados e histórico ---------- */
 function lerLocal(){ try { const o = JSON.parse(localStorage.getItem(LOCAL) || '{}') || {};
@@ -90,6 +92,153 @@ function mostrar(catId, evId, alvo){
   S.atual = {cat:catId, id:evId, alvo:alvo !== undefined ? alvo : (e.p ? alvoNovo() : null), rol:{}};
   S.hist = [{cat:catId, id:evId, t:e.t, alvo:S.atual.alvo, at:Date.now()}, ...S.hist.filter(x => !(x.cat === catId && x.id === evId))].slice(0, MAX_HIST);
   gravarLocal();
+}
+
+/* ---------- importar eventos de prints ----------
+   O mestre manda prints (de livro, site, rede social...), o Claude lê e devolve os eventos já em português,
+   no formato da aba. O mestre confere, corrige e escolhe quais entram na categoria aberta. Nada é salvo antes disso. */
+const ERROS_IA = {
+  not_granted:'O Claude não foi liberado para esta página. Permita o uso do Claude no menu de permissões da Mesa.',
+  sampling_disabled:'O Claude não está disponível nesta conta.',
+  rate_limited:'Limite de uso do Claude atingido por agora. Espere um pouco e tente de novo.',
+  refused:'O Claude recusou o pedido. Confira os prints e tente de novo.',
+  invalid_json:'A resposta veio num formato que a página não entendeu. Tente de novo.',
+  prompt_too_large:'Material grande demais. Mande menos prints por vez.',
+  images_unavailable:'Esta visualização não consegue enviar imagens ao Claude.',
+  image_rejected:'O Claude não aceitou uma das imagens (formato, tamanho ou quantidade). Use PNG, JPG ou WebP.',
+  session_expired:'Sua sessão expirou. Entre de novo no claude.ai e recarregue a página.',
+  empty_completion:'O Claude não respondeu nada. Tente de novo.'
+};
+const msgIa = e => ERROS_IA[e && e.code] || (e && (e.code === 'cancelled' || e.name === 'AbortError') ? 'Leitura parada.' : 'Falha ao falar com o Claude (' + ((e && (e.code || e.message)) || 'erro') + '). Tente de novo.');
+const podeIa = () => !!S.sample && !S.negado;
+const podeImg = () => podeIa() && !!(S.lim && S.lim.images);
+const maxImgs = () => (S.lim && S.lim.images && S.lim.images.maxCount) || 5;
+const tiposImg = () => (S.lim && S.lim.images && arr(S.lim.images.mediaTypes).length) ? S.lim.images.mediaTypes : ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+async function miniatura(blob){
+  const bmp = await createImageBitmap(blob);
+  const k = Math.min(1, 220 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); if (bmp.close) bmp.close();
+  return c.toDataURL('image/jpeg', .8);
+}
+async function addImgs(files){
+  const I = S.imp; if (!I || I.rev || I.lendo) return;
+  const tipos = tiposImg(), max = maxImgs(), ruins = [];
+  I.erro = '';
+  for (const file of Array.from(files || [])){
+    if (!file || !String(file.type).startsWith('image/')) continue;
+    if (!tipos.includes(file.type)){ ruins.push(file.name || file.type); continue; }
+    if (I.imgs.length >= max){ I.erro = 'Cabem até ' + max + ' prints por leitura. Os outros ficaram de fora: leia estes e depois mande o resto.'; break; }
+    let mini = ''; try { mini = await miniatura(file); } catch { ruins.push(file.name || 'imagem'); continue; }
+    I.imgs.push({id:Math.random().toString(36).slice(2), blob:file, mini, nome:file.name || 'print colado'});
+  }
+  if (ruins.length) I.erro = 'Não consegui usar: ' + ruins.join(', ') + '. Use PNG, JPG ou WebP (fotos HEIC do iPhone: tire um print da tela).';
+  render();
+}
+function promptImport(c, n, dica){
+  const ja = c.eventos.map(e => e.t).slice(0, 120);
+  return `Você vai ler ${n === 1 ? '1 imagem anexada' : n + ' imagens anexadas (na ordem em que o mestre enviou; um evento pode continuar de uma imagem para a outra)'} com eventos aleatórios para uma mesa de D&D 5ª edição (regras de 2024).
+O mestre vai pôr esses eventos na categoria "${c.nome}" da aba Eventos da Mesa de RPG dele.
+
+Para cada evento que aparece nas imagens, devolva:
+- "t": título curto em português do Brasil (até 80 caracteres). Se a imagem não tiver título, crie um que resuma o evento.
+- "x": o que acontece, em português do Brasil, fiel ao original (até 2000 caracteres). Mantenha números, dados e CDs.
+  Escreva dados como 2d6 ou 1d4 (sem espaço), CD como "CD 13" e testes como "teste de Destreza (Acrobacia)".
+  Use os termos do D&D em português: Força, Destreza, Constituição, Inteligência, Sabedoria, Carisma; Acrobacia, Atletismo,
+  Enganação, Furtividade, Intimidação, Intuição, Investigação, Percepção, Persuasão, Prestidigitação, Sobrevivência etc.
+  Distâncias em metros (5 pés = 1,5 m; 10 pés = 3 m; 30 pés = 9 m).
+- "m": lista com os nomes em inglês das criaturas do evento que precisam de ficha de monstro (ex.: "Guard", "Bandit", "Wolf"), como no SRD ou no Monster Manual. Lista vazia se não houver.
+- "p": true se o evento envolve diretamente um dos personagens do grupo (alguém pede ajuda a ele, ele é acusado, é o alvo...). Senão false.
+
+Ignore o que não for evento: legendas, hashtags, nome do perfil, propaganda, numeração solta.
+Não invente eventos que não estão nas imagens.${ja.length ? `
+A categoria já tem estes eventos; se algum dos prints for o mesmo, devolva assim mesmo (o mestre decide): ${ja.join(' · ')}` : ''}${str(dica) ? `
+Observação do mestre: ${str(dica).slice(0, 600)}` : ''}
+
+Responda só com JSON, sem texto antes ou depois: {"eventos":[{"t":"","x":"","m":[],"p":false}]}`;
+}
+function revDe(r, c){
+  const ja = new Set(c.eventos.map(e => norm(e.t)));
+  return arr(r && r.eventos).slice(0, 40).map(e => {
+    e = e || {};
+    const t = str(e.t || e.titulo).slice(0, 80), x = str(e.x || e.texto).slice(0, 2000), achados = [], faltam = [];
+    arr(e.m || e.monstros).map(str).filter(Boolean).forEach(n => { const mo = monDeNome(n); if (mo){ if (!achados.includes(mo.pt)) achados.push(mo.pt); } else if (!faltam.includes(n)) faltam.push(n); });
+    const dup = ja.has(norm(t));
+    return {sel:!!(t && x) && !dup, t, x, m:achados.join(', '), faltam, p:e.p === true, dup};
+  }).filter(e => e.t || e.x);
+}
+async function lerImport(){
+  const I = S.imp, c = catAtual(); if (!I || !c || I.lendo || !podeImg()) return;
+  if (!I.imgs.length){ I.erro = 'Escolha pelo menos um print.'; render(); return; }
+  const ctl = new AbortController();
+  I.erro = ''; I.lendo = {chars:0, ctl}; render();
+  try {
+    const r = await S.sample.json(promptImport(c, I.imgs.length, I.dica), {modelTier:'default', cache:false, signal:ctl.signal, images:I.imgs.map(i => i.blob),
+      onText:({text}) => { if (I.lendo){ I.lendo.chars = text.length; const el = $('#ev-imp-chars'); if (el) el.textContent = text.length + ' caracteres recebidos'; } }});
+    const rev = revDe(r, c);
+    if (rev.length) I.rev = rev; else I.erro = 'Não achei nenhum evento nos prints. Confira se as imagens mostram o texto dos eventos.';
+  } catch (e){
+    I.erro = msgIa(e);
+    if (e && e.code === 'not_granted') S.negado = true;
+    if (!(e && (ERROS_IA[e.code] || e.code === 'cancelled' || e.name === 'AbortError'))) falhou('eventos (ler prints)', e);
+  }
+  I.lendo = null; render();
+}
+async function adicionarImport(){
+  const I = S.imp, c = catAtual(); if (!I || !I.rev || !c || S.salvando) return;
+  const sel = I.rev.filter(e => e.sel);
+  if (!sel.length){ I.erro = 'Marque pelo menos um evento.'; render(); return; }
+  const novos = [], erros = [], base = Date.now().toString(36);
+  sel.forEach((e, k) => {
+    const t = str(e.t), x = str(e.x), m = [], faltam = [];
+    if (!t || !x){ erros.push('um evento marcado está sem título ou sem texto'); return; }
+    str(e.m).split(/[,;]/).map(str).filter(Boolean).forEach(n => { const mo = monDeNome(n); if (mo){ if (!m.includes(mo.en)) m.push(mo.en); } else faltam.push(n); });
+    if (faltam.length) erros.push('em "' + t + '", não achei ' + faltam.join(', ') + ' (use o nome da lista, em português ou inglês, ou apague)');
+    novos.push({id:'e' + base + k, t:t.slice(0, 80), x:x.slice(0, 2000), m, p:!!e.p});
+  });
+  if (erros.length){ I.erro = 'Antes de adicionar: ' + erros.join('; ') + '.'; render(); return; }
+  const nc = copiaCat(c); nc.eventos.push(...novos);
+  S.salvando = true; render();
+  try { await salvarCat(nc); S.imp = null; M.toast(novos.length === 1 ? '1 evento adicionado.' : novos.length + ' eventos adicionados.'); }
+  catch (err){ I.erro = erroSalvar(err); }
+  S.salvando = false; render();
+}
+const contaImport = () => { const n = S.imp && S.imp.rev ? S.imp.rev.filter(e => e.sel).length : 0; return n === 1 ? 'Adicionar 1 evento' : 'Adicionar ' + n + ' eventos'; };
+function painelImport(c){
+  const I = S.imp; if (!I) return '';
+  const aviso = typeof AVISO_APP === 'string' ? AVISO_APP : '';
+  const topo = `<div class="row between"><h3 style="margin:0">Importar eventos de prints</h3><button class="btn sm" data-act="ev-imp-fechar" ${I.lendo || S.salvando ? 'disabled' : ''}>Fechar</button></div>`;
+  const erro = I.erro ? `<p class="small" role="alert" style="margin:0;color:var(--red)">${h(I.erro)}</p>` : '';
+  if (!podeIa()) return `<div class="panel stack ev-imp">${topo}<p class="notice">${S.negado ? ERROS_IA.not_granted : 'A leitura de prints usa o Claude, que não está disponível aqui (no modo demonstração não funciona). Na Mesa de verdade, com o Claude liberado, este quadro lê as imagens.'}</p></div>`;
+  if (!podeImg()) return `<div class="panel stack ev-imp">${topo}<p class="notice">${S.lim ? ERROS_IA.images_unavailable : 'Conferindo se o Claude pode receber imagens…'}</p></div>`;
+  if (I.rev){
+    const n = I.rev.length;
+    return `<div class="panel stack ev-imp">${topo}
+      <p class="small muted" style="margin:0">${n === 1 ? 'Achei 1 evento' : 'Achei ' + n + ' eventos'} nos prints. Confira o texto, corrija o que precisar e desmarque o que não quiser. Eles entram em <b>${h(c.nome)}</b>.</p>
+      <ol class="ev-lista">${I.rev.map((e, i) => `<li class="ev-item aberto"><span class="ev-n num">${i + 1}</span><div class="ev-form">
+        <label class="row small"><input type="checkbox" data-ev-imp="sel" data-i="${i}" ${e.sel ? 'checked' : ''}> <b>Adicionar este evento</b></label>
+        ${e.dup ? `<p class="small" style="margin:0;color:var(--orange)">Já existe um evento com este título na categoria. Ele veio desmarcado.</p>` : ''}
+        <label class="f"><span class="small muted">Título</span><input data-ev-imp="t" data-i="${i}" value="${h(e.t)}" maxlength="80"></label>
+        <label class="f"><span class="small muted">O que acontece</span><textarea data-ev-imp="x" data-i="${i}" rows="5" maxlength="2000">${h(e.x)}</textarea></label>
+        <label class="f"><span class="small muted">Monstros ligados, separados por vírgula</span><input data-ev-imp="m" data-i="${i}" value="${h(e.m)}" list="ev-mon-lista" placeholder="ex.: Guarda, Mastim"></label>
+        ${e.faltam.length ? `<p class="small muted" style="margin:0">O Claude citou ${h(e.faltam.join(', '))}, que não tem ficha na Mesa. Ficou de fora.</p>` : ''}
+        <label class="row small"><input type="checkbox" data-ev-imp="p" data-i="${i}" ${e.p ? 'checked' : ''}> Envolve um personagem do grupo (sorteia quem)</label>
+      </div></li>`).join('')}</ol>
+      ${erro}
+      <div class="row"><button class="btn pri" id="ev-imp-add" data-act="ev-imp-add" ${S.salvando ? 'disabled' : ''}>${S.salvando ? 'Salvando…' : contaImport()}</button>
+        <button class="btn" data-act="ev-imp-voltar" ${S.salvando ? 'disabled' : ''}>Voltar aos prints</button></div></div>`;
+  }
+  const max = maxImgs();
+  const lendo = I.lendo ? `<div class="row" aria-live="polite"><span class="st run">Lendo</span><span class="small muted" id="ev-imp-chars">${I.lendo.chars ? I.lendo.chars + ' caracteres recebidos' : 'o Claude está lendo os prints…'}</span><button class="btn sm" data-act="ev-imp-parar">Parar</button></div>` : '';
+  return `<div class="panel stack ev-imp">${topo}
+    <p class="small muted" style="margin:0">Mande prints com eventos (de um livro, site ou rede social). O Claude lê, traduz para o português e sugere os eventos para <b>${h(c.nome)}</b>. Você confere antes de qualquer coisa ser salva.</p>
+    <label class="hb-drop" id="ev-drop"><input type="file" data-ev-file multiple accept="${h(tiposImg().join(','))}" ${I.lendo ? 'disabled' : ''}>
+      <b>Escolher prints</b><span class="muted small">ou arraste para cá, ou cole com Ctrl+V · até ${max} imagens por leitura</span></label>${aviso}
+    ${I.imgs.length ? `<div class="hb-thumbs">${I.imgs.map((im, i) => `<figure><img src="${im.mini}" alt="Print ${i + 1}: ${h(im.nome)}"><button class="btn sm" data-act="ev-imp-del" data-i="${i}" aria-label="Tirar o print ${i + 1}" ${I.lendo ? 'disabled' : ''}>✕</button><figcaption class="small muted">${i + 1}</figcaption></figure>`).join('')}</div>` : ''}
+    <label class="f"><span class="small muted">Observação para a leitura (opcional)</span><textarea data-ev-dica rows="2" maxlength="600" placeholder="ex.: são eventos de estrada; ignore o último print, é propaganda">${h(I.dica)}</textarea></label>
+    ${erro}${lendo}
+    <div class="row"><button class="btn pri" data-act="ev-imp-ler" ${I.imgs.length && !I.lendo ? '' : 'disabled'}>Ler os eventos</button></div>
+  </div>`;
 }
 
 /* ---------- telas ---------- */
@@ -171,7 +320,9 @@ function telaEditar(){
           ${S.apagarCat || S.restaurar ? `<button class="btn sm" data-act="ev-nao">Cancelar</button>` : ''}</div>
         ${S.restaurar ? `<p class="small" style="margin:0;color:var(--orange)">Os eventos que você mudou, criou ou apagou nesta categoria voltam a ser os da base.</p>` : ''}
       </div>
-      <div class="row between"><h3 style="margin:0">${c.eventos.length} ${c.eventos.length === 1 ? 'evento' : 'eventos'}</h3><button class="btn sm pri" data-act="ev-novo">+ Novo evento</button></div>
+      <div class="row between"><h3 style="margin:0">${c.eventos.length} ${c.eventos.length === 1 ? 'evento' : 'eventos'}</h3>
+        <div class="row"><button class="btn sm" data-act="ev-imp-abrir" ${S.imp ? 'disabled' : ''}>Importar de prints</button><button class="btn sm pri" data-act="ev-novo">+ Novo evento</button></div></div>
+      ${painelImport(c)}
       ${novo ? `<div class="ev-item aberto">${formEvento(c, {t:'', x:'', m:[], p:false})}</div>` : ''}
       <ol class="ev-lista">${c.eventos.map((e, i) => {
         if (S.edEv === e.id) return `<li class="ev-item aberto"><span class="ev-n num">${i + 1}</span>${formEvento(c, e)}</li>`;
@@ -217,8 +368,8 @@ document.addEventListener('click', async e => {
   if (a !== 'ev-apagar') S.apagarEv = null;
   if (a !== 'ev-apagar-cat') S.apagarCat = false;
   if (a !== 'ev-restaurar') S.restaurar = false;
-  if (a === 'ev-tela'){ S.tela = t.dataset.t; S.edEv = null; S.erro = ''; S.rasc = null; render(); window.scrollTo(0, 0); return; }
-  if (a === 'ev-cat'){ S.cat = t.dataset.c; S.edEv = null; S.erro = ''; S.rasc = null; S.aviso2 = ''; gravarLocal(); render(); return; }
+  if (a === 'ev-tela'){ if (S.imp && S.imp.lendo) S.imp.lendo.ctl.abort(); S.imp = null; S.tela = t.dataset.t; S.edEv = null; S.erro = ''; S.rasc = null; render(); window.scrollTo(0, 0); return; }
+  if (a === 'ev-cat'){ if (S.imp && S.imp.lendo) S.imp.lendo.ctl.abort(); S.imp = null; S.cat = t.dataset.c; S.edEv = null; S.erro = ''; S.rasc = null; S.aviso2 = ''; gravarLocal(); render(); return; }
   if (a === 'ev-sortear'){ sortear(); render(); const c = document.querySelector('.ev-cartao'); if (c && c.scrollIntoView) c.scrollIntoView({block:'nearest', behavior:'smooth'}); return; }
   if (a === 'ev-recomecar'){ S.usados[S.cat] = []; S.aviso2 = ''; gravarLocal(); render(); return; }
   if (a === 'ev-limpar'){ S.hist = []; S.atual = null; S.aviso2 = ''; gravarLocal(); render(); return; }
@@ -232,6 +383,13 @@ document.addEventListener('click', async e => {
   if (a === 'ev-cancelar'){ S.edEv = null; S.erro = ''; S.rasc = null; render(); return; }
   if (a === 'ev-nao'){ render(); return; }
   if (a === 'ev-salvar-ev'){ await salvarEvento(); return; }
+  if (a === 'ev-imp-abrir'){ S.imp = {imgs:[], dica:'', lendo:null, erro:'', rev:null}; render(); return; }
+  if (a === 'ev-imp-fechar'){ if (S.imp && S.imp.lendo) return; S.imp = null; render(); return; }
+  if (a === 'ev-imp-del' && S.imp && !S.imp.lendo){ S.imp.imgs.splice(+t.dataset.i, 1); S.imp.erro = ''; render(); return; }
+  if (a === 'ev-imp-ler'){ await lerImport(); return; }
+  if (a === 'ev-imp-parar' && S.imp && S.imp.lendo){ S.imp.lendo.ctl.abort(); return; }
+  if (a === 'ev-imp-voltar' && S.imp){ S.imp.rev = null; S.imp.erro = ''; render(); return; }
+  if (a === 'ev-imp-add'){ await adicionarImport(); return; }
   if (a === 'ev-apagar'){
     if (S.apagarEv !== t.dataset.id){ S.apagarEv = t.dataset.id; render(); return; }
     const c = catAtual(); S.apagarEv = null; if (!c) return;
@@ -268,11 +426,37 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', e => {
   if (!M.abaEv()) return;
   if (e.target.hasAttribute('data-ev-camp')){ S.camp = e.target.value; if (S.atual && S.atual.alvo){ /* o personagem sorteado continua; o próximo sai do grupo novo */ } gravarLocal(); render(); }
+  if (e.target.hasAttribute('data-ev-file')){ const fs = Array.from(e.target.files || []); e.target.value = ''; addImgs(fs); }
 });
+/* o que o mestre digita na revisão fica guardado (a tela é redesenhada a cada mudança do banco) */
+document.addEventListener('input', e => {
+  if (!M.abaEv() || !S.imp) return;
+  const el = e.target;
+  if (el.hasAttribute('data-ev-dica')){ S.imp.dica = el.value; return; }
+  const k = el.dataset && el.dataset.evImp, r = S.imp.rev && S.imp.rev[+(el.dataset && el.dataset.i)];
+  if (!k || !r) return;
+  r[k] = el.type === 'checkbox' ? el.checked : el.value;
+  if (k === 'sel'){ const b = $('#ev-imp-add'); if (b && !S.salvando) b.textContent = contaImport(); }
+});
+document.addEventListener('paste', e => {
+  if (!M.abaEv() || S.tela !== 'editar' || !S.imp || S.imp.rev || !podeImg()) return;
+  const fs = Array.from((e.clipboardData && e.clipboardData.files) || []).filter(f => String(f.type).startsWith('image/'));
+  if (fs.length){ e.preventDefault(); addImgs(fs); }
+});
+document.addEventListener('dragover', e => { if (M.abaEv() && e.target.closest && e.target.closest('#ev-drop')){ e.preventDefault(); e.target.closest('#ev-drop').classList.add('sobre'); } });
+document.addEventListener('dragleave', e => { const d = e.target.closest && e.target.closest('#ev-drop'); if (d) d.classList.remove('sobre'); });
+document.addEventListener('drop', e => { if (!M.abaEv()) return; const d = e.target.closest && e.target.closest('#ev-drop'); if (!d) return; e.preventDefault(); d.classList.remove('sobre'); addImgs(e.dataTransfer && e.dataTransfer.files); });
 
 /* ---------- início ---------- */
 function start(db){
   S.db = db || null; lerLocal();
+  if (window.claude && typeof window.claude.use === 'function'){
+    Promise.resolve(window.claude.use('sample')).then(async x => {
+      S.sample = x || null;
+      if (x && typeof x.limits === 'function'){ try { S.lim = await x.limits(); } catch { S.lim = {}; } } else S.lim = {};
+      if (M.abaEv()) render();
+    }, () => {});
+  }
   if (!db){ const o = lerDemo(); S.docs = Object.fromEntries(Object.entries(o).map(([id, x]) => [id, {...x, id}])); S.carregou = true; return; }
   const tm = setTimeout(() => { if (!S.carregou){ S.carregou = true; S.aviso = 'Ainda não consegui ler os eventos salvos. Por enquanto aparece a lista original.'; render(); } }, 10000);
   db.collection('homebrew').onSnapshot(snap => {
@@ -282,5 +466,7 @@ function start(db){
     if (M.abaEv() && !S.edEv) render();
   }, err => { clearTimeout(tm); S.carregou = true; S.aviso = 'Não consegui ler os eventos salvos (' + ((err && err.code) || 'erro') + '). Aparece a lista original.'; render(); });
 }
-return {view, start};
+/* testes (TESTES/casos): IA simulada, sem o Claude de verdade */
+const teste = {ia(fn, lim){ S.sample = fn ? {json:fn} : null; S.lim = lim || {images:{maxCount:5, mediaTypes:['image/png', 'image/jpeg', 'image/webp', 'image/gif']}}; S.negado = false; }, addImgs, estado:() => S};
+return {view, start, teste};
 };

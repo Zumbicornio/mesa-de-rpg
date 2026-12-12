@@ -529,11 +529,11 @@ function mudou(el, d){
 function chegou(){ if (!T.drag) desenhar(); }
 function start(db){
   T.store = makeStore(db);
-  T.store.onPub(m=>{ T.pub = m||{}; chegou(); }, ()=>{});
+  T.store.onPub(m=>{ T.pub = m||{}; chegou(); }, falhouLeitura('tokens visíveis'));
   T.store.onJog(m=>{ T.jog = m||{};
     /* posição local mais velha que a do banco já não serve */
     Object.keys(T.jogLocal).forEach(k=>{ const meu = (T.jog[M.myId()]||{}).pos; if (meu && meu[k] && (meu[k].at||0) >= T.jogLocal[k].at) delete T.jogLocal[k]; });
-    chegou(); }, ()=>{});
+    chegou(); }, falhouLeitura('tokens dos jogadores'));
   papel();
 }
 function papel(){
@@ -544,7 +544,7 @@ function papel(){
     const n = m||{};
     /* uma gravação minha ainda a caminho vale mais que o snapshot antigo */
     Object.keys(T.mestLocalAt).forEach(id=>{ if (n[id] && (n[id].at||0) >= T.mestLocalAt[id]) delete T.mestLocalAt[id]; else if (T.mest[id]) n[id] = T.mest[id]; });
-    T.mest = n; T.mestPronto = true; chegou(); }, ()=>{}) || (()=>{});
+    T.mest = n; T.mestPronto = true; chegou(); }, falhouLeitura('tokens do mestre')) || (()=>{});
   if (!pode && T.unsubM){ try { T.unsubM(); } catch {} T.unsubM = null; T.mest = {}; }
 }
 return {

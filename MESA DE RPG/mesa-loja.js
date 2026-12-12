@@ -744,7 +744,7 @@ function start(db){
   db.collection('lojasPub').onSnapshot(snap => {
     const novo = {}; snap.docs.forEach(d => { const v = d.data(); if (v) novo[d.id] = v; });
     S.pubs = novo; render();
-  }, () => {});
+  }, falhouLeitura('lojas visíveis'));
   papel();
 }
 const temPub = () => Object.keys(pubsVisiveis()).length > 0;

@@ -54,6 +54,9 @@ return 'ok';`;
     erros.length = 0;
     const res = await rodarNaPagina(fs.readFileSync(path.join(CASOS, f), 'utf8')) || {ERRO:'FALHA · o caso não devolveu resultado'};
     erros.forEach((e, i) => { res['erro na página ' + (i + 1)] = 'FALHA · ' + e; });
+    /* erros que a Mesa registrou em Problemas recentes (falhou): aparecem como INFO para ninguém deixar passar */
+    const probs = await rodarNaPagina("return (JSON.parse(localStorage.getItem('mesa-problemas') || '[]') || []).map(x => x.onde + ': ' + x.msg + (x.n > 1 ? ' (' + x.n + 'x)' : ''));");
+    (Array.isArray(probs) ? probs : []).forEach((p, i) => { res['problema registrado ' + (i + 1)] = 'INFO · ' + p; });
     console.log('\n== ' + f);
     for (const [k, v] of Object.entries(res)){ const s = String(v); if (!s.startsWith('INFO')){ total++; if (!s.startsWith('OK')) falhas++; } console.log('  ' + (s.startsWith('OK') ? '✔' : s.startsWith('INFO') ? '·' : '✘') + ' ' + k + ': ' + s); }
   }

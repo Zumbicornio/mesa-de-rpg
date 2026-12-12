@@ -615,13 +615,13 @@ function papel(){
   S.subM = true;
   const db = S.dbAdm;
   db.collection('eventosArq').onSnapshot(sn => { const m = mapa(sn); for (const [k, v] of Object.entries(S.arq)) if (!m[k]) m[k] = v; else m[k] = {ev:{...obj(v.ev), ...obj(m[k].ev)}};
-    S.arq = m; S.leuArq = true; absorver(); if (M.abaDiario()) render(); }, () => {});
+    S.arq = m; S.leuArq = true; absorver(); if (M.abaDiario()) render(); }, falhouLeitura('diário (arquivo de eventos)'));
   db.collection('eventosMestre').onSnapshot(sn => { const m = mapa(sn); for (const [k, v] of Object.entries(S.sec)) m[k] = {ev:{...obj(v.ev), ...obj(m[k] && m[k].ev)}};
-    S.sec = m; if (M.abaDiario()) render(); }, () => {});
+    S.sec = m; if (M.abaDiario()) render(); }, falhouLeitura('diário (segredos)'));
   db.collection('diariosMestre').onSnapshot(sn => { const m = mapa(sn), d = {}, r = {};
     Object.entries(m).forEach(([k, v]) => { if (k.startsWith('r-')) r[k.slice(2)] = v; else d[k] = v; });
-    S.diariosM = {...S.diariosM, ...d}; S.ret = {...r, ...S.ret}; if (M.abaDiario()) render(); }, () => {});
-  db.collection('eventos').onSnapshot(sn => { S.buf = mapa(sn); S.leuBuf = true; absorver(); if (M.abaDiario()) render(); }, () => {});
+    S.diariosM = {...S.diariosM, ...d}; S.ret = {...r, ...S.ret}; if (M.abaDiario()) render(); }, falhouLeitura('diário (só mestre)'));
+  db.collection('eventos').onSnapshot(sn => { S.buf = mapa(sn); S.leuBuf = true; absorver(); if (M.abaDiario()) render(); }, falhouLeitura('diário (eventos)'));
 }
 function estilo(){
   if (document.getElementById('dr-estilo')) return;
@@ -656,7 +656,7 @@ function start(db){
   S.db.collection('sessoes').onSnapshot(sn => { const m = mapa(sn); S.marcas = arr(m._rolagens && m._rolagens.marcas); delete m._rolagens;
     for (const [k, v] of Object.entries(S.sessoes)) if (!m[k] || (v.fim && !m[k].fim)) m[k] = v;
     S.sessoes = m; S.leuSes = true; absorver(); render(); }, () => { S.leuSes = true; });
-  S.db.collection('diarios').onSnapshot(sn => { S.diarios = {...S.diarios, ...mapa(sn)}; render(); }, () => {});
+  S.db.collection('diarios').onSnapshot(sn => { S.diarios = {...S.diarios, ...mapa(sn)}; render(); }, falhouLeitura('diários'));
   lerRasc();
   if (window.claude && typeof window.claude.use === 'function')
     Promise.resolve(window.claude.use('sample')).then(x => { S.ia = typeof x === 'function' ? x : null; if (M.abaDiario()) render(); }, () => {});

@@ -170,8 +170,13 @@ button.cond-chip{cursor:pointer}button.cond-chip:hover{border-color:var(--red)}.
 .lvl-box{margin-top:8px;padding:10px;border:1px solid var(--line2);border-radius:8px;background:var(--panel2)}
 .rl{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer;text-decoration:underline dotted var(--muted);text-underline-offset:3px}
 .rl:hover,.rl:focus-visible{color:var(--gold2);text-decoration-color:var(--gold);outline:none}
-#pop{position:fixed;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;padding:16px}
-#pop[hidden]{display:none}
+#pop,#prob{position:fixed;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;padding:16px}
+#pop[hidden],#prob[hidden]{display:none}
+#prob{z-index:30}
+.prob-btn{color:var(--muted)}
+.prob-btn.novo{color:var(--red);border-color:var(--red)}
+.prob-lista{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}
+.prob-txt{width:100%;margin-top:10px;font-size:12px}
 .pop-bg{position:absolute;inset:0;background:rgba(8,6,4,.72)}
 .pop-box{position:relative;background:var(--panel);border:1px solid var(--gold);border-radius:var(--r);padding:16px 18px;width:min(520px,100%);max-height:min(80vh,640px);overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.5)}
 .pop-box h3{font-size:18px;color:var(--gold2);margin-top:2px}
@@ -390,15 +395,15 @@ button.cond-chip{cursor:pointer}button.cond-chip:hover{border-color:var(--red)}.
 .hb .hb-ref.aberto .hb-ref-texto{max-width:80ch}
 .hb .hb-check{display:flex;gap:10px;align-items:flex-start;margin-top:12px;cursor:pointer}
 .hb .hb-check input{margin-top:4px;width:18px;height:18px;accent-color:var(--gold)}
-.hb .hb-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;border:2px dashed var(--line2);border-radius:var(--r);padding:22px 14px;cursor:pointer;background:var(--bg)}
-.hb .hb-drop:hover,.hb .hb-drop.sobre,.hb .hb-drop:focus-within{border-color:var(--gold)}
-.hb .hb-drop b{color:var(--gold2)}
-.hb .hb-drop input{position:absolute;width:1px;height:1px;opacity:0}
-.hb .hb-thumbs{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
-.hb .hb-thumbs figure{position:relative;margin:0;width:110px}
-.hb .hb-thumbs img{width:110px;height:110px;object-fit:cover;border-radius:8px;border:1px solid var(--line2);display:block}
-.hb .hb-thumbs .btn{position:absolute;top:4px;right:4px;padding:2px 7px}
-.hb .hb-thumbs figcaption{text-align:center}
+.hb .hb-drop,.ev .hb-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;border:2px dashed var(--line2);border-radius:var(--r);padding:22px 14px;cursor:pointer;background:var(--bg)}
+.hb .hb-drop:hover,.hb .hb-drop.sobre,.hb .hb-drop:focus-within,.ev .hb-drop:hover,.ev .hb-drop.sobre,.ev .hb-drop:focus-within{border-color:var(--gold)}
+.hb .hb-drop b,.ev .hb-drop b{color:var(--gold2)}
+.hb .hb-drop input,.ev .hb-drop input{position:absolute;width:1px;height:1px;opacity:0}
+.hb .hb-thumbs,.ev .hb-thumbs{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.hb .hb-thumbs figure,.ev .hb-thumbs figure{position:relative;margin:0;width:110px}
+.hb .hb-thumbs img,.ev .hb-thumbs img{width:110px;height:110px;object-fit:cover;border-radius:8px;border:1px solid var(--line2);display:block}
+.hb .hb-thumbs .btn,.ev .hb-thumbs .btn{position:absolute;top:4px;right:4px;padding:2px 7px}
+.hb .hb-thumbs figcaption,.ev .hb-thumbs figcaption{text-align:center}
 .hb .hb-atr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 .hb .hb-atr label{display:flex;flex-direction:column;gap:4px;text-align:center;font-size:11px;color:var(--muted)}
 .hb .hb-atr input{text-align:center;background:var(--bg);border:1px solid var(--line2);border-radius:8px;padding:8px 4px;width:100%;font-size:15px;color:var(--text)}
@@ -418,6 +423,105 @@ button.cond-chip{cursor:pointer}button.cond-chip:hover{border-color:var(--red)}.
 <main id="app" class="gut"></main>
 <div id="pop" hidden></div>
 <div id="toast"></div>
+<div id="prob" hidden></div>
+<script>
+/* ===== PROBLEMAS: erros que antes passavam em silêncio =====
+   falhou(onde, erro) guarda o erro (últimos 30, neste navegador, localStorage mesa-problemas) e mostra o botão ⚠ no topo.
+   Cada pessoa vê os erros do próprio navegador e pode copiar a lista para mandar ao mestre (ou ao Claude).
+   Fica antes dos outros scripts para pegar também arquivo que não carregou e erro antes de a Mesa abrir.
+   falhouLeitura(onde) = callback de erro do onSnapshot: "permission-denied" de quem não é mestre é esperado e não conta. */
+(function(){
+  const K = 'mesa-problemas', MAX = 30, DIA = 864e5;
+  let L = [];
+  try { L = JSON.parse(localStorage.getItem(K) || '[]'); if (!Array.isArray(L)) L = []; } catch { L = []; }
+  L = L.filter(x => x && x.at > Date.now() - DIA);
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const txt = e => { if (e == null) return 'erro sem detalhe'; if (typeof e === 'string') return e;
+    const c = e.code ? '[' + e.code + '] ' : ''; return (c + (e.message || String(e))).slice(0, 300); };
+  const gravar = () => { try { localStorage.setItem(K, JSON.stringify(L.slice(0, MAX))); } catch {} };
+  const hora = t => new Date(t).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit'});
+  let aberto = false, ocupado = false, semCopia = false;
+
+  function botao(){
+    if (!L.length) return '';
+    const novos = L.filter(x => !x.visto).length;
+    return `<button class="btn sm prob-btn${novos ? ' novo' : ''}" data-prob="abrir" title="Problemas recentes neste navegador" aria-label="${novos ? novos + ' problema(s) novo(s)' : 'Problemas recentes'}">⚠ ${novos || L.length}</button>`;
+  }
+  function atualizar(){
+    const b = document.getElementById('prob-b'); if (b) b.innerHTML = botao();
+    if (aberto) caixa();
+  }
+  function textoCopia(){
+    return 'Problemas da Mesa de RPG (' + location.pathname.split('/').pop() + ', ' + navigator.userAgent.replace(/^Mozilla\/5\.0 /, '') + ')\n' +
+      L.map(x => `${hora(x.at)} · ${x.onde} · ${x.msg}${x.n > 1 ? ' (' + x.n + ' vezes)' : ''}${x.pilha ? '\n    ' + x.pilha : ''}`).join('\n');
+  }
+  function caixa(){
+    const el = document.getElementById('prob'); if (!el) return;
+    if (!aberto){ el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    el.innerHTML = `<div class="pop-bg" data-prob="fechar"></div><div class="pop-box prob-box" role="dialog" aria-modal="true" aria-labelledby="prob-tit">
+      <h3 id="prob-tit">Problemas recentes</h3>
+      <p class="small muted" style="margin:0 0 10px">Erros que aconteceram nesta página, neste navegador, nas últimas 24 horas. Se algo na Mesa se comportou estranho, copie e mande ao mestre.</p>
+      ${L.length ? `<ol class="prob-lista">${L.map(x => `<li><span class="muted small">${esc(hora(x.at))} · ${esc(x.onde)}${x.n > 1 ? ' · ' + x.n + ' vezes' : ''}</span><br>${esc(x.msg)}</li>`).join('')}</ol>`
+        : '<p class="muted">Nenhum problema guardado.</p>'}
+      ${semCopia && L.length ? `<textarea class="prob-txt" readonly rows="6" aria-label="Lista para copiar">${esc(textoCopia())}</textarea><p class="small muted" style="margin:4px 0 0">Não deu para copiar sozinho: selecione o texto acima e copie.</p>` : ''}
+      <div class="row" style="margin-top:12px"><button class="btn sm pri" data-prob="copiar" ${L.length ? '' : 'disabled'}>Copiar a lista</button>
+        <button class="btn sm" data-prob="limpar" ${L.length ? '' : 'disabled'}>Limpar</button><button class="btn sm" data-prob="fechar">Fechar</button></div></div>`;
+  }
+  /* a Mesa não chegou a abrir: mostra o erro no lugar da tela, para não ficar só "Carregando…" */
+  function quebrou(){
+    if (window.MESA_PRONTA) return;
+    const app = document.getElementById('app'); if (!app || app.dataset.quebrou) return;
+    const ult = L[0]; if (!ult) return;
+    app.dataset.quebrou = '1';
+    app.insertAdjacentHTML('afterbegin', `<div class="notice bad" role="alert"><b>A Mesa não conseguiu abrir direito.</b> Recarregue a página. Se continuar, toque em ⚠ no topo e mande a lista ao mestre.<br><span class="small">${esc(ult.onde)}: ${esc(ult.msg)}</span></div>`);
+  }
+
+  window.falhou = function(onde, e){
+    if (ocupado) return; ocupado = true;
+    try {
+      const msg = txt(e), pilha = e && e.stack ? String(e.stack).split('\n').slice(1, 3).map(s => s.trim()).join(' | ').slice(0, 300) : '';
+      const k = onde + '|' + msg, i = L.findIndex(x => x.onde + '|' + x.msg === k);
+      if (i >= 0){ const x = L.splice(i, 1)[0]; x.n = (x.n || 1) + 1; x.at = Date.now(); x.visto = false; L.unshift(x); }
+      else L.unshift({onde:String(onde), msg, pilha, at:Date.now(), n:1, visto:false});
+      L = L.slice(0, MAX); gravar();
+      try { console.warn('[Mesa] ' + onde + ':', e); } catch {}
+      atualizar();
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', quebrou, {once:true}); else setTimeout(quebrou, 0);
+    } catch {} finally { ocupado = false; }
+  };
+  /* applyChange recusa mudanças inválidas com Error comum (mensagem para a pessoa): isso é esperado. Só conta defeito do código (TypeError etc.) */
+  window.falhouBug = (onde, e) => { if (e && typeof e === 'object' && e.name && e.name !== 'Error') window.falhou(onde, e); };
+  window.falhouLeitura = onde => e => {
+    if (e && e.code === 'permission-denied' && !(typeof window.MESA_EH_MESTRE === 'function' && window.MESA_EH_MESTRE())) return;
+    window.falhou(onde, e);
+  };
+  window.MESA_PROB = {botao, total:() => L.length};
+
+  /* erros soltos: exceção que ninguém pegou, promessa rejeitada sem catch e arquivo .js que não carregou */
+  window.addEventListener('error', ev => {
+    const t = ev.target;
+    if (t && t !== window && t.tagName === 'SCRIPT'){ window.falhou('arquivo', 'não carregou: ' + String(t.src || '').split('/').pop()); return; }
+    if (!ev.error && /^Script error\.?$/.test(ev.message || '')) return; /* erro de outro site, sem detalhe */
+    window.falhou('página', ev.error || ev.message);
+  }, true);
+  window.addEventListener('unhandledrejection', ev => { const r = ev.reason; if (r && (r.name === 'AbortError' || r.code === 'cancelled')) return; window.falhou('promessa', r); });
+
+  document.addEventListener('click', ev => {
+    const b = ev.target.closest && ev.target.closest('[data-prob]'); if (!b) return;
+    const a = b.dataset.prob;
+    if (a === 'abrir'){ aberto = true; L.forEach(x => { x.visto = true; }); gravar(); atualizar(); const f = document.querySelector('.prob-box .btn.pri'); if (f) f.focus(); }
+    else if (a === 'fechar'){ aberto = false; semCopia = false; caixa(); }
+    else if (a === 'limpar'){ L = []; gravar(); aberto = false; atualizar(); caixa(); }
+    else if (a === 'copiar'){
+      const t = textoCopia(), ok = () => { b.textContent = 'Copiado'; setTimeout(() => { b.textContent = 'Copiar a lista'; }, 1500); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, () => { semCopia = true; caixa(); });
+      else { semCopia = true; caixa(); }
+    }
+  });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && aberto){ aberto = false; caixa(); } });
+})();
+</script>
 <script src="dados-srd.js"></script>
 <script src="dados-regras.js"></script>
 <script src="dados-magias.js"></script>
@@ -1943,7 +2047,7 @@ function comExtras(c){
     try { const m=applyChange(n, x.type, x.payload||{});
       m.log=[{at:x.at, text:describe(x.type,x.payload||{},n), by:x.by, approvedBy:x.by, motivo:x.motivo||''}, ...(m.log||[])].slice(0,80);
       m.extrasAplicados={...(n.extrasAplicados||{}), [id]:1}; n=m;
-    } catch {}
+    } catch(e){ falhouBug('mudança sem aprovação ('+x.type+') na ficha '+c.nome, e); }
   }
   return n;
 }
@@ -1952,7 +2056,7 @@ function recalcChars(){
   S.chars=raw.map(comExtras);
   if (!S.isMaster){ S.chars=S.chars.map(efetiva); return; }
   S.chars.forEach((c,i)=>{ if (c===raw[i] || (S.gravandoExtras ||= {})[c.id]) return;
-    S.gravandoExtras[c.id]=1; store.saveCharacter(c).catch(()=>{}).finally(()=>{ delete S.gravandoExtras[c.id]; }); });
+    S.gravandoExtras[c.id]=1; store.saveCharacter(c).catch(e=>falhou('gravar ficha '+c.nome, e)).finally(()=>{ delete S.gravandoExtras[c.id]; }); });
 }
 
 /* ============ AÇÕES ============ */
@@ -1998,7 +2102,7 @@ async function enviarLote(c, type, p, motivo){
   for (const v of velhos) await store.resolveRequest(S.myId, v.id, {status:'substituido', resolvedAt:nowIso()});
   if (velhos.length){
     const base = comExtras((S.charsRaw||[]).find(x=>x.id===c.id) || c);
-    let n = base; P.filter(i=>!velhos.includes(i)).forEach(i=>{ try { n = applyChange(n, i.type, i.payload||{}); } catch {} });
+    let n = base; P.filter(i=>!velhos.includes(i)).forEach(i=>{ try { n = applyChange(n, i.type, i.payload||{}); } catch(e){ falhouBug('pedido pendente ('+i.type+')', e); } });
     try { applyChange(n, type, p); } catch { toast('A mudança voltou ao valor aprovado.'); return; }
   }
   const id = newId(), nv = P.filter(i=>i.type==='nivel').pop();
@@ -2239,7 +2343,7 @@ function abas(){
   const j = [['minha','Minha ficha','ficha'],['grupo','Grupo','grupo'],['magias','Magias','magia'],['masmorra','Masmorra','masmorra']];
   if (MUNDO.temPub()) j.push(['mundo','Mundo','mapa']);
   if (LOJA.temPub()) j.push(['loja','Loja','loja']);
-  try { if (DIARIO.temDiario()) j.push(['diario','Diário','pena']); } catch {}
+  try { if (DIARIO.temDiario()) j.push(['diario','Diário','pena']); } catch(e){ falhou('diário (aba)', e); }
   return j;
 }
 /* telas das fichas (S.tab) que cada aba de cima aceita */
@@ -2325,7 +2429,7 @@ function render(force){
 }
 function renderChrome(){
   normalizarAba();
-  try { DIARIO.sync(); } catch {}
+  try { DIARIO.sync(); } catch(e){ falhou('diário (botão Anotar)', e); }
   $('#sub').textContent = 'D&D 5.5 · ' + (S.mode==='carregando' ? 'carregando…' : S.isMaster ? 'visão do mestre' : 'visão do jogador');
   const b=[];
   const vz = vozLinks();
@@ -2342,6 +2446,7 @@ function renderChrome(){
   } else if (S.mode!=='carregando') b.push('<span class="badge">Jogador</span>');
   if (S.mode==='local') b.push('<span class="badge hide-cel">Demonstração: dados só nesta aba</span>');
   else if (S.mode==='db') b.push(`<span class="badge hide-cel">${S.loaded?'Sincronizado':'Conectando…'}</span>`);
+  b.push(`<span id="prob-b">${window.MESA_PROB ? window.MESA_PROB.botao() : ''}</span>`);
   $('#badges').innerHTML=b.join('');
   const nav=$('#nav'), navX=nav.scrollLeft;
   nav.innerHTML = abas().map(([k,l,ic,c])=>`<button class="${S.aba===k?'on':''}" data-act="aba" data-aba="${k}" ${S.aba===k?'aria-current="page"':''}>${icon(ic)}<span>${l}</span>${c?`<span class="count">${c}</span>`:''}</button>`).join('');
@@ -2788,7 +2893,7 @@ function evMudanca(c, type, p, o){
   if (!c || ['criar','clonar'].includes(type)) return;
   p = p||{}; o = o||{};
   const tipo = type==='item' && p.acao==='add' ? 'item_adicionado' : (type==='item_rem' || (type==='item' && p.acao==='rem')) ? 'item_removido' : type==='nivel' ? 'subida_nivel' : 'mudanca_ficha';
-  let txt = ''; try { txt = describe(type, p, c); } catch {}
+  let txt = ''; try { txt = describe(type, p, c); } catch(e){ falhou('descrever evento ('+type+')', e); }
   const dados = {mudanca:type, payload:clone(p)}; if (dados.payload && dados.payload.retrato) dados.payload.retrato = '(imagem)';
   if (tipo==='item_adicionado' || tipo==='item_removido'){ dados.item = p.nome||''; dados.qtd = +p.qtd||1; }
   if (tipo==='subida_nivel') dados.nivel = (c.nivel||0)+1;
@@ -2806,8 +2911,8 @@ const rolLimpo = x => JSON.parse(JSON.stringify(x));
 function rolStart(db){
   ROL.db = db || null; if (!db) return;
   const toMap = sn => { const m={}; sn.docs.forEach(x=>{ if (x.exists) m[x.id]=clone(x.data()); }); return m; };
-  db.collection('rolagens').onSnapshot(sn=>{ ROL.pub = toMap(sn); ROL.leu = true; render(true); }, ()=>{});
-  db.collection('rolagensOcultas').onSnapshot(sn=>{ ROL.oc = toMap(sn); render(true); }, ()=>{}); /* jogador não tem permissão: fica vazio */
+  db.collection('rolagens').onSnapshot(sn=>{ ROL.pub = toMap(sn); ROL.leu = true; render(true); }, falhouLeitura('rolagens'));
+  db.collection('rolagensOcultas').onSnapshot(sn=>{ ROL.oc = toMap(sn); render(true); }, falhouLeitura('rolagens ocultas')); /* jogador não tem permissão: fica vazio */
 }
 function rolGravar(r){
   if (!ROL.db || !S.myId) return;
@@ -2868,7 +2973,7 @@ function rolLivre(f){
 }
 /* "Limpar histórico": só esconde da tela (marca com escopo e hora); as rolagens e o diário continuam guardados */
 function rolEscondida(r){
-  let M_ = []; try { M_ = DIARIO.marcas(); } catch {}
+  let M_ = []; try { M_ = DIARIO.marcas(); } catch(e){ falhou('diário (marcas de limpeza)', e); }
   return M_.some(m=>(r.at||0)<=m.ate && (m.esc==='tudo' || !m.mid || (r.mid===m.mid && (m.esc==='mas' || r.sessao===m.dia))));
 }
 async function rolEsconder(esc, mid){
@@ -2895,7 +3000,7 @@ const CMB = {db:null, docs:{}};
 const cmbDoc = mid => mid && CMB.docs[mid] && CMB.docs[mid].ativo ? CMB.docs[mid] : null;
 function cmbStart(db){
   CMB.db = db || null; if (!db) return;
-  db.collection('combate').onSnapshot(sn=>{ const m={}; sn.docs.forEach(x=>{ if (x.exists) m[x.id]=clone(x.data()); }); CMB.docs=m; render(true); }, ()=>{});
+  db.collection('combate').onSnapshot(sn=>{ const m={}; sn.docs.forEach(x=>{ if (x.exists) m[x.id]=clone(x.data()); }); CMB.docs=m; render(true); }, falhouLeitura('combate'));
 }
 async function cmbSalvar(mid, doc){
   CMB.docs[mid] = doc; render(true);
@@ -3289,10 +3394,10 @@ function viewRevisao(list){
           const nivel = G.find(x=>x.type==='nivel');
           out += `<div class="lote-pac"><div class="row between" style="gap:8px;flex-wrap:wrap"><b>📦 ${nivel ? 'Subida de nível e o que veio com ela' : 'Pacote da subida de nível'}</b>
             <div class="row" style="gap:6px"><button class="btn sm ok" data-act="lote-aprovar" data-v="pacote" data-owner="${h(o)}" data-pac="${h(pac)}">Aprovar pacote</button>${nivel ? `<button class="btn sm danger" data-act="lote-recusar" data-owner="${h(o)}" data-id="${h(nivel.id)}">Recusar o nível (e o pacote)</button>` : ''}</div></div>
-            ${G.map(x=>{ const r = reqCard(x, cur, {pacote:true}); try { if (cur) cur = applyChange(cur, x.type, x.payload||{}); } catch {} return r; }).join('')}</div>`;
+            ${G.map(x=>{ const r = reqCard(x, cur, {pacote:true}); try { if (cur) cur = applyChange(cur, x.type, x.payload||{}); } catch(e){ falhouBug('prévia do pacote ('+x.type+')', e); } return r; }).join('')}</div>`;
         } else {
           out += reqCard(it, LOTE_FORA.includes(it.type) ? undefined : cur, {lote:true});
-          if (cur && !LOTE_FORA.includes(it.type)) try { cur = applyChange(cur, it.type, it.payload||{}); } catch {}
+          if (cur && !LOTE_FORA.includes(it.type)) try { cur = applyChange(cur, it.type, it.payload||{}); } catch(e){ falhouBug('prévia da revisão ('+it.type+')', e); }
           i++;
         }
       }
@@ -3536,7 +3641,7 @@ function popData(p){
   if (!tipo) tipo = {magia:'Magia', item:'Item', talento:'Talento', traco:'Traço', subclasse:'Característica de subclasse', }[p.ctx] || (String(p.ctx).startsWith('classe') ? 'Característica de classe' : 'Regra');
   /* imagem do item ou da arma do Homebrew */
   const nomeImg = p.ctx==='item' ? (hbAtual(p.n)||p.n) : p.ctx==='arma' && c ? (d=>{ const a=d.ataques.find(x=>x.id===p.w); return a && String(a.base).startsWith('hb:') ? hbArmaAtual(c, a) || a.base.slice(3) : ''; })(derive(c)) : '';
-  let src = ''; if (nomeImg){ try { src = MAS.imgItem(nomeImg); } catch {} }
+  let src = ''; if (nomeImg){ try { src = MAS.imgItem(nomeImg); } catch(e){ falhou('imagem do item', e); } }
   if (src) corpo = `<figure class="pop-img"><img src="${h(src)}" alt="Imagem de ${h(nomeImg)}"></figure>` + corpo;
   return {titulo, tipo, corpo, srd, comp, slug:ruleSlug(comp)};
 }
@@ -3835,7 +3940,7 @@ function visaoEscuro(id){
   const c = (S.chars||[]).find(x=>x.id===id); if (!c) return 0;
   const k = c.especie+'|'+(c.linhagem||'')+'|'+c.nivel, v = VE_CACHE.get(id);
   if (v && v.k===k) return v.m;
-  let m = 0; try { (derive(c).tracos||[]).forEach(t=>{ const x = /vis[aã]o no escuro \((\d+(?:,\d+)?) ?m\)/i.exec(t); if (x) m = Math.max(m, parseFloat(x[1].replace(',','.'))); }); } catch(e){}
+  let m = 0; try { (derive(c).tracos||[]).forEach(t=>{ const x = /vis[aã]o no escuro \((\d+(?:,\d+)?) ?m\)/i.exec(t); if (x) m = Math.max(m, parseFloat(x[1].replace(',','.'))); }); } catch(e){ falhou('visão no escuro', e); }
   VE_CACHE.set(id, {k, m}); return m;
 }
 const MESA_API = {
@@ -3907,14 +4012,14 @@ function subscribe(){
     loadNames(); render();
   }, err=>{ clearTimeout(timer); S.loaded=true; S.notice='Não foi possível carregar as fichas ('+h(err.code)+').'; render(); });
   store.onMestres(v=>{ S.mestres=v.ids||[]; S.donoId=v.dono||null;
-    if (S.mode==='db' && S.isOwner && S.donoId!==S.myId && !S.donoSaving){ S.donoSaving=true; store.saveMestres(S.mestres).catch(()=>{}).finally(()=>{ S.donoSaving=false; }); }
-    applyRole(); }, ()=>{});
+    if (S.mode==='db' && S.isOwner && S.donoId!==S.myId && !S.donoSaving){ S.donoSaving=true; store.saveMestres(S.mestres).catch(e=>falhou('gravar dono', e)).finally(()=>{ S.donoSaving=false; }); }
+    applyRole(); }, falhouLeitura('mestres'));
   resubRoles();
-  store.onRegras(m=>{ S.regras=m||{}; renderPop(); }, ()=>{});
-  store.onAprov(v=>{ S.aprov=v; recalcChars(); render(); }, ()=>{});
-  store.onVoz(v=>{ S.voz=v||{convite:'',canal:''}; if (S.aba==='mestres') render(); else renderChrome(); }, ()=>{});
-  if (S.mode==='db' && S.isOwner) store.onPessoas(ids=>{ S.pessoas=ids; loadNames(); render(); }, ()=>{});
-  if (S.mode==='db' && S.myId && !S.isOwner) store.registrar(S.myId).catch(()=>{});
+  store.onRegras(m=>{ S.regras=m||{}; renderPop(); }, falhouLeitura('regras'));
+  store.onAprov(v=>{ S.aprov=v; recalcChars(); render(); }, falhouLeitura('modo de aprovação'));
+  store.onVoz(v=>{ S.voz=v||{convite:'',canal:''}; if (S.aba==='mestres') render(); else renderChrome(); }, falhouLeitura('voz'));
+  if (S.mode==='db' && S.isOwner) store.onPessoas(ids=>{ S.pessoas=ids; loadNames(); render(); }, falhouLeitura('pessoas'));
+  if (S.mode==='db' && S.myId && !S.isOwner) store.registrar(S.myId).catch(e=>falhou('registrar pessoa', e));
 }
 /* Mestre = dono do app ou alguém que o dono pôs na lista de mestres (config/mestres). */
 let roleUnsubs=[];
@@ -3965,8 +4070,9 @@ async function init(){
   MUNDO.start(S.mode==='db' ? db : null);
   LOJA.start(S.mode==='db' ? db : null);
   DIARIO.start(S.mode==='db' ? db : null);
-  subscribe(); render();
+  subscribe(); render(); window.MESA_PRONTA = true;
 }
+window.MESA_EH_MESTRE = () => !!S.isMaster;
 init();
 </script>
 </body>

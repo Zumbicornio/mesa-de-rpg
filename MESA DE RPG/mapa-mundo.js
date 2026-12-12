@@ -860,7 +860,7 @@ document.addEventListener('click', e => {
     e.preventDefault(); e.stopPropagation();
     const b = S.bib.find(x => x.id === v); if (!b) return;
     S.bib = S.bib.filter(x => x !== b); if (S.peca === 'img:' + v) S.peca = 'cidade';
-    salvarBib().catch(() => {}); M.toast('Imagem tirada da lista (as peças já postas continuam no mapa).'); render(); return;
+    salvarBib().catch(e => falhou('gravar imagens do mapa', e)); M.toast('Imagem tirada da lista (as peças já postas continuam no mapa).'); render(); return;
   }
   switch (a){
     case 'novo': criar(); return;
@@ -1007,7 +1007,7 @@ function start(db){
   db.collection('mundosPub').onSnapshot(snap => {
     const novo = {}; snap.docs.forEach(d => { const v = d.data(); if (v) novo[d.id] = v; });
     S.pubs = novo; render();
-  }, () => {});
+  }, falhouLeitura('mapas visíveis'));
   papel();
 }
 const temPub = () => Object.keys(pubsVisiveis()).length > 0;

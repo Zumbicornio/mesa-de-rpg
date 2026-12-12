@@ -1019,7 +1019,7 @@ document.addEventListener('click', e => {
     if (S.apagar !== id){ S.apagar = id; render(); return; }
     const x = S.lista[id], nome = x ? x.pt || x.nome : '';
     S.apagar = null;
-    excluirDoc(id).then(() => { S.msg = h(nome) + ' saiu do catálogo.'; if (x && (x.tipo === 'monstro' || x.tipo === 'item') && X.img.de(imgK(x))) X.img.remover(imgK(x)).catch(() => {}); render(); }, err => { S.msg = 'Não foi possível excluir (' + h((err && (err.code || err.message)) || 'erro') + ').'; render(); });
+    excluirDoc(id).then(() => { S.msg = h(nome) + ' saiu do catálogo.'; if (x && (x.tipo === 'monstro' || x.tipo === 'item') && X.img.de(imgK(x))) X.img.remover(imgK(x)).catch(e => falhou('apagar imagem do homebrew', e)); render(); }, err => { S.msg = 'Não foi possível excluir (' + h((err && (err.code || err.message)) || 'erro') + ').'; render(); });
     return;
   }
 });
