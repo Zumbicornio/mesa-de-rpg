@@ -173,6 +173,9 @@ button.cond-chip{cursor:pointer}button.cond-chip:hover{border-color:var(--red)}.
 #pop,#prob{position:fixed;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;padding:16px}
 #pop[hidden],#prob[hidden]{display:none}
 #prob{z-index:30}
+.bk-cols{border:1px solid var(--line2);border-radius:var(--r);padding:8px 12px;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 12px}
+.bk-cols>.row,.bk-cols>legend{grid-column:1/-1}
+.bk-alerta .btn{margin-left:6px}
 .prob-btn{color:var(--muted)}
 .prob-btn.novo{color:var(--red);border-color:var(--red)}
 .prob-lista{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}
@@ -535,6 +538,7 @@ button.cond-chip{cursor:pointer}button.cond-chip:hover{border-color:var(--red)}.
 <script src="mapa-mundo.js"></script>
 <script src="mesa-loja.js"></script>
 <script src="mesa-diario.js"></script>
+<script src="mesa-backup.js"></script>
 <script src="mesa-luz.js"></script>
 <script src="mesa-tokens.js"></script>
 <script>
@@ -2402,7 +2406,7 @@ function viewAba(){
     case 'magias': return MAGIAS_ABA.view();
     case 'loja': return LOJA.view();
     case 'diario': return DIARIO.view();
-    case 'mestres': return S.isOwner ? `<div class="stack">${viewMestres()}${viewVoz()}<div class="panel" style="max-width:680px"><h3>Andamento da união</h3>${etapas()}</div></div>` : '';
+    case 'mestres': return S.isOwner ? `<div class="stack">${viewMestres()}${viewVoz()}${BACKUP.view()}<div class="panel" style="max-width:680px"><h3>Andamento da união</h3>${etapas()}</div></div>` : '';
   }
   return '';
 }
@@ -2416,7 +2420,7 @@ function render(force){
   const selStart = focusId && 'selectionStart' in a ? a.selectionStart : null;
   renderChrome();
   let html = S.notice ? `<div class="notice">${S.notice}</div>` : '';
-  if (S.mode!=='carregando') html += cmbAlerta() + semCuraAlerta() + sessaoAlerta();
+  if (S.mode!=='carregando') html += cmbAlerta() + semCuraAlerta() + sessaoAlerta() + (S.isMaster ? BACKUP.alerta() : '');
   html += S.mode==='carregando' ? `<div class="empty">Carregando…</div>` : viewAba();
   const sc = window.scrollY;
   $('#app').innerHTML = html;
@@ -4001,6 +4005,9 @@ const MAGIAS_ABA = window.MESA_MAGIAS_ABA ? window.MESA_MAGIAS_ABA(MESA_API) : {
 const MUNDO = window.MESA_MUNDO ? window.MESA_MUNDO(MESA_API) : {view:()=>'<div class="empty">O mapa do mundo não carregou.</div>', depois(){}, start(){}, papel(){}, temPub:()=>false};
 /* lojas da cidade: módulo no arquivo mesa-loja.js */
 const LOJA = window.MESA_LOJA ? window.MESA_LOJA(MESA_API) : {view:()=>'<div class="empty">As lojas não carregaram.</div>', start(){}, papel(){}, temPub:()=>false};
+/* backup da campanha (quadro na aba Mestres e lembrete do dono): módulo no arquivo mesa-backup.js */
+const BACKUP = window.MESA_BACKUP ? window.MESA_BACKUP({render:()=>render(true), toast:m=>toast(m), myId:()=>S.myId, dono:()=>S.mode==='db' && S.isOwner})
+  : {view:()=>'<div class="panel">O backup não carregou.</div>', alerta:()=>'', start(){}, papel(){}};
 const DIARIO = window.MESA_DIARIO ? window.MESA_DIARIO(MESA_API) : {view:()=>'<div class="empty">O diário não carregou.</div>', start(){}, papel(){}, publicar:()=>'', marcas:()=>[], esconder:async()=>{}};
 
 /* ============ INICIALIZAÇÃO ============ */
@@ -4031,7 +4038,7 @@ function applyRole(){
   const m = pode && S.viewAs==='mestre';
   if (m!==S.isMaster){ S.isMaster=m; MAS.reset(); if (S.mode==='db') resubRoles(); }
   if (S.charsRaw) recalcChars();
-  MAS.papel(); AV.papel(); MUNDO.papel(); LOJA.papel(); DIARIO.papel(); loadNames(); render();
+  MAS.papel(); AV.papel(); MUNDO.papel(); LOJA.papel(); DIARIO.papel(); BACKUP.papel(); loadNames(); render();
 }
 function resubRoles(){
   roleUnsubs.forEach(u=>{ try{ typeof u==='function' && u(); }catch{} }); roleUnsubs=[];
@@ -4070,6 +4077,7 @@ async function init(){
   MUNDO.start(S.mode==='db' ? db : null);
   LOJA.start(S.mode==='db' ? db : null);
   DIARIO.start(S.mode==='db' ? db : null);
+  BACKUP.start(S.mode==='db' ? db : null);
   subscribe(); render(); window.MESA_PRONTA = true;
 }
 window.MESA_EH_MESTRE = () => !!S.isMaster;

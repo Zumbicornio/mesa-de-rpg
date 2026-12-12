@@ -18,6 +18,7 @@ e 09-diario (resumo da sessão com a IA SIMULADA: rascunho, importantes, só mes
 e 10-retomada ("Na última sessão..." e lembranças de NPCs e lugares, IA SIMULADA):
 e 11-abas (passa por todas as abas como mestre e como jogador; mapa da masmorra e base de eventos carregados):
 e 12-problemas-e-prints (botão ⚠ de problemas recentes; importar eventos de prints com a IA SIMULADA).
+e 13-backup (backup da campanha com BANCO FALSO: baixar, lembrete, restaurar só o marcado, backup antes de restaurar, nada apagado, arquivos ruins).
 No fim de cada caso, os erros que a Mesa registrou em Problemas recentes aparecem como INFO ("problema registrado"): o esperado é não aparecer nenhum fora do caso 12.
   01-fichas-e-rolagens.js  rolagem de perícia, histórico e limpar, iniciativa e desempate,
                            arma do Homebrew vira ataque, PV sem aprovação, magia com aprovação
