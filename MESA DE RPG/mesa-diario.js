@@ -24,7 +24,8 @@ const TIPOS = {rolagem:'Rolagem', item_adicionado:'Item adicionado', item_removi
 const ICO = {rolagem:'🎲', item_adicionado:'🎒', item_removido:'🗑️', sala_visitada:'🚪', teste_solicitado:'🎯', iniciativa:'⚔️', mudanca_ficha:'📝', anotacao_mestre:'🖋️', subida_nivel:'⭐'};
 
 const S = {db:null, dbAdm:null, demo:false, sessoes:{}, marcas:[], arq:{}, sec:{}, buf:{}, leuArq:false, leuBuf:false, leuSes:false,
-  subM:false, fila:Promise.resolve(), ver:'', tipo:'', criando:null};
+  subM:false, fila:Promise.resolve(), ver:'', tipo:'', criando:null,
+  diarios:{}, diariosM:{}, rasc:null, ia:null, ultimoPrompt:''};
 
 /* ---------- banco de mentira (demonstração): mesmas regras do banco de verdade ---------- */
 function bancoDemo(admin){
@@ -32,7 +33,7 @@ function bancoDemo(admin){
   const gravar = m => { try { localStorage.setItem(DEMO, JSON.stringify(m)); } catch {} };
   const negado = () => Object.assign(new Error('Sem permissão.'), {code:'permission-denied'});
   const mestre = () => admin || M.isMestre();
-  const podeLer = col => col !== 'eventosMestre' || mestre();
+  const podeLer = col => (col !== 'eventosMestre' && col !== 'diariosMestre') || mestre();
   const podeGravar = (col, id) => mestre() || (col === 'eventos' && id === M.myId());
   const ouvintes = bancoDemo.ouvintes || (bancoDemo.ouvintes = []);
   const avisar = col => ouvintes.filter(o => o.col === col).forEach(o => o.emitir());
@@ -276,9 +277,181 @@ function linha(e){
   return `<div class="dr-ev${e.segredo ? ' seg' : ''}"><span class="dr-h muted small">${horaBr(e.at)}</span><span class="dr-i" aria-hidden="true">${ICO[e.tipo] || '•'}</span>
     <span class="dr-t">${e.segredo ? '🔒 ' : ''}${h(e.texto || TIPOS[e.tipo])}<span class="muted small"> · ${h(TIPOS[e.tipo] || e.tipo)}${quem ? ' · ' + h(quem) : ''}${e.autor && e.autor.aprovadoPor ? ' · aprovado pelo mestre' : ''}</span></span></div>`;
 }
+/* ---------- diário da sessão (Fase 3) ----------
+   Ao encerrar a sessão, os eventos dela vão para a IA, que devolve um resumo narrativo e fatos marcantes.
+   O resultado é um RASCUNHO (só nesta tela e no localStorage do mestre): nada vai ao banco antes de "Salvar diário".
+   Salvo: diarios/<sessão> {sid, nome, inicio, fim, resumo, fatos públicos, salvoEm, ia} (todos leem)
+          diariosMestre/<sessão> {sid, fatos só mestre, salvoEm} (só mestres).
+   Fato: {id, texto, tipo, personagens:[{id,nome}], npcs:[nomes], soMestre, origem ia|importante|mestre, nota?, fontes?}.
+   O resumo pede só os eventos públicos; fato que vem de evento secreto ou de anotação já nasce "só mestre".
+   Anotação importante sempre vira fato, mesmo se a IA não a devolver. fatos() deixa a ligação pronta para os ganchos. */
+const TIPOS_F = {npc:'NPC', promessa:'Promessa', traicao:'Traição', item:'Item importante', local:'Local', pergunta:'Pergunta em aberto', outro:'Outro'};
+const RASC = 'mesa-diario-rascunho';
+const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+function pjsDe(x){
+  const fichas = M.fichas() || [];
+  return (Array.isArray(x) ? x : String(x || '').split(/[,;\n]/)).map(y => typeof y === 'object' && y ? y.nome : String(y).trim()).filter(Boolean).slice(0, 12)
+    .map(n => { const c = fichas.find(f => norm(f.nome) === norm(n)) || fichas.find(f => norm(f.nome).split(' ')[0] === norm(n).split(' ')[0]); return c ? {id:c.id, nome:c.nome} : {id:'', nome:String(n).slice(0, 60)}; });
+}
+const txtNomes = l => arr(l).map(p => typeof p === 'object' && p ? p.nome : p).filter(Boolean).join(', ');
+function linhaPrompt(e, cod){
+  const d = obj(e.dados), quem = e.autor && e.autor.papel === 'mestre' ? 'mestre' : e.charNome || 'jogador';
+  let t = e.texto || TIPOS[e.tipo];
+  if (e.tipo === 'anotacao_mestre'){ const env = [...arr(d.personagens).map(p => p.nome), ...arr(d.npcs)]; t = 'Anotação do mestre' + (d.importante ? ' (IMPORTANTE)' : '') + ': ' + e.texto + (env.length ? ' [envolvidos: ' + env.join(', ') + ']' : ''); }
+  return `${cod} [${e.segredo ? 'só mestre' : 'público'}] ${horaBr(e.at)} · ${TIPOS[e.tipo] || e.tipo} · ${String(t).slice(0, 300)}${e.tipo === 'rolagem' ? '' : ' (' + quem + ')'}`;
+}
+function montarPrompt(sid, evs){
+  const s = S.sessoes[sid] || {}, codigos = {};
+  const L = evs.slice(0, 400).map((e, i) => { const c = 'E' + (i + 1); codigos[c] = e; return linhaPrompt(e, c); });
+  const pjs = [...new Set(evs.map(e => e.charNome).filter(Boolean))];
+  const prompt = `Você é o cronista de uma campanha de D&D 5.5 jogada em português. Abaixo estão os eventos registrados numa sessão de jogo, em ordem.
+Cada linha começa com um código (E1, E2...) e diz se o evento é [público] (os jogadores viram) ou [só mestre] (segredo do mestre).
+
+Tarefa:
+1. "resumo": um resumo narrativo curto (1 a 3 parágrafos, até 180 palavras), em tom de crônica, em português do Brasil, usando SÓ os eventos [público]. Nunca revele nada que esteja só em eventos [só mestre]. Não invente o que não está nos eventos; rolagens só contam quando mudaram algo.
+2. "fatos": de 0 a 12 fatos marcantes que valem para as próximas sessões: NPCs encontrados, promessas, traições, itens importantes, locais descobertos, perguntas em aberto. Para cada fato: "texto" (uma frase), "tipo" (npc, promessa, traicao, item, local, pergunta ou outro), "personagens" (nomes dos personagens dos jogadores ligados ao fato), "npcs" (nomes de NPCs ou lugares ligados), "fontes" (códigos dos eventos de onde o fato saiu, ex.: ["E3"]). Os fatos podem usar eventos [só mestre]. Toda anotação marcada IMPORTANTE deve virar um fato.
+
+Responda SÓ com JSON, sem texto antes ou depois, neste formato:
+{"resumo":"...","fatos":[{"texto":"...","tipo":"npc","personagens":["..."],"npcs":["..."],"fontes":["E1"]}]}
+
+Sessão: ${s.nome || ''} (${s.inicio ? dataBr(s.inicio) : ''})
+Personagens que aparecem: ${pjs.join(', ') || 'nenhum'}
+Eventos:
+${L.join('\n')}`;
+  return {prompt, codigos};
+}
+/* lê a resposta da IA sem confiar no formato */
+function lerResposta(texto, codigos){
+  const out = {resumo:'', fatos:[], erro:''};
+  let j = null; const t = String(texto || '').replace(/```(json)?/gi, '');
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a >= 0 && b > a){ try { j = JSON.parse(t.slice(a, b + 1)); } catch {} }
+  if (!j || typeof j !== 'object'){ out.erro = 'A resposta da IA veio num formato inesperado. Escreva o diário à mão; os eventos continuam guardados.'; return out; }
+  if (typeof j.resumo === 'string') out.resumo = j.resumo.trim().slice(0, 4000);
+  const F = Array.isArray(j.fatos) ? j.fatos : [];
+  F.slice(0, 20).forEach(f => {
+    if (!f || typeof f !== 'object' || typeof f.texto !== 'string' || !f.texto.trim()) return;
+    const fontes = arr(f.fontes).map(c => codigos[String(c).trim().toUpperCase()]).filter(Boolean);
+    const nota = fontes.find(e => e.tipo === 'anotacao_mestre');
+    out.fatos.push({id:novoId('f'), texto:f.texto.trim().slice(0, 400), tipo:TIPOS_F[f.tipo] ? f.tipo : 'outro', personagensTxt:txtNomes(arr(f.personagens).map(String)),
+      npcsTxt:npcsDe(arr(f.npcs).map(String)).join(', '), soMestre:fontes.some(e => e.segredo), origem:'ia', fontes:fontes.map(e => e.id), ...(nota ? {nota:nota.id} : {})});
+  });
+  if (!out.resumo && !out.fatos.length) out.erro = 'A resposta da IA veio sem resumo nem fatos. Escreva o diário à mão; os eventos continuam guardados.';
+  else if (!out.resumo) out.erro = 'A IA não mandou o resumo: escreva-o antes de salvar.';
+  else if (j.fatos != null && !Array.isArray(j.fatos)) out.erro = 'Os fatos vieram num formato inesperado: confira a lista.';
+  return out;
+}
+const fatoDaNota = n => { const d = obj(n.dados);
+  return {id:novoId('f'), texto:n.texto, tipo:'outro', personagensTxt:txtNomes(d.personagens), npcsTxt:arr(d.npcs).join(', '), soMestre:true, origem:'importante', nota:n.id, fontes:[n.id]}; };
+const paraEditar = f => ({...f, personagensTxt:f.personagensTxt ?? txtNomes(f.personagens), npcsTxt:f.npcsTxt ?? arr(f.npcs).join(', ')});
+function guardarRasc(){ try { if (S.rasc && !S.rasc.gerando) localStorage.setItem(RASC, JSON.stringify(S.rasc)); else if (!S.rasc) localStorage.removeItem(RASC); } catch {} }
+function lerRasc(){ try { const r = JSON.parse(localStorage.getItem(RASC) || 'null'); if (r && r.sid && Array.isArray(r.fatos)) S.rasc = {...r, gerando:false}; } catch {} }
+
+async function gerarRascunho(sid){
+  if (!M.isMestre() || !sid) return null;
+  const evs = eventosDe(sid);
+  const imp = evs.filter(e => e.tipo === 'anotacao_mestre' && obj(e.dados).importante);
+  S.rasc = {sid, resumo:'', fatos:[], erro:'', gerando:true, ia:false}; render();
+  let res = null, erro = '';
+  if (!evs.length) erro = 'Nenhum evento nesta sessão: escreva o diário à mão.';
+  else if (!S.ia) erro = 'A IA não está disponível aqui. Escreva o diário à mão; os eventos continuam guardados.';
+  else {
+    try { const {prompt, codigos} = montarPrompt(sid, evs); S.ultimoPrompt = prompt;
+      const r = await S.ia(prompt, {modelTier:'default', cache:false});
+      res = lerResposta(r && r.text, codigos); erro = res.erro;
+      if (r && r.truncated && !erro) erro = 'A resposta da IA veio cortada: confira o texto antes de salvar.'; }
+    catch (err){ res = null; erro = 'A IA não respondeu (' + ((err && (err.code || err.message)) || 'erro') + '). Escreva o diário à mão; os eventos continuam guardados.'; }
+  }
+  const fatos = res ? res.fatos : [];
+  imp.forEach(n => { const f = fatos.find(x => x.nota === n.id); if (f) f.soMestre = true; else fatos.push(fatoDaNota(n)); });
+  if (!S.rasc || S.rasc.sid !== sid) return null; /* o mestre descartou enquanto a IA pensava */
+  S.rasc = {sid, resumo:res ? res.resumo : '', fatos, erro, gerando:false, ia:!!(res && res.resumo)};
+  guardarRasc(); render(); return S.rasc;
+}
+function editarDiario(sid){
+  const p = S.diarios[sid], m = S.diariosM[sid]; if (!p && !m) return;
+  S.rasc = {sid, resumo:(p && p.resumo) || '', fatos:[...arr(p && p.fatos), ...arr(m && m.fatos)].map(paraEditar), erro:'', gerando:false, ia:!!(p && p.ia), editando:true};
+  guardarRasc(); render();
+}
+async function salvarDiario(){
+  const R = S.rasc;
+  if (!M.isMestre()) return {ok:false, erro:'Só o mestre salva o diário.'};
+  if (!R || R.gerando) return {ok:false, erro:'Não há rascunho para salvar.'};
+  const resumo = String(R.resumo || '').trim();
+  if (!resumo) return {ok:false, erro:'Escreva o resumo da sessão antes de salvar.'};
+  const fatos = arr(R.fatos).map(f => ({id:f.id || novoId('f'), texto:String(f.texto || '').trim().slice(0, 400), tipo:TIPOS_F[f.tipo] ? f.tipo : 'outro',
+    personagens:pjsDe(f.personagensTxt), npcs:npcsDe(f.npcsTxt), soMestre:!!f.soMestre, origem:f.origem || 'mestre', ...(f.nota ? {nota:f.nota} : {}), fontes:arr(f.fontes)})).filter(f => f.texto);
+  const s = S.sessoes[R.sid] || {}, agora = Date.now();
+  const pub = {sid:R.sid, nome:s.nome || '', inicio:s.inicio || 0, fim:s.fim || 0, resumo, salvoEm:agora, ia:!!R.ia,
+    fatos:fatos.filter(f => !f.soMestre).map(({nota, fontes, ...f}) => f)};
+  const sec = {sid:R.sid, salvoEm:agora, fatos:fatos.filter(f => f.soMestre)};
+  const db = S.dbAdm || S.db;
+  await db.doc('diarios/' + R.sid).set(limpo(pub));
+  await db.doc('diariosMestre/' + R.sid).set(limpo(sec));
+  S.diarios[R.sid] = pub; S.diariosM[R.sid] = sec; S.rasc = null; guardarRasc(); S.ver = pub.sid;
+  render(); return {ok:true};
+}
+/* fatos salvos (ligação para o futuro sistema de ganchos): o jogador recebe só os públicos */
+function fatos(){
+  const out = [];
+  Object.values(S.diarios).forEach(d => arr(d && d.fatos).forEach(f => out.push({...f, sid:d.sid})));
+  if (M.isMestre()) Object.values(S.diariosM).forEach(d => arr(d && d.fatos).forEach(f => out.push({...f, sid:d.sid})));
+  return out;
+}
+const diariosLista = () => Object.values(S.diarios).filter(d => d && d.sid).sort((a, b) => (b.inicio || 0) - (a.inicio || 0));
+const temDiario = () => diariosLista().length > 0;
+async function lerDiario(sid){
+  const out = {publico:null, mestre:null, erro:''};
+  const a = await S.db.doc('diarios/' + sid).get(); out.publico = a.exists ? a.data() : null;
+  try { const b = await S.db.doc('diariosMestre/' + sid).get(); out.mestre = b.exists ? b.data() : null; } catch (err){ out.erro = (err && err.code) || 'erro'; }
+  return out;
+}
+
+/* ---------- tela ---------- */
+const paragrafos = t => String(t || '').split(/\n{2,}|\r?\n/).map(p => p.trim()).filter(Boolean).map(p => `<p>${h(p)}</p>`).join('');
+function fatoLinha(f){
+  const env = [txtNomes(f.personagens), arr(f.npcs).join(', ')].filter(Boolean).join(' · ');
+  return `<li class="dr-fato-l">${f.soMestre ? '🔒 ' : ''}<span class="badge">${h(TIPOS_F[f.tipo] || 'Outro')}</span> ${h(f.texto)}${env ? `<span class="muted small"> · ${h(env)}</span>` : ''}</li>`;
+}
+function diarioHtml(d, m, mestre){
+  const F = [...arr(d && d.fatos), ...(mestre ? arr(m && m.fatos) : [])];
+  return `<div class="dr-diario"><div class="prose">${paragrafos(d && d.resumo)}</div>
+    ${F.length ? `<h4 style="margin:10px 0 4px">Fatos marcantes</h4><ul class="dr-fatos">${F.map(fatoLinha).join('')}</ul>` : ''}</div>`;
+}
+function rascHtml(){
+  const R = S.rasc, s = S.sessoes[R.sid] || {};
+  if (R.gerando) return `<div class="panel dr-rasc"><h3>Diário · ${h(s.nome || '')}</h3><div class="row" style="gap:8px"><span class="dr-girando" aria-hidden="true">⏳</span><span>A IA está escrevendo o resumo da sessão…</span></div>
+    <div class="row" style="margin-top:8px"><button class="btn sm" data-act="dr-descartar">Cancelar</button></div></div>`;
+  const opcoes = v => Object.entries(TIPOS_F).map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${t}</option>`).join('');
+  const fatosH = R.fatos.map((f, i) => `<div class="dr-fato">
+      <div class="row" style="justify-content:space-between;gap:6px"><span class="small muted">${f.origem === 'importante' ? '⭐ da anotação importante' : f.origem === 'ia' ? 'sugerido pela IA' : 'escrito pelo mestre'}</span>
+        <span class="row" style="gap:6px"><label class="small row" style="gap:4px"><input type="checkbox" data-drr="soMestre" data-i="${i}"${f.soMestre ? ' checked' : ''}> 🔒 Só mestre</label><button class="btn sm" data-act="dr-fato-tirar" data-i="${i}" aria-label="Tirar este fato">✕</button></span></div>
+      <textarea id="dr-f-${i}" data-drr="texto" data-i="${i}" rows="2" aria-label="Fato ${i + 1}">${h(f.texto)}</textarea>
+      <div class="dr-fato-c"><select class="btn sm" data-drr="tipo" data-i="${i}" aria-label="Tipo do fato">${opcoes(f.tipo)}</select>
+        <input id="dr-fp-${i}" data-drr="personagensTxt" data-i="${i}" value="${h(f.personagensTxt || '')}" placeholder="Personagens" aria-label="Personagens do fato">
+        <input id="dr-fn-${i}" data-drr="npcsTxt" data-i="${i}" value="${h(f.npcsTxt || '')}" placeholder="NPCs e lugares" aria-label="NPCs e lugares do fato"></div></div>`).join('');
+  return `<div class="panel dr-rasc"><h3>Diário · ${h(s.nome || '')} <span class="badge">rascunho</span></h3>
+    ${R.erro ? `<div class="notice" role="alert">${h(R.erro)}</div>` : `<p class="small muted" style="margin-top:0">${R.ia ? 'Rascunho escrito pela IA a partir dos eventos.' : ''} Revise, edite e salve. Nada vai para os jogadores antes de você salvar.</p>`}
+    <label for="dr-resumo" class="small muted">Resumo da sessão (os jogadores leem)</label>
+    <textarea id="dr-resumo" data-drr="resumo" rows="7" style="width:100%;margin-top:4px">${h(R.resumo)}</textarea>
+    <h4 style="margin:12px 0 6px">Fatos marcantes</h4>
+    <p class="small muted" style="margin-top:0">🔒 Só mestre: o fato fica fora do diário dos jogadores. Os que vêm de anotações ou segredos já começam marcados.</p>
+    <div class="dr-fatos-ed">${fatosH || '<div class="small muted">Nenhum fato.</div>'}</div>
+    <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" data-act="dr-fato-add">+ Adicionar fato</button></div>
+    <div id="dr-rasc-erro" class="small" style="color:var(--red);min-height:1.2em;margin-top:8px" role="alert"></div>
+    <div class="row" style="gap:6px;justify-content:flex-end;flex-wrap:wrap">
+      <button class="btn" data-act="dr-descartar">${R.editando ? 'Cancelar' : 'Descartar rascunho'}</button>
+      ${S.ia ? `<button class="btn" data-act="dr-gerar" data-sid="${h(R.sid)}">Gerar de novo com a IA</button>` : ''}
+      <button class="btn pri" data-act="dr-salvar">Salvar diário</button></div></div>`;
+}
+function viewJogador(){
+  const L = diariosLista();
+  if (!L.length) return '<div class="empty">Ainda não há diário da campanha.</div>';
+  return `<div class="stack dr" style="max-width:860px">${L.map(d => `<div class="panel"><h3>${h(d.nome || 'Sessão')}${d.inicio ? ` <span class="muted small">· ${dataBr(d.inicio)}</span>` : ''}</h3>${diarioHtml(d, null, false)}</div>`).join('')}</div>`;
+}
 function view(){
-  if (!M.isMestre()) return '<div class="empty">O diário é do mestre.</div>';
   if (!S.db) return '<div class="empty">O diário ainda está carregando.</div>';
+  if (!M.isMestre()) return viewJogador();
   const a = sessaoAtiva(), L = sessoesLista();
   const ver = S.ver && S.sessoes[S.ver] ? S.ver : (a || L[0] || {}).id || '';
   const evs = ver ? eventosDe(ver) : [], tipos = [...new Set(evs.map(e => e.tipo))];
@@ -288,24 +461,50 @@ function view(){
         <span class="row" style="gap:6px"><button class="btn sm" data-dra="abrir">🖋️ Anotar</button><button class="btn sm" data-act="dr-encerrar">Encerrar sessão</button></span></div>`
     : `<div class="row" style="justify-content:space-between;gap:8px"><span class="muted">Nenhuma sessão aberta. Se algo acontecer na mesa (uma rolagem, um item), uma sessão se abre sozinha.</span>
         <span class="row" style="gap:6px"><input id="dr-nome" maxlength="80" placeholder="Nome (opcional)" style="width:170px" aria-label="Nome da sessão"><button class="btn sm pri" data-act="dr-iniciar">Iniciar sessão</button><button class="btn sm" data-dra="abrir" title="Abre uma sessão sozinha">🖋️ Anotar</button></span></div>`;
-  const sel = L.length ? `<select class="btn sm" data-drf="ver" aria-label="Sessão">${L.map(s => `<option value="${h(s.id)}"${s.id === ver ? ' selected' : ''}>${h(s.nome)}${s.fim ? '' : ' (aberta)'}</option>`).join('')}</select>` : '';
+  const sel = L.length ? `<select class="btn sm" data-drf="ver" aria-label="Sessão">${L.map(s => `<option value="${h(s.id)}"${s.id === ver ? ' selected' : ''}>${h(s.nome)}${s.fim ? (S.diarios[s.id] ? ' · com diário' : '') : ' (aberta)'}</option>`).join('')}</select>` : '';
   const selT = `<select class="btn sm" data-drf="tipo" aria-label="Tipo de evento"><option value="">Todos os tipos</option>${tipos.map(t => `<option value="${t}"${t === S.tipo ? ' selected' : ''}>${h(TIPOS[t])}</option>`).join('')}</select>`;
+  const sv = S.sessoes[ver], dv = S.diarios[ver] || null, mv = S.diariosM[ver] || null;
+  const diarioP = !ver || (S.rasc && S.rasc.sid === ver) ? '' : (dv || mv)
+    ? `<div class="panel"><div class="row" style="justify-content:space-between;gap:8px"><h3 style="margin:0">Diário · ${h(sv ? sv.nome : '')}</h3><button class="btn sm" data-act="dr-editar" data-sid="${h(ver)}">Editar diário</button></div>${diarioHtml(dv, mv, true)}</div>`
+    : sv && sv.fim ? `<div class="panel"><div class="row" style="justify-content:space-between;gap:8px"><span class="muted">Esta sessão ainda não tem diário.</span><button class="btn sm pri" data-act="dr-gerar" data-sid="${h(ver)}">${S.ia ? 'Escrever o diário com a IA' : 'Escrever o diário'}</button></div></div>` : '';
   return `<div class="stack dr" style="max-width:860px">
     <div class="panel"><h3>Sessão</h3>${ses}</div>
+    ${S.rasc ? rascHtml() : ''}${diarioP}
     <div class="panel"><h3>O que aconteceu</h3>
       ${L.length ? `<div class="row" style="gap:6px;margin-bottom:8px">${sel}${selT}<span class="muted small">${evs.length} ${evs.length === 1 ? 'evento' : 'eventos'}</span></div>` : ''}
       ${lista.length ? `<div class="dr-lista">${lista.slice().reverse().map(linha).join('')}</div>` : '<div class="small muted">Nenhum evento registrado.</div>'}
       <div class="small muted" style="margin-top:8px">Rolagens, itens, testes, iniciativa, salas reveladas e mudanças de ficha entram aqui sozinhos. Limpar o histórico de rolagens não apaga nada daqui. 🔒 = só os mestres veem.</div>
     </div></div>`;
 }
+async function encerrarEGerar(){
+  const s = await encerrar(); if (!s) return null;
+  return gerarRascunho(s.id);
+}
 document.addEventListener('click', e => {
   if (!M.abaDiario()) return;
   const t = e.target.closest('[data-act]'); if (!t) return;
-  const a = t.dataset.act;
-  if (a === 'dr-iniciar'){ const n = document.getElementById('dr-nome'); iniciar(n ? n.value : '').catch(err => M.toast('Não foi possível iniciar (' + ((err && err.code) || 'erro') + ').')); }
-  else if (a === 'dr-encerrar') encerrar().catch(err => M.toast('Não foi possível encerrar (' + ((err && err.code) || 'erro') + ').'));
+  const a = t.dataset.act, erroDe = err => '(' + ((err && err.code) || 'erro') + ')';
+  if (a === 'dr-iniciar'){ const n = document.getElementById('dr-nome'); iniciar(n ? n.value : '').catch(err => M.toast('Não foi possível iniciar ' + erroDe(err) + '.')); }
+  else if (a === 'dr-encerrar') encerrarEGerar().catch(err => M.toast('Não foi possível encerrar ' + erroDe(err) + '.'));
+  else if (a === 'dr-gerar') gerarRascunho(t.dataset.sid);
+  else if (a === 'dr-editar') editarDiario(t.dataset.sid);
+  else if (a === 'dr-descartar'){ S.rasc = null; guardarRasc(); render(); }
+  else if (a === 'dr-fato-add' && S.rasc){ S.rasc.fatos.push({id:novoId('f'), texto:'', tipo:'outro', personagensTxt:'', npcsTxt:'', soMestre:false, origem:'mestre', fontes:[]}); guardarRasc(); render();
+    const n = document.getElementById('dr-f-' + (S.rasc.fatos.length - 1)); if (n) n.focus(); }
+  else if (a === 'dr-fato-tirar' && S.rasc){ S.rasc.fatos.splice(+t.dataset.i, 1); guardarRasc(); render(); }
+  else if (a === 'dr-salvar') salvarDiario().then(r => { if (r.ok) M.toast('Diário salvo. Os jogadores já podem ler.'); else { const el = document.getElementById('dr-rasc-erro'); if (el) el.textContent = r.erro; } },
+    err => { const el = document.getElementById('dr-rasc-erro'); if (el) el.textContent = 'Não foi possível salvar ' + erroDe(err) + '. O rascunho continua aqui.'; });
 });
+/* edição do rascunho: guarda sem redesenhar (não tira o foco de quem digita) */
+const editaRasc = e => {
+  const f = e.target; if (!f.dataset || !f.dataset.drr || !S.rasc) return;
+  const k = f.dataset.drr, v = f.type === 'checkbox' ? f.checked : f.value;
+  if (k === 'resumo') S.rasc.resumo = v; else { const x = S.rasc.fatos[+f.dataset.i]; if (x) x[k] = v; }
+  guardarRasc();
+};
+document.addEventListener('input', editaRasc);
 document.addEventListener('change', e => {
+  editaRasc(e);
   const f = e.target; if (!f.dataset || !f.dataset.drf || !M.abaDiario()) return;
   if (f.dataset.drf === 'ver'){ S.ver = f.value; S.tipo = ''; }
   if (f.dataset.drf === 'tipo') S.tipo = f.value;
@@ -322,6 +521,7 @@ function papel(){
     S.arq = m; S.leuArq = true; absorver(); if (M.abaDiario()) render(); }, () => {});
   db.collection('eventosMestre').onSnapshot(sn => { const m = mapa(sn); for (const [k, v] of Object.entries(S.sec)) m[k] = {ev:{...obj(v.ev), ...obj(m[k] && m[k].ev)}};
     S.sec = m; if (M.abaDiario()) render(); }, () => {});
+  db.collection('diariosMestre').onSnapshot(sn => { S.diariosM = {...S.diariosM, ...mapa(sn)}; if (M.abaDiario()) render(); }, () => {});
   db.collection('eventos').onSnapshot(sn => { S.buf = mapa(sn); S.leuBuf = true; absorver(); if (M.abaDiario()) render(); }, () => {});
 }
 function estilo(){
@@ -338,6 +538,11 @@ function estilo(){
 .dr-modal{position:fixed;z-index:61;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto}
 .dr-modal textarea,.dr-modal input:not([type=checkbox]){font-size:16px}
 .dr-pjs{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.dr-fato{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--line,#382e25);border-radius:8px;margin-bottom:8px}
+.dr-fato textarea,.dr-rasc textarea{width:100%}
+.dr-fato-c{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:6px}
+@media (max-width:600px){.dr-fato-c{grid-template-columns:minmax(0,1fr)}}
+.dr-fatos{margin:0;padding-left:18px}.dr-fato-l{margin:4px 0}
 .dr-chip{display:inline-flex;gap:4px;align-items:center;padding:4px 10px;border:1px solid var(--line2,#4b3e32);border-radius:99px;font-size:14px;cursor:pointer}`;
   document.head.appendChild(st);
 }
@@ -348,8 +553,12 @@ function start(db){
   S.db.collection('sessoes').onSnapshot(sn => { const m = mapa(sn); S.marcas = arr(m._rolagens && m._rolagens.marcas); delete m._rolagens;
     for (const [k, v] of Object.entries(S.sessoes)) if (!m[k] || (v.fim && !m[k].fim)) m[k] = v;
     S.sessoes = m; S.leuSes = true; absorver(); render(); }, () => { S.leuSes = true; });
+  S.db.collection('diarios').onSnapshot(sn => { S.diarios = {...S.diarios, ...mapa(sn)}; render(); }, () => {});
+  lerRasc();
+  if (window.claude && typeof window.claude.use === 'function')
+    Promise.resolve(window.claude.use('sample')).then(x => { S.ia = typeof x === 'function' ? x : null; if (M.abaDiario()) render(); }, () => {});
   papel();
 }
-return {view, start, papel, sync, anotar, editarNota, apagarNota, NOTA_MAX, publicar, eventosDe, lerSessao, sessaoAtiva, sessoes:sessoesLista, iniciar, encerrar, marcas, esconder, TIPOS,
-  teste:{db:() => S.db}};
+return {view, start, papel, sync, gerarRascunho, salvarDiario, editarDiario, encerrarEGerar, fatos, diarios:diariosLista, temDiario, lerDiario, rascunho:() => S.rasc, TIPOS_F, anotar, editarNota, apagarNota, NOTA_MAX, publicar, eventosDe, lerSessao, sessaoAtiva, sessoes:sessoesLista, iniciar, encerrar, marcas, esconder, TIPOS,
+  teste:{db:() => S.db, ia:fn => { S.ia = fn; }, prompt:() => S.ultimoPrompt}};
 };

@@ -2237,6 +2237,7 @@ function abas(){
   const j = [['minha','Minha ficha','ficha'],['grupo','Grupo','grupo'],['magias','Magias','magia'],['masmorra','Masmorra','masmorra']];
   if (MUNDO.temPub()) j.push(['mundo','Mundo','mapa']);
   if (LOJA.temPub()) j.push(['loja','Loja','loja']);
+  try { if (DIARIO.temDiario()) j.push(['diario','Diário','pena']); } catch {}
   return j;
 }
 /* telas das fichas (S.tab) que cada aba de cima aceita */
