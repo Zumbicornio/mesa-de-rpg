@@ -205,13 +205,18 @@ const TRAB = {
     ['Guarda-costas','Um nobre de passagem quer proteção discreta durante a estadia na cidade.',90],
     ['Dívida antiga','Um agiota quer cobrar um devedor que fugiu para as colinas. Paga uma parte do que recuperarem.',50],
     ['Ruína explorada','Um estudioso paga para ser acompanhado até uma ruína próxima e voltar inteiro.',100],
-    ['Lobos na estrada','A guarda da cidade oferece recompensa por cada lobo da alcateia que ataca viajantes.',35]],
+    ['Lobos na estrada','A guarda da cidade oferece recompensa por cada lobo da alcateia que ataca viajantes.',35],
+    ['Resgate de refém','Uma família teve a filha levada por sequestradores que pedem resgate. Pagam a quem a trouxer de volta em segurança.',120]],
+  ferreiro:[['Minério raro','O ferreiro precisa de um minério raro que só existe numa caverna perigosa nas colinas. Paga pelo carregamento.',70],
+    ['Arma roubada','Uma arma encomendada por um cliente importante foi roubada da forja. O ferreiro paga para recuperá-la intacta.',60]],
+  arcana:[['Ruína do rumor estranho','Viajantes falam de luzes e vozes numa ruína antiga. O lojista paga para alguém explorar o lugar e contar o que viu.',90],
+    ['Artefato perdido','Um artefato antigo está esquecido numa ruína. O lojista paga bem para quem o trouxer sem abrir nem usar.',150]],
   estabulo:[['Guardas para a caravana','Uma caravana parte em dois dias e ainda precisa de guardas montados.',60],
     ['Cavalos roubados','Ladrões levaram três cavalos do estábulo. O dono paga pelo retorno dos animais.',45]],
   templo:[['Peregrinos sem proteção','Um grupo de peregrinos precisa de escolta até um santuário nas montanhas.',50],
     ['Mortos inquietos','O cemitério da cidade tem mortos-vivos andando à noite. O templo paga para acabar com isso.',75]]
 };
-const TRAB_N = {taverna:[2, 3], estabulo:[1, 1], templo:[1, 1]};
+const TRAB_N = {taverna:[2, 3], estabulo:[1, 1], templo:[1, 1], ferreiro:[1, 1], arcana:[1, 1]};
 const TRAB_MULT = {pobre:.5, modesta:1, prospera:1.5, rica:2.5, opulenta:4};
 function servicos(l){
   const ri = riqIdx(l.riqueza);
