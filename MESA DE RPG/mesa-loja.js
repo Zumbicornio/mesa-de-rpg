@@ -130,8 +130,7 @@ const B = {
   estabulo:[
     ['Montarias e animais', [['Mula',800],['Pônei',3000],['Cavalo de tração',5000],['Camelo',5000],['Cavalo de montaria',7500],['Mastim',2500],['Cavalo de guerra',40000,'','prospera'],['Elefante',20000,'','rica']]],
     ['Arreios', [['Sela de montaria',1000],['Sela militar',2000],['Sela exótica',6000,'','prospera'],['Ferraduras (4)',400],['Ração animal (1 dia)',5]]],
-    ['Veículos', [['Carroça',1500],['Carroção',3500],['Trenó',2000],['Carruagem',10000,'','modesta'],['Biga',25000,'','prospera'],['Barco a remo',5000]]],
-    ['Serviços', [['Estábulo (1 dia)',50]]]
+    ['Veículos', [['Carroça',1500],['Carroção',3500],['Trenó',2000],['Carruagem',10000,'','modesta'],['Biga',25000,'','prospera'],['Barco a remo',5000]]]
   ],
   alfaiate:[
     ['Roupas', [['Roupas de viajante',200],['Roupas finas',1500],['Fantasia',500],['Manto (veste)',100],['Cobertor',50]]],
@@ -153,12 +152,76 @@ const B = {
 function moeda(pc){
   pc = Math.round(pc);
   if (pc >= 100 && pc % 100 === 0) return (pc / 100).toLocaleString('pt-BR') + ' PO';
+  if (pc >= 100 && pc % 10 === 0) return Math.floor(pc / 100).toLocaleString('pt-BR') + ' PO e ' + (pc % 100) / 10 + ' PP';
   if (pc >= 100) return (pc / 100).toLocaleString('pt-BR', {maximumFractionDigits:2}) + ' PO';
   if (pc >= 10 && pc % 10 === 0) return (pc / 10) + ' PP';
   return pc + ' PC';
 }
 const po = n => Number(n || 0).toLocaleString('pt-BR') + ' PO';
 const riqIdx = k => Math.max(0, RIQ_ORD.indexOf(k));
+
+/* ---------- serviços (magias pela tabela de serviços de conjuração do SRD 5.2.1: truque 30, 1º 50, 2º 200, 3º 300,
+   4º–5º 2.000, 6º–8º 20.000, 9º 100.000 PO, mais os componentes caros; os outros preços são sugestões da Mesa) ----------
+   [nome, preço em PC (ou texto), informação, riqueza mínima] */
+const SERV = {
+  templo:[['Curar ferimentos (Curar Ferimentos)',5000,'1º círculo'],['Bênção para a jornada (Bênção)',5000,'1º círculo'],
+    ['Augúrio sobre um plano (Augúrio)',22500,'2º círculo + varetas de 25 PO'],['Curar doença, veneno, cegueira ou surdez (Restauração Menor)',20000,'2º círculo'],
+    ['Remover maldição (Remover Maldição)',30000,'3º círculo','modesta'],['Dissipar magia (Dissipar Magia)',30000,'3º círculo','modesta'],
+    ['Falar com os mortos (Falar com os Mortos)',30000,'3º círculo','modesta'],['Trazer de volta quem morreu há até 1 minuto (Revivificar)',60000,'3º círculo + diamante de 300 PO','modesta'],
+    ['Restauração Maior',210000,'5º círculo + pó de diamante de 100 PO','prospera'],['Reviver os Mortos',250000,'5º círculo + diamante de 500 PO','prospera'],
+    ['Ressurreição',2100000,'7º círculo + diamante de 1.000 PO','rica'],['Ressurreição Verdadeira',12500000,'9º círculo + diamantes de 25.000 PO','opulenta'],
+    ['Rito fúnebre e sepultamento',500,''],['Abrigo e sopa para necessitados','Doação','o quanto puder']],
+  arcana:[['Identificar um item mágico (Identificar)',15000,'1º círculo + pérola de 100 PO'],['Detectar magia num lugar ou objeto (Detectar Magia)',5000,'1º círculo'],
+    ['Traduzir um texto (Compreender Idiomas)',5000,'1º círculo'],['Consertar um objeto quebrado (Consertar)',3000,'truque'],
+    ['Copiar uma magia para o grimório',5000,'por círculo da magia, 2 horas por círculo'],['Convocar um familiar (Convocar Familiar)',6000,'1º círculo + 10 PO de ervas e incenso'],
+    ['Dissipar magia (Dissipar Magia)',30000,'3º círculo','modesta'],['Enviar mensagem a alguém distante (Enviar Mensagem)',30000,'3º círculo','modesta'],
+    ['Descobrir a lenda de um item, lugar ou pessoa (Lenda)',230000,'5º círculo + incenso e marfim de 300 PO','prospera'],
+    ['Viagem por círculo de teletransporte (Círculo de Teletransporte)',205000,'5º círculo + giz e tinta de 50 PO','prospera'],['Teletransporte',2000000,'7º círculo','rica']],
+  alquimista:[['Identificar uma poção (teste com suprimentos de alquimista)',1000,''],['Tratamento com ervas (1 dia de repouso assistido)',500,'vantagem no próximo teste contra doença'],
+    ['Preparar antitoxina sob encomenda (pronta no dia seguinte)',4000,''],['Avaliar partes de monstros para compra','Avaliação','o mestre decide o valor']],
+  ferreiro:[['Afiar ou consertar uma arma',100,''],['Gravar nome ou brasão numa arma',500,''],['Pratear uma arma ou 10 munições',10000,'atravessa resistências a armas não prateadas','modesta'],
+    ['Forjar arma sob encomenda','Preço da arma','1 dia de trabalho a cada 10 PO'],['Ferrar um cavalo',400,'']],
+  armaduras:[['Consertar e ajustar uma armadura',500,''],['Pintar brasão num escudo',500,''],['Armadura sob medida','Preço da armadura','1 dia de trabalho a cada 10 PO'],
+    ['Barda (armadura para montaria)','4× o preço','da armadura escolhida']],
+  arqueiro:[['Encordoar arco ou besta',50,''],['Guia de caça na região (por dia)',200,'contratado treinado'],['Esfolar e vender caça','Metade do valor','do couro e da carne']],
+  estabulo:[['Estábulo e ração (por dia)',55,''],['Aluguel de cavalo de montaria (por dia)',500,'caução de 75 PO'],['Aluguel de carroça com mula (por dia)',300,''],
+    ['Lugar numa caravana (por dia de viagem)',50,'com refeições simples'],['Contratar caravana própria (carroção, condutor e guardas, por dia)',1500,'','modesta'],
+    ['Diligência para a próxima cidade (por 1,5 km)',3,''],['Mensageiro a cavalo (por 1,5 km)',2,''],['Guia para a viagem (por dia)',200,'contratado treinado']],
+  alfaiate:[['Lavar e remendar roupas',5,''],['Roupas sob medida (3 dias)','Preço + 50%',''],['Disfarce sob encomenda',1000,'','modesta'],['Bordar brasão ou insígnia',300,'']],
+  joalheiro:[['Avaliar gema ou objeto de arte',100,'por peça'],['Comprar gemas e joias dos aventureiros','Valor de mercado','pago em moedas'],
+    ['Lapidar ou engastar uma gema',1000,''],['Trocar moedas por gemas (mais leves de carregar)','5% de taxa','']],
+  taverna:[['Descanso completo (quarto modesto, jantar e café)',70,'um descanso longo sem sobressaltos'],['Descanso completo confortável (quarto, banho e refeições)',120,'','modesta'],
+    ['Banho quente',20,''],['Guardar bagagem (por dia)',10,''],['Pagar uma rodada para a casa e ouvir boatos',50,''],
+    ['Contratar carregador ou ajudante (por dia)',20,'contratado não treinado'],['Contratar mercenário ou especialista (por dia)',200,'contratado treinado'],['Mensageiro na cidade (por 1,5 km)',2,'']]
+};
+/* trabalhos oferecidos (quadro de avisos): [título, o que é, recompensa base em PO]; a recompensa cresce com a riqueza */
+const TRAB = {
+  taverna:[['Escolta de caravana','Um mercador procura guardas para levar a carga até a próxima cidade (3 dias de estrada).',60],
+    ['Ratos no porão','O taverneiro quer o porão limpo de ratos gigantes antes da festa da colheita.',15],
+    ['Carga roubada','Bandidos levaram caixotes de um comerciante na estrada do norte. Ele paga para recuperá-los.',80],
+    ['Desaparecidos','Dois lenhadores não voltaram da floresta. A família junta o que tem para quem os encontrar.',40],
+    ['Carta selada','Entregar uma carta selada em mãos, sem fazer perguntas, num vilarejo a dois dias daqui.',30],
+    ['Fera nos campos','Algo está matando o gado à noite. Os fazendeiros pagam pela cabeça da criatura.',70],
+    ['Guarda-costas','Um nobre de passagem quer proteção discreta durante a estadia na cidade.',90],
+    ['Dívida antiga','Um agiota quer cobrar um devedor que fugiu para as colinas. Paga uma parte do que recuperarem.',50],
+    ['Ruína explorada','Um estudioso paga para ser acompanhado até uma ruína próxima e voltar inteiro.',100],
+    ['Lobos na estrada','A guarda da cidade oferece recompensa por cada lobo da alcateia que ataca viajantes.',35]],
+  estabulo:[['Guardas para a caravana','Uma caravana parte em dois dias e ainda precisa de guardas montados.',60],
+    ['Cavalos roubados','Ladrões levaram três cavalos do estábulo. O dono paga pelo retorno dos animais.',45]],
+  templo:[['Peregrinos sem proteção','Um grupo de peregrinos precisa de escolta até um santuário nas montanhas.',50],
+    ['Mortos inquietos','O cemitério da cidade tem mortos-vivos andando à noite. O templo paga para acabar com isso.',75]]
+};
+const TRAB_N = {taverna:[2, 3], estabulo:[1, 1], templo:[1, 1]};
+const TRAB_MULT = {pobre:.5, modesta:1, prospera:1.5, rica:2.5, opulenta:4};
+function servicos(l){
+  const ri = riqIdx(l.riqueza);
+  return (SERV[l.tipo] || []).filter(([, , , w]) => !w || ri >= riqIdx(w)).map(([n, p, info]) => ({n, preco:typeof p === 'number' ? moeda(p) : p, info:info || ''}));
+}
+function trabalhos(l){
+  const L = TRAB[l.tipo]; if (!L) return [];
+  const r = rngDe((l.semente || l.id) + ':t' + (l.trab || 0)), [a, b] = TRAB_N[l.tipo], m = TRAB_MULT[l.riqueza] || 1;
+  return embaralhar(L, r).slice(0, entre(a, b, r)).map(([t, d, v]) => ({t, d, v:arred(v * m * (.8 + r() * .4))}));
+}
 
 /* estoque básico de uma loja: grupos [{g, itens:[{n, pc, info}]}] */
 function basicos(l){
@@ -297,11 +360,11 @@ const S = {db:null, lista:{}, pubs:{}, carregou:false, aviso:'', id:null, jid:nu
   novo:{cidade:'', riqueza:'modesta', tipo:'armazem'}, apagar:null, add:{n:'', r:'incomum'}};
 let tSalvar = null;
 function paraDoc(l){ const o = {...l}; delete o.id; return o; }
-function copiaJog(l){ return {nome:l.nome, cidade:l.cidade, tipo:l.tipo, riqueza:l.riqueza, semente:l.semente, at:l.at, destaques:arr(l.destaques).filter(d => !d.oc).map(d => { const o = {...d}; delete o.oc; delete o.fora; return o; })}; }
+function copiaJog(l){ return {nome:l.nome, cidade:l.cidade, tipo:l.tipo, riqueza:l.riqueza, semente:l.semente, trab:l.trab || 0, at:l.at, destaques:arr(l.destaques).filter(d => !d.oc).map(d => { const o = {...d}; delete o.oc; delete o.fora; return o; })}; }
 function deDoc(id, v){
   return {id, nome:String(v.nome || 'Loja'), cidade:String(v.cidade || 'Cidade sem nome'), tipo:TIPOS[v.tipo] ? v.tipo : 'armazem', riqueza:RIQ[v.riqueza] ? v.riqueza : 'modesta',
     semente:String(v.semente || id), destaques:arr(v.destaques).filter(d => d && d.n).map(d => ({...d, r:RAR[d.r] ? d.r : 'incomum', p:Math.max(0, Math.round(+d.p || 0))})),
-    pub:!!v.pub, at:+v.at || 0, autor:v.autor || ''};
+    trab:Math.max(0, Math.floor(+v.trab || 0)), pub:!!v.pub, at:+v.at || 0, autor:v.autor || ''};
 }
 function lerDemo(){ try { return JSON.parse(localStorage.getItem(DEMO) || '{}') || {}; } catch { return {}; } }
 function gravarDemo(){ try { const o = {}; Object.values(S.lista).forEach(l => { o[l.id] = paraDoc(l); }); localStorage.setItem(DEMO, JSON.stringify(o)); } catch { M.toast('O navegador não tem mais espaço para guardar as lojas de demonstração.'); } }
@@ -412,6 +475,21 @@ async function criar(L){
 .lj .lj-linha .preco{margin-left:auto;white-space:nowrap;color:var(--gold2)}
 .lj .lj-basicos{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;align-items:start}
 .lj .aviso{color:var(--muted);font-size:13px}
+.lj .riq{display:inline-flex;align-items:center;gap:5px;padding:0 8px 0 6px;border-radius:99px;border:1px solid;font-size:11.5px;font-weight:600;white-space:nowrap;vertical-align:middle}
+.lj .riq .pips{font-size:9.5px;letter-spacing:1px}
+.lj .riq .pips i{font-style:normal;opacity:.25}
+.lj .riq-pobre{color:#b9a58c;border-color:#5a4a38}
+.lj .riq-modesta{color:#d2965a;border-color:#7a5330}
+.lj .riq-prospera{color:#cfd6de;border-color:#5f6a75}
+.lj .riq-rica{color:#f0c75a;border-color:#8a6a1e}
+.lj .riq-opulenta{color:#d7a6ff;border-color:#6a4590}
+.lj .lj-card .sub .riq{margin-top:4px}
+.lj .lj-serv .lj-linha .preco{max-width:45%;text-align:right}
+.lj .lj-sec>h3 .btn{font-family:var(--body);font-variant:normal;text-transform:none;letter-spacing:0;font-weight:400}
+.lj .lj-trab{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.lj .lj-trab .panel{padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.lj .lj-trab b{color:var(--text)} .lj .lj-trab .paga{color:var(--gold2);font-weight:600;font-size:13px}
+.lj .lj-trab p{margin:0;font-size:13.5px;color:var(--muted);line-height:1.45}
 @media (max-width:720px){ .lj .lj-form{grid-template-columns:1fr 1fr} .lj .lj-form .cid{grid-column:1/-1} .lj .lj-campos{grid-template-columns:1fr 1fr} .lj .lj-top .lj-bts{margin-left:0} .lj .lj-basicos{grid-template-columns:1fr} }`;
   document.head.appendChild(c);
 })();
@@ -419,6 +497,8 @@ async function criar(L){
 /* ---------- telas ---------- */
 const opt = (v, t, sel) => `<option value="${h(v)}" ${String(v) === String(sel) ? 'selected' : ''}>${h(t)}</option>`;
 const riqTxt = k => { const q = RIQ[k] || RIQ.modesta; return q.nome + ' (' + q.lugar + ')'; };
+/* marcador de riqueza: cor própria e de 1 a 5 moedas cheias */
+const riqTag = k => { const i = riqIdx(k), q = RIQ[k] || RIQ.modesta; return `<span class="riq riq-${h(k)}" title="Riqueza: ${h(q.nome)} (${h(q.lugar)})"><span class="pips" aria-hidden="true">${'●'.repeat(i + 1)}<i>${'●'.repeat(4 - i)}</i></span>${h(q.nome)}</span>`; };
 const rarTag = r => `<span class="rar ${h(r)}">${h(RAR[r] || r)}</span>`;
 function cidades(L){
   const C = {};
@@ -429,7 +509,7 @@ function cidades(L){
 function cartao(l, mestre){
   const t = TIPOS[l.tipo], vis = arr(l.destaques).filter(d => mestre || !d.oc).length;
   return `<button class="lj-card" data-lj="abrir" data-v="${h(l.id)}"><span class="ic" aria-hidden="true">${t.ic}</span><span>
-    <b>${h(l.nome)}</b><span class="sub">${h(t.nome)} · ${vis} ${vis === 1 ? 'item especial' : 'itens especiais'}</span>
+    <b>${h(l.nome)}</b><span class="sub">${h(t.nome)} · ${vis} ${vis === 1 ? 'item especial' : 'itens especiais'}</span><span class="sub">${riqTag(l.riqueza)}</span>
     ${mestre ? `<span class="sub">${l.pub ? '<span class="lj-tag pub">Jogadores veem</span>' : '<span class="lj-tag">Escondida</span>'}</span>` : ''}</span></button>`;
 }
 function descHtml(d){
@@ -467,15 +547,25 @@ function vitrine(l, mestre){
       ${raros.length ? raros.map(([d, i]) => destaqueHtml(l, d, i, mestre)).join('') : '<p class="aviso">Nenhum item especial no momento.</p>'}</div>
     ${comuns.length ? `<div class="lj-sec"><h3>Itens mágicos comuns</h3>${comuns.map(([d, i]) => destaqueHtml(l, d, i, mestre)).join('')}</div>` : ''}
     ${mestre ? addHtml() : ''}
+    ${servHtml(l, mestre)}
     <div class="lj-sec"><h3>Estoque ${t.nome === 'Templo' ? 'do templo' : 'da loja'} <span class="small">preços do SRD 5.2.1</span></h3>
       ${bas.length ? `<div class="lj-basicos">${bas.map(g => `<div class="lj-grupo"><h4>${h(g.g)}</h4>${g.itens.map(x => `<div class="lj-linha"><span>${h(x.n)}${x.info ? ` <span class="info">${h(x.info)}</span>` : ''}</span><span class="preco">${moeda(x.pc)}</span></div>`).join('')}</div>`).join('')}</div>` : '<p class="aviso">Nada no estoque.</p>'}</div>`;
+}
+function servHtml(l, mestre){
+  const S2 = servicos(l), T = trabalhos(l);
+  let o = '';
+  if (S2.length) o += `<div class="lj-sec"><h3>Serviços <span class="small">magias pela tabela do SRD 5.2.1; os outros preços são sugestões</span></h3>
+    <div class="lj-grupo lj-serv">${S2.map(x => `<div class="lj-linha"><span>${h(x.n)}${x.info ? ` <span class="info">${h(x.info)}</span>` : ''}</span><span class="preco">${h(x.preco)}</span></div>`).join('')}</div></div>`;
+  if (T.length) o += `<div class="lj-sec"><h3>Trabalhos oferecidos <span class="small">${l.tipo === 'taverna' ? 'no quadro de avisos' : 'pergunte ao responsável'}</span>${mestre ? ' <button class="btn sm" data-lj="trab">🎲 Outros trabalhos</button>' : ''}</h3>
+    <div class="lj-trab">${T.map(x => `<div class="panel"><b>${h(x.t)}</b><span class="paga">Paga ${po(x.v)}</span><p>${h(x.d)}</p></div>`).join('')}</div></div>`;
+  return o;
 }
 function addHtml(){
   const nomes = [...new Set(catalogo().filter(e => !/\{/.test(e.n)).map(e => e.n))].sort((a, b) => a.localeCompare(b));
   return `<div class="lj-sec"><h3>Pôr um item na loja</h3><div class="lj-add">
     <label class="f">Item (da lista ou um nome qualquer)<input data-ljf="add-n" list="lj-itens" value="${h(S.add.n)}" placeholder="Ex.: Bolsa de Contenção" autocomplete="off"></label>
     <datalist id="lj-itens">${nomes.map(n => `<option value="${h(n)}">`).join('')}</datalist>
-    <label class="f" style="flex:0 1 160px">Raridade (se não for da lista)<select data-ljf="add-r">${RAR_ORD.map(r => opt(r, RAR[r], S.add.r)).join('')}</select></label>
+    <label class="f" style="flex:0 1 160px">Raridade<select data-ljf="add-r">${RAR_ORD.map(r => opt(r, RAR[r], S.add.r)).join('')}</select></label>
     <button class="btn sm" data-lj="add">Pôr na loja</button>
     <button class="btn sm" data-lj="add-sorteio" title="Sorteia mais um item conforme a riqueza">🎲 Sortear mais um</button></div></div>`;
 }
@@ -484,7 +574,7 @@ function viewLoja(l){
   const apagarArm = S.apagar === 'l:' + l.id;
   return `<div class="lj">
     <div class="lj-top"><button class="btn sm" data-lj="voltar">← Lojas</button><span class="ic" aria-hidden="true">${t.ic}</span>
-      <div class="tit"><h2>${h(l.nome)}</h2><span class="sub">${h(t.nome)} · ${h(l.cidade)} · ${h(riqTxt(l.riqueza))}</span></div>
+      <div class="tit"><h2>${h(l.nome)}</h2><span class="sub">${h(t.nome)} · ${h(l.cidade)} · ${riqTag(l.riqueza)}</span></div>
       <div class="lj-bts"><button class="btn sm ${l.pub ? 'on' : ''}" data-lj="pub" aria-pressed="${l.pub}">${l.pub ? '👁 Jogadores veem' : 'Mostrar aos jogadores'}</button>
       <button class="btn sm" data-lj="resortear" title="Troca todos os itens especiais">🎲 Sortear itens de novo</button>
       <button class="btn sm danger" data-lj="apagar" data-v="${h(l.id)}">${apagarArm ? 'Toque de novo para apagar' : 'Apagar loja'}</button></div></div>
@@ -492,7 +582,7 @@ function viewLoja(l){
       <label class="f">Nome da loja<input data-ljf="nome" value="${h(l.nome)}" maxlength="60"></label>
       <label class="f">Cidade<input data-ljf="cidade" value="${h(l.cidade)}" maxlength="60" list="lj-cidades"></label>
       <label class="f">Tipo<select data-ljf="tipo">${Object.entries(TIPOS).map(([k, x]) => opt(k, x.nome, l.tipo)).join('')}</select></label>
-      <label class="f">Riqueza<select data-ljf="riqueza">${RIQ_ORD.map(k => opt(k, riqTxt(k), l.riqueza)).join('')}</select></label>
+      <label class="f">Riqueza<select data-ljf="riqueza">${RIQ_ORD.map(k => opt(k, '●'.repeat(riqIdx(k) + 1) + '○'.repeat(4 - riqIdx(k)) + ' ' + riqTxt(k), l.riqueza)).join('')}</select></label>
       <datalist id="lj-cidades">${cidades(Object.values(S.lista)).map(([c]) => `<option value="${h(c)}">`).join('')}</datalist>
     </div>
     <p class="aviso">Mudar a riqueza muda o estoque comum na hora; os itens especiais só mudam se você sortear de novo. Os jogadores não veem os itens escondidos.</p>
@@ -506,7 +596,7 @@ function viewLista(){
     <div class="panel"><h3 style="margin-bottom:10px">Sortear lojas</h3>
       <div class="lj-form">
         <label class="f cid">Cidade<input data-ljf="n-cidade" value="${h(n.cidade)}" maxlength="60" list="lj-cidades" placeholder="Ex.: Hardby"></label>
-        <label class="f">Riqueza<select data-ljf="n-riqueza">${RIQ_ORD.map(k => opt(k, riqTxt(k), n.riqueza)).join('')}</select></label>
+        <label class="f">Riqueza<select data-ljf="n-riqueza">${RIQ_ORD.map(k => opt(k, '●'.repeat(riqIdx(k) + 1) + '○'.repeat(4 - riqIdx(k)) + ' ' + riqTxt(k), n.riqueza)).join('')}</select></label>
         <label class="f">Tipo de loja<select data-ljf="n-tipo">${Object.entries(TIPOS).map(([k, x]) => opt(k, x.ic + ' ' + x.nome, n.tipo)).join('')}</select></label>
         <datalist id="lj-cidades">${C.map(([c]) => `<option value="${h(c)}">`).join('')}</datalist>
       </div>
@@ -517,7 +607,7 @@ function viewLista(){
     ${S.aviso ? `<p class="aviso">${h(S.aviso)}</p>` : ''}
     ${!S.carregou ? '<div class="empty">Carregando lojas…</div>' : C.length ? C.map(([c, ls]) => {
       const todasPub = ls.every(l => l.pub), arm = S.apagar === 'c:' + c;
-      return `<section class="lj-cid"><div class="lj-cid-top"><h3>${h(c)}</h3><span class="lj-tag">${h(riqTxt(ls[0].riqueza))}</span>
+      return `<section class="lj-cid"><div class="lj-cid-top"><h3>${h(c)}</h3>${[...new Set(ls.map(l => l.riqueza))].sort((a, b) => riqIdx(a) - riqIdx(b)).map(riqTag).join('')}
         <div class="lj-bts"><button class="btn sm" data-lj="cid-pub" data-v="${h(c)}">${todasPub ? 'Esconder todas' : 'Mostrar todas aos jogadores'}</button>
         <button class="btn sm danger" data-lj="cid-apagar" data-v="${h(c)}">${arm ? 'Toque de novo para apagar ' + ls.length + (ls.length === 1 ? ' loja' : ' lojas') : 'Apagar cidade'}</button></div></div>
         <div class="lj-cards">${ls.map(l => cartao(l, true)).join('')}</div></section>`;
@@ -534,7 +624,7 @@ function viewJog(){
   if (S.jid && P[S.jid]){
     const l = deDoc(S.jid, P[S.jid]), t = TIPOS[l.tipo];
     return `<div class="lj"><div class="lj-top"><button class="btn sm" data-lj="voltar">← Lojas</button><span class="ic" aria-hidden="true">${t.ic}</span>
-      <div class="tit"><h2>${h(l.nome)}</h2><span class="sub">${h(t.nome)} · ${h(l.cidade)}</span></div></div>${vitrine(l, false)}</div>`;
+      <div class="tit"><h2>${h(l.nome)}</h2><span class="sub">${h(t.nome)} · ${h(l.cidade)} · ${riqTag(l.riqueza)}</span></div></div>${vitrine(l, false)}</div>`;
   }
   if (!L.length) return '<div class="lj"><div class="empty">O mestre ainda não mostrou nenhuma loja.</div></div>';
   return `<div class="lj">${cidades(L).map(([c, ls]) => `<section class="lj-cid"><div class="lj-cid-top"><h3>${h(c)}</h3></div><div class="lj-cards">${ls.map(l => cartao(l, false)).join('')}</div></section>`).join('')}</div>`;
@@ -579,6 +669,7 @@ document.addEventListener('click', e => {
     case 'apagar':
       if (S.apagar !== 'l:' + l.id){ S.apagar = 'l:' + l.id; render(); return; }
       S.apagar = null; apagar([l.id]); return;
+    case 'trab': l.trab = (l.trab || 0) + 1; marcar(l); render(); return;
     case 'resortear': l.destaques = sortearDestaques(l); S.abertos.clear(); marcar(l); render(); return;
     case 'trocar': {
       const d = l.destaques[i]; if (!d) return;
