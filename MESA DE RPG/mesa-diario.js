@@ -25,7 +25,7 @@ const ICO = {rolagem:'🎲', item_adicionado:'🎒', item_removido:'🗑️', sa
 
 const S = {db:null, dbAdm:null, demo:false, sessoes:{}, marcas:[], arq:{}, sec:{}, buf:{}, leuArq:false, leuBuf:false, leuSes:false,
   subM:false, fila:Promise.resolve(), ver:'', tipo:'', criando:null,
-  diarios:{}, diariosM:{}, rasc:null, ia:null, ultimoPrompt:''};
+  diarios:{}, diariosM:{}, rasc:null, ia:null, ultimoPrompt:'', ret:{}, retGerando:{}, lembra:[]};
 
 /* ---------- banco de mentira (demonstração): mesmas regras do banco de verdade ---------- */
 function bancoDemo(admin){
@@ -71,6 +71,7 @@ async function criarSessao(inicio, auto, nome){
   const s = {id:novoId('s'), nome:String(nome || '').trim().slice(0, 80) || 'Sessão ' + n + ' · ' + dataBr(inicio), inicio, fim:0, auto:!!auto};
   S.sessoes[s.id] = s;
   await (S.dbAdm || S.db).doc('sessoes/' + s.id).set(s);
+  setTimeout(() => { prepararRetomada(s).catch(err => console.warn('Diário: retomada', err)); });
   return s;
 }
 /* sessão aberta, ou uma nova aberta sozinha (só o app do mestre cria) */
@@ -193,7 +194,8 @@ function anotar(o){
   const erro = validarNota(o); if (erro) return {ok:false, erro};
   const d = dadosNota(o);
   const id = publicar('anotacao_mestre', {segredo:true, texto:String(o.texto).trim(), dados:d, charId:d.personagens.length === 1 ? d.personagens[0].id : '', charNome:d.personagens.length === 1 ? d.personagens[0].nome : ''});
-  return id ? {ok:true, id} : {ok:false, erro:'Não foi possível registrar a anotação.'};
+  if (id){ const L = lembrancas(o.texto, d.npcs); if (L.length) setTimeout(() => mostrarLembranca(L)); return {ok:true, id, lembrancas:L}; }
+  return {ok:false, erro:'Não foi possível registrar a anotação.'};
 }
 const acharNota = id => Object.keys(S.sec).find(sid => { const e = obj(S.sec[sid] && S.sec[sid].ev)[id]; return e && e.tipo === 'anotacao_mestre'; }) || '';
 async function mudarNota(id, fn){
@@ -468,7 +470,7 @@ function view(){
     ? `<div class="panel"><div class="row" style="justify-content:space-between;gap:8px"><h3 style="margin:0">Diário · ${h(sv ? sv.nome : '')}</h3><button class="btn sm" data-act="dr-editar" data-sid="${h(ver)}">Editar diário</button></div>${diarioHtml(dv, mv, true)}</div>`
     : sv && sv.fim ? `<div class="panel"><div class="row" style="justify-content:space-between;gap:8px"><span class="muted">Esta sessão ainda não tem diário.</span><button class="btn sm pri" data-act="dr-gerar" data-sid="${h(ver)}">${S.ia ? 'Escrever o diário com a IA' : 'Escrever o diário'}</button></div></div>` : '';
   return `<div class="stack dr" style="max-width:860px">
-    <div class="panel"><h3>Sessão</h3>${ses}</div>
+    <div class="panel"><h3>Sessão</h3>${ses}${retomadaHtml(a)}</div>
     ${S.rasc ? rascHtml() : ''}${diarioP}
     <div class="panel"><h3>O que aconteceu</h3>
       ${L.length ? `<div class="row" style="gap:6px;margin-bottom:8px">${sel}${selT}<span class="muted small">${evs.length} ${evs.length === 1 ? 'evento' : 'eventos'}</span></div>` : ''}
@@ -511,6 +513,101 @@ document.addEventListener('change', e => {
   render();
 });
 
+/* ---------- retomada e lembranças (Fase 4) ----------
+   Retomada: quando o app do mestre abre uma sessão, prepara um texto "Na última sessão..." a partir do último diário salvo
+   (só resumo e fatos PÚBLICOS, porque o texto é para ler aos jogadores). Sem IA, ou se ela falhar, usa o próprio resumo.
+   Fica em diariosMestre/r-<sessão> {tipo:'retomada', sid, de, texto, ia, at, editado?} (só mestres). Sem diário anterior: nada.
+   Lembranças: NPCs e lugares dos fatos salvos (inclusive só mestre). Quando o mestre os marca numa anotação ou eles aparecem
+   no nome, descrição ou notas de uma sala, a Mesa mostra ao mestre os fatos ligados. */
+const diarioAnterior = s => diariosLista().find(d => d.sid !== s.id && (d.inicio || 0) < (s.inicio || Date.now())) || null;
+const retomadaDe = sid => S.ret[sid] || null;
+function retomadaModelo(d){
+  const r = String(d.resumo || '').trim();
+  return 'Na última sessão... ' + (r ? r.charAt(0).toLowerCase() + r.slice(1) : 'o grupo seguiu sua jornada.');
+}
+async function prepararRetomada(s, forcar){
+  if (!M.isMestre() || !s || !s.id) return null;
+  if (!forcar && (S.ret[s.id] || S.retGerando[s.id])) return S.ret[s.id] || null;
+  const d = diarioAnterior(s); if (!d) return null;
+  S.retGerando[s.id] = true; if (M.abaDiario()) render();
+  let texto = '', ia = false, aviso = '';
+  if (S.ia){
+    const F = arr(d.fatos).map(f => '- ' + f.texto + (arr(f.npcs).length ? ' (' + f.npcs.join(', ') + ')' : '')).join('\n');
+    const prompt = `Você ajuda o mestre de uma campanha de D&D 5.5 jogada em português. Escreva o texto que ele vai ler em voz alta no começo da sessão de hoje, para lembrar os jogadores do que aconteceu.
+Regras: comece com "Na última sessão..."; de 60 a 120 palavras; tom de narrador; português do Brasil; use SÓ o resumo e os fatos abaixo, sem inventar nada; termine com uma frase que puxe para a sessão de hoje. Responda só com o texto.
+
+Sessão anterior: ${d.nome || ''}
+Resumo: ${d.resumo || ''}
+Fatos:
+${F || '- (nenhum)'}`;
+    S.ultimoPrompt = prompt;
+    try { const r = await S.ia(prompt, {modelTier:'default', cache:false}); texto = String((r && r.text) || '').replace(/^["“\s]+|["”\s]+$/g, '').trim().slice(0, 2000); ia = !!texto; }
+    catch (err){ aviso = 'A IA não respondeu: este é o resumo da última sessão, para você adaptar.'; }
+    if (!texto && !aviso) aviso = 'A IA não mandou o texto: este é o resumo da última sessão, para você adaptar.';
+  }
+  if (!texto) texto = retomadaModelo(d);
+  const doc = {tipo:'retomada', sid:s.id, de:d.sid, deNome:d.nome || '', texto, ia, at:Date.now(), ...(aviso ? {aviso} : {})};
+  S.ret[s.id] = doc; delete S.retGerando[s.id];
+  try { await (S.dbAdm || S.db).doc('diariosMestre/r-' + s.id).set(limpo(doc)); } catch (err){ console.warn('Diário: retomada', err); }
+  M.toast('📜 Retomada da última sessão pronta na aba Diário.'); render();
+  return doc;
+}
+async function salvarRetomada(sid, texto){
+  if (!M.isMestre()) return {ok:false, erro:'Só o mestre muda a retomada.'};
+  const r = S.ret[sid]; if (!r) return {ok:false, erro:'Não há retomada nesta sessão.'};
+  const t = String(texto || '').trim(); if (!t) return {ok:false, erro:'O texto está vazio.'};
+  const doc = {...r, texto:t.slice(0, 2000), editado:Date.now()}; S.ret[sid] = doc;
+  await (S.dbAdm || S.db).doc('diariosMestre/r-' + sid).set(limpo(doc)); render(); return {ok:true};
+}
+function retomadaHtml(a){
+  if (!a) return '';
+  if (S.retGerando[a.id]) return `<div class="dr-ret"><span aria-hidden="true">⏳</span> Preparando o texto de retomada a partir do último diário…</div>`;
+  const r = S.ret[a.id];
+  if (!r) return diarioAnterior(a) ? `<div class="row" style="margin-top:10px"><button class="btn sm" data-act="dr-ret-gerar">📜 Preparar a retomada da última sessão</button></div>` : '';
+  return `<div class="dr-ret"><h4 style="margin:0 0 4px">📜 Para ler no começo · <span class="muted small">a partir de ${h(r.deNome || 'a última sessão')}${r.ia ? ', escrito pela IA' : ''}${r.editado ? ', editado' : ''}</span></h4>
+    ${r.aviso ? `<div class="small muted" style="margin-bottom:4px">${h(r.aviso)}</div>` : ''}
+    <textarea id="dr-ret" rows="5" style="width:100%" aria-label="Texto de retomada">${h(r.texto)}</textarea>
+    <div class="row" style="gap:6px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap"><button class="btn sm" data-act="dr-ret-copiar">Copiar</button>${S.ia ? `<button class="btn sm" data-act="dr-ret-gerar">Gerar de novo</button>` : ''}<button class="btn sm pri" data-act="dr-ret-salvar">Salvar alterações</button></div></div>`;
+}
+
+/* nomes já registrados (NPCs e lugares dos fatos salvos) → fatos ligados */
+function indiceNomes(){
+  const m = new Map();
+  fatos().forEach(f => arr(f.npcs).forEach(n => { const k = norm(n).replace(/[^a-z0-9]+/g, ' ').trim(); if (k.length < 3) return;
+    if (!m.has(k)) m.set(k, {nome:n, fatos:[]}); const x = m.get(k); if (!x.fatos.some(y => y.id === f.id)) x.fatos.push(f); }));
+  return m;
+}
+function lembrancas(texto, nomes){
+  if (!M.isMestre()) return [];
+  const t = ' ' + norm(texto).replace(/[^a-z0-9]+/g, ' ') + ' ', marcados = new Set(arr(nomes).map(n => norm(n).replace(/[^a-z0-9]+/g, ' ').trim()));
+  const out = []; indiceNomes().forEach((v, k) => { if (marcados.has(k) || t.includes(' ' + k + ' ')) out.push(v); });
+  return out;
+}
+function lembrancaHtml(L){
+  if (!arr(L).length) return '';
+  const nomeS = sid => (S.sessoes[sid] || S.diarios[sid] || {}).nome || 'sessão anterior';
+  return `<div class="panel dr-lembra"><h3 style="margin-top:0">📚 Já visto na campanha <span class="muted small">· só você vê</span></h3>${L.map(x => `<div style="margin-top:6px"><b>${h(x.nome)}</b>
+    <ul class="dr-fatos">${x.fatos.map(f => `<li class="dr-fato-l">${f.soMestre ? '🔒 ' : ''}${h(f.texto)} <span class="muted small">· ${h(nomeS(f.sid))}</span></li>`).join('')}</ul></div>`).join('')}</div>`;
+}
+/* cartão flutuante depois de uma anotação que marca alguém já conhecido */
+function mostrarLembranca(L){
+  let el = document.getElementById('dr-lembra');
+  if (!L || !L.length || !M.isMestre()){ if (el) el.remove(); S.lembra = []; return; }
+  S.lembra = L;
+  if (!el){ el = document.createElement('div'); el.id = 'dr-lembra'; document.body.appendChild(el); }
+  el.innerHTML = `<div class="dr-lembra-card">${lembrancaHtml(L)}<button class="btn sm dr-lembra-x" data-dra="lembra-fechar" aria-label="Fechar lembranças">✕</button></div>`;
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-dra="lembra-fechar"]'); if (t) mostrarLembranca(null);
+  if (!M.abaDiario()) return;
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const a = sessaoAtiva(); if (!a) return;
+  if (b.dataset.act === 'dr-ret-salvar') salvarRetomada(a.id, (document.getElementById('dr-ret') || {}).value).then(r => M.toast(r.ok ? 'Retomada salva.' : r.erro));
+  else if (b.dataset.act === 'dr-ret-gerar') prepararRetomada(a, true);
+  else if (b.dataset.act === 'dr-ret-copiar'){ const v = (document.getElementById('dr-ret') || {}).value || '';
+    Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(v)).then(() => M.toast('Texto copiado.'), () => M.toast('Não deu para copiar: selecione o texto e copie.')); }
+});
+
 /* ---------- banco ---------- */
 const mapa = sn => { const m = {}; sn.docs.forEach(d => { if (d.exists) m[d.id] = limpo(d.data()); }); return m; };
 function papel(){
@@ -521,7 +618,9 @@ function papel(){
     S.arq = m; S.leuArq = true; absorver(); if (M.abaDiario()) render(); }, () => {});
   db.collection('eventosMestre').onSnapshot(sn => { const m = mapa(sn); for (const [k, v] of Object.entries(S.sec)) m[k] = {ev:{...obj(v.ev), ...obj(m[k] && m[k].ev)}};
     S.sec = m; if (M.abaDiario()) render(); }, () => {});
-  db.collection('diariosMestre').onSnapshot(sn => { S.diariosM = {...S.diariosM, ...mapa(sn)}; if (M.abaDiario()) render(); }, () => {});
+  db.collection('diariosMestre').onSnapshot(sn => { const m = mapa(sn), d = {}, r = {};
+    Object.entries(m).forEach(([k, v]) => { if (k.startsWith('r-')) r[k.slice(2)] = v; else d[k] = v; });
+    S.diariosM = {...S.diariosM, ...d}; S.ret = {...r, ...S.ret}; if (M.abaDiario()) render(); }, () => {});
   db.collection('eventos').onSnapshot(sn => { S.buf = mapa(sn); S.leuBuf = true; absorver(); if (M.abaDiario()) render(); }, () => {});
 }
 function estilo(){
@@ -543,6 +642,10 @@ function estilo(){
 .dr-fato-c{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:6px}
 @media (max-width:600px){.dr-fato-c{grid-template-columns:minmax(0,1fr)}}
 .dr-fatos{margin:0;padding-left:18px}.dr-fato-l{margin:4px 0}
+.dr-ret{margin-top:12px;padding:10px;border:1px solid var(--gold,#d1a84e);border-radius:8px}
+#dr-lembra .dr-lembra-card{position:fixed;right:16px;bottom:76px;z-index:45;width:min(380px,calc(100vw - 32px));max-height:50vh;overflow:auto;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+@media (max-width:720px){#dr-lembra .dr-lembra-card{bottom:144px}}
+.dr-lembra-x{position:absolute;top:8px;right:8px}
 .dr-chip{display:inline-flex;gap:4px;align-items:center;padding:4px 10px;border:1px solid var(--line2,#4b3e32);border-radius:99px;font-size:14px;cursor:pointer}`;
   document.head.appendChild(st);
 }
@@ -559,6 +662,6 @@ function start(db){
     Promise.resolve(window.claude.use('sample')).then(x => { S.ia = typeof x === 'function' ? x : null; if (M.abaDiario()) render(); }, () => {});
   papel();
 }
-return {view, start, papel, sync, gerarRascunho, salvarDiario, editarDiario, encerrarEGerar, fatos, diarios:diariosLista, temDiario, lerDiario, rascunho:() => S.rasc, TIPOS_F, anotar, editarNota, apagarNota, NOTA_MAX, publicar, eventosDe, lerSessao, sessaoAtiva, sessoes:sessoesLista, iniciar, encerrar, marcas, esconder, TIPOS,
+return {view, start, papel, sync, prepararRetomada, retomada:retomadaDe, salvarRetomada, lembrancas, lembrancaHtml, gerarRascunho, salvarDiario, editarDiario, encerrarEGerar, fatos, diarios:diariosLista, temDiario, lerDiario, rascunho:() => S.rasc, TIPOS_F, anotar, editarNota, apagarNota, NOTA_MAX, publicar, eventosDe, lerSessao, sessaoAtiva, sessoes:sessoesLista, iniciar, encerrar, marcas, esconder, TIPOS,
   teste:{db:() => S.db, ia:fn => { S.ia = fn; }, prompt:() => S.ultimoPrompt}};
 };

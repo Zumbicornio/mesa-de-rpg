@@ -112,5 +112,5 @@ const r7b = await DIARIO.gerarRascunho(s3.id); await w(200);
 ok('7b. JSON com campos errados vira aviso, sem quebrar', r7b && /sem resumo nem fatos/.test(r7b.erro));
 await clicar('[data-act="dr-descartar"]');
 ok('7c. descartar não apaga o diário salvo', !DIARIO.rascunho() && ((await DIARIO.lerDiario(s3.id)).publico || {}).resumo === 'Resumo escrito à mão.');
-ok('7d. a IA só foi chamada pela simulação', prompts.length === 4, prompts.length + ' chamadas simuladas');
+ok('7d. a IA só foi chamada pela simulação', prompts.filter(p => /cronista/.test(p)).length === 4, prompts.length + ' chamadas simuladas (diário e retomada)');
 return R;

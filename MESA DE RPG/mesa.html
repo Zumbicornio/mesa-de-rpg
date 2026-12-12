@@ -3851,6 +3851,7 @@ const MESA_API = {
       texto:`Mestre pediu ${r.rot}${o.cd!=null?` (CD ${o.cd})`:''} a ${c.nome}${o.local?' · '+o.local:''}`,
       dados:{chave:k, rot:r.rot, cd:o.cd??null, local:o.local||'', sala:o.sala||'', mid:r.mid||o.mid||'', oculta:!!o.oculta, rolagem:r.id}});
     return r; },
+  lembrancas: txt => { try { return S.isMaster ? DIARIO.lembrancaHtml(DIARIO.lembrancas(txt)) : ''; } catch { return ''; } },
   evento: (tipo, o) => publicarEvento(tipo, o), abaDiario: () => S.aba==='diario',
   passiva: id => { const c=S.chars.find(x=>x.id===id); return c ? derive(efetiva(c)).passiva : null; },
   mudarPv: (id, modo, n) => { const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, modo, n); },
@@ -6158,7 +6159,7 @@ function roomView(d, i, edit, parte){
     ${!soEv && s.descanso?`<div class="panel"><h3>Lugar seguro</h3><p style="margin:0">${h(s.descanso)}</p></div>`:''}
     ${!soEv && s.pista?`<div class="panel"><h3>Pista</h3><p style="margin:0">${h(s.pista)}</p></div>`:''}
     ${!soEv && s.tesouro?`<div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">Tesouro</h3>${edit ? verCtl('tes', i, s.verTes) : ''}</div><dl class="kv"><dt>Moedas</dt><dd>${h(s.tesouro.moedas)}</dd></dl>${s.tesouro.itens.length?`<ul class="plain" style="margin-top:8px">${s.tesouro.itens.map(t=>`<li>${linkItem(t)}</li>`).join('')}</ul>`:''}</div>`:''}
-    ${edit && !soEv?`<div class="panel"><h3>Anotações do mestre</h3><textarea id="notas-${i}" data-notas="${i}" placeholder="Só você vê estas anotações.">${h(s.notas||'')}</textarea></div>`:''}`;
+    ${edit && !soEv?`<div class="panel"><h3>Anotações do mestre</h3><textarea id="notas-${i}" data-notas="${i}" placeholder="Só você vê estas anotações.">${h(s.notas||'')}</textarea></div>`:''}${edit && !soEv && M.lembrancas ? M.lembrancas([s.nome, s.desc, s.notas].filter(Boolean).join(' ')) : ''}`;
 }
 /* o mestre vê a mini aba Eventos quando a sala tem encontro, armadilha, perigo ou armadilha/perigo de corredor perto */
 const temEventos = (d, i) => { const s = d.salas[i]; return !!(s && (s.encontro || s.armadilha || s.perigo || (armCorrHtml(d, i) + perCorrHtml(d, i)).trim())); };

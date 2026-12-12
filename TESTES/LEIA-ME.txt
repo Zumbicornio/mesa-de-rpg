@@ -14,7 +14,8 @@ Se o Chrome estiver em outro lugar, defina a variável CHROME com o caminho do c
 
 Casos (pasta casos/), também 03-aprovacao-lote, 04-item-id, 05-monstros, 06-ponta-a-ponta e 07-eventos (diário: sessões, eventos, limpar histórico só esconde)
 e 08-anotar (anotações do mestre: limite, importante, editar, apagar, jogador sem acesso)
-e 09-diario (resumo da sessão com a IA SIMULADA: rascunho, importantes, só mestre, falha e resposta torta):
+e 09-diario (resumo da sessão com a IA SIMULADA: rascunho, importantes, só mestre, falha e resposta torta)
+e 10-retomada ("Na última sessão..." e lembranças de NPCs e lugares, IA SIMULADA):
   01-fichas-e-rolagens.js  rolagem de perícia, histórico e limpar, iniciativa e desempate,
                            arma do Homebrew vira ataque, PV sem aprovação, magia com aprovação
                            (aprovar e recusar), brecha dos extras fechada, ficha sem a arma no Homebrew
