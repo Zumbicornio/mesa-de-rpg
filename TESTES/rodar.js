@@ -62,6 +62,12 @@ return 'ok';`;
   }
   ws.close(); ch.kill(); await espera(800);
   try { fs.rmSync(tmp, {recursive:true, force:true}); } catch {}
+  /* regras do banco: confere regras-banco.json contra o código (node regras.js; com o arquivo das publicadas compara também) */
+  const rg = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'regras.js')], {encoding:'utf8'});
+  const rgFim = (rg.stdout || '').trim().split('\n').pop();
+  console.log('\n== regras do banco (regras.js)\n  ' + (rg.status === 0 ? '✔ ' : '✘ ') + rgFim);
+  if (rg.status !== 0){ falhas++; console.log((rg.stdout || '').split('\n').filter(l => l.includes('✘')).join('\n')); }
+  total++;
   console.log('\n' + (falhas ? falhas + ' de ' + total + ' testes falharam.' : 'Todos os ' + total + ' testes passaram.'));
   /* tamanho do mesa.html: 1,45 MB deu erro ao compartilhar no claude.ai; 773 KB passa */
   const kb = Math.round(fs.statSync(path.join(MESA, 'mesa.html')).size / 1000);

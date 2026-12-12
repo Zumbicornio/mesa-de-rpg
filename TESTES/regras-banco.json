@@ -1,0 +1,63 @@
+{
+  "LEIA": "Regras do banco da Mesa de RPG (capabilities do artifact). É a fonte da verdade: ao mudar regras, mudar aqui primeiro, rodar 'node regras.js' e declarar exatamente o bloco 'capabilities'. Níveis: view (qualquer convidado lê) < interact (Contributor) < admin (Editor ou dono) < owner (só o dono). Jogadores convidados de fora da organização gravam como Editores (admin) — por isso a Mesa nunca usa 'Editor' como sinal de mestre.",
+  "capabilities": {
+    "assets": {},
+    "db": {
+      "rules": [
+        {"path": "config", "read": "view", "write": "owner"},
+        {"path": "pessoas", "read": "owner", "write": "owner"},
+        {"path": "pessoas/{self}", "read": "interact", "write": "interact"},
+        {"path": "regras", "read": "view", "write": "admin"},
+        {"path": "characters", "read": "view", "write": "admin"},
+        {"path": "estado", "read": "view", "write": "admin"},
+        {"path": "estado/{self}", "write": "interact"},
+        {"path": "requests", "read": "view", "write": "admin"},
+        {"path": "requests/{self}", "write": "interact"},
+        {"path": "masmorras", "read": "admin", "write": "admin"},
+        {"path": "publicas", "read": "view", "write": "admin"},
+        {"path": "monstros", "read": "view", "write": "admin"},
+        {"path": "aventuras", "read": "admin", "write": "admin"},
+        {"path": "capitulos", "read": "admin", "write": "admin"},
+        {"path": "homebrew", "read": "view", "write": "admin"},
+        {"path": "imagens", "read": "view", "write": "admin"},
+        {"path": "mundos", "read": "admin", "write": "admin"},
+        {"path": "mundosPub", "read": "view", "write": "admin"},
+        {"path": "tokens", "read": "admin", "write": "admin"},
+        {"path": "tokensPub", "read": "view", "write": "admin"},
+        {"path": "tokensJog", "read": "view", "write": "admin"},
+        {"path": "tokensJog/{self}", "write": "interact"},
+        {"path": "referencias", "read": "admin", "write": "admin"},
+        {"path": "rolagens", "read": "view", "write": "admin"},
+        {"path": "rolagens/{self}", "write": "interact"},
+        {"path": "rolagensOcultas", "read": "admin", "write": "admin"},
+        {"path": "combate", "read": "view", "write": "admin"},
+        {"path": "lojas", "read": "admin", "write": "admin"},
+        {"path": "lojasPub", "read": "view", "write": "admin"},
+        {"path": "sessoes", "read": "view", "write": "admin"},
+        {"path": "eventos", "read": "view", "write": "admin"},
+        {"path": "eventos/{self}", "write": "interact"},
+        {"path": "eventosArq", "read": "view", "write": "admin"},
+        {"path": "eventosMestre", "read": "admin", "write": "admin"},
+        {"path": "diarios", "read": "view", "write": "admin"},
+        {"path": "diariosMestre", "read": "admin", "write": "admin"}
+      ]
+    },
+    "downloads": {},
+    "sample": {"images": true},
+    "user": {"scopes": ["profile", "email"]}
+  },
+  "segredos": {
+    "LEIA": "Coleções que os jogadores NUNCA podem ler (read precisa ser admin ou owner). Cada uma tem uma cópia pública sem os segredos, quando existe.",
+    "pessoas": "ids de quem abriu a Mesa; só o dono escolhe mestres",
+    "masmorras": "mapa inteiro, armadilhas, salas não reveladas (cópia dos jogadores: publicas)",
+    "aventuras": "plano da aventura do mestre",
+    "capitulos": "capítulos da aventura do mestre",
+    "mundos": "mapa do mundo com o que o mestre ainda não mostrou (cópia: mundosPub)",
+    "tokens": "posição de monstros e tokens escondidos (cópia: tokensPub)",
+    "referencias": "material de referência do mestre (livros, PDFs)",
+    "rolagensOcultas": "rolagens que o mestre faz escondido",
+    "lojas": "lojas com itens escondidos (cópia: lojasPub)",
+    "eventosMestre": "anotações e segredos da sessão",
+    "diariosMestre": "fatos só do mestre e retomada"
+  }
+}

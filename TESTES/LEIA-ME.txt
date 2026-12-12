@@ -33,3 +33,12 @@ Antes de cada caso a página abre do zero, com dois itens de exemplo no Homebrew
 
 Limites: o modo demonstração só tem duas pessoas (mestre e jogador) e não tem o banco, então
 regras de acesso do banco e vários jogadores ao mesmo tempo não são testados aqui.
+
+Regras do banco (regras.js e regras-banco.json):
+  node regras.js              confere as regras esperadas (regras-banco.json) contra o código: toda coleção usada
+                              tem regra, coleções secretas só para mestres, ninguém grava como Viewer, o backup cobre
+                              todas as coleções. Roda sozinho no fim do rodar.js.
+  node regras.js vivo.json    também compara com as regras PUBLICADAS no artifact da Mesa. O vivo.json é o bloco de
+                              capabilities que o Claude lê do artifact (read_declaration) e salva fora do projeto.
+  regras-banco.json é a fonte da verdade: para mudar uma regra, mude lá primeiro (com o motivo, se for segredo),
+  rode o regras.js e declare exatamente o bloco "capabilities" do arquivo. Depois de declarar, compare com o vivo.
