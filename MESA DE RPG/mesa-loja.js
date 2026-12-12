@@ -1,0 +1,655 @@
+/* ================= LOJAS (aba Loja) =================
+   Arquivo separado do mesa.html. O mestre sorteia lojas de uma cidade (armazém, ferreiro, templo...): cada loja tem
+   o estoque básico do tipo (preços do SRD 5.2.1, limitado pela riqueza da cidade) e de 1 a 5 itens mágicos de raridade
+   mais alta (mais itens e raridades maiores quanto mais rica a cidade), sorteados dos itens da Mesa e do Homebrew.
+   O mestre ajusta e mostra a loja aos jogadores (só vitrine: não há compra pela Mesa).
+   Dados: coleção "lojas" (só mestres) e "lojasPub" (cópia dos jogadores, sem os itens escondidos).
+   O estoque básico não vai para o banco: sai sempre igual da semente, do tipo e da riqueza da loja. */
+window.MESA_LOJA = function(M){
+'use strict';
+const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const arr = x => Array.isArray(x) ? x : [];
+const novoId = () => 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const DEMO = 'mesa-loja-demo';
+const render = () => M.render();
+
+/* ---------- sorteio com semente (estoque básico estável) ---------- */
+function rngDe(seed){
+  let a = 1779033703 ^ String(seed).length;
+  for (let i = 0; i < String(seed).length; i++){ a = Math.imul(a ^ String(seed).charCodeAt(i), 3432918353); a = a << 13 | a >>> 19; }
+  let s = a >>> 0;
+  return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+const rnd = Math.random;
+const pick = (L, r = rnd) => L[Math.floor(r() * L.length)];
+const entre = (a, b, r = rnd) => a + Math.floor(r() * (b - a + 1));
+function embaralhar(L, r = rnd){ const x = L.slice(); for (let i = x.length - 1; i > 0; i--){ const j = Math.floor(r() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; }
+
+/* ---------- riqueza ---------- */
+const RIQ = {
+  pobre:    {nome:'Pobre',    lugar:'aldeia',        lim:5000,     comuns:[0, 1], raros:[1, 1], pesos:{incomum:1}},
+  modesta:  {nome:'Modesta',  lugar:'vila',          lim:20000,    comuns:[1, 1], raros:[1, 2], pesos:{incomum:.85, rara:.15}},
+  prospera: {nome:'Próspera', lugar:'cidade',        lim:100000,   comuns:[1, 2], raros:[2, 3], pesos:{incomum:.55, rara:.4, muitorara:.05}},
+  rica:     {nome:'Rica',     lugar:'cidade grande', lim:500000,   comuns:[1, 2], raros:[3, 4], pesos:{incomum:.3, rara:.5, muitorara:.18, lendaria:.02}},
+  opulenta: {nome:'Opulenta', lugar:'metrópole',     lim:Infinity, comuns:[2, 3], raros:[4, 5], pesos:{incomum:.15, rara:.45, muitorara:.3, lendaria:.1}}
+};
+const RIQ_ORD = Object.keys(RIQ);
+const RAR = {comum:'Comum', incomum:'Incomum', rara:'Raro', muitorara:'Muito raro', lendaria:'Lendário'};
+const RAR_ORD = Object.keys(RAR);
+/* valores do SRD 5.2.1 (100, 400, 4.000, 40.000, 200.000 PO); a loja sorteia de metade a uma vez e meia */
+const RAR_PO = {comum:[50, 150], incomum:[200, 600], rara:[2000, 6000], muitorara:[20000, 60000], lendaria:[100000, 300000]};
+
+/* ---------- tipos de loja ---------- */
+const TIPOS = {
+  armazem:   {nome:'Armazém geral',          ic:'🛒', min:'pobre'},
+  ferreiro:  {nome:'Ferreiro e armeiro',     ic:'⚒️', min:'pobre'},
+  armaduras: {nome:'Armaduras',              ic:'🛡️', min:'prospera'},
+  alquimista:{nome:'Alquimista e boticário', ic:'⚗️', min:'modesta'},
+  arcana:    {nome:'Loja arcana',            ic:'🔮', min:'prospera'},
+  templo:    {nome:'Templo',                 ic:'⛪', min:'pobre'},
+  arqueiro:  {nome:'Arqueiro e caçador',     ic:'🏹', min:'modesta'},
+  estabulo:  {nome:'Estábulo e cocheira',    ic:'🐎', min:'pobre'},
+  alfaiate:  {nome:'Alfaiate e couro',       ic:'🧵', min:'modesta'},
+  joalheiro: {nome:'Joalheiro',              ic:'💎', min:'rica'},
+  taverna:   {nome:'Taverna e estalagem',    ic:'🍺', min:'pobre'}
+};
+const NOMES = {
+  armazem:['Armazém do Viajante','Empório da Encruzilhada','Secos e Molhados da Praça','O Baú Sem Fundo','Mercearia do Velho Tobias','Provisões da Estrada'],
+  ferreiro:['A Bigorna Rubra','Forja do Martelo Alto','Lâminas de Brasa','O Malho de Ferro','Forja dos Três Martelos','Aço e Faísca'],
+  armaduras:['Escudo e Cota','A Couraça Dourada','Armaduras do Bastião','O Elmo Amassado','Placas e Rebites','Guarda de Aço'],
+  alquimista:['O Caldeirão Borbulhante','Ervas e Frascos','Boticário da Lua Verde','O Alambique Fumegante','Remédios da Senhora Ilma','Essências Raras'],
+  arcana:['O Tomo Cintilante','Torre do Arcano','Velas e Pergaminhos','O Olho do Mago','Curiosidades Arcanas','A Varinha Torta'],
+  templo:['Templo da Aurora','Santuário da Luz Serena','Capela do Peregrino','Casa da Misericórdia','Templo do Sol Nascente','Abrigo dos Fiéis'],
+  arqueiro:['A Flecha Certeira','Arcos do Bosque','O Caçador Paciente','Pena e Corda','Aljava Cheia','Trilha do Cervo'],
+  estabulo:['Estábulo da Ferradura','Cocheira do Portão','Rédeas Firmes','O Potro Malhado','Cavalariça do Moinho','Estrebaria da Colina'],
+  alfaiate:['Agulha de Prata','Couros e Costuras','O Manto Bordado','Tecidos Finos da Rua Alta','Selaria e Curtume','Linha e Dedal'],
+  joalheiro:['O Brilho da Gema','Joias do Dragão Adormecido','Ourivesaria Lua de Prata','A Pérola Negra','Pedras e Anéis','O Cofre Cintilante'],
+  taverna:['A Caneca Transbordante','Estalagem do Viajante Cansado','O Dragão Sonolento','Taverna da Lareira','O Barril Furado','Pouso do Corvo']
+};
+
+/* ---------- estoque básico (preços do SRD 5.2.1 em peças de cobre: 1 PO = 100 PC, 1 PP = 10 PC) ----------
+   [nome, preço, informação, riqueza mínima]. Itens acima do limite da riqueza não aparecem. */
+const PRECO_ARMA = {adaga:200, azagaia:50, bordao:20, clava:10, clava_grande:20, foice_curta:100, lanca:100, maca:500, machadinha:500, martelo_leve:200,
+  arco_curto:2500, besta_leve:2500, dardo:5, funda:10, alabarda:2000, chicote:200, cimitarra:2500, espada_curta:1000, espada_grande:5000, espada_longa:1500,
+  glaive:2000, lanca_montaria:1000, maca_estrela:1500, machado_batalha:1000, machado_grande:3000, malho:1000, mangual:1000, martelo_guerra:1500, picareta:500,
+  pique:500, rapieira:2500, tridente:500, arco_longo:5000, besta_mao:7500, besta_pesada:5000, zarabatana:1000, mosquete:50000, pistola:25000};
+const PRECO_ARMADURA = {acolchoada:500, couro:1000, couro_batido:4500, gibao:1000, camisao:5000, brunea:5000, peitoral:40000, meia:75000, aneis:3000, malha:7500, talas:20000, placas:150000};
+const A_DIST = ['arco_curto','besta_leve','dardo','funda','arco_longo','besta_mao','besta_pesada','zarabatana','mosquete','pistola'];
+const FOGO = ['mosquete','pistola'];
+/* armas que costumam aparecer como +1, +2, +3 (as mais comuns repetidas para saírem mais) */
+const ARMA_MAG = {perto:['espada_longa','espada_longa','espada_curta','adaga','adaga','machado_batalha','maca','martelo_guerra','rapieira','cimitarra','espada_grande','machado_grande','lanca','mangual','alabarda','glaive','maca_estrela','picareta','tridente','malho','machadinha'],
+  dist:['arco_longo','arco_longo','arco_curto','arco_curto','besta_leve','besta_pesada','besta_mao']};
+/* loja sem item do próprio tipo naquela raridade: tenta estas antes de qualquer outra */
+const VIZINHAS = {estabulo:['armazem','alfaiate','alquimista'], taverna:[]};
+const GEMAS = [[1000,['Ágata musgo','Quartzo azul','Hematita','Malaquita','Obsidiana','Turquesa']],[5000,['Calcedônia','Cornalina','Jaspe','Ônix','Pedra-da-lua','Zircão']],
+  [10000,['Âmbar','Ametista','Coral','Granada','Jade']],[50000,['Alexandrita','Água-marinha','Pérola negra','Topázio']],[100000,['Esmeralda','Opala de fogo','Safira']],[500000,['Rubi','Safira-estrela','Jacinto']]];
+const ARTE = [[2500,['Cálice de prata','Estatueta de marfim','Pulseira de ouro','Espelho de bronze emoldurado']],[25000,['Pente de ouro com pedras','Estatueta de jade','Coroa de prata simples']],
+  [75000,['Taça de ouro com rubis','Máscara cerimonial de ouro']],[250000,['Coroa de ouro com gemas','Tiara de diamantes']]];
+const B = {
+  armazem:[
+    ['Exploração', [['Mochila',200],['Saco de dormir',100],['Cobertor',50],['Corda de cânhamo (15 m)',100],['Tocha',1],['Vela',1],['Pederneira',50],['Rações (1 dia)',50],['Cantil',20],
+      ['Lamparina',50],['Lanterna coberta',500],['Lanterna furta-fogo',1000],['Óleo (frasco)',10],['Tenda (2 pessoas)',200],['Kit de escalada',2500],['Gancho de escalada',200],['Apito de sinalização',5],['Sino',100]]],
+    ['Ferramentas e utilidades', [['Pé de cabra',200],['Pá',200],['Cravos de ferro (10)',100],['Vara (3 m)',5],['Escada (3 m)',10],['Corrente (3 m)',500],['Cadeado',1000],['Algemas',200],
+      ['Esferas de metal (bolsa)',100],['Estrepes (bolsa)',100],['Rede',100],['Armadilha de caça',500],['Talha',100],['Aríete portátil',400],['Espelho',500],['Lupa',10000,'','prospera'],['Luneta',100000,'','rica']]],
+    ['Recipientes', [['Saco',1],['Bolsa',50],['Cesto',40],['Balde',5],['Jarro',2],['Frasco',2],['Ampola',100],['Garrafa de vidro',200],['Barril',200],['Baú',500],['Panela de ferro',200]]],
+    ['Escrita', [['Papel (folha)',20],['Pergaminho (folha)',10],['Tinta (frasco)',1000],['Pena de escrever',2],['Livro em branco',2500],['Estojo de mapas ou pergaminhos',100],['Mapa da região',100]]],
+    ['Ferramentas de artesão', [['Ferramentas de carpinteiro',800],['Utensílios de cozinheiro',100],['Ferramentas de oleiro',1000],['Ferramentas de pedreiro',1000],['Ferramentas de entalhador',100],
+      ['Ferramentas de funileiro',5000],['Ferramentas de cartógrafo',1500],['Ferramentas de navegador',2500],['Jogo de dados',10],['Baralho',50]]],
+    ['Pacotes', [['Pacote de aventureiro',1000],['Pacote de explorador de masmorras',1200],['Pacote de ladrão',1600]]]
+  ],
+  ferreiro:[
+    ['Armas simples', 'armas:s:perto'], ['Armas marciais', 'armas:m:perto'], ['Armas de fogo', 'armas:fogo'],
+    ['Do ferreiro', [['Ferramentas de ferreiro',2000],['Corrente (3 m)',500],['Cravos de ferro (10)',100],['Algemas',200],['Pé de cabra',200],['Ferraduras (4)',400],['Panela de ferro',200]]]
+  ],
+  armaduras:[
+    ['Armaduras leves', 'armaduras:leve'], ['Armaduras médias', 'armaduras:media'], ['Armaduras pesadas', 'armaduras:pesada'],
+    ['Escudos e reparos', [['Escudo',1000,'+2 na CA'],['Ferramentas de ferreiro',2000],['Ferramentas de coureiro',500]]]
+  ],
+  alquimista:[
+    ['Poções e remédios', [['Poção de Cura',5000,'Recupera 2d4 + 2 PV'],['Antitoxina',5000,'Vantagem contra veneno por 1 hora'],['Kit de curandeiro',500,'10 usos'],['Kit de herbalismo',500]]],
+    ['Alquimia', [['Ácido (frasco)',2500,'2d6 de ácido'],['Fogo alquímico (frasco)',5000,'1d4 de fogo por turno'],['Óleo (frasco)',10],['Perfume',500],['Veneno básico (frasco)',10000,'','modesta'],
+      ['Suprimentos de alquimista',5000],['Kit de envenenador',5000,'','modesta'],['Ampola',100],['Garrafa de vidro',200]]]
+  ],
+  arcana:[
+    ['Focos e componentes', [['Bolsa de componentes',2500],['Foco arcano: cristal',1000],['Foco arcano: orbe',2000],['Foco arcano: bastão',1000],['Foco arcano: cajado',500],['Foco arcano: varinha',1000]]],
+    ['Escrita e estudo', [['Grimório em branco',5000],['Papel (folha)',20],['Pergaminho (folha)',10],['Tinta (frasco)',1000],['Pena de escrever',2],['Estojo de pergaminhos',100],['Ferramentas de caligrafia',1000],
+      ['Pacote de estudioso',4000],['Lupa',10000,'','prospera']]],
+    ['Pergaminhos', [['Pergaminho de Magia (truque)',3000,'Item mágico comum'],['Pergaminho de Magia (1º círculo)',5000,'Item mágico comum']]]
+  ],
+  templo:[
+    ['Fé', [['Símbolo sagrado: amuleto',500],['Símbolo sagrado: emblema',500],['Símbolo sagrado: relicário',500],['Água benta (frasco)',2500,'2d8 radiante em mortos-vivos e corruptores'],['Vela',1],['Livro de orações',2500],['Manto (veste)',100],['Pacote de sacerdote',3300]]],
+    ['Cura', [['Poção de Cura',5000,'Recupera 2d4 + 2 PV'],['Kit de curandeiro',500,'10 usos'],['Antitoxina',5000,'Vantagem contra veneno por 1 hora'],['Pergaminho de Magia (truque)',3000,'Item mágico comum'],['Pergaminho de Magia (1º círculo)',5000,'Item mágico comum']]],
+    ['Foco druídico', [['Ramo de visco',100],['Totem de madeira',100],['Cajado de madeira',500],['Varinha de teixo',1000]]]
+  ],
+  arqueiro:[
+    ['Armas', 'armas:dist'], ['Para arremessar', [['Azagaia',50,'1d6 perfurante · arremesso'],['Lança',100,'1d6 perfurante · arremesso, versátil'],['Machadinha',500,'1d6 cortante · leve, arremesso']]],
+    ['Munição', [['Flechas (20)',100],['Virotes (20)',100],['Balas de funda (20)',4],['Agulhas de zarabatana (50)',100],['Balas de arma de fogo (10)',300,'','rica'],['Aljava',100],['Estojo de virotes',100]]],
+    ['Caça', [['Armadilha de caça',500],['Rede',100],['Kit de herbalismo',500],['Rações (1 dia)',50],['Cantil',20],['Saco de dormir',100],['Roupas de viajante',200]]]
+  ],
+  estabulo:[
+    ['Montarias e animais', [['Mula',800],['Pônei',3000],['Cavalo de tração',5000],['Camelo',5000],['Cavalo de montaria',7500],['Mastim',2500],['Cavalo de guerra',40000,'','prospera'],['Elefante',20000,'','rica']]],
+    ['Arreios', [['Sela de montaria',1000],['Sela militar',2000],['Sela exótica',6000,'','prospera'],['Ferraduras (4)',400],['Ração animal (1 dia)',5]]],
+    ['Veículos', [['Carroça',1500],['Carroção',3500],['Trenó',2000],['Carruagem',10000,'','modesta'],['Biga',25000,'','prospera'],['Barco a remo',5000]]],
+    ['Serviços', [['Estábulo (1 dia)',50]]]
+  ],
+  alfaiate:[
+    ['Roupas', [['Roupas de viajante',200],['Roupas finas',1500],['Fantasia',500],['Manto (veste)',100],['Cobertor',50]]],
+    ['Couro', [['Bolsa',50],['Mochila',200],['Saco de dormir',100],['Aljava',100],['Estojo de mapas ou pergaminhos',100],['Armadura acolchoada',500,'CA 11 + Des'],['Armadura de couro',1000,'CA 11 + Des']]],
+    ['Ofício', [['Ferramentas de coureiro',500],['Ferramentas de tecelão',100],['Ferramentas de sapateiro',500],['Kit de disfarce',2500],['Kit de falsificação',1500,'','modesta'],['Perfume',500]]]
+  ],
+  joalheiro:[
+    ['Gemas', 'gemas'], ['Objetos de arte', 'arte'],
+    ['Componentes de magia', [['Pérola (componente de Identificar)',10000],['Pó de diamante (componente de Pele de Pedra)',10000],['Diamante (componente de Revivificar)',30000]]],
+    ['Ofício', [['Ferramentas de joalheiro',2500],['Lupa',10000],['Espelho',500],['Perfume',500]]]
+  ],
+  taverna:[
+    ['Comida e bebida', [['Cerveja (caneca)',4],['Pão',2],['Queijo (fatia)',10],['Vinho comum (garrafa)',20],['Vinho fino (garrafa)',1000,'','prospera'],['Rações (1 dia)',50]]],
+    ['Refeições', [['Refeição miserável',1],['Refeição pobre',2],['Refeição modesta',10],['Refeição confortável',20,'','modesta'],['Refeição rica',30,'','prospera'],['Refeição aristocrática',60,'','rica']]],
+    ['Estadia (por noite)', [['Quarto miserável',7],['Quarto pobre',10],['Quarto modesto',50],['Quarto confortável',80,'','modesta'],['Quarto rico',200,'','prospera'],['Quarto aristocrático',400,'','rica']]],
+    ['Diversão', [['Jogo de dados',10],['Baralho',50]]]
+  ]
+};
+function moeda(pc){
+  pc = Math.round(pc);
+  if (pc >= 100 && pc % 100 === 0) return (pc / 100).toLocaleString('pt-BR') + ' PO';
+  if (pc >= 100) return (pc / 100).toLocaleString('pt-BR', {maximumFractionDigits:2}) + ' PO';
+  if (pc >= 10 && pc % 10 === 0) return (pc / 10) + ' PP';
+  return pc + ' PC';
+}
+const po = n => Number(n || 0).toLocaleString('pt-BR') + ' PO';
+const riqIdx = k => Math.max(0, RIQ_ORD.indexOf(k));
+
+/* estoque básico de uma loja: grupos [{g, itens:[{n, pc, info}]}] */
+function basicos(l){
+  const D = M.loja(), lim = (RIQ[l.riqueza] || RIQ.modesta).lim, ri = riqIdx(l.riqueza), r = rngDe(l.semente || l.id || 'x');
+  const ok = (pc, w) => pc <= lim && (!w || ri >= riqIdx(w));
+  const out = [];
+  for (const [g, fonte] of B[l.tipo] || []){
+    let itens = [];
+    if (Array.isArray(fonte)) itens = fonte.filter(([, pc, , w]) => ok(pc, w)).map(([n, pc, info]) => ({n, pc, info:info || ''}));
+    else if (fonte.startsWith('armas')){
+      const [, cat, onde] = fonte.split(':');
+      Object.entries(D.armas).forEach(([k, w]) => {
+        const fogo = FOGO.includes(k), dist = A_DIST.includes(k);
+        if (cat === 'fogo' ? !fogo : cat === 'dist' ? !dist || fogo : fogo || dist || w.cat !== cat) return;
+        const pc = PRECO_ARMA[k]; if (pc == null || !ok(pc)) return;
+        itens.push({n:w.nome, pc, info:D.resumo(w)});
+      });
+    } else if (fonte.startsWith('armaduras')){
+      const tipo = fonte.split(':')[1];
+      Object.entries(D.armaduras).forEach(([k, a]) => {
+        const pc = PRECO_ARMADURA[k]; if (pc == null || !ok(pc) || !norm(a.nome).includes('(' + tipo)) return;
+        itens.push({n:a.nome.replace(/\s*\(.*\)$/, ''), pc, info:'CA ' + a.base + (a.dex === 'full' ? ' + Des' : a.dex ? ' + Des (máx. ' + a.dex + ')' : '')});
+      });
+    } else if (fonte === 'gemas' || fonte === 'arte'){
+      (fonte === 'gemas' ? GEMAS : ARTE).forEach(([pc, nomes]) => {
+        if (!ok(pc)) return;
+        embaralhar(nomes, r).slice(0, fonte === 'gemas' ? 2 : 1).forEach(n => itens.push({n, pc, info:fonte === 'gemas' ? 'Gema' : 'Objeto de arte'}));
+      });
+    }
+    if (itens.length) out.push({g, itens:itens.sort((a, b) => a.pc - b.pc || a.n.localeCompare(b.n))});
+  }
+  return out;
+}
+
+/* ---------- itens mágicos: de que loja cada um é ---------- */
+function lojasDoItem(nome, cat, arma){
+  const t = norm(nome + ' ' + (cat || '')), L = new Set();
+  if (arma) L.add(arma.dist ? 'arqueiro' : 'ferreiro');
+  if (/\{arma\}/.test(nome)){ L.add('ferreiro'); L.add('arqueiro'); }
+  if (/\{armadura\}|^escudo|armadura|\bescudo\b/.test(t)) L.add('armaduras');
+  if (/\barco\b|\bbesta\b|flecha|virote|arquearia|aljava|municao/.test(t)) L.add('arqueiro');
+  if (/espada|machado|martelo|\bmaca\b|lanca|defensora|vingadora|adaga|tridente|cimitarra|rapieira|mangual|\barma\b/.test(t)) L.add('ferreiro');
+  if (/pocao|oleo|elixir|filtro|antidoto|unguento|veneno/.test(t)) L.add('alquimista');
+  if (/pocao de cura|heroismo|pocao de resistencia|sagrad|santo|bento|divin|amuleto da saude|reliqu|simbolo/.test(t)) L.add('templo');
+  if (/pergaminho/.test(t)){ L.add('arcana'); L.add('templo'); }
+  if (/varinha|cajado|bastao|bola de cristal|tomo|manual|grimorio|vela|chave|rubi do mago|orbe|lanterna da revela|livro|foco/.test(t)) L.add('arcana');
+  if (/\banel\b|amuleto|colar|pedra|perola|broche|rubi|joia|gema|tiara|coroa|pingente|brinco/.test(t)) L.add('joalheiro');
+  if (/manto|capa|botas|luvas|manoplas|cinto|chapeu|robe|veste|tunica|oculos|elmo|bracelete|bracadeira|mascara|sapato/.test(t)) L.add('alfaiate');
+  if (/elmo|manoplas|bracadeira/.test(t)) L.add('armaduras');
+  if (/sela|ferradura|redea|estatueta|figura|cavalo|montaria/.test(t)) L.add('estabulo');
+  if (/corda|bolsa|tapete|pedras mensageiras|amuleto mecanico|lanterna|mochila|saco|bau/.test(t)) L.add('armazem');
+  if (/caneca|barril|garrafa|jarra|taca|calice|cerveja|vinho/.test(t)) L.add('taverna');
+  if (!L.size){ L.add('armazem'); L.add('arcana'); }
+  return [...L];
+}
+const consumivel = n => /po[cç][aã]o|[oó]leo|elixir|pergaminho|filtro|flecha|virote|muni[cç][aã]o|ant[ií]doto|unguento/i.test(n);
+const arred = v => { const e = Math.pow(10, Math.max(0, String(Math.round(v)).length - 2)); return Math.round(v / e) * e; };
+function precoMagico(rar, nome, basePc){
+  const [a, b] = RAR_PO[rar] || RAR_PO.incomum;
+  let v = a + rnd() * (b - a);
+  if (consumivel(nome)) v /= 2;
+  return arred(v + (basePc || 0) / 100);
+}
+/* lista de itens mágicos possíveis: da Mesa (sem os do Homebrew, que vêm à parte com tudo o que têm) e do Homebrew */
+function catalogo(){
+  const D = M.loja(), HBI = D.hb || {}, out = [];
+  RAR_ORD.forEach(r => arr(D.itens[r]).forEach(n => { if (!HBI[n]) out.push({n, r, lojas:lojasDoItem(n)}); }));
+  Object.entries(HBI).forEach(([n, x]) => { if (!RAR[x.raridade]) return; out.push({n, r:x.raridade, hb:true, lojas:lojasDoItem(n, x.categoria, x.arma ? {dist:!!(x.arma.dist || x.arma.distancia)} : null)}); });
+  return out;
+}
+/* sorteia o nome concreto de um item: "{arma} +1" vira uma arma, "Pergaminho de Magia (3º círculo)" vira uma magia */
+const CLS_LOJA = {arcana:['mago','feiticeiro','bruxo','bardo'], templo:['clerigo','paladino','druida']};
+function concretizar(e, tipo){
+  const D = M.loja();
+  if (/\{arma\}/.test(e.n)){
+    const ks = ARMA_MAG[tipo === 'arqueiro' ? 'dist' : 'perto'].filter(k => D.armas[k]);
+    const k = pick(ks.length ? ks : Object.keys(D.armas)), bn = e.n.match(/\+(\d)/)[1];
+    return {n:D.armas[k].nome + ' +' + bn, k:'Arma +' + bn, base:'arma:' + k, basePc:PRECO_ARMA[k]};
+  }
+  if (/\{armadura\}/.test(e.n)){
+    const k = pick(Object.keys(PRECO_ARMADURA)), bn = e.n.match(/\+(\d)/)[1];
+    return {n:D.armaduras[k].nome.replace(/\s*\(.*\)$/, '') + ' +' + bn, k:'Armadura +' + bn, base:'armadura:' + k, basePc:PRECO_ARMADURA[k]};
+  }
+  const pg = e.n.match(/^Pergaminho de Magia \((truque|(\d)º círculo)\)/);
+  if (pg){
+    const circ = pg[2] ? +pg[2] : 0, CL = window.MESA_MAGIAS_CLASSES || {}, cls = CLS_LOJA[tipo];
+    const M2 = arr(M.magias()).filter(s => s[2] === circ), pref = cls ? M2.filter(s => String(CL[s[1]] || '').split(',').some(c => cls.includes(c))) : [];
+    const s = pick(pref.length ? pref : M2);
+    return {n:s ? `Pergaminho de Magia: ${s[0]} (${circ ? circ + 'º círculo' : 'truque'})` : e.n, k:'Pergaminho de Magia', magia:s ? s[0] : ''};
+  }
+  return {n:e.n, k:e.n};
+}
+function sortearRar(pesos){
+  const t = Object.values(pesos).reduce((a, b) => a + b, 0); let x = rnd() * t;
+  for (const [r, p] of Object.entries(pesos)){ x -= p; if (x <= 0) return r; }
+  return Object.keys(pesos)[0];
+}
+/* um item mágico para a loja: raridade pedida (cai para as menores se faltar), da própria loja; sem nada, de qualquer loja */
+function sortearItem(l, rar, usados){
+  const C = catalogo(), livre = e => !usados.has(e.n) || /\{|Pergaminho de Magia \(/.test(e.n);
+  const ordem = rar === 'comum' ? ['comum'] : [rar, ...RAR_ORD.slice(1, RAR_ORD.indexOf(rar)).reverse()];
+  const de = tipos => { for (const r of ordem){ const P = C.filter(x => x.r === r && livre(x) && (!tipos || x.lojas.some(t => tipos.includes(t)))); if (P.length) return pick(P); } return null; };
+  /* a própria loja; depois as vizinhas; por fim qualquer uma (a taverna pega de todas sem marcar; comuns não vêm de fora) */
+  let e = de(l.tipo === 'taverna' ? null : [l.tipo]), fora = false;
+  if (!e && rar !== 'comum'){ const V = VIZINHAS[l.tipo]; if (V && V.length) e = de(V); if (!e) e = de(null); fora = !!e && l.tipo !== 'taverna'; }
+  if (!e) return null;
+  /* o mesmo nome concreto (ex.: duas Espadas longas +1) é sorteado de novo algumas vezes */
+  let c = concretizar(e, l.tipo);
+  for (let t = 0; t < 6 && usados.has(c.n); t++) c = concretizar(e, l.tipo);
+  if (usados.has(c.n)) return null;
+  usados.add(e.n); usados.add(c.n);
+  const it = {n:c.n, k:c.k, r:e.r, p:precoMagico(e.r, c.n, c.basePc)};
+  if (e.hb) it.hb = true;
+  if (c.base) it.base = c.base;
+  if (fora) it.fora = true;
+  return it;
+}
+function sortearDestaques(l){
+  const q = RIQ[l.riqueza] || RIQ.modesta, usados = new Set(), out = [];
+  const nc = entre(...q.comuns), nr = entre(...q.raros);
+  for (let i = 0; i < nr; i++){ let it = null; for (let t = 0; t < 4 && !it; t++) it = sortearItem(l, sortearRar(q.pesos), usados); if (it) out.push(it); }
+  for (let i = 0; i < nc; i++){ const it = sortearItem(l, 'comum', usados); if (it) out.push(it); }
+  return out.sort((a, b) => RAR_ORD.indexOf(b.r) - RAR_ORD.indexOf(a.r) || a.n.localeCompare(b.n));
+}
+function novaLoja(cidade, tipo, riqueza){
+  const nomesUsados = new Set(Object.values(S.lista).filter(x => x.cidade === cidade).map(x => x.nome));
+  const livres = NOMES[tipo].filter(n => !nomesUsados.has(n));
+  const l = {id:novoId(), nome:pick(livres.length ? livres : NOMES[tipo]), cidade:cidade || 'Cidade sem nome', tipo, riqueza, semente:Math.random().toString(36).slice(2, 10),
+    destaques:[], pub:false, at:Date.now(), autor:M.myId() || ''};
+  l.destaques = sortearDestaques(l);
+  return l;
+}
+
+/* ---------- estado e banco ---------- */
+const S = {db:null, lista:{}, pubs:{}, carregou:false, aviso:'', id:null, jid:null, cidadeJ:null, sujo:{}, abertos:new Set(),
+  novo:{cidade:'', riqueza:'modesta', tipo:'armazem'}, apagar:null, add:{n:'', r:'incomum'}};
+let tSalvar = null;
+function paraDoc(l){ const o = {...l}; delete o.id; return o; }
+function copiaJog(l){ return {nome:l.nome, cidade:l.cidade, tipo:l.tipo, riqueza:l.riqueza, semente:l.semente, at:l.at, destaques:arr(l.destaques).filter(d => !d.oc).map(d => { const o = {...d}; delete o.oc; delete o.fora; return o; })}; }
+function deDoc(id, v){
+  return {id, nome:String(v.nome || 'Loja'), cidade:String(v.cidade || 'Cidade sem nome'), tipo:TIPOS[v.tipo] ? v.tipo : 'armazem', riqueza:RIQ[v.riqueza] ? v.riqueza : 'modesta',
+    semente:String(v.semente || id), destaques:arr(v.destaques).filter(d => d && d.n).map(d => ({...d, r:RAR[d.r] ? d.r : 'incomum', p:Math.max(0, Math.round(+d.p || 0))})),
+    pub:!!v.pub, at:+v.at || 0, autor:v.autor || ''};
+}
+function lerDemo(){ try { return JSON.parse(localStorage.getItem(DEMO) || '{}') || {}; } catch { return {}; } }
+function gravarDemo(){ try { const o = {}; Object.values(S.lista).forEach(l => { o[l.id] = paraDoc(l); }); localStorage.setItem(DEMO, JSON.stringify(o)); } catch { M.toast('O navegador não tem mais espaço para guardar as lojas de demonstração.'); } }
+function marcar(l){ l.at = Date.now(); S.lista[l.id] = l; S.sujo[l.id] = true; clearTimeout(tSalvar); tSalvar = setTimeout(salvarTudo, 700); }
+async function salvarTudo(){
+  clearTimeout(tSalvar);
+  const ids = Object.keys(S.sujo); S.sujo = {};
+  if (!S.db){ gravarDemo(); return; }
+  for (const id of ids){
+    const l = S.lista[id]; if (!l) continue;
+    try {
+      await S.db.collection('lojas').doc(id).set(paraDoc(l));
+      if (l.pub) await S.db.collection('lojasPub').doc(id).set(copiaJog(l));
+    } catch (err){ S.sujo[id] = true; M.toast('Não consegui salvar a loja (' + ((err && err.code) || 'erro') + '). Tento de novo na próxima mudança.'); }
+  }
+}
+async function publicar(L, v){
+  try {
+    for (const l of L){
+      l.pub = !!v; S.lista[l.id] = l;
+      if (S.db){
+        await S.db.collection('lojas').doc(l.id).set(paraDoc(l));
+        if (v) await S.db.collection('lojasPub').doc(l.id).set(copiaJog(l)); else await S.db.collection('lojasPub').doc(l.id).delete();
+      }
+    }
+    if (!S.db) gravarDemo();
+    M.toast(v ? (L.length > 1 ? 'Os jogadores já veem estas lojas (aba Loja).' : 'Os jogadores já veem esta loja (aba Loja).') : (L.length > 1 ? 'As lojas saíram da tela dos jogadores.' : 'A loja saiu da tela dos jogadores.'));
+  } catch (err){ M.toast('Não consegui mudar a visibilidade (' + ((err && err.code) || 'erro') + ').'); }
+  render();
+}
+async function apagar(ids){
+  const L = ids.map(id => S.lista[id]).filter(Boolean);
+  L.forEach(l => { delete S.lista[l.id]; delete S.sujo[l.id]; });
+  if (S.id && !S.lista[S.id]) S.id = null;
+  try {
+    if (S.db) for (const l of L){ await S.db.collection('lojas').doc(l.id).delete(); if (l.pub) await S.db.collection('lojasPub').doc(l.id).delete(); }
+    else gravarDemo();
+    M.toast(L.length > 1 ? L.length + ' lojas apagadas.' : 'Loja apagada.');
+  } catch (err){ M.toast('Não consegui apagar (' + ((err && err.code) || 'erro') + ').'); }
+  render();
+}
+async function criar(L){
+  L.forEach(l => { S.lista[l.id] = l; });
+  if (S.db){
+    try { for (const l of L) await S.db.collection('lojas').doc(l.id).set(paraDoc(l)); }
+    catch (err){ M.toast('Não consegui salvar (' + ((err && err.code) || 'erro') + ').'); }
+  } else gravarDemo();
+}
+
+/* ---------- estilos ---------- */
+(function css(){
+  const c = document.createElement('style');
+  c.textContent = `
+.lj{display:flex;flex-direction:column;gap:14px}
+.lj h2{font-family:var(--display);color:var(--gold2);font-size:20px;margin:0}
+.lj h3{margin:0}
+.lj .lj-form{display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:8px;align-items:end}
+.lj label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);min-width:0}
+.lj .lj-bts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lj .btn.sm{padding:5px 10px;font-size:13px}
+.lj .btn.on{border-color:var(--gold);color:var(--gold2)}
+.lj .lj-cid{display:flex;flex-direction:column;gap:10px}
+.lj .lj-cid-top{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:6px}
+.lj .lj-cid-top h3{font-family:var(--display);color:var(--gold);font-size:18px}
+.lj .lj-cid-top .lj-bts{margin-left:auto}
+.lj .lj-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.lj .lj-card{display:flex;gap:10px;align-items:flex-start;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px;cursor:pointer;color:var(--text);font:inherit}
+.lj .lj-card:hover{border-color:var(--gold)}
+.lj .lj-card .ic{font-size:26px;line-height:1}
+.lj .lj-card b{display:block;font-size:15px}
+.lj .lj-card .sub{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.lj .lj-tag{display:inline-block;padding:0 8px;border-radius:99px;border:1px solid var(--line2);font-size:11.5px;color:var(--muted);white-space:nowrap}
+.lj .lj-tag.pub{border-color:#3f6b3a;color:#b6e0ae}
+.lj .rar{display:inline-block;padding:0 8px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap;border:1px solid}
+.lj .rar.comum{color:#cfc6b8;border-color:#5a5248}
+.lj .rar.incomum{color:#8fd88a;border-color:#3f6b3a}
+.lj .rar.rara{color:#8cb8ff;border-color:#34507a}
+.lj .rar.muitorara{color:#cfa2ff;border-color:#5d3f80}
+.lj .rar.lendaria{color:#ffb35c;border-color:#80541f}
+.lj .lj-top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.lj .lj-top .ic{font-size:30px;line-height:1}
+.lj .lj-top .tit{display:flex;flex-direction:column;gap:2px;min-width:0}
+.lj .lj-top .tit .sub{color:var(--muted);font-size:13px}
+.lj .lj-top .lj-bts{margin-left:auto}
+.lj .lj-campos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.lj .lj-sec{display:flex;flex-direction:column;gap:6px}
+.lj .lj-sec>h3{font-size:15px;color:var(--gold);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.lj .lj-sec>h3 .small{color:var(--muted);font-weight:400}
+.lj details.dq{background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
+.lj details.dq[open]{border-color:var(--line2)}
+.lj details.dq.oc{opacity:.6;border-style:dashed}
+.lj details.dq summary{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:10px 12px;cursor:pointer;list-style:none}
+.lj details.dq summary::-webkit-details-marker{display:none}
+.lj details.dq summary b{font-size:15px}
+.lj details.dq summary .preco{margin-left:auto;color:var(--gold2);font-weight:600;white-space:nowrap}
+.lj .dq-corpo{padding:0 12px 12px;display:flex;flex-direction:column;gap:8px;font-size:14px;line-height:1.5}
+.lj .dq-corpo p{margin:0}
+.lj .dq-corpo img{display:block;max-width:100%;max-height:240px;object-fit:contain;border:1px solid var(--line2);border-radius:8px;background:var(--bg)}
+.lj .dq-ed{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:8px}
+.lj .dq-ed input{width:110px}
+.lj .lj-add{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.lj .lj-add label.f{flex:1 1 220px}
+.lj .lj-grupo{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px}
+.lj .lj-grupo h4{margin:0 0 6px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.lj .lj-linha{display:flex;gap:10px;align-items:baseline;padding:4px 0;border-top:1px dashed var(--line);font-size:14px}
+.lj .lj-linha:first-of-type{border-top:0}
+.lj .lj-linha .info{color:var(--muted);font-size:12.5px}
+.lj .lj-linha .preco{margin-left:auto;white-space:nowrap;color:var(--gold2)}
+.lj .lj-basicos{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;align-items:start}
+.lj .aviso{color:var(--muted);font-size:13px}
+@media (max-width:720px){ .lj .lj-form{grid-template-columns:1fr 1fr} .lj .lj-form .cid{grid-column:1/-1} .lj .lj-campos{grid-template-columns:1fr 1fr} .lj .lj-top .lj-bts{margin-left:0} .lj .lj-basicos{grid-template-columns:1fr} }`;
+  document.head.appendChild(c);
+})();
+
+/* ---------- telas ---------- */
+const opt = (v, t, sel) => `<option value="${h(v)}" ${String(v) === String(sel) ? 'selected' : ''}>${h(t)}</option>`;
+const riqTxt = k => { const q = RIQ[k] || RIQ.modesta; return q.nome + ' (' + q.lugar + ')'; };
+const rarTag = r => `<span class="rar ${h(r)}">${h(RAR[r] || r)}</span>`;
+function cidades(L){
+  const C = {};
+  L.forEach(l => { (C[l.cidade] = C[l.cidade] || []).push(l); });
+  Object.values(C).forEach(x => x.sort((a, b) => Object.keys(TIPOS).indexOf(a.tipo) - Object.keys(TIPOS).indexOf(b.tipo) || a.nome.localeCompare(b.nome)));
+  return Object.entries(C).sort((a, b) => a[0].localeCompare(b[0]));
+}
+function cartao(l, mestre){
+  const t = TIPOS[l.tipo], vis = arr(l.destaques).filter(d => mestre || !d.oc).length;
+  return `<button class="lj-card" data-lj="abrir" data-v="${h(l.id)}"><span class="ic" aria-hidden="true">${t.ic}</span><span>
+    <b>${h(l.nome)}</b><span class="sub">${h(t.nome)} · ${vis} ${vis === 1 ? 'item especial' : 'itens especiais'}</span>
+    ${mestre ? `<span class="sub">${l.pub ? '<span class="lj-tag pub">Jogadores veem</span>' : '<span class="lj-tag">Escondida</span>'}</span>` : ''}</span></button>`;
+}
+function descHtml(d){
+  const D = M.loja(), out = [];
+  if (d.base){
+    const [tipo, k] = d.base.split(':');
+    if (tipo === 'arma' && D.armas[k]) out.push(`<p class="small muted">${h(D.armas[k].nome)}: ${h(D.resumo(D.armas[k]))}</p>`);
+    if (tipo === 'armadura' && D.armaduras[k]){ const a = D.armaduras[k]; out.push(`<p class="small muted">${h(a.nome)}: CA ${a.base}${a.dex === 'full' ? ' + Des' : a.dex ? ' + Des (máx. ' + a.dex + ')' : ''}</p>`); }
+  }
+  if (d.hb){ const src = D.img(d.n); if (src) out.push(`<img src="${h(src)}" alt="${h(d.n)}" loading="lazy">`); }
+  const x = D.desc(d.k || d.n);
+  if (x){
+    const s = String(x.sint || '').trim();
+    if (s && !/n[aã]o exige/i.test(s)) out.push(`<p class="small"><b>Sintonia:</b> ${h(s)}</p>`);
+    arr(x.linhas).filter(Boolean).forEach(t => out.push(`<p>${h(t)}</p>`));
+  } else out.push('<p class="small muted">Sem descrição na Mesa. Combine com o mestre o que o item faz.</p>');
+  if (d.hb) out.push('<p class="small muted">Item do Homebrew.</p>');
+  return out.join('');
+}
+function destaqueHtml(l, d, i, mestre){
+  const key = l.id + ':' + i + ':' + d.n;
+  return `<details class="dq ${d.oc ? 'oc' : ''}" data-lj-d="${h(key)}" ${S.abertos.has(key) ? 'open' : ''}><summary><b>${h(d.n)}</b>${rarTag(d.r)}${d.oc ? '<span class="lj-tag">Escondido dos jogadores</span>' : ''}${mestre && d.fora ? '<span class="lj-tag" title="Não havia item desta raridade do tipo da loja">De outra loja</span>' : ''}<span class="preco">${po(d.p)}</span></summary>
+    <div class="dq-corpo">${descHtml(d)}
+    ${mestre ? `<div class="dq-ed"><label class="small muted">Preço (PO) <input type="number" min="0" step="1" value="${d.p}" data-ljf="preco" data-i="${i}"></label>
+      <button class="btn sm" data-lj="trocar" data-i="${i}" title="Sorteia outro item da mesma raridade">🎲 Trocar</button>
+      <button class="btn sm" data-lj="preco" data-i="${i}" title="Sorteia outro preço dentro da faixa da raridade">Outro preço</button>
+      <button class="btn sm" data-lj="oc" data-i="${i}">${d.oc ? 'Mostrar aos jogadores' : 'Esconder dos jogadores'}</button>
+      <button class="btn sm danger" data-lj="tirar" data-i="${i}">Tirar da loja</button></div>` : ''}</div></details>`;
+}
+function vitrine(l, mestre){
+  const t = TIPOS[l.tipo], D = arr(l.destaques).map((d, i) => [d, i]).filter(([d]) => mestre || !d.oc);
+  const raros = D.filter(([d]) => d.r !== 'comum'), comuns = D.filter(([d]) => d.r === 'comum');
+  const bas = basicos(l);
+  return `<div class="lj-sec"><h3>Itens especiais <span class="small">${mestre ? 'sorteados conforme a riqueza: ' + h(riqTxt(l.riqueza)) : 'peça ao lojista para ver de perto'}</span></h3>
+      ${raros.length ? raros.map(([d, i]) => destaqueHtml(l, d, i, mestre)).join('') : '<p class="aviso">Nenhum item especial no momento.</p>'}</div>
+    ${comuns.length ? `<div class="lj-sec"><h3>Itens mágicos comuns</h3>${comuns.map(([d, i]) => destaqueHtml(l, d, i, mestre)).join('')}</div>` : ''}
+    ${mestre ? addHtml() : ''}
+    <div class="lj-sec"><h3>Estoque ${t.nome === 'Templo' ? 'do templo' : 'da loja'} <span class="small">preços do SRD 5.2.1</span></h3>
+      ${bas.length ? `<div class="lj-basicos">${bas.map(g => `<div class="lj-grupo"><h4>${h(g.g)}</h4>${g.itens.map(x => `<div class="lj-linha"><span>${h(x.n)}${x.info ? ` <span class="info">${h(x.info)}</span>` : ''}</span><span class="preco">${moeda(x.pc)}</span></div>`).join('')}</div>`).join('')}</div>` : '<p class="aviso">Nada no estoque.</p>'}</div>`;
+}
+function addHtml(){
+  const nomes = [...new Set(catalogo().filter(e => !/\{/.test(e.n)).map(e => e.n))].sort((a, b) => a.localeCompare(b));
+  return `<div class="lj-sec"><h3>Pôr um item na loja</h3><div class="lj-add">
+    <label class="f">Item (da lista ou um nome qualquer)<input data-ljf="add-n" list="lj-itens" value="${h(S.add.n)}" placeholder="Ex.: Bolsa de Contenção" autocomplete="off"></label>
+    <datalist id="lj-itens">${nomes.map(n => `<option value="${h(n)}">`).join('')}</datalist>
+    <label class="f" style="flex:0 1 160px">Raridade (se não for da lista)<select data-ljf="add-r">${RAR_ORD.map(r => opt(r, RAR[r], S.add.r)).join('')}</select></label>
+    <button class="btn sm" data-lj="add">Pôr na loja</button>
+    <button class="btn sm" data-lj="add-sorteio" title="Sorteia mais um item conforme a riqueza">🎲 Sortear mais um</button></div></div>`;
+}
+function viewLoja(l){
+  const t = TIPOS[l.tipo];
+  const apagarArm = S.apagar === 'l:' + l.id;
+  return `<div class="lj">
+    <div class="lj-top"><button class="btn sm" data-lj="voltar">← Lojas</button><span class="ic" aria-hidden="true">${t.ic}</span>
+      <div class="tit"><h2>${h(l.nome)}</h2><span class="sub">${h(t.nome)} · ${h(l.cidade)} · ${h(riqTxt(l.riqueza))}</span></div>
+      <div class="lj-bts"><button class="btn sm ${l.pub ? 'on' : ''}" data-lj="pub" aria-pressed="${l.pub}">${l.pub ? '👁 Jogadores veem' : 'Mostrar aos jogadores'}</button>
+      <button class="btn sm" data-lj="resortear" title="Troca todos os itens especiais">🎲 Sortear itens de novo</button>
+      <button class="btn sm danger" data-lj="apagar" data-v="${h(l.id)}">${apagarArm ? 'Toque de novo para apagar' : 'Apagar loja'}</button></div></div>
+    <div class="panel lj-campos">
+      <label class="f">Nome da loja<input data-ljf="nome" value="${h(l.nome)}" maxlength="60"></label>
+      <label class="f">Cidade<input data-ljf="cidade" value="${h(l.cidade)}" maxlength="60" list="lj-cidades"></label>
+      <label class="f">Tipo<select data-ljf="tipo">${Object.entries(TIPOS).map(([k, x]) => opt(k, x.nome, l.tipo)).join('')}</select></label>
+      <label class="f">Riqueza<select data-ljf="riqueza">${RIQ_ORD.map(k => opt(k, riqTxt(k), l.riqueza)).join('')}</select></label>
+      <datalist id="lj-cidades">${cidades(Object.values(S.lista)).map(([c]) => `<option value="${h(c)}">`).join('')}</datalist>
+    </div>
+    <p class="aviso">Mudar a riqueza muda o estoque comum na hora; os itens especiais só mudam se você sortear de novo. Os jogadores não veem os itens escondidos.</p>
+    ${vitrine(l, true)}
+  </div>`;
+}
+function viewLista(){
+  const L = Object.values(S.lista), C = cidades(L), n = S.novo;
+  const sugestao = Object.keys(TIPOS).filter(k => riqIdx(n.riqueza) >= riqIdx(TIPOS[k].min));
+  return `<div class="lj">
+    <div class="panel"><h3 style="margin-bottom:10px">Sortear lojas</h3>
+      <div class="lj-form">
+        <label class="f cid">Cidade<input data-ljf="n-cidade" value="${h(n.cidade)}" maxlength="60" list="lj-cidades" placeholder="Ex.: Hardby"></label>
+        <label class="f">Riqueza<select data-ljf="n-riqueza">${RIQ_ORD.map(k => opt(k, riqTxt(k), n.riqueza)).join('')}</select></label>
+        <label class="f">Tipo de loja<select data-ljf="n-tipo">${Object.entries(TIPOS).map(([k, x]) => opt(k, x.ic + ' ' + x.nome, n.tipo)).join('')}</select></label>
+        <datalist id="lj-cidades">${C.map(([c]) => `<option value="${h(c)}">`).join('')}</datalist>
+      </div>
+      <div class="lj-bts" style="margin-top:10px"><button class="btn pri" data-lj="nova">Sortear esta loja</button>
+        <button class="btn" data-lj="cidade" title="${h(sugestao.map(k => TIPOS[k].nome).join(', '))}">Sortear a cidade inteira (${sugestao.length} lojas)</button></div>
+      <p class="aviso" style="margin:8px 0 0">Riqueza: ${h(RIQ[n.riqueza].nome.toLowerCase())} = ${RIQ[n.riqueza].raros[0] === RIQ[n.riqueza].raros[1] ? RIQ[n.riqueza].raros[0] : RIQ[n.riqueza].raros.join(' a ')} ${RIQ[n.riqueza].raros[1] === 1 ? 'item especial' : 'itens especiais'} por loja, até ${h(RAR[Object.keys(RIQ[n.riqueza].pesos).pop()].toLowerCase())}. A cidade inteira tem: ${h(sugestao.map(k => TIPOS[k].nome).join(', '))}.</p>
+    </div>
+    ${S.aviso ? `<p class="aviso">${h(S.aviso)}</p>` : ''}
+    ${!S.carregou ? '<div class="empty">Carregando lojas…</div>' : C.length ? C.map(([c, ls]) => {
+      const todasPub = ls.every(l => l.pub), arm = S.apagar === 'c:' + c;
+      return `<section class="lj-cid"><div class="lj-cid-top"><h3>${h(c)}</h3><span class="lj-tag">${h(riqTxt(ls[0].riqueza))}</span>
+        <div class="lj-bts"><button class="btn sm" data-lj="cid-pub" data-v="${h(c)}">${todasPub ? 'Esconder todas' : 'Mostrar todas aos jogadores'}</button>
+        <button class="btn sm danger" data-lj="cid-apagar" data-v="${h(c)}">${arm ? 'Toque de novo para apagar ' + ls.length + (ls.length === 1 ? ' loja' : ' lojas') : 'Apagar cidade'}</button></div></div>
+        <div class="lj-cards">${ls.map(l => cartao(l, true)).join('')}</div></section>`;
+    }).join('') : '<div class="empty">Nenhuma loja ainda. Escolha a cidade e a riqueza e sorteie.</div>'}
+  </div>`;
+}
+/* jogadores (e mestre em "Ver como jogador"): só as lojas mostradas, sem os itens escondidos */
+function pubsVisiveis(){
+  if (M.podeMestrar()){ const o = {}; Object.values(S.lista).filter(l => l.pub).forEach(l => { o[l.id] = copiaJog(l); }); return o; }
+  return S.pubs;
+}
+function viewJog(){
+  const P = pubsVisiveis(), L = Object.entries(P).map(([id, v]) => deDoc(id, v));
+  if (S.jid && P[S.jid]){
+    const l = deDoc(S.jid, P[S.jid]), t = TIPOS[l.tipo];
+    return `<div class="lj"><div class="lj-top"><button class="btn sm" data-lj="voltar">← Lojas</button><span class="ic" aria-hidden="true">${t.ic}</span>
+      <div class="tit"><h2>${h(l.nome)}</h2><span class="sub">${h(t.nome)} · ${h(l.cidade)}</span></div></div>${vitrine(l, false)}</div>`;
+  }
+  if (!L.length) return '<div class="lj"><div class="empty">O mestre ainda não mostrou nenhuma loja.</div></div>';
+  return `<div class="lj">${cidades(L).map(([c, ls]) => `<section class="lj-cid"><div class="lj-cid-top"><h3>${h(c)}</h3></div><div class="lj-cards">${ls.map(l => cartao(l, false)).join('')}</div></section>`).join('')}</div>`;
+}
+function view(){
+  if (!M.isMestre()) return viewJog();
+  const l = S.id && S.lista[S.id];
+  return l ? viewLoja(l) : viewLista();
+}
+
+/* ---------- ações ---------- */
+const atual = () => S.id && S.lista[S.id];
+document.addEventListener('toggle', e => {
+  const d = e.target; if (!M.abaLoja() || !d.dataset || !d.dataset.ljD) return;
+  if (d.open) S.abertos.add(d.dataset.ljD); else S.abertos.delete(d.dataset.ljD);
+}, true);
+document.addEventListener('click', e => {
+  if (!M.abaLoja()) return;
+  const b = e.target.closest('[data-lj]'); if (!b) return;
+  const a = b.dataset.lj, v = b.dataset.v, i = +b.dataset.i, l = atual();
+  if (a !== 'apagar' && a !== 'cid-apagar') S.apagar = null;
+  switch (a){
+    case 'abrir': if (M.isMestre()) S.id = v; else S.jid = v; S.abertos.clear(); render(); window.scrollTo(0, 0); return;
+    case 'voltar': if (M.isMestre()) S.id = null; else S.jid = null; render(); return;
+    case 'nova': {
+      const n = novaLoja(S.novo.cidade.trim(), S.novo.tipo, S.novo.riqueza);
+      criar([n]).then(() => { S.id = n.id; render(); window.scrollTo(0, 0); }); return;
+    }
+    case 'cidade': {
+      const cid = S.novo.cidade.trim() || 'Cidade sem nome';
+      const L = Object.keys(TIPOS).filter(k => riqIdx(S.novo.riqueza) >= riqIdx(TIPOS[k].min)).map(k => novaLoja(cid, k, S.novo.riqueza));
+      criar(L).then(() => { M.toast(L.length + ' lojas sorteadas em ' + cid + '.'); render(); }); return;
+    }
+    case 'cid-pub': { const L = Object.values(S.lista).filter(x => x.cidade === v); publicar(L, !L.every(x => x.pub)); return; }
+    case 'cid-apagar':
+      if (S.apagar !== 'c:' + v){ S.apagar = 'c:' + v; render(); return; }
+      S.apagar = null; apagar(Object.values(S.lista).filter(x => x.cidade === v).map(x => x.id)); return;
+  }
+  if (!l || !M.isMestre()) return;
+  switch (a){
+    case 'pub': publicar([l], !l.pub); return;
+    case 'apagar':
+      if (S.apagar !== 'l:' + l.id){ S.apagar = 'l:' + l.id; render(); return; }
+      S.apagar = null; apagar([l.id]); return;
+    case 'resortear': l.destaques = sortearDestaques(l); S.abertos.clear(); marcar(l); render(); return;
+    case 'trocar': {
+      const d = l.destaques[i]; if (!d) return;
+      const usados = new Set(l.destaques.map(x => x.n)), novo = sortearItem(l, d.r, usados);
+      if (!novo){ M.toast('Não há outro item dessa raridade.'); return; }
+      if (d.oc) novo.oc = true;
+      l.destaques[i] = novo; S.abertos.clear(); marcar(l); render(); return;
+    }
+    case 'preco': { const d = l.destaques[i]; if (!d) return; const bp = d.base ? (d.base.startsWith('arma:') ? PRECO_ARMA : PRECO_ARMADURA)[d.base.split(':')[1]] : 0; d.p = precoMagico(d.r, d.n, bp); marcar(l); render(); return; }
+    case 'oc': { const d = l.destaques[i]; if (!d) return; d.oc = !d.oc; if (!d.oc) delete d.oc; marcar(l); render(); return; }
+    case 'tirar': l.destaques.splice(i, 1); S.abertos.clear(); marcar(l); render(); return;
+    case 'add': {
+      const nome = S.add.n.trim(); if (!nome){ M.toast('Escreva o nome do item.'); return; }
+      const e = catalogo().find(x => norm(x.n) === norm(nome));
+      const r = e ? e.r : S.add.r, c = e ? concretizar(e, l.tipo) : {n:nome, k:nome};
+      const it = {n:c.n, k:c.k, r, p:precoMagico(r, c.n, c.basePc)}; if (e && e.hb) it.hb = true; if (c.base) it.base = c.base;
+      l.destaques.push(it); S.add.n = ''; marcar(l); render(); return;
+    }
+    case 'add-sorteio': {
+      const it = sortearItem(l, sortearRar((RIQ[l.riqueza] || RIQ.modesta).pesos), new Set(l.destaques.map(x => x.n)));
+      if (!it){ M.toast('Não sobrou item para sortear.'); return; }
+      l.destaques.push(it); marcar(l); render(); return;
+    }
+  }
+});
+document.addEventListener('change', e => {
+  if (!M.abaLoja()) return;
+  const f = e.target.closest && e.target.closest('[data-ljf]'); if (!f) return;
+  const k = f.dataset.ljf, v = f.value, l = atual();
+  if (k === 'n-cidade'){ S.novo.cidade = v; return; }
+  if (k === 'n-riqueza' || k === 'n-tipo'){ S.novo[k.slice(2)] = v; render(); return; }
+  if (k === 'add-n'){ S.add.n = v; return; }
+  if (k === 'add-r'){ S.add.r = v; return; }
+  if (!l || !M.isMestre()) return;
+  if (k === 'nome'){ l.nome = v.trim() || l.nome; marcar(l); render(); return; }
+  if (k === 'cidade'){ l.cidade = v.trim() || l.cidade; marcar(l); render(); return; }
+  if (k === 'tipo' && TIPOS[v]){ l.tipo = v; marcar(l); render(); return; }
+  if (k === 'riqueza' && RIQ[v]){ l.riqueza = v; marcar(l); render(); return; }
+  if (k === 'preco'){ const d = l.destaques[+f.dataset.i]; if (d){ d.p = Math.max(0, Math.round(+v || 0)); marcar(l); render(); } }
+});
+/* o campo da cidade nova é lido também ao digitar (o botão pode ser clicado sem o campo perder o foco antes) */
+document.addEventListener('input', e => {
+  if (!M.abaLoja()) return;
+  const f = e.target.closest && e.target.closest('[data-ljf]'); if (!f) return;
+  if (f.dataset.ljf === 'n-cidade') S.novo.cidade = f.value;
+  if (f.dataset.ljf === 'add-n') S.add.n = f.value;
+});
+window.addEventListener('beforeunload', () => { if (Object.keys(S.sujo).length) salvarTudo(); });
+
+/* ---------- banco ---------- */
+function papel(){
+  if (!S.db || S.subMestre || !M.podeMestrar()) return;
+  S.subMestre = true;
+  S.db.collection('lojas').onSnapshot(snap => {
+    const novo = {};
+    snap.docs.forEach(d => { const v = d.data(); if (v) novo[d.id] = deDoc(d.id, v); });
+    Object.keys(S.sujo).forEach(id => { if (S.lista[id]) novo[id] = S.lista[id]; });
+    S.lista = novo;
+    if (!snap.metadata || !snap.metadata.fromCache){ S.carregou = true; S.aviso = ''; }
+    if (M.abaLoja()) render();
+  }, err => { S.subMestre = false; S.carregou = true; S.aviso = 'Não consegui ler as lojas (' + ((err && err.code) || 'erro') + ').'; render(); });
+}
+function start(db){
+  S.db = db || null;
+  if (!db){ S.lista = Object.fromEntries(Object.entries(lerDemo()).map(([id, v]) => [id, deDoc(id, v)])); S.carregou = true; return; }
+  db.collection('lojasPub').onSnapshot(snap => {
+    const novo = {}; snap.docs.forEach(d => { const v = d.data(); if (v) novo[d.id] = v; });
+    S.pubs = novo; render();
+  }, () => {});
+  papel();
+}
+const temPub = () => Object.keys(pubsVisiveis()).length > 0;
+return {view, start, papel, temPub};
+};
