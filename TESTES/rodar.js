@@ -60,5 +60,8 @@ return 'ok';`;
   ws.close(); ch.kill(); await espera(800);
   try { fs.rmSync(tmp, {recursive:true, force:true}); } catch {}
   console.log('\n' + (falhas ? falhas + ' de ' + total + ' testes falharam.' : 'Todos os ' + total + ' testes passaram.'));
+  /* tamanho do mesa.html: 1,45 MB deu erro ao compartilhar no claude.ai; 773 KB passa */
+  const kb = Math.round(fs.statSync(path.join(MESA, 'mesa.html')).size / 1000);
+  console.log(kb > 900 ? '\n⚠ mesa.html com ' + kb + ' KB: perto do limite de compartilhamento (1,45 MB deu erro). Mover dados para arquivos .js separados antes de publicar.' : '\nmesa.html: ' + kb + ' KB (aviso a partir de 900 KB; 1,45 MB deu erro ao compartilhar).');
   process.exit(falhas ? 1 : 0);
 })();
