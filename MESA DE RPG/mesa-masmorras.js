@@ -1875,6 +1875,15 @@ function objPainel(d, i){
     <div class="row" style="gap:6px;margin-top:8px"><select class="btn sm" data-act-change="obj-add" data-i="${i}" aria-label="Acrescentar objeto"><option value="">+ Objeto…</option>${tipos.map(t=>`<option value="${t}">${h(OBJ[t].nome)}</option>`).join('')}</select>
       <button class="btn sm" data-act="obj-trocar" data-i="${i}">Sortear de novo</button>${l.length?`<button class="btn sm" data-act="obj-tirar" data-i="${i}">Tirar todos</button>`:''}</div></div>`;
 }
+/* desempenho (medido em 2026-12-12: o mapa era ~70% de cada redesenho da aba, 130-200 ms num celular médio):
+   a Mesa refaz a tela inteira a cada mudança (PV, rolagem...) e o canvas novo nasce vazio. O último desenho do mapa
+   (sem os tokens, que ficam no canvas de cima) fica guardado em MAPA_CACHE com uma chave de tudo o que aparece nele;
+   se a chave não mudou, o mapa é só copiado. Qualquer mudança na masmorra, seleção, zoom, tamanho ou papel muda a chave. */
+let MAPA_CACHE = null, MAPA_USOS = 0;
+function chaveMapa(d, cssW, dpr){
+  try { return JSON.stringify([cssW, dpr, isMestre(), S.sel, S.objEdit, d.andar||0, d.params && d.params.tema, d.nevoa, !!(LUZ && LUZ.ativa(d)), d.mapa, d.salas, d.armCorr, d.perCorr]); }
+  catch { return null; }
+}
 function drawMap(d){
   const cv = document.getElementById('mapa'); if (!cv || !d) return;
   const wrap = cv.parentElement, m = d.mapa;
@@ -1883,6 +1892,9 @@ function drawMap(d){
   const cssW = S.foco ? base*S.foco : S.zoom ? m.w*(m.w>70?12:18) : base; if (!cssW) return; /* mapas antigos (grade menor) continuam com 18 px por quadrado */
   const c = cssW/m.w, cssH = c*m.h, dpr = window.devicePixelRatio||1;
   cv.width = Math.round(cssW*dpr); cv.height = Math.round(cssH*dpr); cv.style.width = cssW+'px'; cv.style.height = cssH+'px';
+  const chave = chaveMapa(d, cssW, dpr);
+  if (chave!==null && MAPA_CACHE && MAPA_CACHE.chave===chave && MAPA_CACHE.cv.width===cv.width && MAPA_CACHE.cv.height===cv.height){
+    cv.getContext('2d').drawImage(MAPA_CACHE.cv, 0, 0); MAPA_USOS++; TOK.desenhar(); return; }
   const x = cv.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0);
   const css = getComputedStyle(document.documentElement), col = n => css.getPropertyValue(n).trim();
   const G = m.grid, oculto = celulasOcultas(d), at = (i,j) => (i<0||j<0||i>=m.w||j>=m.h||(oculto&&oculto.has(j*m.w+i))) ? 0 : +G[j*m.w+i];
@@ -2004,6 +2016,7 @@ function drawMap(d){
     x.fillStyle = '#e0b555'; x.beginPath(); x.roundRect ? x.roundRect(bx, by, tw, th, th/3) : x.rect(bx, by, tw, th); x.fill();
     x.strokeStyle = '#2a1d10'; x.lineWidth = Math.max(1, c*.08); x.stroke();
     x.fillStyle = '#2a1d10'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('Entrada', bx+tw/2, by+th/2+fs*.05); }
+  if (chave!==null){ try { const k = (MAPA_CACHE && MAPA_CACHE.cv) || document.createElement('canvas'); k.width = cv.width; k.height = cv.height; k.getContext('2d').drawImage(cv, 0, 0); MAPA_CACHE = {chave, cv:k}; } catch { MAPA_CACHE = null; } }
   TOK.desenhar(); /* tokens no canvas de cima */
 }
 function mapClick(e, d){
@@ -2933,7 +2946,7 @@ document.addEventListener('change', e=>{
   }
 });
 let rzT; window.addEventListener('resize', ()=>{ clearTimeout(rzT); rzT = setTimeout(()=>{ if (M.ativo()) drawMap(mapaAtual()); }, 120); });
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(()=>{ if (M.ativo()) drawMap(mapaAtual()); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(()=>{ MAPA_CACHE = null; /* desenho guardado pode ter a fonte provisória */ if (M.ativo()) drawMap(mapaAtual()); });
 
 /* ================= início (chamado pela Mesa) ================= */
 let listaUnsub = null;
@@ -3108,6 +3121,8 @@ const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
 const ctx = () => { if (!M.ativo()) return null; const d = mapaAtual(); if (!d || !d.id) return null; const g = d.grupoEm;
   return {mid:d.id, sala: g && (g.andar||0)===(d.andar||0) && d.salas[g.sala] ? palavras(d).S+' '+(g.sala+1) : ''}; };
 return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, itens:ITENS, monstro,
+  /* testes: limpar o desenho guardado do mapa e contar quantas vezes ele foi reaproveitado */
+  mapaCache: {limpar(){ MAPA_CACHE = null; }, usos:() => MAPA_USOS},
   /* aba Loja: descrição de um item mágico (pelo nome ou pela chave, ex.: Arma +1) e itens do Homebrew */
   loja: {desc: k => ITEM_DESC[k] || ITEM_DESC[itemKey(k)] || null, hb: () => HB_ITEM},
   /* imagem de um item do Homebrew (para a ficha): src ou '' */
