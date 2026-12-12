@@ -2322,6 +2322,7 @@ function render(force){
 }
 function renderChrome(){
   normalizarAba();
+  try { DIARIO.sync(); } catch {}
   $('#sub').textContent = 'D&D 5.5 · ' + (S.mode==='carregando' ? 'carregando…' : S.isMaster ? 'visão do mestre' : 'visão do jogador');
   const b=[];
   const vz = vozLinks();

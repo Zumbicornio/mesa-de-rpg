@@ -85,6 +85,7 @@ function publicar(tipo, o){
   if (!TIPOS[tipo]){ console.warn('Diário: tipo de evento desconhecido', tipo); return ''; }
   if (!S.db) return '';
   const mestre = M.isMestre();
+  if (tipo === 'anotacao_mestre' && !mestre) return '';
   const e = {id:o.id || novoId('e'), sessao:'', tipo,
     autor:{id:o.autorId || M.myId() || '', papel:o.papel || (o.autorId && o.autorId !== M.myId() ? 'jogador' : mestre ? 'mestre' : 'jogador'), ...(o.aprovadoPor ? {aprovadoPor:o.aprovadoPor} : {})},
     charId:o.charId || '', charNome:o.charNome || '', dados:limpo(obj(o.dados)), texto:String(o.texto || '').slice(0, 500), at:o.at || Date.now()};
@@ -137,7 +138,7 @@ function eventosDe(sid){
   const s = S.sessoes[sid];
   Object.values(S.buf).forEach(d => arr(d && d.lista).forEach(e => {
     if (!e) return; if (e.sessao === sid || (!e.sessao && s && (s.inicio || 0) <= (e.at || 0) && (!s.fim || e.at <= s.fim))) add({...e, sessao:sid}); }));
-  return [...m.values()].sort((a, b) => (a.at || 0) - (b.at || 0));
+  return [...m.values()].filter(e => !e.apagada).sort((a, b) => (a.at || 0) - (b.at || 0));
 }
 /* leitura direta do banco com as permissões de quem está olhando (jogador não lê os segredos) */
 async function lerSessao(sid){
@@ -168,8 +169,109 @@ async function esconder(m){
   await (S.dbAdm || S.db).doc('sessoes/_rolagens').set({marcas:limpo(S.marcas)});
 }
 
+/* ---------- anotações do mestre (Fase 2) ----------
+   Evento anotacao_mestre, sempre secreto (eventosMestre): dados {importante, personagens:[{id,nome}], npcs:[nomes], origem texto|voz}.
+   origem 'voz' fica pronta para quando houver ditado: o texto transcrito entra pelo mesmo anotar(). Apagar = marca apagada (o update do banco mescla). */
+const NOTA_MAX = 280;
+const A = {aberta:false, id:'', erro:'', apagando:''};
+function validarNota(o){
+  const t = String((o && o.texto) || '').trim();
+  if (!t) return 'Escreva a anotação.';
+  if (t.length > NOTA_MAX) return `A anotação tem ${t.length} caracteres e o limite é ${NOTA_MAX}. Encurte o texto.`;
+  return '';
+}
+const npcsDe = x => (Array.isArray(x) ? x : String(x || '').split(/[,;\n]/)).map(y => String(y).trim()).filter(Boolean).slice(0, 12).map(y => y.slice(0, 60));
+function dadosNota(o){
+  const fichas = M.fichas() || [];
+  const personagens = arr(o.personagens).map(id => { const c = fichas.find(x => x.id === id); return c ? {id:c.id, nome:c.nome} : null; }).filter(Boolean);
+  return {importante:!!o.importante, personagens, npcs:npcsDe(o.npcs), origem:o.origem === 'voz' ? 'voz' : 'texto'};
+}
+function anotar(o){
+  o = o || {};
+  if (!M.isMestre()) return {ok:false, erro:'Só o mestre faz anotações.'};
+  const erro = validarNota(o); if (erro) return {ok:false, erro};
+  const d = dadosNota(o);
+  const id = publicar('anotacao_mestre', {segredo:true, texto:String(o.texto).trim(), dados:d, charId:d.personagens.length === 1 ? d.personagens[0].id : '', charNome:d.personagens.length === 1 ? d.personagens[0].nome : ''});
+  return id ? {ok:true, id} : {ok:false, erro:'Não foi possível registrar a anotação.'};
+}
+const acharNota = id => Object.keys(S.sec).find(sid => { const e = obj(S.sec[sid] && S.sec[sid].ev)[id]; return e && e.tipo === 'anotacao_mestre'; }) || '';
+async function mudarNota(id, fn){
+  if (!M.isMestre()) return {ok:false, erro:'Só o mestre muda anotações.'};
+  await S.fila.catch(() => {});
+  const sid = acharNota(id); if (!sid) return {ok:false, erro:'Anotação não encontrada.'};
+  const e = fn({...S.sec[sid].ev[id]}); if (typeof e === 'string') return {ok:false, erro:e};
+  S.sec[sid].ev[id] = e; await guardarEv(S.dbAdm || S.db, 'eventosMestre', sid, [e]); render(); return {ok:true};
+}
+const editarNota = (id, o) => mudarNota(id, e => { const erro = validarNota(o); if (erro) return erro; const d = dadosNota(o);
+  return {...e, texto:String(o.texto).trim(), dados:d, charId:d.personagens.length === 1 ? d.personagens[0].id : '', charNome:d.personagens.length === 1 ? d.personagens[0].nome : '', editadoEm:Date.now()}; });
+const apagarNota = id => mudarNota(id, e => ({...e, apagada:true, apagadaEm:Date.now()}));
+const notaDe = id => { const sid = acharNota(id); return sid ? S.sec[sid].ev[id] : null; };
+
+/* janela da anotação e botão flutuante: ficam fora do #app (o render da Mesa não apaga o que se digita) */
+function notaHtml(){
+  const e = A.id ? notaDe(A.id) : null, d = obj(e && e.dados), marcados = new Set(arr(d.personagens).map(p => p.id));
+  const fichas = (M.fichas() || []).slice().sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
+  const txt = e ? e.texto : '';
+  return `<div class="dr-modal-bg" data-dra="fechar"></div><div class="dr-modal panel" role="dialog" aria-modal="true" aria-labelledby="dr-nota-tit">
+    <h3 id="dr-nota-tit" style="margin-top:0">🖋️ ${e ? 'Editar anotação' : 'Anotação do mestre'}</h3>
+    <label for="dr-nota-txt" class="small muted">O que aconteceu? Só os mestres veem. Também aceita texto ditado colado aqui.</label>
+    <textarea id="dr-nota-txt" rows="4" style="width:100%;margin-top:4px">${h(txt)}</textarea>
+    <div class="row" style="justify-content:flex-end"><span id="dr-nota-cont" class="small muted">${txt.length}/${NOTA_MAX}</span></div>
+    ${fichas.length ? `<div class="small muted" style="margin-top:6px">Personagens envolvidos</div><div class="dr-pjs">${fichas.map(c => `<label class="dr-chip"><input type="checkbox" data-drpj="${h(c.id)}"${marcados.has(c.id) ? ' checked' : ''}> ${h(c.nome)}</label>`).join('')}</div>` : ''}
+    <label for="dr-nota-npcs" class="small muted" style="display:block;margin-top:8px">NPCs ou lugares (separe por vírgula)</label>
+    <input id="dr-nota-npcs" style="width:100%;margin-top:4px" maxlength="400" value="${h(arr(d.npcs).join(', '))}" placeholder="ex.: Irmã Maren, Capela afundada">
+    <label class="row small" style="gap:6px;margin-top:10px"><input type="checkbox" id="dr-nota-imp"${d.importante ? ' checked' : ''}> ⭐ Importante (entra como fato marcante no diário da sessão)</label>
+    <div id="dr-nota-erro" class="small" style="color:var(--red);min-height:1.2em;margin-top:6px" role="alert">${h(A.erro)}</div>
+    <div class="row" style="gap:6px;justify-content:flex-end"><button class="btn" data-dra="fechar">Cancelar</button><button class="btn pri" data-dra="salvar">Salvar</button></div></div>`;
+}
+function abrirNota(id){
+  A.aberta = true; A.id = id || ''; A.erro = '';
+  let el = document.getElementById('dr-nota'); if (!el){ el = document.createElement('div'); el.id = 'dr-nota'; document.body.appendChild(el); }
+  el.innerHTML = notaHtml(); const t = document.getElementById('dr-nota-txt'); if (t){ t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
+}
+function fecharNota(){ A.aberta = false; A.id = ''; A.erro = ''; const el = document.getElementById('dr-nota'); if (el) el.innerHTML = ''; }
+async function salvarNota(){
+  const o = {texto:(document.getElementById('dr-nota-txt') || {}).value || '', npcs:(document.getElementById('dr-nota-npcs') || {}).value || '',
+    importante:!!(document.getElementById('dr-nota-imp') || {}).checked, personagens:[...document.querySelectorAll('#dr-nota [data-drpj]')].filter(x => x.checked).map(x => x.dataset.drpj)};
+  const r = A.id ? await editarNota(A.id, o) : anotar(o);
+  if (!r.ok){ A.erro = r.erro; const er = document.getElementById('dr-nota-erro'); if (er) er.textContent = r.erro; return; }
+  M.toast(A.id ? 'Anotação atualizada.' : 'Anotação guardada no diário da sessão.'); fecharNota(); render();
+}
+/* chamado a cada render da Mesa: mostra o botão Anotar ao mestre durante a sessão */
+function sync(){
+  let b = document.getElementById('dr-fab');
+  const ver = !!S.db && M.isMestre() && !!sessaoAtiva();
+  if (!ver){ if (b) b.remove(); if (A.aberta && !M.isMestre()) fecharNota(); return; }
+  if (!b){ b = document.createElement('button'); b.id = 'dr-fab'; b.className = 'btn dr-fab'; b.dataset.dra = 'abrir'; b.title = 'Anotar algo que aconteceu na sessão (só os mestres veem)'; b.textContent = '🖋️ Anotar'; document.body.appendChild(b); }
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-dra]'); if (!t) return;
+  const a = t.dataset.dra;
+  if (a === 'abrir') abrirNota('');
+  else if (a === 'fechar') fecharNota();
+  else if (a === 'salvar') salvarNota();
+  else if (a === 'editar') abrirNota(t.dataset.id);
+  else if (a === 'apagar'){ A.apagando = t.dataset.id; render(); }
+  else if (a === 'apagar-nao'){ A.apagando = ''; render(); }
+  else if (a === 'apagar-sim'){ const id = A.apagando; A.apagando = ''; apagarNota(id).then(r => M.toast(r.ok ? 'Anotação apagada.' : r.erro)); }
+});
+document.addEventListener('input', e => {
+  if (e.target.id !== 'dr-nota-txt') return;
+  const n = e.target.value.trim().length, c = document.getElementById('dr-nota-cont');
+  if (c){ c.textContent = n + '/' + NOTA_MAX; c.style.color = n > NOTA_MAX ? 'var(--red)' : ''; }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && A.aberta) fecharNota(); });
+
 /* ---------- tela ---------- */
 function linha(e){
+  if (e.tipo === 'anotacao_mestre'){
+    const d = obj(e.dados), env = [...arr(d.personagens).map(p => p.nome), ...arr(d.npcs)];
+    const ctl = A.apagando === e.id
+      ? `<span class="row" style="gap:4px"><span class="small">Apagar?</span><button class="btn sm" style="color:var(--red)" data-dra="apagar-sim">Apagar</button><button class="btn sm" data-dra="apagar-nao">Cancelar</button></span>`
+      : `<span class="row" style="gap:4px"><button class="btn sm" data-dra="editar" data-id="${h(e.id)}">Editar</button><button class="btn sm" data-dra="apagar" data-id="${h(e.id)}" aria-label="Apagar anotação">✕</button></span>`;
+    return `<div class="dr-ev seg dr-nota-ev"><span class="dr-h muted small">${horaBr(e.at)}</span><span class="dr-i" aria-hidden="true">${d.importante ? '⭐' : ICO.anotacao_mestre}</span>
+      <span class="dr-t">🔒 ${h(e.texto)}<span class="muted small"> · Anotação${d.importante ? ' importante' : ''}${env.length ? ' · com ' + h(env.join(', ')) : ''}${e.editadoEm ? ' · editada' : ''}</span>${ctl}</span></div>`;
+  }
   const quem = e.autor && e.autor.id ? (e.autor.papel === 'mestre' ? 'Mestre' : e.autor.papel === 'ia' ? 'IA' : (M.nomeDe(e.autor.id) || 'Jogador')) : '';
   return `<div class="dr-ev${e.segredo ? ' seg' : ''}"><span class="dr-h muted small">${horaBr(e.at)}</span><span class="dr-i" aria-hidden="true">${ICO[e.tipo] || '•'}</span>
     <span class="dr-t">${e.segredo ? '🔒 ' : ''}${h(e.texto || TIPOS[e.tipo])}<span class="muted small"> · ${h(TIPOS[e.tipo] || e.tipo)}${quem ? ' · ' + h(quem) : ''}${e.autor && e.autor.aprovadoPor ? ' · aprovado pelo mestre' : ''}</span></span></div>`;
@@ -183,9 +285,9 @@ function view(){
   const lista = S.tipo ? evs.filter(e => e.tipo === S.tipo) : evs;
   const ses = a
     ? `<div class="row" style="justify-content:space-between;gap:8px"><span>🎲 <b>${h(a.nome)}</b> <span class="muted small">· começou ${dataBr(a.inicio)} às ${horaBr(a.inicio)}${a.auto ? ' · aberta sozinha com o primeiro evento' : ''}</span></span>
-        <button class="btn sm" data-act="dr-encerrar">Encerrar sessão</button></div>`
+        <span class="row" style="gap:6px"><button class="btn sm" data-dra="abrir">🖋️ Anotar</button><button class="btn sm" data-act="dr-encerrar">Encerrar sessão</button></span></div>`
     : `<div class="row" style="justify-content:space-between;gap:8px"><span class="muted">Nenhuma sessão aberta. Se algo acontecer na mesa (uma rolagem, um item), uma sessão se abre sozinha.</span>
-        <span class="row" style="gap:6px"><input id="dr-nome" maxlength="80" placeholder="Nome (opcional)" style="width:170px" aria-label="Nome da sessão"><button class="btn sm pri" data-act="dr-iniciar">Iniciar sessão</button></span></div>`;
+        <span class="row" style="gap:6px"><input id="dr-nome" maxlength="80" placeholder="Nome (opcional)" style="width:170px" aria-label="Nome da sessão"><button class="btn sm pri" data-act="dr-iniciar">Iniciar sessão</button><button class="btn sm" data-dra="abrir" title="Abre uma sessão sozinha">🖋️ Anotar</button></span></div>`;
   const sel = L.length ? `<select class="btn sm" data-drf="ver" aria-label="Sessão">${L.map(s => `<option value="${h(s.id)}"${s.id === ver ? ' selected' : ''}>${h(s.nome)}${s.fim ? '' : ' (aberta)'}</option>`).join('')}</select>` : '';
   const selT = `<select class="btn sm" data-drf="tipo" aria-label="Tipo de evento"><option value="">Todos os tipos</option>${tipos.map(t => `<option value="${t}"${t === S.tipo ? ' selected' : ''}>${h(TIPOS[t])}</option>`).join('')}</select>`;
   return `<div class="stack dr" style="max-width:860px">
@@ -228,7 +330,15 @@ function estilo(){
   st.textContent = `.dr-lista{display:flex;flex-direction:column;gap:2px;max-height:60vh;overflow:auto}
 .dr-ev{display:grid;grid-template-columns:3.2em 1.6em 1fr;gap:6px;align-items:baseline;padding:5px 4px;border-bottom:1px solid var(--line,rgba(127,127,127,.2))}
 .dr-ev.seg{background:rgba(127,127,127,.08)}
-.dr-t{min-width:0;overflow-wrap:anywhere}`;
+.dr-t{min-width:0;overflow-wrap:anywhere}
+.dr-nota-ev .dr-t{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:baseline}
+.dr-fab{position:fixed;right:16px;bottom:16px;z-index:40;border-radius:99px;padding:10px 16px;min-height:44px;box-shadow:0 4px 14px rgba(0,0,0,.45);border-color:var(--gold,#d1a84e)}
+@media (max-width:720px){.dr-fab{bottom:84px}}
+.dr-modal-bg{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55)}
+.dr-modal{position:fixed;z-index:61;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto}
+.dr-modal textarea,.dr-modal input:not([type=checkbox]){font-size:16px}
+.dr-pjs{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.dr-chip{display:inline-flex;gap:4px;align-items:center;padding:4px 10px;border:1px solid var(--line2,#4b3e32);border-radius:99px;font-size:14px;cursor:pointer}`;
   document.head.appendChild(st);
 }
 function start(db){
@@ -240,6 +350,6 @@ function start(db){
     S.sessoes = m; S.leuSes = true; absorver(); render(); }, () => { S.leuSes = true; });
   papel();
 }
-return {view, start, papel, publicar, eventosDe, lerSessao, sessaoAtiva, sessoes:sessoesLista, iniciar, encerrar, marcas, esconder, TIPOS,
+return {view, start, papel, sync, anotar, editarNota, apagarNota, NOTA_MAX, publicar, eventosDe, lerSessao, sessaoAtiva, sessoes:sessoesLista, iniciar, encerrar, marcas, esconder, TIPOS,
   teste:{db:() => S.db}};
 };
