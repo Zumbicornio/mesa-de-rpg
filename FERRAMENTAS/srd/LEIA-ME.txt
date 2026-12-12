@@ -9,7 +9,7 @@ Precisa do pdftotext (vem com o Git for Windows em /ucrt64/bin) e do node. Rodar
   node inject.js "../../MESA DE RPG/dados-srd.js" srd-line.js
 
 O inject.js mostra quantos monstros são novos, removidos ou alterados em relação ao arquivo anterior.
-Não aponte o inject.js para o mesa.html: lá só fica "const SRD = window.MESA_SRD || {};" (os dados ficam
+Não aponte o inject.js para o mesa.html nem para o mesa-masmorras.js: lá só fica "const SRD = window.MESA_SRD || {};" (os dados ficam
 fora para a página caber na revisão de compartilhamento).
 Testado em 2026-11-24: a sequência acima reproduz o dados-srd.js atual byte a byte.
 

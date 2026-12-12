@@ -1,7 +1,7 @@
 // Grava as fichas do SRD (saída do build.js) no arquivo de dados da Mesa.
 // Uso: node inject.js "../../MESA DE RPG/dados-srd.js" srd-line.js
 // O build.js gera uma linha "const SRD = {...};"; a Mesa carrega "window.MESA_SRD = {...};" de dados-srd.js
-// (o mesa.html só tem "const SRD = window.MESA_SRD || {};" entre os marcadores SRD-INICIO/FIM e NÃO deve receber os dados).
+// (o mesa-masmorras.js só tem "const SRD = window.MESA_SRD || {};" entre os marcadores SRD-INICIO/FIM e NÃO deve receber os dados).
 const fs = require('fs'), path = require('path');
 const [alvo, linhaArq] = process.argv.slice(2);
 if (!alvo || !linhaArq) { console.error('Uso: node inject.js "../../MESA DE RPG/dados-srd.js" srd-line.js'); process.exit(1); }

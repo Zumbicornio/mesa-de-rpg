@@ -1,0 +1,3117 @@
+/* ================= GERADOR DE MASMORRAS (aba Masmorras): window.MESA_MAS(M) devolve o MAS
+   Arquivo separado do mesa.html (carregado por <script src> antes do script principal). O código foi movido sem
+   mudanças: a função é chamada no mesmo ponto onde antes rodava o bloco, então os nomes do script principal
+   (S, derive, MESA_API...) já existem quando ela roda. ================= */
+window.MESA_MAS = function(M){
+'use strict';
+/* ================= utilidades ================= */
+const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone = o => JSON.parse(JSON.stringify(o));
+const fmt = n => Number(n).toLocaleString('pt-BR');
+function hashStr(str){ let a=1779033703^str.length; for(let i=0;i<str.length;i++){ a=Math.imul(a^str.charCodeAt(i),3432918353); a=a<<13|a>>>19; } a=Math.imul(a^a>>>16,2246822507); a=Math.imul(a^a>>>13,3266489909); return (a^=a>>>16)>>>0; }
+function makeRng(seed){
+  let s = hashStr(String(seed));
+  const f = () => { s|=0; s=s+0x6D2B79F5|0; let t=Math.imul(s^s>>>15,1|s); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
+  const R = {
+    f, int:(a,b)=>a+Math.floor(f()*(b-a+1)), pick:arr=>arr[Math.floor(f()*arr.length)], chance:p=>f()<p,
+    roll:(n,d)=>{ let t=0; for(let i=0;i<n;i++) t+=1+Math.floor(f()*d); return t; },
+    shuffle:arr=>{ const a=[...arr]; for(let i=a.length-1;i>0;i--){ const j=Math.floor(f()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; },
+    weighted:obj=>{ let tot=0; for(const k in obj) tot+=obj[k]; let x=f()*tot; for(const k in obj){ x-=obj[k]; if(x<0) return k; } return Object.keys(obj)[0]; }
+  };
+  return R;
+}
+const SEED_WORDS=['lua','osso','ferro','cinza','corvo','brasa','nevoa','pedra','sal','espinho','raiz','prata','sombra','vela','cripta','dente'];
+const randSeed = () => SEED_WORDS[Math.floor(Math.random()*SEED_WORDS.length)]+'-'+(1000+Math.floor(Math.random()*9000));
+const newId = () => 'm'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+/* ================= regras: orçamento de XP (Livro do Mestre 2024) ================= */
+/* XP por personagem: [Baixa, Moderada, Alta] */
+const BUD = {1:[50,75,100],2:[100,150,200],3:[150,225,400],4:[250,375,500],5:[500,750,1100],6:[600,1000,1400],7:[750,1300,1700],8:[1000,1700,2100],9:[1300,2000,2600],10:[1600,2300,3100],11:[1900,2900,4100],12:[2200,3700,4700],13:[2600,4200,5400],14:[2900,4900,6200],15:[3300,5400,7800],16:[3800,6100,9800],17:[4500,7200,11700],18:[5000,8700,14200],19:[5500,10700,17200],20:[6400,13200,22000]};
+const DIFS = ['Baixa','Moderada','Alta'];
+const CRXP = {'0':10,'1/8':25,'1/4':50,'1/2':100,'1':200,'2':450,'3':700,'4':1100,'5':1800,'6':2300,'7':2900,'8':3900,'9':5000,'10':5900,'11':7200,'12':8400,'13':10000,'14':11500,'15':13000,'16':15000,'17':18000,'18':20000,'19':22000,'20':25000,'21':33000,'22':41000,'23':50000,'24':62000,'25':75000,'26':90000,'27':105000,'28':120000,'29':135000,'30':155000};
+const tierOf = l => l<=4?1:l<=10?2:l<=16?3:4;
+const TDC = {det:[12,14,16,18], sv:[13,15,17,19]};
+/* dano das armadilhas por nível (1 a 20), crescendo aos poucos: forte chega a 4d10 no 5, 10d10 no 13 e 18d10 no 20
+   (faixas do Livro do Mestre); leve é cerca de metade */
+const DANO_ARM = {forte:[2,2,3,3,4,4,5,5,6,7,8,9,10,11,12,13,15,16,17,18], leve:[1,1,2,2,2,2,3,3,3,4,4,5,5,6,6,7,8,9,9,10]};
+const danoArm = (nivel, tipo) => DANO_ARM[tipo][Math.max(1, Math.min(20, +nivel||1))-1]+'d10';
+
+/* Monstros (nome, nome em inglês, ND, temas). Temas: c cripta, v caverna, f fortaleza, t templo, e esgoto, g covil, a arcana */
+const MON = [
+['Rato Gigante','Giant Rat','1/8','ve'],['Kobold Guerreiro','Kobold Warrior','1/8','vg'],['Bandido','Bandit','1/8','fe'],['Cultista','Cultist','1/8','t'],['Guarda','Guard','1/8','f'],
+['Enxame de Ratos','Swarm of Rats','1/4','ec'],['Morcego Gigante','Giant Bat','1/4','vc'],['Esqueleto','Skeleton','1/4','cfa'],['Zumbi','Zombie','1/4','ce'],['Goblin Guerreiro','Goblin Warrior','1/4','gv'],
+['Lobo','Wolf','1/4','g'],['Grimlock','Grimlock','1/4','v'],['Fungo Violeta','Violet Fungus','1/4','ve'],['Espada Voadora','Flying Sword','1/4','a'],['Dretch','Dretch','1/4','t'],['Acólito','Priest Acolyte','1/4','t'],
+['Sombra','Shadow','1/2','ct'],['Hobgoblin Guerreiro','Hobgoblin Warrior','1/2','gf'],['Gnoll Guerreiro','Gnoll Warrior','1/2','gv'],['Worg','Worg','1/2','g'],['Lodo Cinzento','Gray Ooze','1/2','ve'],
+['Crocodilo','Crocodile','1/2','e'],['Brutamontes','Tough','1/2','fe'],['Batedor','Scout','1/2','f'],['Cocatriz','Cockatrice','1/2','v'],
+['Armadura Animada','Animated Armor','1','acf'],['Carniçal','Ghoul','1','ce'],['Aranha Gigante','Giant Spider','1','vc'],['Bugbear Guerreiro','Bugbear Warrior','1','g'],['Goblin Chefe','Goblin Boss','1','g'],
+['Diabrete','Imp','1','ta'],['Quasit','Quasit','1','t'],['Espectro','Specter','1','c'],['Espião','Spy','1','fe'],
+['Lívido','Ghast','2','ce'],['Cubo Gelatinoso','Gelatinous Cube','2','vea'],['Gosma Ocre','Ochre Jelly','2','ve'],['Mímico','Mimic','2','av'],['Ogro','Ogre','2','vgf'],['Zumbi Ogro','Ogre Zombie','2','c'],
+['Esqueleto de Minotauro','Minotaur Skeleton','2','c'],['Gárgula','Gargoyle','2','taf'],['Ettercap','Ettercap','2','v'],['Grick','Grick','2','v'],['Ankheg','Ankheg','2','v'],['Tapete Sufocante','Rug of Smothering','2','a'],
+['Capitão Bandido','Bandit Captain','2','fe'],['Cultista Fanático','Cultist Fanatic','2','t'],['Sacerdote','Priest','2','t'],['Homem-Rato','Wererat','2','e'],
+['Wight','Wight','3','cf'],['Múmia','Mummy','3','ct'],['Basilisco','Basilisk','3','v'],['Cão Infernal','Hell Hound','3','t'],['Diabo Barbado','Bearded Devil','3','t'],['Capitão Hobgoblin','Hobgoblin Captain','3','gf'],
+['Bugbear Espreitador','Bugbear Stalker','3','g'],['Cavaleiro','Knight','3','f'],['Guerreiro Veterano','Warrior Veteran','3','f'],['Mantícora','Manticore','3','gv'],['Urso-Coruja','Owlbear','3','gv'],
+['Fantasma','Ghost','4','ca'],['Banshee','Banshee','4','c'],['Pudim Negro','Black Pudding','4','ve'],
+['Otyugh','Otyugh','5','ev'],['Troll','Troll','5','vg'],['Aparição','Wraith','5','c'],['Cria Vampírica','Vampire Spawn','5','ce'],['Golem de Carne','Flesh Golem','5','a'],['Elemental da Terra','Earth Elemental','5','av'],
+['Crocodilo Gigante','Giant Crocodile','5','e'],['Gigante da Colina','Hill Giant','5','gf'],['Gladiador','Gladiator','5','f'],['Umber Hulk','Umber Hulk','5','v'],['Roper','Roper','5','v'],
+['Mago','Mage','6','at'],['Medusa','Medusa','6','t'],['Vrock','Vrock','6','t'],['Quimera','Chimera','6','g'],['Serpe','Wyvern','6','gv'],
+['Escudo Guardião','Shield Guardian','7','a'],['Dragão Negro Jovem','Young Black Dragon','7','ve'],['Gigante de Pedra','Stone Giant','7','gv'],
+['Assassino','Assassin','8','fe'],['Hezrou','Hezrou','8','t'],['Diabo das Correntes','Chain Devil','8','tc'],['Hidra','Hydra','8','ev'],['Gigante do Gelo','Frost Giant','8','g'],
+['Golem de Barro','Clay Golem','9','a'],['Diabo Ósseo','Bone Devil','9','tc'],['Gigante de Fogo','Fire Giant','9','fg'],['Glabrezu','Glabrezu','9','t'],
+['Golem de Pedra','Stone Golem','10','ac'],['Dragão Vermelho Jovem','Young Red Dragon','10','vf'],['Aboleth','Aboleth','10','e'],
+['Behir','Behir','11','v'],['Diabo Chifrudo','Horned Devil','11','t'],['Arquimago','Archmage','12','a'],
+['Vampiro','Vampire','13','c'],['Nalfeshnee','Nalfeshnee','13','t'],['Dragão Negro Adulto','Adult Black Dragon','14','ve'],
+['Múmia Senhora','Mummy Lord','15','c'],['Verme Púrpura','Purple Worm','15','v'],['Golem de Ferro','Iron Golem','16','a'],['Marilith','Marilith','16','t'],
+['Dragão Vermelho Adulto','Adult Red Dragon','17','vfg'],['Balor','Balor','19','t'],['Pit Fiend','Pit Fiend','20','t'],['Lich','Lich','21','ca'],['Dragão Negro Ancião','Ancient Black Dragon','21','ve'],
+/* Livro dos Monstros 2024 (demais criaturas). Etiqueta 'x' = só ao ar livre: não entra nos sorteios de masmorra. */
+['Rato','Rat','0','e'],['Morcego','Bat','0','v'],['Gato','Cat','0','x'],['Sapo','Frog','0','e'],['Lagarto','Lizard','0','v'],['Aranha','Spider','0','v'],['Escorpião','Scorpion','0','v'],['Corvo','Raven','0','x'],['Coruja','Owl','0','x'],
+['Falcão','Hawk','0','x'],['Águia','Eagle','0','x'],['Hiena','Hyena','0','x'],['Chacal','Jackal','0','x'],['Babuíno','Baboon','0','x'],['Texugo','Badger','0','x'],['Bode','Goat','0','x'],['Abutre','Vulture','0','x'],['Doninha','Weasel','0','x'],
+['Caranguejo','Crab','0','e'],['Polvo','Octopus','0','e'],['Piranha','Piranha','0','e'],['Arbusto Desperto','Awakened Shrub','0','x'],['Lêmure','Lemure','0','t'],['Homúnculo','Homunculus','0','a'],
+['Fungo Guinchador','Shrieker Fungus','0','v'],['Broto Miconídeo','Myconid Sprout','0','v'],['Besouro de Fogo Gigante','Giant Fire Beetle','0','v'],['Rato Craniano','Cranium Rat','1/8','e'],['Plebeu','Commoner','0','f'],
+['Falcão Sangrento','Blood Hawk','1/8','x'],['Camelo','Camel','1/8','x'],['Mula','Mule','1/8','x'],['Pônei','Pony','1/8','x'],['Mastim','Mastiff','1/8','x'],['Cobra Venenosa','Venomous Snake','1/8','ve'],['Caranguejo Gigante','Giant Crab','1/8','e'],
+['Doninha Gigante','Giant Weasel','1/8','x'],['Estirge','Stirge','1/8','vc'],['Flumph','Flumph','1/8','v'],['Manes','Manes','1/8','t'],['Goblin Lacaio','Goblin Minion','1/8','g'],['Guerreiro de Infantaria','Warrior Infantry','1/8','f'],['Nobre','Noble','1/8','f'],
+['Tritão Escaramuçador','Merfolk Skirmisher','1/8','e'],['Girino de Slaad','Slaad Tadpole','1/8','a'],['Monodrone','Monodrone','1/8','a'],['Arbusto de Galhos','Twig Blight','1/8','x'],
+['Cavalo de Montaria','Riding Horse','1/4','x'],['Cavalo de Tração','Draft Horse','1/4','x'],['Javali','Boar','1/4','x'],['Alce','Elk','1/4','x'],['Pantera','Panther','1/4','x'],['Bico-de-Machado','Axe Beak','1/4','x'],['Cão Intermitente','Blink Dog','1/4','x'],
+['Cobra Constritora','Constrictor Snake','1/4','e'],['Texugo Gigante','Giant Badger','1/4','g'],['Centopeia Gigante','Giant Centipede','1/4','v'],['Sapo Gigante','Giant Frog','1/4','e'],['Lagarto Gigante','Giant Lizard','1/4','v'],['Coruja Gigante','Giant Owl','1/4','x'],
+['Cobra Venenosa Gigante','Giant Venomous Snake','1/4','ve'],['Aranha-Lobo Gigante','Giant Wolf Spider','1/4','v'],['Pteranodonte','Pteranodon','1/4','x'],['Enxame de Morcegos','Swarm of Bats','1/4','vc'],['Enxame de Corvos','Swarm of Ravens','1/4','x'],
+['Arbusto de Agulhas','Needle Blight','1/4','x'],['Pixie','Pixie','1/4','x'],['Sprite','Sprite','1/4','x'],['Pseudodragão','Pseudodragon','1/4','a'],['Kobold Inventor','Kobold Inventor','1/4','v'],['Kuo-toa','Kuo-toa','1/4','e'],['Troglodita','Troglodyte','1/4','v'],
+['Guerreiro Bullywug','Bullywug Warrior','1/4','e'],['Escaramuçador Aarakocra','Aarakocra Skirmisher','1/4','x'],['Duodrone','Duodrone','1/4','a'],['Mefite da Lama','Mud Mephit','1/4','e'],['Mefite da Fumaça','Smoke Mephit','1/4','a'],['Mefite do Vapor','Steam Mephit','1/4','a'],
+['Macaco','Ape','1/2','x'],['Urso Negro','Black Bear','1/2','x'],['Cavalo de Guerra','Warhorse','1/2','x'],['Bode Gigante','Giant Goat','1/2','x'],['Vespa Gigante','Giant Wasp','1/2','x'],['Cavalo-Marinho Gigante','Giant Seahorse','1/2','e'],['Tubarão de Recife','Reef Shark','1/2','e'],
+['Enxame de Insetos','Swarm of Insects','1/2','ec'],['Arbusto de Vinhas','Vine Blight','1/2','x'],['Sátiro','Satyr','1/2','x'],['Homem-Chacal','Jackalwere','1/2','x'],['Manto Escuro','Darkmantle','1/2','v'],['Perfurador','Piercer','1/2','v'],
+['Monstro da Ferrugem','Rust Monster','1/2','v'],['Esporo Gasoso','Gas Spore Fungus','1/2','v'],['Miconídeo Adulto','Myconid Adult','1/2','v'],['Magmin','Magmin','1/2','a'],['Mefite da Poeira','Dust Mephit','1/2','ac'],['Mefite do Gelo','Ice Mephit','1/2','a'],
+['Mefite do Magma','Magma Mephit','1/2','a'],['Tridrone','Tridrone','1/2','a'],['Homem-Lagarto','Lizardfolk','1/2','e'],['Guerreiro Sahuagin','Sahuagin Warrior','1/2','e'],['Esqueleto de Cavalo de Guerra','Warhorse Skeleton','1/2','c'],
+['Urso Pardo','Brown Bear','1','g'],['Leão','Lion','1','x'],['Tigre','Tiger','1','x'],['Lobo Atroz','Dire Wolf','1','g'],['Hiena Gigante','Giant Hyena','1','g'],['Águia Gigante','Giant Eagle','1','x'],['Abutre Gigante','Giant Vulture','1','x'],
+['Polvo Gigante','Giant Octopus','1','e'],['Sapo-Boi Gigante','Giant Toad','1','e'],['Cão da Morte','Death Dog','1','g'],['Harpia','Harpy','1','x'],['Hipogrifo','Hippogriff','1','x'],['Dríade','Dryad','1','x'],['Kobold Escudo-Dracônico','Kobold Dragonshield','1','v'],
+['Kobold Feiticeiro de Escamas','Kobold Scale Sorcerer','1','v'],['Chicote Kuo-toa','Kuo-toa Whip','1','e'],['Quadrone','Quadrone','1','a'],['Cobra de Fogo','Salamander Fire Snake','1','a'],['Esfinge da Maravilha','Sphinx of Wonder','1','t'],['Enxame de Piranhas','Swarm of Piranhas','1','e'],
+['Filhote de Dragão de Latão','Brass Dragon Wyrmling','1','x'],['Filhote de Dragão de Cobre','Copper Dragon Wyrmling','1','x'],
+['Alossauro','Allosaurus','2','x'],['Plesiossauro','Plesiosaurus','2','e'],['Urso Polar','Polar Bear','2','x'],['Javali Gigante','Giant Boar','2','x'],['Alce Gigante','Giant Elk','2','x'],['Cobra Constritora Gigante','Giant Constrictor Snake','2','ev'],
+['Tubarão Caçador','Hunter Shark','2','e'],['Rinoceronte','Rhinoceros','2','x'],['Tigre-Dentes-de-Sabre','Saber-Toothed Tiger','2','x'],['Enxame de Cobras Venenosas','Swarm of Venomous Snakes','2','e'],['Árvore Desperta','Awakened Tree','2','x'],
+['Grifo','Griffon','2','x'],['Pégaso','Pegasus','2','x'],['Peryton','Peryton','2','x'],['Centauro Combatente','Centaur Trooper','2','x'],['Rastejador Carniceiro','Carrion Crawler','2','vc'],['Bocarra Balbuciante','Gibbering Mouther','2','v'],
+['Devorador de Intelecto','Intellect Devourer','2','v'],['Nothic','Nothic','2','a'],['Quaggoth','Quaggoth','2','v'],['Miconídeo Soberano','Myconid Sovereign','2','v'],['Fogo-Fátuo',"Will-o'-Wisp",'2','c'],['Diabo Espinhoso','Spined Devil','2','t'],
+['Bruxa do Mar','Sea Hag','2','e'],['Merrow','Merrow','2','e'],['Sacerdote Sahuagin','Sahuagin Priest','2','e'],['Sentinela Azer','Azer Sentinel','2','f'],['Monge Githzerai','Githzerai Monk','2','a'],['Pentadrone','Pentadrone','2','a'],
+['Berserker','Berserker','2','fg'],['Druida','Druid','2','x'],['Aprendiz de Mago','Mage Apprentice','2','a'],['Senhor da Matilha Gnoll','Gnoll Pack Lord','2','g'],
+['Filhote de Dragão Negro','Black Dragon Wyrmling','2','ve'],['Filhote de Dragão Verde','Green Dragon Wyrmling','2','vg'],['Filhote de Dragão Branco','White Dragon Wyrmling','2','vg'],['Filhote de Dragão de Bronze','Bronze Dragon Wyrmling','2','e'],['Filhote de Dragão de Prata','Silver Dragon Wyrmling','2','x'],
+['Anquilossauro','Ankylosaurus','3','x'],['Escorpião Gigante','Giant Scorpion','3','v'],['Orca','Killer Whale','3','e'],['Lobisomem','Werewolf','3','x'],['Lobo Invernal','Winter Wolf','3','g'],['Yeti','Yeti','3','g'],['Besta Deslocadora','Displacer Beast','3','g'],
+['Aranha de Fase','Phase Spider','3','va'],['Horror Gancho','Hook Horror','3','v'],['Espectador','Spectator','3','a'],['Doppelganger','Doppelganger','3','f'],['Pesadelo','Nightmare','3','t'],['Bruxa Verde','Green Hag','3','x'],['Estranho da Água','Water Weird','3','ae'],
+['Minotauro de Baphomet','Minotaur of Baphomet','3','g'],['Guerreiro Githyanki','Githyanki Warrior','3','a'],['Malison Yuan-ti','Yuan-ti Malison','3','t'],['Filhote de Dragão Azul','Blue Dragon Wyrmling','3','vg'],['Filhote de Dragão de Ouro','Gold Dragon Wyrmling','3','x'],
+['Elefante','Elephant','4','x'],['Javali-Lobisomem','Wereboar','4','x'],['Tigre-Lobisomem','Weretiger','4','x'],['Ettin','Ettin','4','g'],['Chuul','Chuul','4','e'],['Couatl','Couatl','4','t'],['Lâmia','Lamia','4','t'],['Súcubo','Succubus','4','t'],['Íncubo','Incubus','4','t'],
+['Demônio das Sombras','Shadow Demon','4','tc'],['Caveira Flamejante','Flameskull','4','ca'],['Naga Óssea','Bone Naga','4','c'],['Horror de Elmo','Helmed Horror','4','af'],['Capitão da Guarda','Guard Captain','4','f'],['Aeromante Aarakocra','Aarakocra Aeromancer','4','x'],
+['Presa de Yeenoghu','Gnoll Fang of Yeenoghu','4','g'],['Filhote de Dragão Vermelho','Red Dragon Wyrmling','4','vg'],
+['Triceratops','Triceratops','5','x'],['Tubarão Gigante','Giant Shark','5','e'],['Urso-Lobisomem','Werebear','5','x'],['Unicórnio','Unicorn','5','x'],['Elemental do Ar','Air Elemental','5','a'],['Elemental do Fogo','Fire Elemental','5','af'],['Elemental da Água','Water Elemental','5','ae'],
+['Salamandra','Salamander','5','a'],['Xorn','Xorn','5','v'],['Bulette','Bulette','5','v'],['Górgona','Gorgon','5','g'],['Remorhaz Jovem','Young Remorhaz','5','v'],['Monte Rastejante','Shambling Mound','5','e'],['Enxame de Ratos Cranianos','Swarm of Cranium Rats','5','e'],
+['Zumbi Observador','Beholder Zombie','5','c'],['Revenant','Revenant','5','c'],['Meio-Dragão','Half-Dragon','5','g'],['Bruxa da Noite','Night Hag','5','t'],['Cambion','Cambion','5','t'],['Diabo Farpado','Barbed Devil','5','t'],['Barlgura','Barlgura','5','t'],
+['Mezzoloth','Mezzoloth','5','t'],['Slaad Vermelho','Red Slaad','5','a'],['Barão Sahuagin','Sahuagin Baron','5','e'],
+['Mamute','Mammoth','6','x'],['Drider','Drider','6','v'],['Galeb Duhr','Galeb Duhr','6','v'],['Perseguidor Invisível','Invisible Stalker','6','a'],['Chasme','Chasme','6','t'],['Ciclope Sentinela','Cyclops Sentry','6','g'],['Piromante Azer','Azer Pyromancer','6','f'],
+['Arquissacerdote Kuo-toa','Kuo-toa Archpriest','6','e'],['Zerth Githzerai','Githzerai Zerth','6','a'],['Dragão Branco Jovem','Young White Dragon','6','vg'],['Dragão de Latão Jovem','Young Brass Dragon','6','x'],
+['Macaco Gigante','Giant Ape','7','x'],['Devorador de Mentes','Mind Flayer','7','v'],['Oni','Oni','7','g'],['Slaad Azul','Blue Slaad','7','a'],['Abominação Yuan-ti','Yuan-ti Abomination','7','t'],['Dragão de Cobre Jovem','Young Copper Dragon','7','x'],
+['Tiranossauro Rex','Tyrannosaurus Rex','8','x'],['Manto Sombrio','Cloaker','8','v'],['Fomoriano','Fomorian','8','v'],['Naga Espiritual','Spirit Naga','8','t'],['Slaad Verde','Green Slaad','8','a'],['Cavaleiro Githyanki','Githyanki Knight','8','a'],
+['Cavaleiro Sombrio','Blackguard','8','f'],['Dragão Verde Jovem','Young Green Dragon','8','vg'],['Dragão de Bronze Jovem','Young Bronze Dragon','8','e'],
+['Yeti Abominável','Abominable Yeti','9','g'],['Treant','Treant','9','x'],['Gigante das Nuvens','Cloud Giant','9','g'],['Nycaloth','Nycaloth','9','t'],['Slaad Cinzento','Gray Slaad','9','a'],['Campeão','Champion','9','f'],
+['Dragão Azul Jovem','Young Blue Dragon','9','vg'],['Dragão de Prata Jovem','Young Silver Dragon','9','x'],
+['Naga Guardiã','Guardian Naga','10','t'],['Deva','Deva','10','t'],['Slaad da Morte','Death Slaad','10','a'],['Dragão de Ouro Jovem','Young Gold Dragon','10','x'],
+['Remorhaz','Remorhaz','11','v'],['Roca','Roc','11','x'],['Esfinge do Saber','Sphinx of Lore','11','t'],['Djinni','Djinni','11','a'],['Efreeti','Efreeti','11','af'],['Dao','Dao','11','av'],['Marid','Marid','11','ae'],
+['Arcanaloth','Arcanaloth','12','ta'],['Erínia','Erinyes','12','t'],['Arquissacerdote','Archpriest','12','t'],
+['Observador','Beholder','13','v'],['Rakshasa','Rakshasa','13','t'],['Gigante da Tempestade','Storm Giant','13','g'],['Ultroloth','Ultroloth','13','t'],['Dragão Branco Adulto','Adult White Dragon','13','vg'],['Dragão de Latão Adulto','Adult Brass Dragon','13','x'],
+['Tirano da Morte','Death Tyrant','14','c'],['Diabo do Gelo','Ice Devil','14','t'],['Dragão de Cobre Adulto','Adult Copper Dragon','14','x'],
+['Dragão Verde Adulto','Adult Green Dragon','15','vg'],['Dragão de Bronze Adulto','Adult Bronze Dragon','15','e'],
+['Planetar','Planetar','16','t'],['Dragão Azul Adulto','Adult Blue Dragon','16','vg'],['Dragão de Prata Adulto','Adult Silver Dragon','16','x'],
+['Cavaleiro da Morte','Death Knight','17','cf'],['Tartaruga-Dragão','Dragon Turtle','17','e'],['Goristro','Goristro','17','t'],['Esfinge do Valor','Sphinx of Valor','17','t'],['Dragão de Ouro Adulto','Adult Gold Dragon','17','x'],
+['Demilich','Demilich','18','c'],['Dragão Branco Ancião','Ancient White Dragon','20','vg'],['Dragão de Latão Ancião','Ancient Brass Dragon','20','x'],['Solar','Solar','21','t'],['Dragão de Cobre Ancião','Ancient Copper Dragon','21','x'],
+['Dragão Verde Ancião','Ancient Green Dragon','22','vg'],['Dragão de Bronze Ancião','Ancient Bronze Dragon','22','e'],['Dragão Azul Ancião','Ancient Blue Dragon','23','vg'],['Dragão de Prata Ancião','Ancient Silver Dragon','23','x'],
+['Enxame de Mãos Rastejantes','Swarm of Crawling Claws','3','c'],['Pirata','Pirate','1','fe'],['Capitão Pirata','Pirate Captain','6','fe'],['Chefe dos Brutamontes','Tough Boss','4','fe'],['Membro de Troll','Troll Limb','1/2','v'],['Familiar Vampírico','Vampire Familiar','3','c'],
+['Arquelon','Archelon','4','e'],['Cervo','Deer','0','x'],['Cobra Voadora','Flying Snake','1/8','x'],['Hipopótamo','Hippopotamus','4','x'],['Cavalo-Marinho','Seahorse','0','e'],
+['Kraken','Kraken','23','e'],['Empiriano','Empyrean','23','t'],['Dragão Vermelho Ancião','Ancient Red Dragon','24','vfg'],['Dragão de Ouro Ancião','Ancient Gold Dragon','24','x'],['Tarrasque','Tarrasque','30','x']
+].map(([pt,en,cr,tags]) => ({pt,en,cr,xp:CRXP[cr],tags}));
+const MON_BY_EN = Object.fromEntries(MON.map(m=>[m.en,m]));
+const MON_BY_PT = Object.fromEntries(MON.map(m=>[m.pt,m]));
+/* monstros sem ficha (fora do SRD, sem ficha própria, não homebrew) de ND 10 ou menos: ficam fora dos sorteios; o nome continua com link */
+const semFicha = m => !m.hb && !SRD[m.en] && !STATS[m.en];
+const foraSorteio = m => semFicha(m) && m.xp <= CRXP['10'];
+
+/* ================= fichas resumidas dos monstros =================
+   Resumo baseado no SRD (valores do SRD 5.1, com ajustes do 5.2 onde conhecidos). O mestre pode substituir o texto.
+   S(en, CA, PV, deslocamento, "FOR DES CON INT SAB CAR", "Linha 1|Linha 2|...") — cada linha começa com "Nome." */
+const STATS = {};
+function S_(en, ca, pv, desl, atr, txt){ STATS[en] = {ca, pv, desl, atr:atr.split(' ').map(Number), linhas:txt.split('|')}; }
+(window.MESA_STATS || []).forEach(a => S_(...a)); /* arquivo dados-regras.js */
+/* SRD-INICIO: fichas oficiais do System Reference Document 5.2.1 (CC-BY-4.0), geradas a partir do PDF. Não editar à mão. */
+const SRD = window.MESA_SRD || {}; /* fichas oficiais do SRD 5.2.1: arquivo dados-srd.js */
+/* SRD-FIM */
+const monSlug = en => String(en).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const mod = v => { const m = Math.floor((v-10)/2); return (m>=0?'+':'−')+Math.abs(m); };
+/* troca nomes de monstros conhecidos dentro de um texto por links (nomes mais longos primeiro) */
+let MON_RE; /* refeito quando chegam monstros homebrew */
+function remontarMonRe(){ MON_RE = new RegExp('('+MON.map(m=>m.pt).sort((a,b)=>b.length-a.length).map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')','g'); }
+remontarMonRe();
+const linkMon = txt => h(txt).replace(MON_RE, n => MON_BY_PT[n] ? `<button class="rl" data-act="mon" data-en="${h(MON_BY_PT[n].en)}">${n}</button>` : n);
+
+/* ================= temas ================= */
+const TEMAS = {
+ cripta:{nome:'Cripta', tag:'c', predio:{lado:6, min:3, anexos:[0,2], atalhos:.12, corredores:.6},
+  titulos:['A Cripta de {n}','As Catacumbas de {n}','O Mausoléu de {n}'],
+  titulo:'pessoa', viloes:['Valdren, o Esquecido','Lady Isembra Corvalto','Orsik Mão-de-Ferro','o Abade Morcant','a Rainha Cinzenta','Theodric Velanor'],
+  lugares:['o Vale dos Corvos','o Morro das Lápides','a Colina Cinzenta','Pedravelha','o Bosque dos Salgueiros'], apelidos:['a Coisa Pálida','o Devorador de Ossos','a Fome da Tumba','o Guardião Sem Rosto'],
+  ganchos:{pessoa:['Os mortos do vilarejo vizinho começaram a sair das covas. Quem sobreviveu fala de {V}, {b}, que despertou na cripta.','Um nobre paga 500 PO para recuperar o anel de sinete enterrado com {V}, mas os coveiros juram que {V} voltou: agora é {b}.','Um sacerdote precisa reconsagrar o lugar antes da próxima lua nova, quando {V}, {b}, deve recuperar todo o seu poder.'],
+   fera:['Saqueadores entraram na cripta de {L} há três dias e só um voltou, falando de {b} que ele chama de {Vs}.','Os coveiros de {L} abandonaram o cemitério: algo que eles chamam de {Vs} saiu das catacumbas. Pelas marcas, é {b}.','Um nobre paga 500 PO pelo anel de sinete da família, perdido na cripta de {L}, onde hoje vive {b} que os moradores chamam de {Vs}.']},
+  salas:['Ossuário','Câmara de sarcófagos','Capela profanada','Galeria de nichos funerários','Sala de embalsamamento','Cripta familiar','Salão das efígies','Câmara das urnas','Sala do guardião de pedra','Galeria dos lamentos'],
+  chefe:['Câmara funerária de {n}','Sepulcro de {n}','Trono de ossos de {n}'],
+  entrada:['Uma escadaria de pedra desce sob um portão de ferro enferrujado. Inscrições funerárias cobrem o arco.','Uma laje tombada revela degraus cobertos de musgo que descem para o frio.','A porta de bronze do mausoléu está entreaberta; marcas de unhas riscam o lado de dentro.'],
+  detalhes:['Ossos empilhados em padrões geométricos formam as paredes.','Velas pretas derretidas cobrem um pequeno altar.','Uma tampa de sarcófago está partida no chão.','Teias grossas pendem do teto abobadado.','Afrescos desbotados mostram uma procissão fúnebre.','Uma camada de pó cinzento cobre o chão, marcada só por pegadas pequenas.','Nichos nas paredes guardam crânios com moedas sobre os olhos.','Uma estátua de anjo sem cabeça segura uma tocha apagada.','Correntes enferrujadas pendem de argolas na parede.','Um fosso raso no centro está cheio de cinzas antigas.'],
+  sentidos:['Cheiro de terra úmida e incenso velho.','Um gotejar constante ecoa em algum lugar.','O ar é tão frio que a respiração vira névoa.','Silêncio absoluto; os passos parecem altos demais.','Um sussurro baixo some quando alguém presta atenção.','Cheiro adocicado de carne em decomposição.']},
+ caverna:{nome:'Cavernas', tag:'v',
+  titulos:['As Cavernas de {n}','O Abismo de {n}','As Grutas de {n}'],
+  titulo:'lugar', viloes:['Kragmor','Vel’Thuun','a Mãe das Aranhas','Olho Cego','Sskarith, o Paciente','a Bruxa das Profundezas'],
+  lugares:['a Garganta Funda','a Pedra-que-Chora','o Poço Negro','as Fendas de Durn','o Monte Rachado'], apelidos:['a Fome do Escuro','o Velho Garra','a Coisa que Rasteja','o Terror das Galerias'],
+  ganchos:{pessoa:['Mineiros romperam uma parede em {L} e acharam cavernas antigas. Três deles sumiram, e o único que voltou fala de {V}, {b}.','Um cristal raro, essencial para um alquimista, só cresce no coração de {L}, onde {V}, {b}, fez seu covil.','Um mapa antigo marca um tesouro anão perdido em {L}. Um velho guia avisa que {V}, {b}, chegou lá primeiro.'],
+   fera:['Gado está desaparecendo e as trilhas de sangue levam até {L}. Os pastores chamam a criatura de {Vs}; pelas pegadas, é {b}.','Mineiros romperam uma parede em {L} e libertaram {b}, que eles agora chamam de {Vs}.','Um cristal raro, essencial para um alquimista, só cresce no coração de {L}, bem no covil de {b} conhecido como {V}.']},
+  salas:['Gruta de estalactites','Lago subterrâneo','Galeria de cristais','Câmara de fungos luminosos','Ninho abandonado','Fenda estreita','Salão de colunas naturais','Poço de guano','Gruta da cascata','Antigo veio de mineração'],
+  chefe:['Covil de {n}','O coração de {n}','Caverna profunda de {n}'],
+  entrada:['Uma boca de caverna se abre na encosta, escondida atrás de uma cortina de raízes.','Uma fenda no fundo de um barranco desce em espiral para a escuridão.','A galeria de uma mina abandonada termina numa parede quebrada que dá para cavernas naturais.'],
+  detalhes:['Estalactites pingam sobre poças rasas e geladas.','Cogumelos azulados emitem uma luz fraca (Penumbra).','O chão é irregular e escorregadio (Terreno Difícil em metade da sala).','Ossos roídos de animais se espalham pelo chão.','Um riacho subterrâneo corta a sala.','Cristais nas paredes refletem qualquer luz em mil pontos.','Uma coluna de pedra natural vai do chão ao teto.','Rachaduras no teto deixam cair poeira a cada tremor.','Restos de um acampamento antigo: tochas e uma mochila podre.','Marcas de garras profundas riscam a rocha.'],
+  sentidos:['Cheiro de mofo e minerais.','O eco devolve cada som com atraso.','Um vento frio sopra de uma fenda.','Ruído distante de água corrente.','Estalos de pedras se acomodando.','Cheiro forte de amônia.']},
+ fortaleza:{nome:'Fortaleza em ruínas', tag:'f', predio:{lado:7, min:4, anexos:[2,4], atalhos:.15, corredores:.35, torres:true, desabadas:.15},
+  titulos:['A Fortaleza de {n}','O Forte Caído de {n}','A Cidadela de {n}'],
+  titulo:'lugar', viloes:['o Barão Aldemar','a Comandante Rhessa','Lorde Vorgan','a Capitã Maren Ferro-Frio','Sir Odric, o Traidor','Grimwald, o Usurpador'],
+  lugares:['a Torre Cinzenta','a Guarda do Vale','a Sentinela do Norte','o Forte Corvo','Rochafria'], apelidos:['a Fera do Pátio','o Horror da Torre','o Cão do Barão','a Coisa no Fosso'],
+  ganchos:{pessoa:['{Vc}, {b}, tomou as ruínas de {L} e cobra pedágio na estrada do rei.','Um desertor conta que {V}, {b}, comanda {L} e prepara um ataque à cidade.','Sinais de fogo voltaram a ser acesos nas torres de {L}, abandonada há um século. Quem os acende é {V}, {b}.'],
+   fera:['{Lc} está abandonada há um século, mas viajantes somem perto dela. Os sobreviventes falam de {b} que chamam de {Vs}.','Um herdeiro quer de volta a escritura guardada no cofre de {L}, onde hoje vive {b} que os camponeses chamam de {Vs}.','Os bandidos que ocupavam {L} fugiram apavorados de algo que chamam de {Vs}: {b}.']},
+  salas:['Quartel','Arsenal','Refeitório','Sala da guarda','Cozinha','Capela militar','Corredor das celas','Salão nobre','Estábulo arruinado','Sala de mapas'],
+  chefe:['Salão de {n}','Aposentos de {n}','Torre de comando de {n}'],
+  entrada:['O portão principal está caído; a ponte levadiça apodrecida ainda aguenta peso com cuidado.','Uma poterna escondida pela hera dá acesso aos porões.','A muralha desabou num trecho, abrindo uma passagem entre escombros.'],
+  detalhes:['Estandartes rasgados pendem das vigas.','Camas de palha e cobertores sujos se alinham junto à parede.','Uma mesa longa ainda tem restos de uma refeição.','Armas quebradas estão empilhadas num canto.','Uma lareira grande guarda brasas ainda mornas.','Seteiras deixam entrar faixas de luz.','Um mapa da região, cheio de marcações, está pregado na parede.','Barris de cerveja, alguns furados.','Um boneco de treino retalhado por golpes.','Grades de ferro dividem a sala ao meio.'],
+  sentidos:['Cheiro de fumaça e suor.','Vozes abafadas vindas de outro cômodo.','Vento assobiando pelas seteiras.','Cheiro de cerveja azeda.','Ruído de metal batendo em metal.','Ratos correndo nas vigas.']},
+ templo:{nome:'Templo profano', tag:'t', predio:{lado:6, min:3, anexos:[1,2], atalhos:.12, corredores:.45, salaoP:1, salaoMax:4},
+  titulos:['O Templo de {n}','O Santuário Profano de {n}','O Altar Afundado de {n}'],
+  titulo:'lugar', viloes:['o Sumo Sacerdote Velkor','a Profetisa Ilvaine','o Irmão Cassius','a Mãe Serafa','o Arauto Sem Rosto','Draven, o Ungido'],
+  lugares:['Zhar’uul','a Serpente de Olhos Fechados','Morvath','o Deus Sem Nome','Ysgrath','a Chama Negra'], apelidos:['a Prole do Altar','o Escolhido','a Coisa Invocada','o Faminto'],
+  ganchos:{pessoa:['Um culto liderado por {V}, {b}, sequestrou peregrinos para um ritual em honra de {L}.','Sonhos com {L} se espalham pela cidade. Os sonhadores andam até o templo dormindo, chamados por {V}, {b}.','Um paladino moribundo pede que alguém destrua o ídolo de {L}, guardado por {V}, {b}.'],
+   fera:['Um terremoto revelou um templo de {L}, enterrado há mil anos. O que os cultistas despertaram lá dentro, {b} que chamam de {Vs}, ainda está à solta.','Um culto de {L} alimenta {b} que chamam de {Vs} com peregrinos sequestrados.','Um paladino moribundo pede que alguém mate {V}, {b} que guarda o altar de {L}.']},
+  salas:['Nave dos fiéis','Câmara de purificação','Biblioteca de pergaminhos proibidos','Cela de penitência','Sala das oferendas','Galeria de ídolos','Dormitório dos acólitos','Câmara de rituais','Salão das colunas serpentinas','Cripta dos sumos sacerdotes'],
+  chefe:['Santuário interno de {n}','Altar de {n}','Câmara da invocação de {n}'],
+  entrada:['Degraus largos descem até portas gravadas com um olho fechado.','Um poço ritual no centro de ruínas leva, por uma escada estreita, ao templo subterrâneo.','Atrás de uma cachoeira, um portal de pedra negra se abre para dentro da montanha.'],
+  detalhes:['Um círculo ritual pintado com sangue seco cobre o chão.','Ídolos com muitos olhos observam de nichos.','Bancos de pedra estão virados para um altar vazio.','Incensários de bronze ainda soltam fumaça.','Mosaicos mostram criaturas devorando estrelas.','Correntes presas a um pilar central.','Pergaminhos queimados se espalham pelo chão.','Uma fonte de água escura que não reflete nada.','Velas vermelhas formam um caminho até a parede norte.','Máscaras cerimoniais penduradas em ganchos.'],
+  sentidos:['Cânticos distantes numa língua desconhecida.','Cheiro de enxofre.','O ar é quente e pesado.','Um tambor bate devagar, sem origem visível.','Cheiro de incenso e sangue.','Sussurros que parecem dizer o nome de um dos personagens.']},
+ esgoto:{nome:'Esgotos', tag:'e',
+  titulos:['Os Esgotos de {n}','As Galerias sob {n}','O Labirinto Úmido de {n}'],
+  titulo:'lugar', viloes:['Grizzek','Madame Fenda','o Colecionador','o Velho Sarna','a Irmã Lodosa','Mestre Remendo'],
+  lugares:['Porto Cinzento','Vila Alta','Valmarco','Pedra Rasa','Ponte Velha','Mercado Baixo'], apelidos:['o Rei dos Ratos','a Coisa do Bueiro','o Engolidor','a Boca do Cano'],
+  ganchos:{pessoa:['Algo nos esgotos de {L} puxa gente para os bueiros à noite. Um mendigo jura que é {V}, {b}.','A guilda de ladrões de {L} perdeu um carregamento nas galerias e culpa {V}, {b}, que tomou o lugar.','Uma praga começou nos bairros baixos de {L}; a fonte é {V}, {b}, escondido nos esgotos.'],
+   fera:['Algo nos esgotos de {L} puxa gente para os bueiros à noite. Os moradores chamam de {Vs}; pelas marcas, é {b}.','A guilda de ladrões de {L} perdeu dois homens e um carregamento para {b} que vive nas galerias e que eles chamam de {Vs}.','Os ratos fugiram dos esgotos de {L}. Os limpadores dizem que {V}, {b}, se instalou na grande cisterna.']},
+  salas:['Cisterna','Câmara de comportas','Junção de canais','Depósito de contrabando','Antiga sala de manutenção','Galeria desabada','Ninho de lixo','Câmara do vertedouro','Passagem para um porão','Reservatório de lodo'],
+  chefe:['Covil de {n}','Grande cisterna de {n}','Câmara de {n}'],
+  entrada:['Uma grade de bueiro solta num beco escuro dá para uma escada de ferro.','O cano de saída no rio é largo o bastante para entrar curvado.','Um alçapão no porão de uma taverna desce direto para as galerias.'],
+  detalhes:['Um canal de água imunda corre pelo meio (a água chega à cintura).','Passarelas estreitas de pedra correm junto às paredes.','Caixas de contrabando cobertas por lona.','Uma comporta enferrujada bloqueia metade da sala.','Montes de lixo que se mexem sozinhos.','Símbolos de ladrões riscados a giz na parede.','Um barco pequeno amarrado a uma argola.','Canos de cerâmica antigos vazam por toda parte.','Restos de uma fogueira e cobertores: alguém mora aqui.','Uma grade no teto deixa ver os pés de quem passa na rua.'],
+  sentidos:['Fedor insuportável.','Gotas caem do teto sem parar.','Guinchos de ratos por todos os lados.','O som da cidade lá em cima, abafado.','Água corrente ruge atrás de uma parede.','Cheiro químico e ácido.']},
+ covil:{nome:'Covil goblinoide', tag:'g',
+  titulos:['O Covil de {n}','O Ninho de {n}','A Toca de {n}'],
+  titulo:'pessoa', viloes:['Dente-Podre','Krug, o Caolho','Grashnak','a Rainha Vespa','Ulgrim Quebra-Ossos','Nurza, a Xamã'],
+  lugares:['o Clã do Punho Sangrento','o Clã da Lua Torta','a Colina dos Ossos','o Bosque Negro','a Ravina Funda'], apelidos:['o Mascote do Clã','a Fera Sagrada','o Comedor de Goblins','o Velho Presa'],
+  ganchos:{pessoa:['O bando de {V}, {b}, atacou uma caravana e levou a filha do mercador.','{Vc}, {b}, uniu três tribos e está pronto para atacar o vilarejo.','Um xamã a serviço de {V}, {b}, roubou uma relíquia do templo local.'],
+   fera:['Os goblins de {L} adoram {b} que chamam de {Vs} e alimentam a criatura com prisioneiros.','Batedores viram {b} entrando e saindo do covil de {L}; os goblins a chamam de {Vs}.','O chefe do bando de {L} morreu, e agora {V}, {b}, domina o covil e caça nos arredores.']},
+  salas:['Canil de lobos','Despensa saqueada','Sala do xamã','Dormitório imundo','Arena de lutas','Depósito de saque','Cozinha fumacenta','Posto de vigia','Cela de prisioneiros','Forja improvisada'],
+  chefe:['Salão de {n}','Trono de {n}','Câmara de {n}'],
+  entrada:['Uma boca de caverna guardada por estacas com crânios.','Uma paliçada mal construída esconde a entrada de uma toca na colina.','Um tronco oco gigante leva para túneis cavados à mão.'],
+  detalhes:['Peles fedorentas cobrem o chão.','Saque de caravana: tecidos, barris, uma roda de carroça.','Totens grosseiros pintados com sangue.','Ossos roídos e restos de comida.','Uma fogueira central enche a sala de fumaça.','Armadilhas de caça penduradas para secar.','Desenhos de batalhas riscados na parede.','Gaiolas de madeira vazias.','Um gongo improvisado feito de escudo.','Montes de lixo usados como camas.'],
+  sentidos:['Cheiro de fumaça e carne queimada.','Risadas agudas e brigas ao longe.','Latidos e uivos.','Tambores de guerra irregulares.','Cheiro de animal molhado.','O silêncio de alguém prendendo a respiração.']},
+ arcana:{nome:'Ruínas arcanas', tag:'a', predio:{lado:6, min:3, anexos:[1,3], atalhos:.15, corredores:.5, desabadas:.2},
+  titulos:['As Ruínas Arcanas de {n}','O Laboratório de {n}','A Torre Submersa de {n}'],
+  titulo:'pessoa', viloes:['Mestre Elandor','a Arquimaga Sevrine','Quorrin, o Insone','Magnus Vael','Ilyra das Mil Chaves','o Alquimista Dornn'],
+  lugares:['o Colégio Esquecido','a Torre de Vidro','o Observatório de Ardel','a Academia Partida'], apelidos:['o Experimento Treze','a Criatura do Frasco','o Guardião Esquecido','o Erro do Mestre'],
+  ganchos:{pessoa:['Explosões de luz colorida saem das ruínas de {L} toda noite. Quem está por trás é {V}, {b}.','Um grimório de {L} apareceu num leilão; o vendedor fugiu de {V}, {b}, que guarda o resto da coleção.','Os construtos de {L} começaram a patrulhar a estrada, sob as ordens de {V}, {b}.'],
+   fera:['Os experimentos de {L} escaparam. O pior deles, {b} que os aprendizes chamam de {Vs}, tomou o laboratório principal.','Um grimório de {L} apareceu num leilão; o resto da coleção está no covil de {V}, {b}.','Explosões de luz saem das ruínas de {L} toda noite: {V}, {b}, está destruindo tudo lá dentro.']},
+  salas:['Biblioteca','Laboratório alquímico','Observatório','Sala de invocação','Galeria de construtos','Estufa de plantas mágicas','Sala dos espelhos','Depósito de componentes','Escritório','Câmara de testes'],
+  chefe:['Sanctum de {n}','Câmara do grande círculo de {n}','Oficina de {n}'],
+  entrada:['Uma porta de bronze sem maçaneta se abre a quem diz "amigo" em élfico.','Uma escadaria em espiral desce de um jardim tomado por plantas que brilham.','Um arco de pedra com runas apagadas zumbe baixo quando alguém passa.'],
+  detalhes:['Estantes até o teto, com livros cujos títulos mudam sozinhos.','Frascos borbulham sobre chamas azuis.','Um telescópio de latão aponta para uma claraboia rachada.','Círculos de invocação gravados em prata no chão.','Peças de construtos desmontados sobre mesas.','Plantas carnívoras em vasos de cristal.','Espelhos que mostram a sala com alguns segundos de atraso.','Gavetas com rótulos como "olhos de salamandra" e "pó de estrela".','Um globo flutuante gira devagar sobre um pedestal.','Anotações espalhadas, algumas com a tinta ainda fresca.'],
+  sentidos:['Cheiro de ozônio, como depois de um raio.','Um zumbido grave faz os dentes vibrarem.','A luz muda de cor sem motivo.','Páginas viram sozinhas em algum lugar.','Cheiro de ervas e enxofre.','A gravidade parece um pouco mais leve.']},
+ /* ---- campo aberto: clareiras ligadas por trilhas, sem portas; pool = criaturas (nomes em inglês) do cenário ---- */
+ floresta:{nome:'Floresta selvagem', tag:'x', aberto:true,
+  cores:{fundo:'#1d2a19', blob:['#2c4024','#3a5230','#253820'], chao:'#c3c48e', trilha:'#b09468', borda:'#4a5a33'},
+  pool:['Cat','Owl','Raven','Deer','Spider','Awakened Shrub','Twig Blight','Giant Weasel','Wolf','Boar','Elk','Panther','Giant Owl','Needle Blight','Pixie','Sprite','Blink Dog','Goblin Warrior','Giant Venomous Snake','Ape','Black Bear','Giant Wasp','Vine Blight','Satyr','Swarm of Insects','Scout','Dire Wolf','Brown Bear','Giant Spider','Dryad','Bugbear Warrior','Goblin Boss','Tiger','Ettercap','Awakened Tree','Giant Boar','Giant Elk','Centaur Trooper','Druid','Bandit Captain','Gnoll Pack Lord','Green Dragon Wyrmling','Giant Constrictor Snake','Werewolf','Green Hag','Owlbear','Displacer Beast','Bugbear Stalker','Wereboar','Werebear','Unicorn','Shambling Mound','Giant Ape','Oni','Young Green Dragon','Treant','Adult Green Dragon','Ancient Green Dragon'],
+  titulos:['A Floresta de {n}','O Bosque de {n}','A Mata de {n}'],
+  titulo:'lugar', viloes:['Morwen do Musgo','o Caçador Cinzento','Thalric Pele-de-Lobo','Ysolde, a Esquecida','Gorran Dente-Quebrado','o Rei dos Espinhos'],
+  lugares:['o Vale dos Espinhos','a Mata Sombria','Folhagris','o Riacho dos Lobos','a Clareira da Lua'], apelidos:['o Uivo da Mata','a Sombra entre as Árvores','o Devorador de Gado','o Velho Garra-Torta'],
+  ganchos:{pessoa:['Lenhadores de {L} desapareceram um a um. Os que restam falam de {V}, {b}, que reclama a floresta para si.','Uma caravana foi atacada na estrada que corta {L}. O único sobrevivente diz que {V}, {b}, comanda os atacantes.','A druida da aldeia pede ajuda: {V}, {b}, está envenenando o coração de {L}.'],
+   fera:['Algo que os caçadores chamam de {Vs} está matando o gado perto de {L}. Pelos rastros, é {b}.','A trilha de {L} ficou perigosa: viajantes contam de {b} que chamam de {Vs}.','O conde paga 300 PO pela cabeça de {b} conhecido como {V}, que vive no fundo de {L}.']},
+  salas:['Clareira dos cogumelos','Riacho raso','Árvore oca gigante','Ruínas cobertas de hera','Ponte de troncos','Bosque de bétulas','Acampamento abandonado','Toca sob as raízes','Lagoa escura','Círculo de pedras'],
+  chefe:['Coração da mata de {n}','Covil de {n}','Clareira de {n}'],
+  entrada:['Uma trilha de caçadores some entre árvores antigas; galhos quebrados mostram que alguém passou há pouco.','Um marco de pedra coberto de musgo indica o limite da floresta. Além dele, a luz cai pela metade.','A estrada termina numa ponte de madeira podre sobre um riacho; do outro lado começa a mata fechada.'],
+  detalhes:['Raízes grossas formam degraus naturais no chão.','Teias de aranha brilham entre os galhos baixos.','Um tronco caído e coberto de musgo atravessa a área.','Cogumelos pálidos crescem em círculo.','Marcas de garras riscam a casca de uma árvore.','Ossos de cervo estão espalhados entre as folhas.','Um raio de sol atravessa as copas e ilumina flores raras.','Uma fogueira apagada ainda está morna.'],
+  sentidos:['Cheiro de terra molhada e folhas podres.','Os pássaros se calam de repente.','O vento faz as copas rangerem como portas velhas.','Um zumbido de insetos enche o ar.','Galhos estalam em algum lugar fora de vista.','A névoa baixa cobre o chão até os joelhos.']},
+ pantano:{nome:'Pântano', tag:'x', aberto:true,
+  cores:{fundo:'#1a2622', blob:['#24382f','#2f4636','#1e302a'], chao:'#a9ad7c', trilha:'#8f7a52', borda:'#3c4f3d'},
+  pool:['Frog','Rat','Venomous Snake','Stirge','Giant Frog','Constrictor Snake','Giant Lizard','Giant Venomous Snake','Bullywug Warrior','Mud Mephit','Twig Blight','Crocodile','Lizardfolk','Swarm of Insects','Vine Blight','Gray Ooze','Zombie','Giant Toad','Ghoul','Giant Spider','Giant Constrictor Snake','Swarm of Venomous Snakes','Wererat','Black Dragon Wyrmling','Ochre Jelly','Sea Hag','Green Hag','Yuan-ti Malison','Hippopotamus','Chuul','Bone Naga','Troll','Otyugh','Giant Crocodile','Shambling Mound','Night Hag','Young Black Dragon','Yuan-ti Abomination','Hydra','Spirit Naga','Adult Black Dragon','Ancient Black Dragon'],
+  titulos:['O Pântano de {n}','O Charco de {n}','Os Alagados de {n}'],
+  titulo:'lugar', viloes:['Mãe Lodo','Sseth’ka, o Paciente','o Barqueiro Afogado','Grenna, a Senhora do Brejo','Vork Pele-Úmida','o Profeta da Lama'],
+  lugares:['o Brejo Cinzento','os Alagados do Sapo','a Lagoa Negra','Junco-Velho','o Charco dos Enforcados'], apelidos:['a Boca do Lodo','o Rei dos Juncos','a Fome do Charco','o Olho Sob a Água'],
+  ganchos:{pessoa:['Barqueiros que cruzam {L} estão sumindo. Os pescadores culpam {V}, {b}, que dizem morar nas águas paradas.','Uma erva que cura a febre do vilarejo só cresce em {L}, território de {V}, {b}.','Um mensageiro com cartas importantes se perdeu em {L}; o último sinal dele aponta para o covil de {V}, {b}.'],
+   fera:['Algo que os pescadores chamam de {Vs} vira os barcos em {L}. Pelos relatos, é {b}.','Gado afogado aparece nas margens de {L}; os caçadores falam de {b} que chamam de {Vs}.','Um alquimista paga bem por uma glândula de {b}, a criatura de {L} conhecida como {V}.']},
+  salas:['Ilhota de juncos','Passarela de tábuas podres','Cabana sobre palafitas','Lagoa coberta de lírios','Árvore afogada','Ninho de sapos','Barcaça encalhada','Ruína meio submersa','Banco de lama','Bosque de ciprestes'],
+  chefe:['Trono de lodo de {n}','Toca alagada de {n}','Ilha de {n}'],
+  entrada:['Uma passarela de tábuas sai da estrada e some na névoa sobre a água parada.','Um barqueiro deixa o grupo numa margem lamacenta e se recusa a seguir adiante.','Postes com amuletos de osso marcam a entrada do brejo; alguns foram arrancados.'],
+  detalhes:['A água chega aos joelhos e esconde raízes escorregadias.','Bolhas sobem da lama com cheiro de ovo podre.','Um barco virado apodrece entre os juncos.','Fios de musgo pendem dos galhos até a água.','Ossos pequenos estão presos na lama.','Luzes pálidas dançam ao longe e somem.','Um totem de madeira com rosto de sapo vigia a área.','Nuvens de mosquitos sobem a cada passo.'],
+  sentidos:['Cheiro de podridão e água parada.','O coaxar dos sapos para de uma vez.','A névoa é tão densa que as tochas viram borrões.','Algo grande se move debaixo da água.','O calor úmido gruda a roupa na pele.','Um chapinhar ecoa logo atrás do grupo.']},
+ montanha:{nome:'Montanhas e penhascos', tag:'x', aberto:true,
+  cores:{fundo:'#25221f', blob:['#3a3632','#4a4540','#302c28'], chao:'#c9bfa6', trilha:'#a8956f', borda:'#55504a'},
+  pool:['Goat','Eagle','Hawk','Vulture','Blood Hawk','Mule','Kobold Warrior','Goblin Warrior','Axe Beak','Pteranodon','Swarm of Ravens','Aarakocra Skirmisher','Giant Goat','Hobgoblin Warrior','Worg','Kobold Dragonshield','Giant Eagle','Giant Vulture','Harpy','Hippogriff','Copper Dragon Wyrmling','Ogre','Berserker','Griffon','Peryton','Polar Bear','Silver Dragon Wyrmling','White Dragon Wyrmling','Basilisk','Manticore','Winter Wolf','Yeti','Hobgoblin Captain','Ettin','Aarakocra Aeromancer','Red Dragon Wyrmling','Hill Giant','Troll','Earth Elemental','Air Elemental','Bulette','Gorgon','Galeb Duhr','Cyclops Sentry','Chimera','Wyvern','Mammoth','Young Copper Dragon','Stone Giant','Frost Giant','Fire Giant','Abominable Yeti','Cloud Giant','Young Silver Dragon','Young Red Dragon','Roc','Storm Giant','Adult Copper Dragon','Adult Silver Dragon','Adult Red Dragon','Ancient Copper Dragon','Ancient Silver Dragon','Ancient Red Dragon'],
+  titulos:['O Pico de {n}','A Garganta de {n}','Os Penhascos de {n}'],
+  titulo:'lugar', viloes:['Grumvar, o Chefe do Clã','a Rainha do Pico','Skarn Olho-de-Pedra','o Ermitão do Pico','Vael, a Senhora dos Ventos','Thorgar Mão-de-Gelo'],
+  lugares:['o Pico Partido','a Garganta do Vento','os Dentes de Pedra','Altaneira','o Passo do Corvo'], apelidos:['o Terror do Passo','a Sombra nas Alturas','o Rugido da Montanha','o Quebra-Ossos'],
+  ganchos:{pessoa:['Caravanas que cruzam {L} estão sendo saqueadas. Os sobreviventes falam de {V}, {b}, que cobra pedágio com sangue.','Um mosteiro no alto de {L} parou de mandar notícias. O último recado mencionava {V}, {b}.','Mineiros acharam um veio de prata em {L}, mas {V}, {b}, diz que a montanha é sua.'],
+   fera:['Algo que os pastores chamam de {Vs} leva cabras e pastores das encostas de {L}. Pelas marcas, é {b}.','O passo de {L} está fechado: ninguém volta de lá desde que {b} que chamam de {Vs} fez ninho nos penhascos.','Um nobre quer o ovo de {b} que vive no alto de {L}, conhecido como {V}.']},
+  salas:['Platô ventoso','Ponte de corda','Trilha à beira do abismo','Caverna rasa','Campo de pedras soltas','Ninho abandonado','Fonte termal','Santuário de pedra','Passagem estreita','Mirante sobre o vale'],
+  chefe:['Ninho de {n}','Fortaleza de pedra de {n}','Cume de {n}'],
+  entrada:['Uma trilha de cabras sobe em zigue-zague pela encosta, marcada por montes de pedras.','A estrada do passo termina num portão de troncos quebrado; além dele, só rocha e vento.','Uma escada escavada na rocha sobe ao lado de uma cachoeira congelada.'],
+  detalhes:['Rajadas de vento ameaçam derrubar quem fica na borda.','Pedras soltas rolam ladeira abaixo a cada passo.','Penas enormes estão presas entre as rochas.','Um monte de pedras marca o túmulo de um viajante.','Neve velha se acumula nas fendas.','Ossos roídos se espalham perto de uma fenda.','Uma estátua de anão gasta pelo tempo aponta para o alto.','O vale inteiro se vê daqui, muito lá embaixo.'],
+  sentidos:['O ar é fino e frio; respirar cansa.','O eco devolve cada palavra duas vezes.','Um grito de ave de rapina corta o silêncio.','O vento uiva entre as pedras.','Cheiro de neve e pedra molhada.','Pedrinhas caem do alto sem motivo aparente.']},
+ ermos:{nome:'Estradas e ermos', tag:'x', aberto:true,
+  cores:{fundo:'#2a2618', blob:['#3d3a22','#4a4628','#34311d'], chao:'#d0c08a', trilha:'#b49a64', borda:'#5a5432'},
+  pool:['Commoner','Jackal','Hyena','Vulture','Mastiff','Bandit','Guard','Warrior Infantry','Riding Horse','Wolf','Axe Beak','Cultist','Tough','Scout','Gnoll Warrior','Worg','Warhorse','Jackalwere','Lion','Giant Hyena','Death Dog','Spy','Pirate','Bandit Captain','Berserker','Gnoll Pack Lord','Cultist Fanatic','Priest','Ankheg','Centaur Trooper','Brass Dragon Wyrmling','Knight','Warrior Veteran','Werewolf','Doppelganger','Blue Dragon Wyrmling','Tough Boss','Gnoll Fang of Yeenoghu','Guard Captain','Wereboar','Ettin','Gladiator','Bulette','Hill Giant','Mage','Young Brass Dragon','Assassin','Blackguard','Champion','Young Blue Dragon','Archmage','Adult Brass Dragon','Adult Blue Dragon','Ancient Brass Dragon','Ancient Blue Dragon'],
+  titulos:['O Acampamento de {n}','A Emboscada de {n}','Os Ermos de {n}'],
+  titulo:'pessoa', viloes:['Varga, a Rainha da Estrada','Corvo Vermelho','o Capitão Desfigurado','Malko Três-Dedos','Irmã Sela, a Falsa Profeta','Durn, o Cobrador'],
+  lugares:['a Estrada Velha','os Campos Queimados','a Encruzilhada dos Enforcados','Poeira-Alta','as Colinas Secas'], apelidos:['o Terror da Estrada','a Fera dos Campos','o Caçador da Poeira','o Rasga-Carroças'],
+  ganchos:{pessoa:['Carroças de grãos somem na estrada de {L}. Um cocheiro que escapou diz que {V}, {b}, comanda o bando.','O magistrado paga 500 PO pela captura de {V}, {b}, escondido em algum lugar de {L}.','Peregrinos a caminho do templo foram sequestrados em {L}; o bilhete de resgate é assinado por {V}, {b}.'],
+   fera:['Rebanhos inteiros somem nos campos de {L}. Os pastores chamam a criatura de {Vs}; pelos rastros, é {b}.','A estrada de {L} está deserta: os mercadores têm medo de {b} que chamam de {Vs}.','Um cavaleiro desafia o grupo a caçar {b} conhecido como {V}, que assombra {L}.']},
+  salas:['Encruzilhada','Moinho em ruínas','Carroças viradas','Celeiro queimado','Ponte de pedra','Poço seco','Torre de vigia caída','Acampamento de tendas','Pasto cercado','Estalagem abandonada'],
+  chefe:['Tenda de comando de {n}','Covil de {n}','Forte improvisado de {n}'],
+  entrada:['Marcas de rodas e cascos saem da estrada principal e seguem por um campo de capim alto.','Um marco de estrada derrubado aponta para uma trilha secundária, cheia de pegadas.','Uma carroça abandonada bloqueia a estrada; atrás dela, uma trilha desce para o vale.'],
+  detalhes:['Capim alto esconde buracos e pedras.','Uma forca improvisada balança ao vento.','Restos de uma fogueira e ossos de galinha.','Flechas quebradas estão cravadas num poste.','Um cartaz de "procurado" rasgado ainda mostra um rosto.','Rastros de cavalos cruzam a área em todas as direções.','Um corvo bica algo brilhante no chão.','Uma cerca de madeira caída marca um antigo sítio.'],
+  sentidos:['Poeira seca no ar e cheiro de cavalo.','O vento leva o som de vozes distantes.','Moscas zumbem sobre algo morto no capim.','Cheiro de fumaça de lenha.','O sol forte faz o ar tremer no horizonte.','Um cão late longe e para de repente.']},
+ /* ---- cidade e prédios: mesma geração das masmorras (áreas, passagens e portas); urbano:true usa as tabelas urbanas
+    de armadilhas, mistérios, descansos e pistas; palavras = como o mapa chama as áreas e passagens ---- */
+ cidade:{nome:'Ruas da cidade', tag:'u', urbano:true, ruasLargas:1/3, palavras:{s:'área', S:'Área', p:'áreas', P:'Áreas', c:'rua', cs:'ruas'},
+  pool:['Commoner','Noble','Giant Rat','Mastiff','Swarm of Rats','Cranium Rat','Bandit','Guard','Cultist','Warrior Infantry','Priest Acolyte','Tough','Scout','Spy','Imp','Shadow','Ghoul','Pirate','Bandit Captain','Cultist Fanatic','Priest','Wererat','Mage Apprentice','Berserker','Gargoyle','Swarm of Cranium Rats','Doppelganger','Knight','Warrior Veteran','Werewolf','Tough Boss','Guard Captain','Succubus','Incubus','Gladiator','Vampire Spawn','Cambion','Mage','Pirate Captain','Invisible Stalker','Oni','Assassin','Blackguard','Champion','Archmage','Archpriest','Rakshasa','Vampire'],
+  titulos:['Os Becos de {n}','O Bairro de {n}','As Ruas de {n}'],
+  titulo:'lugar', viloes:['Madame Corvina','o Mestre da Guilda Sombria','Lorde Valtiero','a Viúva Escarlate','Fenrick Dedos-Leves','o Magistrado Aurelius'],
+  lugares:['o Bairro do Porto','a Cidade Baixa','o Mercado Velho','a Rua dos Curtumes','o Distrito das Lanternas','a Ponte dos Mendigos'], apelidos:['o Estrangulador das Vielas','a Sombra do Mercado','o Açougueiro da Ponte','a Coisa dos Telhados'],
+  ganchos:{pessoa:['Comerciantes de {L} pagam "proteção" a {V}, {b}. Quem se recusa amanhece boiando no canal.','A guarda de {L} foi comprada. Um capitão honesto pede ajuda para derrubar {V}, {b}, antes do festival.','Um nobre foi sequestrado em plena luz do dia em {L}. O bilhete de resgate é assinado por {V}, {b}.'],
+   fera:['Corpos aparecem nas vielas de {L} toda lua cheia. Os moradores falam de {b} que chamam de {Vs}.','A guarda fecha os portões de {L} ao anoitecer por medo de {b} conhecido como {Vs}.','Um alquimista de {L} paga bem pela captura viva de {b} que os moradores chamam de {Vs}.']},
+  salas:['Praça do mercado','Beco sem saída','Pátio de cortiço','Ponte sobre o canal','Feira noturna','Cemitério do bairro','Oficina de ferreiro','Estábulo público','Posto da guarda','Fonte da praça','Cais dos pescadores','Pátio de templo'],
+  chefe:['Esconderijo de {n}','Quartel-general de {n}','Casa de {n}'],
+  entrada:['A rua principal do bairro começa num arco de pedra com lanternas apagadas; ninguém olha nos olhos de quem passa.','Um portão da muralha interna está aberto pela metade, e o guarda dorme encostado nele.','Uma ponte sobre o canal leva ao bairro. Do outro lado, as janelas se fecham uma a uma.'],
+  detalhes:['Varais cruzam a rua de janela a janela.','Barracas de feira vazias, com toldos rasgados.','Um poço público com a corda cortada.','Cartazes de "procurado" cobrem uma parede inteira.','Lama e esterco cobrem o calçamento.','Uma carroça tombada bloqueia metade da passagem.','Lanternas penduradas balançam ao vento.','Uma estátua de um herói local, pichada com símbolos de gangue.','Crianças observam de uma janela e somem quando alguém olha.','Uma escada de madeira sobe para os telhados.'],
+  sentidos:['Cheiro de peixe, fumaça e esgoto.','Um sino de templo toca ao longe.','Gritos de vendedores e o barulho de rodas no calçamento.','Um cão vira-lata late para as sombras.','O silêncio de uma rua onde todo mundo está escondido.','Cheiro de pão saindo do forno de alguma casa.']},
+ mansao:{nome:'Mansão nobre', tag:'u', urbano:true, predio:{lado:7, min:4, anexos:[2,3], atalhos:.2},
+  pool:['Commoner','Noble','Cat','Mastiff','Swarm of Rats','Homunculus','Guard','Cultist','Flying Sword','Animated Armor','Imp','Spy','Shadow','Rug of Smothering','Mimic','Specter','Bandit Captain','Cultist Fanatic','Priest','Gargoyle','Wererat','Knight','Warrior Veteran','Doppelganger','Ghost','Banshee','Helmed Horror','Guard Captain','Succubus','Incubus','Flesh Golem','Wraith','Vampire Spawn','Cambion','Mage','Shield Guardian','Assassin','Clay Golem','Blackguard','Champion','Stone Golem','Archmage','Rakshasa','Vampire'],
+  titulos:['A Mansão de {n}','O Casarão de {n}','A Residência de {n}'],
+  titulo:'pessoa', viloes:['Lady Morvena Astrell','o Conde Valerian','a Baronesa Ilse Corvel','Sir Edmund Grey','o Mordomo Halbrecht','a Herdeira Selene'],
+  lugares:['a Colina dos Nobres','a Avenida das Tílias','o Bairro Alto','a Rua dos Ourives'], apelidos:['a Coisa no Sótão','o Retrato que Respira','a Fome da Casa','o Hóspede Eterno'],
+  ganchos:{pessoa:['Convidados de um baile na casa de {V} nunca voltaram para casa. Dizem que {V} é {b}.','Um criado foge da mansão e jura que {V} virou {b}.','Um herdeiro quer provar que {V}, {b}, falsificou o testamento guardado no escritório da mansão.'],
+   fera:['A mansão de {L} está fechada há anos, mas há luz nas janelas à noite. Os vizinhos falam de {b} que chamam de {Vs}.','A família que comprou o casarão de {L} sumiu na primeira semana. Os criados culpam {b} conhecido como {Vs}.','Um colecionador paga 500 PO por uma joia esquecida no casarão de {L}, onde mora {b} que chamam de {Vs}.']},
+  salas:['Saguão de entrada','Salão de baile','Sala de jantar','Biblioteca','Galeria de retratos','Cozinha','Adega','Quarto principal','Sala de música','Estufa','Escritório','Aposentos dos criados','Sala de troféus','Capela da família'],
+  chefe:['Aposentos de {n}','Salão nobre de {n}','Câmara secreta de {n}'],
+  entrada:['O portão de ferro do jardim range ao abrir. A trilha de cascalho leva até uma porta dupla de carvalho.','Uma porta de serviço nos fundos, junto às latas de lixo da cozinha, está destrancada.','Uma janela do porão, meio escondida por arbustos, dá para a adega.'],
+  detalhes:['Lençóis brancos cobrem os móveis.','Um lustre de cristal pende torto do teto.','Retratos de família parecem acompanhar o grupo com os olhos.','Um tapete persa esconde uma mancha escura no assoalho.','Uma lareira de mármore ainda tem brasas.','Prataria arrumada para um jantar que nunca aconteceu.','Cortinas de veludo pesado bloqueiam toda a luz.','Um relógio de pêndulo parado às três horas.','Estantes de livros encadernados em couro, alguns rasgados.','Um piano coberto de poeira, com uma tecla manchada de sangue.'],
+  sentidos:['Cheiro de cera de vela e mofo.','O assoalho range a cada passo.','Um relógio bate as horas em algum cômodo distante.','Perfume doce e antigo no ar.','Passos no andar de cima, onde ninguém deveria estar.','Uma corrente de ar frio apaga as velas.']},
+ estalagem:{nome:'Taverna e estalagem', tag:'u', urbano:true, predio:{lado:6, min:4, anexos:[1,2], atalhos:.15},
+  pool:['Commoner','Cat','Giant Rat','Mastiff','Swarm of Rats','Bandit','Guard','Cultist','Tough','Spy','Pirate','Bandit Captain','Cultist Fanatic','Wererat','Mimic','Berserker','Mage Apprentice','Doppelganger','Warrior Veteran','Werewolf','Ghost','Tough Boss','Succubus','Incubus','Gladiator','Vampire Spawn','Cambion','Mage','Pirate Captain','Oni','Assassin','Blackguard','Champion','Rakshasa'],
+  titulos:['A Taverna de {n}','A Estalagem de {n}','O Pouso de {n}'],
+  titulo:'lugar', viloes:['Bartolo, o Estalajadeiro','Mama Rosalva','Gerrick Barril-Fundo','a Cantora Lívia','o Contrabandista Orlo','Velha Hulda'],
+  lugares:['o Javali Dourado','o Caneco Furado','a Sereia Bêbada','o Último Pouso','o Corvo e a Coroa'], apelidos:['o Hóspede do Quarto 7','a Coisa da Adega','o Bebedor de Sangue','o Visitante da Meia-Noite'],
+  ganchos:{pessoa:['Viajantes que dormem n{L} somem antes do amanhecer. Por trás disso está {V}, {b}.','O dono d{L} deve dinheiro a {V}, {b}, que tomou a taverna como pagamento.','Contrabandistas usam a adega d{L}; quem comanda o esquema é {V}, {b}.'],
+   fera:['Algo na adega d{L} come os barris e, agora, os ajudantes. Os bêbados chamam a coisa de {Vs}; é {b}.','Os hóspedes d{L} acordam fracos e com marcas no pescoço. O cozinheiro culpa {b} que chama de {Vs}.','A estalagem d{L} está vazia há uma semana: {b} conhecido como {Vs} fez dela o seu covil.']},
+  salas:['Salão da taverna','Balcão','Cozinha','Despensa','Adega','Quarto de hóspedes','Estábulo','Sala de jogos','Casa de banho','Sótão','Quarto do estalajadeiro','Sala reservada'],
+  chefe:['Quarto de {n}','Adega secreta de {n}','Salão de {n}'],
+  entrada:['Uma placa de madeira balança sobre a porta; lá dentro, o barulho para quando o grupo entra.','O pátio do estábulo está vazio, e a porta dos fundos da cozinha está aberta.','Uma escada externa sobe direto para o corredor dos quartos.'],
+  detalhes:['Mesas pegajosas de cerveja derramada.','Um bardo afina o alaúde num canto.','Canecos pendurados em ganchos sobre o balcão.','Um javali assa num espeto na lareira.','Camas de palha e baús de viajantes.','Barris empilhados até o teto.','Um quadro de avisos com pedidos de trabalho.','Cartas de baralho espalhadas sobre uma mesa virada.','Uma cabeça de urso empalhada vigia a sala.','Manchas de vinho, ou de algo pior, no assoalho.'],
+  sentidos:['Cheiro de cerveja, fumaça e ensopado.','Risadas e uma canção desafinada.','O assoalho range sob as botas.','Moscas zumbem sobre os restos de comida.','Um cavalo relincha no estábulo.','Sussurros param quando o grupo se aproxima.']},
+ docas:{nome:'Armazéns e docas', tag:'u', urbano:true, predio:{lado:9, min:5, anexos:[0,2], atalhos:.3, pieres:[1,3]},
+  pool:['Commoner','Crab','Giant Rat','Swarm of Rats','Cranium Rat','Giant Crab','Bandit','Guard','Cultist','Merfolk Skirmisher','Tough','Scout','Spy','Constrictor Snake','Kuo-toa','Reef Shark','Sahuagin Warrior','Crocodile','Gray Ooze','Pirate','Giant Octopus','Wererat','Bandit Captain','Mimic','Ochre Jelly','Sea Hag','Merrow','Sahuagin Priest','Hunter Shark','Doppelganger','Water Weird','Tough Boss','Chuul','Otyugh','Swarm of Cranium Rats','Gladiator','Water Elemental','Giant Shark','Sahuagin Baron','Pirate Captain','Kuo-toa Archpriest','Assassin','Mage','Blackguard','Champion','Aboleth'],
+  titulos:['Os Armazéns de {n}','O Cais de {n}','As Docas de {n}'],
+  titulo:'pessoa', viloes:['Capitã Morgana Sal-Negro','o Mestre do Porto Velasco','Gorlak, o Estivador','a Viúva do Farol','Silas Rede-Rota','o Contramestre Brann'],
+  lugares:['o Cais Sete','o Porto Cinzento','o Armazém da Companhia Real','a Doca dos Afogados','o Molhe Velho'], apelidos:['a Coisa do Porão','o Terror da Maré','a Boca do Cais','o Rei dos Ratos-do-Porto'],
+  ganchos:{pessoa:['Navios descarregam à noite no armazém de {V}, {b}, e as caixas fazem barulho por dentro.','Estivadores somem nas docas. Os que sobram trabalham calados para {V}, {b}.','A guarda do porto pede ajuda para pegar {V}, {b}, que usa os armazéns para contrabando de armas.'],
+   fera:['Algo sobe da água e arrasta os vigias d{L}. Os pescadores chamam a criatura de {Vs}; pelos relatos, é {b}.','Um navio atracou n{L} sem tripulação. No porão estava {b}, que agora os estivadores chamam de {Vs}.','Os ratos fugiram dos armazéns d{L}: lá dentro mora {b} conhecido como {Vs}.']},
+  salas:['Armazém de grãos','Depósito de barris','Galpão de cordas e velas','Cais de carga','Escritório do mestre do porto','Doca seca','Estaleiro','Pátio de guindastes','Casa de pesagem','Porão alagado','Taverna do cais','Depósito alfandegário'],
+  chefe:['Navio de {n}','Escritório secreto de {n}','Armazém particular de {n}'],
+  entrada:['O portão do cais está trancado, mas uma tábua solta na cerca deixa passar uma pessoa de cada vez.','Um barco a remo encosta numa escada de ferro coberta de cracas que sobe para o cais.','O portão de carga de um armazém está entreaberto; lá dentro, só escuridão e cheiro de peixe.'],
+  detalhes:['Caixas empilhadas até o teto, marcadas com selos de outros reinos.','Redes de pesca penduradas para secar.','Um guindaste de madeira range com o vento.','Barris de rum com a tampa arrombada.','Tábuas podres deixam ver a água escura lá embaixo.','Cordas grossas enroladas no chão.','Uma âncora enorme encostada na parede.','Gaiolas vazias com penas e escamas no fundo.','Um livro de cargas aberto sobre um balcão, com páginas arrancadas.','Gaivotas brigam por restos de peixe.'],
+  sentidos:['Cheiro de sal, alcatrão e peixe podre.','Ondas batendo nas estacas do cais.','O ranger das tábuas e das cordas.','Um sino de navio toca na neblina.','Gritos de gaivotas e de estivadores.','A neblina do mar deixa tudo úmido e frio.']}
+};
+/* tabelas dos cenários urbanos (cidade e prédios); {k} = número de outra área/sala */
+const ARMADILHAS_URB = [
+ {nome:'Alçapão no assoalho', gat:'Tábua solta no piso', ef:'O chão se abre sobre o porão. Destreza CD {sv}: falha, a criatura cai 3 m, sofre {leve} de dano Contundente e fica Caída.'},
+ {nome:'Besta armada', gat:'Fio preso à maçaneta', ef:'Um virote dispara de um móvel. Destreza CD {sv}: falha, {dano} de dano Perfurante.'},
+ {nome:'Veneno de contato', gat:'Tocar na maçaneta ou no corrimão', ef:'Uma pasta quase invisível cobre o metal. Constituição CD {sv}: falha, {leve} de dano Venenoso e a criatura fica Envenenada por 1 hora.'},
+ {nome:'Estante que tomba', gat:'Puxar o objeto errado da prateleira', ef:'Uma estante pesada desaba. Destreza CD {sv}: falha, {dano} de dano Contundente e a criatura fica Caída.'},
+ {nome:'Lustre que despenca', gat:'Pisar na tábua presa à corda do lustre', ef:'O lustre cai sobre um quadrado de 3 m. Destreza CD {sv}: falha, {dano} de dano Contundente; sucesso, metade.'},
+ {nome:'Barril de pólvora alquímica', gat:'Abrir a porta com uma chama acesa por perto', ef:'Uma explosão num raio de 3 m. Destreza CD {sv}: falha, {dano} de dano Ígneo; sucesso, metade.'},
+ {nome:'Sinos de alarme', gat:'Fio fino esticado na passagem', ef:'Sinos tocam por toda parte. Quem está no local {k} vem ver o que houve e chega em 1d4 rodadas.'},
+ {nome:'Agulha na fechadura', gat:'Tentar abrir a fechadura sem desarmar', ef:'Uma agulha espeta a mão. Constituição CD {sv}: falha, {leve} de dano Venenoso e Envenenado por 1 hora.'},
+ {nome:'Gás sonífero', gat:'Abrir a gaveta ou o baú', ef:'Um gás enche o cômodo. Constituição CD {sv}: falha, a criatura fica Inconsciente por 1 minuto ou até sofrer dano.'}
+];
+const MISTERIOS_URB = [
+ 'Um mendigo cego sabe tudo o que acontece por aqui. Por 1 PO, ou um gesto de bondade, ensina o caminho até o local {k} e conta um hábito de {n}.',
+ 'Um retrato tem olhos que seguem o grupo. Inteligência (Investigação) CD {det} encontra um compartimento atrás da moldura com {pouco}.',
+ 'Uma carta lacrada foi esquecida sobre a mesa. Ela revela um segredo de {n}; Destreza (Prestidigitação) CD {det} abre o lacre sem deixar marcas.',
+ 'Um papagaio repete frases que ouviu aqui. Com um petisco e Carisma (Persuasão) CD {det}, ele repete a senha usada no local {k}.',
+ 'Um baú com fechadura de três rodas com símbolos. A combinação está num livro de contas no local {k}. Com a combinação errada, uma agulha: Constituição CD {sv} ou {leve} de dano Venenoso.',
+ 'Uma criança perdida chora num canto. Se o grupo a levar para casa, a família conta onde {n} costuma se esconder.',
+ 'Um cravo toca sozinho uma melodia triste. Quem tocar a música até o fim (Carisma (Atuação) CD {det}) acalma o fantasma, que mostra onde escondeu {pouco}.',
+ 'Um quadro de avisos com cartazes de "procurado". Um deles mostra um capanga de {n}, visto pela última vez no local {k}.',
+ 'Um guarda oferece fazer vista grossa por 10 PO. Role 1d6: par, ele cumpre a palavra; ímpar, avisa os capangas de {n}.',
+ 'Uma passagem pelos telhados leva ao local {k}. Força (Atletismo) CD {det} para saltar entre os prédios; falha, a criatura cai e sofre {leve} de dano Contundente.'
+];
+const DESCANSOS_URB = ['Um quarto alugado com tranca na porta. O grupo pode fazer um Descanso Curto sem ser incomodado.','Uma capela de bairro com um sacerdote que não faz perguntas.','Um sótão empoeirado, esquecido pelos moradores.','A casa de um aliado, que oferece comida quente e 1d4 rações.'];
+const PISTAS_URB = ['Pegadas de lama levam para o local {k}.','Um bilhete amassado menciona um ponto fraco de {n}.','Uma bolsa esquecida atrás de um móvel guarda {pouco}.','Nada além de poeira e móveis velhos.','Um rabisco na parede avisa: "não vá ao local {k}".'];
+
+
+/* ================= tabelas genéricas ================= */
+const TIPOS = {entrada:'Entrada',subida:'Escada (sobe)',descida:'Escada (desce)',combate:'Combate',chefe:'Chefe',armadilha:'Armadilha',tesouro:'Tesouro',misterio:'Mistério',descanso:'Descanso',vazia:'Vazia',secreta:'Secreta'};
+const COMPORT = ['Estão dormindo; Destreza (Furtividade) CD {det} para passar sem acordá-los.','Montam guarda e atacam ao primeiro sinal de intrusos.','Discutem sobre a divisão de um saque; podem ser negociados.','Estão distraídos com outra coisa; os personagens têm Vantagem na Iniciativa.','Preparam uma emboscada perto da porta: Sabedoria (Percepção) CD {det} para notar.','Patrulham entre esta sala e a sala {k}.','Estão feridos por um combate recente (metade dos Pontos de Vida).','Guardam um prisioneiro acorrentado.','Executam um ritual; interrompê-lo é prioridade deles.','Fogem para avisar o chefe se a luta ficar ruim.'];
+const COMPORT_URB = COMPORT.map(x=>x.replace('esta sala e a sala','este local e o local'));
+const COMPORT_AB = COMPORT.map(x=>x.replace('perto da porta','atrás da vegetação ou das pedras').replace('esta sala e a sala','esta área e a área').replace('acorrentado','amarrado'));
+const ARMADILHAS = [
+ {nome:'Fosso com estacas', gat:'Placa de pressão no meio da sala', ef:'O chão se abre. Destreza CD {sv}: sucesso, a criatura se agarra à borda; falha, cai sobre estacas e sofre {dano} de dano Perfurante.'},
+ {nome:'Dardos envenenados', gat:'Fio esticado perto da porta', ef:'Dardos saem das paredes. Destreza CD {sv}: falha, {leve} de dano Perfurante e Constituição CD {sv} ou fica Envenenado por 1 hora.'},
+ {nome:'Lâmina pendular', gat:'Ladrilho solto no corredor central', ef:'Uma lâmina desce do teto. Destreza CD {sv}: falha, {dano} de dano Cortante; sucesso, metade.'},
+ {nome:'Bloco que despenca', gat:'Abrir a porta oposta', ef:'Um bloco de pedra cai do teto. Destreza CD {sv}: falha, {dano} de dano Contundente e a criatura fica Caída.'},
+ {nome:'Runa de fogo', gat:'Pisar sobre a runa gravada no chão', ef:'Chamas explodem num raio de 3 m. Destreza CD {sv}: falha, {dano} de dano Ígneo; sucesso, metade.'},
+ {nome:'Gás sonífero', gat:'Abrir o baú ou a urna da sala', ef:'Um gás enche a sala. Constituição CD {sv}: falha, a criatura fica Inconsciente por 1 minuto ou até sofrer dano.'},
+ {nome:'Agulha na fechadura', gat:'Tentar abrir a fechadura sem desarmar', ef:'Uma agulha espeta a mão. Constituição CD {sv}: falha, {leve} de dano Venenoso e Envenenado por 1 hora.'},
+ {nome:'Teto que desce', gat:'Fechar a porta de entrada', ef:'As portas trancam e o teto desce. Cada criatura sofre {leve} de dano Contundente no fim de cada rodada até alguém travar o mecanismo: Força (Atletismo) CD {sv}.'},
+ {nome:'Glifo de relâmpago', gat:'Tocar no objeto em exposição', ef:'Um raio salta para quem tocou. Destreza CD {sv}: falha, {dano} de dano Elétrico; sucesso, metade.'},
+ {nome:'Rede com sino', gat:'Fio esticado na entrada', ef:'Uma rede cai sobre 3 m quadrados. Destreza CD {sv}: falha, a criatura fica Impedida (Força (Atletismo) CD {sv} para escapar). O sino alerta a sala {k}.'},
+ {nome:'Jato de ácido', gat:'Mover a estátua ou a alavanca', ef:'Bicos nas paredes cospem ácido. Destreza CD {sv}: falha, {dano} de dano Ácido; sucesso, metade.'},
+ {nome:'Rampa escorregadia', gat:'Placa de pressão na descida', ef:'Os degraus viram uma rampa. Destreza CD {sv}: falha, a criatura escorrega até o fundo, sofre {leve} de dano Contundente e fica Caída.'}
+];
+/* armadilhas de corredor: mesmas armadilhas das salas, com gatilho de corredor */
+const GAT_CORR = {'Fosso com estacas':'Placa de pressão no meio do corredor','Dardos envenenados':'Fio esticado na altura do tornozelo','Lâmina pendular':'Ladrilho solto no corredor','Bloco que despenca':'Pedra solta no piso do corredor','Runa de fogo':'Pisar sobre a runa gravada no chão','Rede com sino':'Fio esticado no corredor','Jato de ácido':'Placa de pressão junto à parede','Rampa escorregadia':'Placa de pressão numa descida do corredor'};
+const ARMADILHAS_CORR = ARMADILHAS.filter(a=>GAT_CORR[a.nome]).map(a=>({...a, gat:GAT_CORR[a.nome]}));
+/* armadilhas do Homebrew (HB_ARM, preenchida por aplicarHb) entram no fim da lista dos temas escolhidos;
+   as marcadas "só nas salas" não vão para os corredores. Sem homebrew, as listas são as de sempre (masmorras iguais pela semente). */
+const armSalas = tema => { const base = TEMAS[tema].aberto ? ARMADILHAS_AB : TEMAS[tema].urbano ? ARMADILHAS_URB : ARMADILHAS, hb = HB_ARM.filter(a=>a.temas.includes(tema)); return hb.length ? base.concat(hb) : base; };
+const armCorrDe = tema => { const base = TEMAS[tema].aberto ? ARMADILHAS_AB : TEMAS[tema].urbano ? ARMADILHAS_URB : ARMADILHAS_CORR, hb = HB_ARM.filter(a=>!a.soSalas && a.temas.includes(tema)); return hb.length ? base.concat(hb) : base; };
+/* armadilha sorteada: gatilho próprio (ou o pedido), efeito com {sv}/{dano}/{leve}/{det} trocados; CD do homebrew, se tiver, senão a da faixa de nível */
+const armDe = (a, ctx, gat) => ({nome:a.nome, gatilho:gat || a.gat, efeito:fill(a.ef, ctx), det:a.cd || ctx.det, ...(a.des ? {desarmar:a.des} : {})});
+/* perigos (bolor, limo, gelo fino...): só existem no Homebrew (HB_PER, preenchida por aplicarHb). Sorteados por último, com rng próprio,
+   então o resto da masmorra não muda; sem perigo do tema, nada é sorteado. Chance por sala e por corredor; no máximo 1 a cada 4 salas e 1 a cada 6 corredores. */
+const PER_SALA = .1, PER_CORR = .08;
+const perDe = (p, ctx) => ({nome:p.nome, desc:p.desc, efeito:fill(p.ef, ctx), det:p.cd || ctx.det, ...(p.lidar ? {lidar:p.lidar} : {})});
+/* chance de armadilha por corredor, conforme a quantidade de tesouro (campo Itens mágicos); nunca mais de 1 a cada 5 corredores */
+const ARM_CORR = {poucos:.08, normal:.12, muitos:.16, fartura:.2};
+/* campo aberto: armadilhas, mistérios, descansos, pistas e comportamentos sem paredes nem portas */
+const ARMADILHAS_AB = [
+ {nome:'Fosso camuflado', gat:'Folhas e galhos cobrem um buraco no caminho', ef:'Destreza CD {sv}: falha, a criatura cai 3 m num fosso com estacas e sofre {dano} de dano Perfurante.'},
+ {nome:'Laço de caçador', gat:'Laço escondido sob as folhas', ef:'Uma corda prende o tornozelo e ergue a criatura de cabeça para baixo. Destreza CD {sv}: falha, ela fica Impedida e pendurada a 3 m do chão até cortar a corda (CA 10, 5 PV) ou passar em Força (Atletismo) CD {sv}.'},
+ {nome:'Armadilha de urso', gat:'Mandíbula de ferro escondida no capim', ef:'Destreza CD {sv}: falha, {leve} de dano Perfurante e a criatura fica Impedida; abrir a mandíbula exige Força (Atletismo) CD {sv}.'},
+ {nome:'Tronco balançante', gat:'Fio esticado entre duas árvores ou rochas', ef:'Um tronco preso por cordas varre o caminho. Destreza CD {sv}: falha, {dano} de dano Contundente e a criatura fica Caída.'},
+ {nome:'Flechas escondidas', gat:'Fio esticado na altura do tornozelo', ef:'Arcos escondidos disparam. Destreza CD {sv}: falha, {leve} de dano Perfurante; sucesso, metade.'},
+ {nome:'Rede de caçador', gat:'Corda escondida no caminho', ef:'Uma rede cai do alto sobre 3 m quadrados. Destreza CD {sv}: falha, a criatura fica Impedida (Força (Atletismo) CD {sv} para escapar). Quem armou a rede, na área {k}, ouve o barulho.'},
+ {nome:'Desmoronamento', gat:'Pedra de apoio solta na encosta', ef:'Pedras rolam do alto. Destreza CD {sv}: falha, {dano} de dano Contundente; sucesso, metade.'},
+ {nome:'Espinhos envenenados', gat:'Arbusto espinhoso cobrindo a passagem', ef:'Constituição CD {sv}: falha, {leve} de dano Venenoso e a criatura fica Envenenada por 1 hora.'},
+ {nome:'Lamaçal traiçoeiro', gat:'Chão firme só na aparência', ef:'A criatura afunda até a cintura e fica Impedida. A cada rodada, Força (Atletismo) CD {sv} para sair; depois de três falhas, ela afunda e começa a sufocar.'}
+];
+const MISTERIOS_AB = [
+ 'Um altar de pedra coberto de musgo recebe oferendas. Quem deixa algo de valor (10 PO ou mais) ganha uma bênção: Vantagem na próxima salvaguarda nesta aventura.',
+ 'Uma fonte cristalina brota de uma rocha. Quem bebe rola 1d4: 1, recupera 2d4 + 2 Pontos de Vida; 2, fica Envenenado por 1 hora; 3, ganha Visão no Escuro de 18 m por 1 hora; 4, nada acontece.',
+ 'Um corvo falante repete frases que ouviu de quem passou por aqui; Carisma (Persuasão) CD {det} para ele contar o que viu na área {k}.',
+ 'Um viajante ferido pede ajuda. Ele conhece um atalho até a área {k}, mas pode ser um espião (role 1d6: par, aliado; ímpar, traidor).',
+ 'Uma estátua tombada aponta para a área {k}. Inteligência (História) CD {det} reconhece o herói retratado e revela uma fraqueza de {n}.',
+ 'Cogumelos em círculo marcam um anel de fadas. Quem entra faz Sabedoria CD {sv} ou fica Enfeitiçado por 1 minuto e ouve uma barganha feérica em troca de uma lembrança querida.',
+ 'Três pedras com runas guardam {pouco} enterrado. Inteligência (Arcanismo) CD {det} lê o aviso: quem cavar sem pedir licença sofre {leve} de dano Necrótico.',
+ 'Uma árvore oca, ou uma fenda na rocha, guarda um esconderijo de caçadores: Sabedoria (Percepção) CD {det} encontra {pouco}.',
+ 'Um círculo de pedras antigas zumbe ao anoitecer. Quem passa a noite dentro dele sonha com o covil de {n}: Vantagem em testes para rastrear o chefe.',
+ 'Pegadas enormes cruzam a área. Sabedoria (Sobrevivência) CD {det} mostra que vêm da área {k} e que a criatura passa por aqui todo dia ao amanhecer.'
+];
+const DESCANSOS_AB = ['Uma clareira escondida por arbustos densos. O grupo pode fazer um Descanso Curto sem ser incomodado.','Uma gruta rasa e seca, fácil de vigiar.','Um riacho de água limpa e frutas silvestres; ninguém passa fome aqui.','Restos de um acampamento de aventureiros, com 1d4 rações e um kit de curandeiro com 3 usos.'];
+const PISTAS_AB = ['Pegadas recentes levam para a área {k}.','Um diário rasgado, preso num galho, menciona um ponto fraco de {n}.','Os restos de um viajante ainda carregam {pouco}.','Só o vento e o canto dos pássaros.','Um aviso entalhado numa árvore: "não sigam para a área {k}".'];
+const MISTERIOS = [
+ 'Uma estátua de mãos estendidas segura uma tigela vazia. Quem deixa nela uma oferenda de valor (10 PO ou mais) recebe uma bênção: Vantagem na próxima salvaguarda dentro desta masmorra.',
+ 'Quatro alavancas na parede, cada uma com um símbolo (sol, lua, estrela, olho). A ordem certa está num mural da sala {k} (Inteligência (Investigação) CD {det}). A ordem errada dispara um alarme.',
+ 'Uma fonte de água prateada. Quem bebe rola 1d4: 1, recupera 2d4 + 2 Pontos de Vida; 2, fica Envenenado por 1 hora; 3, ganha Visão no Escuro de 18 m por 1 hora; 4, nada acontece.',
+ 'Um espelho de corpo inteiro mostra os personagens alguns segundos no futuro. Uma vez por dia, quem o toca pode fazer ao mestre uma pergunta de sim ou não.',
+ 'Um tabuleiro de xadrez gigante com peças de pedra. Vencer uma partida (três testes resistidos de Inteligência) abre um compartimento com {pouco}.',
+ 'Uma porta sem fechadura com um enigma gravado: "Quanto mais se tira, maior fica." A resposta, dita em voz alta, abre a porta: um buraco.',
+ 'Uma placa com runas antigas. Inteligência (Arcanismo) CD {det} revela a palavra de comando que desativa a armadilha mais próxima.',
+ 'Um prisioneiro acorrentado implora por liberdade. Ele conhece o caminho até a sala {k}, mas pode ser um traidor (role 1d6: par, aliado; ímpar, traidor).',
+ 'Três baús idênticos. Um tem {pouco}, outro está vazio, e o terceiro tem uma agulha envenenada (Constituição CD {sv} ou {leve} de dano Venenoso).',
+ 'Uma esfera de Escuridão mágica preenche metade da sala. De dentro dela, uma voz oferece uma barganha em troca de uma lembrança querida.',
+ 'Um mural mostra a planta desta masmorra. Sabedoria (Percepção) CD {det} encontra a marca de uma porta secreta na parede {sdir} da sala {ks}.',
+ 'O chão é um mosaico de ladrilhos claros e escuros. Pisar só nos claros é seguro; pisar num escuro causa {leve} de dano Elétrico (Destreza CD {sv} para metade).'
+];
+const DESCANSOS = ['Um nicho seco e escondido. O grupo pode fazer um Descanso Curto sem ser incomodado.','Uma pequena capela ainda consagrada; mortos-vivos e Infernais evitam entrar.','Uma porta grossa que tranca por dentro e uma fonte de água limpa.','Restos de um acampamento de aventureiros, com 1d4 rações e um kit de curandeiro com 3 usos.'];
+/* escadas entre andares */
+const MAX_ANDARES = 5;
+const DESCIDA_NOMES = ['Escadaria para as profundezas','Poço com escada em espiral','Rampa que desce','Degraus gastos para baixo','Alçapão com escada'];
+const DESCIDA_DESC = ['Uma escada estreita desce para a escuridão do andar {a2}; o ar que sobe é mais frio.','Degraus de pedra em espiral descem para o andar {a2}. Há marcas de garras nos primeiros.','Uma rampa íngreme, escorregadia de umidade, leva ao andar {a2}.','Um alçapão pesado, já entreaberto, revela uma escada de ferro que desce ao andar {a2}.'];
+const SUBIDA_DESC = ['A escada que vem do andar {a1} termina aqui, num patamar de pedra rachada.','Os degraus vindos do andar {a1} acabam numa câmara baixa; o eco dos passos demora a sumir.','Aqui chega a passagem do andar {a1}. Quem desce encontra o ar mais pesado e quente.'];
+const GUARDA_ESCADA = 'Guardam a passagem para o andar {a2} e não deixam ninguém descer.';
+const SECRETA_NOMES = ['Câmara oculta','Cofre esquecido','Esconderijo secreto','Sala selada','Santuário escondido','Depósito escondido'];
+const SECRETA_DESC = ['O ar está parado, como se ninguém entrasse aqui há décadas.','Uma camada grossa de pó cobre tudo, sem nenhuma pegada.','As paredes têm entalhes mais antigos que o resto da masmorra.','Alguém guardou aqui o que não queria que fosse achado.','Prateleiras e baús foram arrumados com cuidado, longe dos olhos de todos.'];
+const SECRETA_GUARDA = ['Guardam o esconderijo e atacam qualquer um que entre.','Estão presos aqui há muito tempo e atacam por fome.','Dormem junto ao tesouro; Destreza (Furtividade) CD {det} para passar sem acordá-los.','Foram deixados aqui para proteger o tesouro e não sabem que o antigo dono morreu.'];
+const PISTA_SECRETA = 'Marcas de arrasto vão até a parede {sdir} e somem sob ela: há uma porta secreta ali (Sabedoria (Percepção) CD {det} para encontrar).';
+const PISTAS = ['Pegadas recentes levam para a sala {k}.','Um diário rasgado menciona um ponto fraco de {n}.','Os restos de um aventureiro ainda carregam {pouco}.','Nada além de poeira e ecos.','Um aviso riscado na parede: "não abram a sala {k}".'];
+
+/* tesouro */
+const GEMAS = {10:['Ágata musgo','Quartzo azul','Hematita','Malaquita','Obsidiana','Turquesa'],50:['Calcedônia','Cornalina','Jaspe','Ônix','Pedra-da-lua','Zircão'],100:['Âmbar','Ametista','Coral','Granada','Jade','Pérola'],500:['Alexandrita','Água-marinha','Pérola negra','Topázio'],1000:['Esmeralda','Opala de fogo','Safira','Opala negra'],5000:['Diamante','Rubi','Jacinto','Safira-estrela']};
+const ARTE = {25:['Cálice de prata','Estatueta de marfim','Pulseira de ouro','Espelho de bronze emoldurado'],250:['Coroa de prata simples','Pente de ouro com pedras','Estatueta de jade','Tapeçaria fina'],750:['Ídolo de ouro maciço','Taça de ouro com rubis','Máscara cerimonial de ouro'],2500:['Coroa de ouro com gemas','Anel de platina com safira','Tiara de diamantes']};
+const ARMAS = ['Espada Longa','Machado de Batalha','Arco Longo','Adaga','Maça','Lança','Martelo de Guerra','Rapieira','Besta Leve','Espada Curta'];
+const ARMADURAS = ['Cota de Malha','Couro Batido','Meia-Armadura','Brunea','Placas','Camisão de Malha'];
+const ITENS = {
+ comum:['Poção de Cura','Pergaminho de Magia (truque)','Pergaminho de Magia (1º círculo)','Espada Tocada pela Lua','Manto de Muitas Modas',
+   'Poção de Escalada','Amuleto Mecânico','Chave Misteriosa','Rubi do Mago de Guerra','Vela das Profundezas','Grimório Durável'],
+ incomum:['Poção de Cura Maior','{arma} +1','Escudo +1','Bolsa de Contenção','Botas Élficas','Manto Élfico','Capa de Proteção','Óculos da Noite','Varinha de Mísseis Mágicos','Manoplas de Poder Ogro','Pergaminho de Magia (2º círculo)','Pergaminho de Magia (3º círculo)','Corda de Escalada','Bastão Imóvel',
+   'Poção de Respirar na Água','Poção de Força de Gigante da Colina','Poção de Resistência','Óleo Escorregadio','Elmo de Compreender Idiomas','Pedras Mensageiras','Lanterna da Revelação','Braceletes de Arquearia','Escudo Sentinela','Pedra da Sorte','Chapéu do Disfarce','Pérola do Poder'],
+ rara:['Poção de Cura Superior','{arma} +2','{armadura} +1','Escudo +2','Anel de Proteção','Anel de Resistência','Amuleto da Saúde','Varinha de Bolas de Fogo','Cinto de Força de Gigante da Colina','Botas da Velocidade','Manto de Deslocamento','Pergaminho de Magia (4º círculo)','Pergaminho de Magia (5º círculo)',
+   'Poção de Heroísmo','Poção de Força de Gigante de Pedra','Poção de Invisibilidade','Anel de Evasão','Anel de Ação Livre','Anel de Armazenar Magias','Botas de Levitação','Espada Língua Flamejante','Espada Matadora de Dragões','Varinha de Relâmpagos','Colar de Bolas de Fogo'],
+ muitorara:['Poção de Cura Suprema','{arma} +3','{armadura} +2','Escudo +3','Anel de Regeneração','Cajado do Poder','Espada Dançante','Tapete Voador','Cinto de Força de Gigante de Fogo','Pergaminho de Magia (6º círculo)','Pergaminho de Magia (7º círculo)','Pergaminho de Magia (8º círculo)',
+   'Poção de Velocidade','Poção de Voo','Poção de Força de Gigante das Nuvens','Anel de Telecinese','Espada Afiada','Varinha da Polimorfia','Bola de Cristal','Manual de Saúde Corporal','Manual de Exercício Benéfico','Tomo do Pensamento Claro'],
+ lendaria:['Espada Vorpal','Manto de Invisibilidade','{armadura} +3','Anel de Três Desejos','Cajado dos Magos','Cinto de Força de Gigante da Tempestade','Pergaminho de Magia (9º círculo)',
+   'Poção de Força de Gigante da Tempestade','Manto do Arquimago','Armadura de Invulnerabilidade','Defensora','Vingadora Sagrada','Anel de Invisibilidade']
+};
+/* quantidade de itens mágicos (campo do formulário). chefe: [mín,máx] nos tiers 1–2 e 3–4; tes: garantidos + chance de mais um; ind: chance */
+const ITEM_QTD = {
+  poucos:{nome:'Poucos', chefe:[[1,2],[1,2]], tes:[0,.25], ind:.08},
+  normal:{nome:'Normal', chefe:[[1,3],[1,4]], tes:[0,.45], ind:.15},
+  muitos:{nome:'Muitos', chefe:[[2,4],[3,5]], tes:[1,.5], ind:.3},
+  fartura:{nome:'Fartura', chefe:[[3,6],[4,7]], tes:[2,.6], ind:.5}
+};
+const RAR_NOME = {comum:'comum',incomum:'incomum',rara:'raro',muitorara:'muito raro',lendaria:'lendário'};
+
+/* lembrete dos itens mágicos: resumo próprio (regras de 2024 onde conhecidas). O mestre pode substituir o texto.
+   I_(chave, sintonia, "Linha|Linha") — sintonia: '' (não exige) ou o texto de quem pode se sintonizar */
+const ITEM_DESC = {};
+function I_(k, sint, txt){ ITEM_DESC[k] = {sint, linhas:txt.split('|')}; }
+(window.MESA_ITENS || []).forEach(a => I_(...a)); /* arquivo dados-regras.js */
+/* "Espada Longa +1 · incomum" -> "Arma +1"; "Pergaminho de Magia (2º círculo)" -> "Pergaminho de Magia" */
+function itemKey(txt){
+  const nome = String(txt).split(' · ')[0].trim();
+  if (ITEM_DESC[nome]) return nome;
+  const ant = HB_ANT[nome.toLowerCase()]; if (ant && ITEM_DESC[ant]) return ant;
+  const m = nome.match(/^(.+) \+([123])$/);
+  if (m){ if (ARMAS.includes(m[1])) return 'Arma +'+m[2]; if (ARMADURAS.includes(m[1])) return 'Armadura +'+m[2]; }
+  if (nome.startsWith('Pergaminho de Magia')) return 'Pergaminho de Magia';
+  return null;
+}
+const itemSlug = k => 'item-'+String(k).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const linkItem = txt => itemKey(txt) ? `<button class="rl" data-act="item" data-it="${h(txt)}">${h(txt)}</button>` : h(txt);
+const RAR_TIER = {1:{comum:6,incomum:4},2:{incomum:6,rara:4},3:{rara:6,muitorara:4},4:{muitorara:6,lendaria:4}};
+
+/* ================= gerador de mapa ================= */
+/* v18: salas com o dobro de quadrados de cada lado (8–18 × 8–16); a grade dobrou junto. Cada quadrado = 1,5 m. */
+const SIZES = {pequena:{w:80,h:60,n:[6,8],nome:'Pequena (6–8 salas)'}, media:{w:108,h:76,n:[10,13],nome:'Média (10–13 salas)'}, grande:{w:136,h:96,n:[15,19],nome:'Grande (15–19 salas)'}};
+/* ---- prédios (tema com predio:{...}): planta compacta, sem corredores. O retângulo do prédio é dividido em cômodos
+   (divisão binária), com um salão grande que não se divide e alguns anexos saindo das paredes de fora. Cômodos vizinhos
+   dividem a parede (1 quadrado) e se ligam por portas nela. O mapa tem o mesmo formato das masmorras (salas, portas,
+   conexões, secretas) e mais "planta": os quadrados que são do prédio (cômodos e paredes), para o desenho. ---- */
+function genPredio(rng, tamanho, tema, rngSec){
+  const Z = SIZES[tamanho]||SIZES.media, P = TEMAS[tema].predio, alvo = rng.int(Z.n[0], Z.n[1]);
+  const MIN = P.min||4, LADO = P.lado||7;
+  /* docas: água de um lado do prédio (sul ou leste), com píeres saindo para ela */
+  const agua = P.pieres ? rng.pick(['s','l']) : null;
+  const nPier = P.pieres ? rng.int(P.pieres[0], P.pieres[1]) : 0;
+  const nAnexo = Math.max(0, Math.min(alvo-4-nPier, rng.int(P.anexos[0], P.anexos[1]))), nMain = alvo-nAnexo-nPier;
+  const area = nMain*(LADO+1)*(LADO+1)*1.15, asp = 1.3+rng.f()*.4;
+  const FW = Math.max(2*MIN+3, Math.round(Math.sqrt(area*asp))), FH = Math.max(2*MIN+3, Math.round(area/Math.sqrt(area*asp)));
+  /* retângulos com as paredes: x0 e x1 são colunas de parede; o cômodo fica entre elas */
+  const iw = r => r.x1-r.x0-1, ih = r => r.y1-r.y0-1, ar = r => iw(r)*ih(r);
+  /* píeres: tablados estreitos e compridos sobre a água, sem paredes (só o lado que encosta no prédio) */
+  const PI = [];
+  for (let t=0; PI.length<nPier && t<60; t++){
+    const pw = rng.int(2,3), len = rng.int(9,13);
+    let a;
+    if (agua==='s'){ if (pw+4>FW) continue; const x0 = rng.int(1, FW-pw-2); a = {x0, x1:x0+pw+1, y0:FH, y1:FH+len+1}; }
+    else { if (pw+4>FH) continue; const y0 = rng.int(1, FH-pw-2); a = {x0:FW, x1:FW+len+1, y0, y1:y0+pw+1}; }
+    if (PI.some(b => a.x0<b.x1+3 && a.x1+3>b.x0 && a.y0<b.y1+3 && a.y1+3>b.y0)) continue;
+    PI.push({...a, pier:true});
+  }
+  /* anexos: cômodos que saem das paredes de fora (deixam o contorno do prédio irregular); nunca do lado da água */
+  const AX = [];
+  for (let t=0; AX.length<nAnexo && t<80; t++){
+    const lado = rng.pick(['n','s','l','o'].filter(l=>l!==agua)), aw = rng.int(MIN+1, MIN+4), ad = P.torres ? aw-1 : rng.int(MIN, MIN+2);
+    let a;
+    /* torres (fortaleza): anexos quase quadrados, encostados nas pontas de um lado do prédio */
+    if (lado==='n' || lado==='s'){ if (aw+2>FW) continue; const x0 = P.torres ? rng.pick([0, FW-aw-1]) : rng.int(0, FW-aw-1); a = lado==='n' ? {x0, x1:x0+aw+1, y0:-ad-1, y1:0} : {x0, x1:x0+aw+1, y0:FH, y1:FH+ad+1}; }
+    else { if (aw+2>FH) continue; const y0 = P.torres ? rng.pick([0, FH-aw-1]) : rng.int(0, FH-aw-1); a = lado==='o' ? {x0:-ad-1, x1:0, y0, y1:y0+aw+1} : {x0:FW, x1:FW+ad+1, y0, y1:y0+aw+1}; }
+    if (AX.some(b => a.x0<b.x1+2 && a.x1+2>b.x0 && a.y0<b.y1+2 && a.y1+2>b.y0)) continue;
+    AX.push(a);
+  }
+  /* o prédio principal é dividido até completar o número de cômodos (se não couber, o salão também se divide) */
+  const nFora = AX.length+PI.length;
+  const R = [{x0:0, y0:0, x1:FW, y1:FH}], media = (FW-1)*(FH-1)/(alvo-nFora);
+  let salao = -1;
+  const nSalas = () => R.filter(r=>!r.corr).length;
+  for (let t=0; nSalas()<alvo-nFora && t<400; t++){
+    let cand = R.map((_,i)=>i).filter(i=>i!==salao && !R[i].corr && (iw(R[i])>=2*MIN+1 || ih(R[i])>=2*MIN+1));
+    if (!cand.length && salao>=0){ salao = -2; continue; }
+    if (!cand.length) break;
+    cand.sort((a,b)=>ar(R[b])-ar(R[a]));
+    const i = rng.chance(.7) ? cand[0] : rng.pick(cand.slice(0, Math.max(1, Math.ceil(cand.length/2)))), r = R[i];
+    /* salão: o primeiro cômodo com perto de 2x o tamanho médio fica inteiro */
+    if (salao===-1 && ar(r)<=media*(P.salaoMax||2.6) && ar(r)>=media*1.5 && rng.chance(P.salaoP||.6)){ salao = i; continue; }
+    const podeV = iw(r)>=2*MIN+1, podeH = ih(r)>=2*MIN+1;
+    const vert = podeV && (!podeH || (iw(r)>ih(r)*1.15 ? true : ih(r)>iw(r)*1.15 ? false : rng.chance(.5)));
+    const corte = (a, b, e=0) => Math.max(a+MIN+1, Math.min(b-MIN-1-e, Math.round(a+(b-a-e)*(.35+rng.f()*.3))));
+    /* corredor (cripta): em áreas grandes, o corte vira um corredor de 1 ou 2 quadrados entre as duas metades */
+    const cw = rng.chance(.55) ? 1 : 2;
+    if (P.corredores && ar(r)>media*2.2 && (vert ? iw(r) : ih(r))>=2*MIN+cw+2 && rng.chance(P.corredores)){
+      if (vert){ const s = corte(r.x0, r.x1, cw+1); R.splice(i, 1, {...r, x1:s}, {...r, x0:s, x1:s+cw+1, corr:true}, {...r, x0:s+cw+1}); }
+      else { const s = corte(r.y0, r.y1, cw+1); R.splice(i, 1, {...r, y1:s}, {...r, y0:s, y1:s+cw+1, corr:true}, {...r, y0:s+cw+1}); }
+      if (salao>i) salao+=2;
+      continue;
+    }
+    if (vert){ const s = corte(r.x0, r.x1); R.splice(i, 1, {...r, x1:s}, {...r, x0:s}); }
+    else { const s = corte(r.y0, r.y1); R.splice(i, 1, {...r, y1:s}, {...r, y0:s}); }
+    if (salao>i) salao++;
+  }
+  if (salao<0) salao = -1;
+  const nPrinc = R.length; R.push(...AX, ...PI);
+  /* vizinhos: dividem um trecho de parede com pelo menos 1 quadrado livre dos dois lados */
+  const viz = [];
+  for (let a=0; a<R.length; a++) for (let b=a+1; b<R.length; b++){
+    const A=R[a], B=R[b];
+    if (A.x1===B.x0 || B.x1===A.x0){ const lo=Math.max(A.y0,B.y0)+1, hi=Math.min(A.y1,B.y1)-1; if (hi>=lo) viz.push({a, b, o:'h', x:A.x1===B.x0?A.x1:A.x0, lo, hi}); }
+    if (A.y1===B.y0 || B.y1===A.y0){ const lo=Math.max(A.x0,B.x0)+1, hi=Math.min(A.x1,B.x1)-1; if (hi>=lo) viz.push({a, b, o:'v', y:A.y1===B.y0?A.y1:A.y0, lo, hi}); }
+  }
+  /* corredor com corredor: passagem aberta (sem porta) */
+  const pai = R.map((_,i)=>i), raiz = i => pai[i]===i ? i : (pai[i] = raiz(pai[i]));
+  const abertos = viz.filter(e=>R[e.a].corr && R[e.b].corr);
+  abertos.forEach(e=>{ const A=raiz(e.a), B=raiz(e.b); if (A!==B) pai[A]=B; });
+  /* portas: árvore (corredores e salão abrem para os vizinhos primeiro) + alguns atalhos */
+  const prio = e => (R[e.a].corr || R[e.b].corr ? 2 : 0) + (e.a===salao || e.b===salao ? 1 : 0);
+  const ordem = rng.shuffle(viz.filter(e=>!abertos.includes(e))).sort((p,q)=>prio(q)-prio(p));
+  const usa = [];
+  for (const e of ordem){ const A=raiz(e.a), B=raiz(e.b); if (A!==B){ pai[A]=B; usa.push(e); } }
+  rng.shuffle(ordem.filter(e=>!usa.includes(e) && e.hi>e.lo)).slice(0, Math.round(R.length*(P.atalhos||.2))).forEach(e=>usa.push(e));
+  /* paredes desabadas (ruínas): trechos de 2 ou 3 quadrados abertos entre vizinhos, cheios de escombros */
+  const desab = P.desabadas ? rng.shuffle(ordem.filter(e=>!usa.includes(e) && e.hi>e.lo && !R[e.a].pier && !R[e.b].pier)).slice(0, Math.round(alvo*P.desabadas)) : [];
+  abertos.push(...desab);
+  /* entrada: cômodo do prédio principal na frente (parede de baixo; de cima, se a água estiver embaixo) */
+  const frente = R.map((r,i)=>i).filter(i=>i<nPrinc && !R[i].corr && (agua==='s' ? R[i].y0===0 : R[i].y1===FH));
+  const ent = rng.pick(frente.filter(i=>i!==salao).length ? frente.filter(i=>i!==salao) : frente.length ? frente : R.map((r,i)=>i).filter(i=>i<nPrinc && !R[i].corr));
+  const adj = R.map(()=>[]); [...usa, ...abertos].forEach(e=>{ adj[e.a].push(e.b); adj[e.b].push(e.a); });
+  const order=[ent], depth={[ent]:0}; for (let q=0;q<order.length;q++){ const u=order[q]; for (const v of adj[u]) if (depth[v]===undefined){ depth[v]=depth[u]+1; order.push(v); } }
+  const salasOrd = order.filter(i=>!R[i].corr), maxD = Math.max(...salasOrd.map(i=>depth[i]));
+  const boss = salasOrd.filter(i=>depth[i]===maxD).sort((a,b)=>ar(R[b])-ar(R[a]))[0];
+  const ord = salasOrd.filter(i=>i!==boss).concat([boss]), remap = {}; ord.forEach((old,nw)=>remap[old]=nw);
+  /* corredores ganham números depois das salas (só para o alcance) */
+  const corrs = R.map((r,i)=>i).filter(i=>R[i].corr); corrs.forEach((old,k)=>remap[old]=ord.length+k);
+  /* coordenadas do mapa: o prédio com 2 quadrados de folga em volta (para a faixa do lado de fora) */
+  const mx = Math.min(...R.map(r=>r.x0)), my = Math.min(...R.map(r=>r.y0)), ox = 2-mx, oy = 2-my;
+  const W = Math.max(...R.map(r=>r.x1))+ox+3, H = Math.max(...R.map(r=>r.y1))+oy+3;
+  const g = new Uint8Array(W*H), planta = new Uint8Array(W*H);
+  const PIER_NOMES = ['Píer de carga','Píer dos pescadores','Píer velho','Atracadouro','Píer da alfândega'];
+  let rooms = ord.map(i=>{ const r=R[i], o={x:r.x0+ox+1, y:r.y0+oy+1, w:iw(r), h:ih(r)}; if (r.pier) o.nome = rng.pick(PIER_NOMES); return o; });
+  /* planta: 1 = prédio (cômodos e paredes; do píer, só o tablado), 2 = água */
+  R.forEach(r=>{ const d = r.pier ? 1 : 0; for (let y=r.y0+oy+d; y<=r.y1+oy-d; y++) for (let x=r.x0+ox+d; x<=r.x1+ox-d; x++) planta[y*W+x]=1; });
+  if (agua) for (let y=0; y<H; y++) for (let x=0; x<W; x++) if (!planta[y*W+x] && (agua==='s' ? y>FH+oy : x>FW+ox)) planta[y*W+x]=2;
+  rooms.forEach(r=>{ for (let y=r.y; y<r.y+r.h; y++) for (let x=r.x; x<r.x+r.w; x++) g[y*W+x]=1; });
+  /* corredores: quadrados de passagem (2), como nas masmorras; onde um corredor encontra outro, a parede se abre */
+  corrs.forEach(i=>{ const r=R[i]; for (let y=r.y0+oy+1; y<r.y1+oy; y++) for (let x=r.x0+ox+1; x<r.x1+ox; x++) g[y*W+x]=2; });
+  const escombros = [];
+  abertos.forEach(e=>{ let lo = e.lo, hi = e.hi;
+    if (desab.includes(e)){ const L = Math.min(hi-lo+1, rng.int(2,3)); lo = rng.int(e.lo, e.hi-L+1); hi = lo+L-1; }
+    for (let k=lo; k<=hi; k++){ const x = (e.o==='h' ? e.x : k)+ox, y = (e.o==='h' ? k : e.y)+oy; g[y*W+x]=2; if (desab.includes(e)) escombros.push(y*W+x); } });
+  const livres = abertos.map(e=>[remap[e.a], remap[e.b]]);
+  const portas = usa.map(e=>{ const k = e.hi-e.lo>=2 ? rng.int(e.lo+1, e.hi-1) : rng.int(e.lo, e.hi);
+    const x = (e.o==='h' ? e.x : k)+ox, y = (e.o==='h' ? k : e.y)+oy; g[y*W+x]=2;
+    const t = rng.weighted({normal:70,trancada:14,secreta:8,emperrada:8});
+    return {x, y, o:e.o, t: R[e.a].pier || R[e.b].pier ? 'normal' : t, a:remap[e.a], b:remap[e.b]}; });
+  /* ligações entre salas: porta direta ou pelo mesmo corredor */
+  const NS = ord.length, conex = portas.filter(p=>p.a<NS && p.b<NS).map(p=>({a:p.a, b:p.b}));
+  /* alcance pelos cômodos e corredores, sem as portas bloqueadas */
+  const vizinhos = (bloq, u) => { const out = []; portas.forEach((p,k)=>{ if (!bloq.has(k)){ if (p.a===u) out.push(p.b); else if (p.b===u) out.push(p.a); } });
+    livres.forEach(([a,b])=>{ if (a===u) out.push(b); else if (b===u) out.push(a); }); return out; };
+  const alcance = (bloq, de=0) => { const vis = new Set([de]), f=[de];
+    while (f.length){ const u=f.pop(); for (const v of vizinhos(bloq,u)) if (!vis.has(v)){ vis.add(v); f.push(v); } }
+    return vis; };
+  const saltos = (bloq, a, b) => { const dist={[a]:0}, f=[a]; for (let q=0;q<f.length;q++){ const u=f[q]; if (u===b) return dist[u];
+    for (const v of vizinhos(bloq,u)) if (dist[v]===undefined){ dist[v]=dist[u]+1; f.push(v); } } return Infinity; };
+  const nVis = vis => [...vis].filter(v=>v<NS).length;
+  const bloq = new Set();
+  /* porta secreta só em atalho de verdade: sem ela tudo continua alcançável e o outro caminho dá pelo menos 3 cômodos */
+  portas.forEach((p,k)=>{ if (p.t!=='secreta') return; bloq.add(k); if (nVis(alcance(bloq))<NS || saltos(bloq,p.a,p.b)<3){ bloq.delete(k); p.t='normal'; } });
+  let secretas = [];
+  if (rngSec){
+    const ultima = rooms.length-1;
+    const qtd = tamanho==='grande' ? rngSec.int(1,2) : tamanho==='pequena' ? (rngSec.chance(.5)?1:0) : (rngSec.chance(.75)?1:0);
+    for (let q=0; q<qtd; q++){
+      const cand = [];
+      portas.forEach((p,k)=>{ if (p.t==='secreta') return; bloq.add(k); const vis = alcance(bloq); bloq.delete(k);
+        const fora = rooms.map((_,i)=>i).filter(i=>!vis.has(i) && !secretas.some(x=>x.sala===i));
+        if (fora.length===1 && fora[0]!==0 && fora[0]!==ultima && !rooms[fora[0]].nome) cand.push({k, sala:fora[0]}); });
+      const c = rngSec.pick(cand); if (!c) break;
+      portas[c.k].t='secreta'; bloq.add(c.k); secretas.push({sala:c.sala, x:portas[c.k].x, y:portas[c.k].y});
+    }
+    if (secretas.length){
+      const sec = secretas.map(x=>x.sala), o2 = rooms.map((_,i)=>i).filter(i=>!sec.includes(i)).concat(sec);
+      const novo = {}; o2.forEach((old,nw)=>novo[old]=nw);
+      rooms = o2.map(i=>rooms[i]);
+      conex.forEach(c=>{ c.a=novo[c.a]; c.b=novo[c.b]; });
+      secretas = secretas.map(x=>({...x, sala:novo[x.sala]}));
+    }
+  }
+  /* paredes em diagonal (cantos cortados, como as janelas salientes): nos dois cantos de fora de parte dos anexos
+     e, às vezes, num canto do prédio. x,y = quadrado de parede do canto; q = qual canto (no, ne, so, se); s = tamanho do corte */
+  const chanfros = [], ent0 = ord[0];
+  AX.forEach(a=>{ if (!rng.chance(P.torres ? 1 : .65)) return;
+    const s = Math.max(2, Math.min(4, Math.round(Math.min(iw(a), ih(a))*.55)));
+    const qs = a.y1===0 ? ['no','ne'] : a.y0===FH ? ['so','se'] : a.x1===0 ? ['no','so'] : ['ne','se'];
+    qs.forEach(q=>chanfros.push({x:(q[1]==='o' ? a.x0 : a.x1)+ox, y:(q[0]==='n' ? a.y0 : a.y1)+oy, q, s})); });
+  [['no',0,0],['ne',FW,0],['so',0,FH],['se',FW,FH]].forEach(([q,x,y])=>{
+    if (!rng.chance(.3)) return; const s = rng.int(2,3);
+    if ((agua==='s' && q[0]==='s') || (agua==='l' && q[1]==='e')) return;
+    if (R.slice(nPrinc).some(b => x>=b.x0-s-2 && x<=b.x1+s+2 && y>=b.y0-s-2 && y<=b.y1+s+2)) return;
+    const k = R.findIndex((r,i)=>i<nPrinc && !r.corr && (q[1]==='o' ? r.x0===0 : r.x1===FW) && (q[0]==='n' ? r.y0===0 : r.y1===FH));
+    if (k<0 || k===ent0 || iw(R[k])<s+3 || ih(R[k])<s+3) return;
+    chanfros.push({x:x+ox, y:y+oy, q, s}); });
+  return {w:W, h:H, grid:Array.from(g).join(''), planta:Array.from(planta).join(''), chanfros, escombros, doors:portas.map(({x,y,o,t})=>({x,y,o,t})), rooms, conex, secretas};
+}
+function genMap(rng, tamanho, tema, rngSec){
+  if (TEMAS[tema] && TEMAS[tema].predio) return genPredio(rng, tamanho, tema, rngSec);
+  const Z = SIZES[tamanho]||SIZES.media, W=Z.w, H=Z.h, alvo=rng.int(Z.n[0],Z.n[1]);
+  const aberto = !!(TEMAS[tema] && TEMAS[tema].aberto); /* campo aberto: sem portas, clareiras arredondadas */
+  const largas = (TEMAS[tema] && TEMAS[tema].ruasLargas) || 0;
+  const g = new Uint8Array(W*H); let rooms=[];
+  for(let a=0; a<900 && rooms.length<alvo; a++){
+    const w=rng.int(8,18), hh=rng.int(8,16), x=rng.int(1,W-w-1), y=rng.int(1,H-hh-1);
+    if (rooms.some(r => x<r.x+r.w+3 && x+w+3>r.x && y<r.y+r.h+3 && y+hh+3>r.y)) continue;
+    rooms.push({x,y,w,h:hh});
+  }
+  const cen = r => [r.x+(r.w>>1), r.y+(r.h>>1)];
+  const dist = (a,b) => { const [p,q]=cen(a),[s,t]=cen(b); return Math.hypot(p-s,q-t); };
+  /* árvore mínima + alguns atalhos para criar ciclos */
+  const edges=[], inT=[0], rest=rooms.map((_,i)=>i).slice(1);
+  while(rest.length){ let best=null; for(const i of inT) for(const j of rest){ const d=dist(rooms[i],rooms[j]); if(!best||d<best[2]) best=[i,j,d]; } edges.push([best[0],best[1]]); inT.push(best[1]); rest.splice(rest.indexOf(best[1]),1); }
+  const has = (i,j) => edges.some(e => (e[0]===i&&e[1]===j)||(e[0]===j&&e[1]===i));
+  for(let k=0;k<Math.max(1,Math.round(rooms.length*.18));k++){
+    const i=rng.int(0,rooms.length-1); const c=rooms.map((r,j)=>[j,dist(rooms[i],r)]).filter(([j])=>j!==i&&!has(i,j)).sort((a,b)=>a[1]-b[1]);
+    if (c.length && c[0][1] < 44) edges.push([i,c[0][0]]);
+  }
+  /* entrada = sala mais perto da borda; numeração em ordem de exploração (busca em largura) */
+  const adj = rooms.map(()=>[]); edges.forEach(([a,b])=>{ adj[a].push(b); adj[b].push(a); });
+  let ent=0, bd=1e9; rooms.forEach((r,i)=>{ const d=Math.min(r.x, r.y, W-(r.x+r.w), H-(r.y+r.h)); if(d<bd){bd=d; ent=i;} });
+  const order=[ent], depth={[ent]:0}; for(let q=0;q<order.length;q++){ const u=order[q]; for(const v of adj[u]) if(depth[v]===undefined){ depth[v]=depth[u]+1; order.push(v); } }
+  const maxD = Math.max(...order.map(i=>depth[i]));
+  const boss = order.filter(i=>depth[i]===maxD).sort((a,b)=>rooms[b].w*rooms[b].h-rooms[a].w*rooms[a].h)[0];
+  const ord = order.filter(i=>i!==boss).concat([boss]);
+  const remap = {}; ord.forEach((old,nw)=>remap[old]=nw);
+  rooms = ord.map(i=>rooms[i]);
+  const conex = edges.map(([a,b])=>({a:remap[a], b:remap[b]}));
+  rooms.forEach(r=>{ for(let j=r.y;j<r.y+r.h;j++) for(let i=r.x;i<r.x+r.w;i++) g[j*W+i]=1; });
+  const roomAt = (x,y) => rooms.findIndex(r => x>=r.x && x<r.x+r.w && y>=r.y && y<r.y+r.h);
+  const doors = new Map();
+  /* corredor em L entre os centros; "paralelo" conta quantos quadrados novos correm lado a lado
+     (a 1 ou 2 quadrados) com um corredor que já existe */
+  const caminho = (a,b,xPrimeiro) => {
+    const [x0,y0]=cen(rooms[a]), [x1,y1]=cen(rooms[b]); const path=[[x0,y0]]; let x=x0, y=y0;
+    const sx=()=>{ while(x!==x1){ x+=Math.sign(x1-x); path.push([x,y]); } }, sy=()=>{ while(y!==y1){ y+=Math.sign(y1-y); path.push([x,y]); } };
+    if (xPrimeiro){ sx(); sy(); } else { sy(); sx(); }
+    return path;
+  };
+  const corr = (i,j) => i>=0 && j>=0 && i<W && j<H && g[j*W+i]===2;
+  const paralelo = path => {
+    let n=0;
+    for(let k=1;k<path.length;k++){
+      const [px,py]=path[k], [qx,qy]=path[k-1]; if (roomAt(px,py)>=0 || g[py*W+px]!==0) continue;
+      const hor = py===qy, lado = d => hor ? corr(px,py+d)||corr(px,py-d) : corr(px+d,py)||corr(px-d,py);
+      if (lado(1) || lado(2)) n++;
+    }
+    return n;
+  };
+  const feitas = [], viaCorr = new Set(); /* quadrados por onde passa algum corredor (a erosão da caverna não pode cortá-los) */
+  /* distância andando pelo que já foi escavado (salas e corredores), de centro a centro */
+  const distJa = (a,b) => {
+    const [x0,y0]=cen(rooms[a]), [x1,y1]=cen(rooms[b]), alvo=y1*W+x1, dist=new Int32Array(W*H).fill(-1), fila=[y0*W+x0]; dist[fila[0]]=0;
+    for (let q=0;q<fila.length;q++){ const c=fila[q]; if (c===alvo) return dist[c]; const x=c%W, y=(c-x)/W;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const i=x+dx, j=y+dy, n=j*W+i;
+        if (i>=0 && j>=0 && i<W && j<H && g[n] && dist[n]<0){ dist[n]=dist[c]+1; fila.push(n); } } }
+    return Infinity;
+  };
+  const perto = (a,b) => { if (a===b) return true; const [ax,ay]=cen(rooms[a]), [bx,by]=cen(rooms[b]); return distJa(a,b) <= 1.5*(Math.abs(ax-bx)+Math.abs(ay-by)) + 8; };
+  conex.forEach(({a,b}, idx)=>{
+    /* salas que já estão ligadas por um caminho curto (por exemplo, um corredor que passou por dentro de uma delas) não ganham outro corredor */
+    if (perto(a,b)){ rng.chance(.5); return; }
+    /* entre os dois L, prefere o que não corre paralelo a outro corredor e atravessa menos salas */
+    const pref = rng.chance(.5), p1 = caminho(a,b,pref), p2 = caminho(a,b,!pref), s1 = paralelo(p1), s2 = paralelo(p2);
+    const raspa = p => { let n=0; for(let k=1;k<p.length-1;k++){ const [x,y]=p[k]; if (roomAt(x,y)>=0) continue;
+      const viz = [roomAt(...p[k-1]), roomAt(...p[k+1])];
+      if ([[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>{ const r=roomAt(x+dx,y+dy); return r>=0 && !viz.includes(r); })) n++; } return n; };
+    const nota = (p,sp) => sp*10 + raspa(p)*6 + new Set(p.map(([x,y])=>roomAt(x,y)).filter(r=>r>=0 && r!==a && r!==b)).size*3;
+    const path = nota(p2,s2) < nota(p1,s1) ? p2 : p1, atalho = idx >= rooms.length-1;
+    /* atalho que duplicaria um corredor ou rasparia na parede de outra sala é descartado */
+    if (atalho && (Math.min(s1,s2) >= 2 || raspa(path) > 0)) return;
+    /* se o L atravessa outras salas, só escava o trecho que falta: começa na última sala já perto de a
+       e para na primeira sala já perto de b */
+    const salaK = path.map(([x,y])=>roomAt(x,y));
+    let ini = 0, fim = path.length-1;
+    for (let k=1;k<path.length;k++){ const r=salaK[k]; if (r>=0 && r!==b && r!==salaK[k-1] && perto(a,r)){ ini=k; } }
+    while (ini<fim && salaK[ini]>=0 && salaK[ini+1]===salaK[ini]) ini++;
+    for (let k=ini+1;k<path.length;k++){ const r=salaK[k]; if (r>=0 && r!==salaK[k-1] && (r===b || perto(r,b))){ fim=k; break; } }
+    if (salaK[ini]>=0 && salaK[ini]===salaK[fim]) return;
+    feitas.push(conex[idx]);
+    const [x0,y0]=path[ini];
+    let prev = salaK[ini];
+    for(let k=ini+1;k<=fim;k++){
+      const [px,py]=path[k], ri=salaK[k];
+      viaCorr.add(py*W+px);
+      if (ri<0 && g[py*W+px]===0) g[py*W+px]=2;
+      if (prev>=0 && ri<0) doors.set(px+','+py,{x:px,y:py});
+      if (prev<0 && ri>=0){ const [qx,qy]=path[k-1]; doors.set(qx+','+qy,{x:qx,y:qy}); }
+      prev=ri;
+    }
+    /* ruas largas (cidade): parte das passagens ganha 2 quadrados de largura; sem porta onde a rua larga encosta na área */
+    if (largas && rng.chance(largas)) for (let k=ini;k<=fim;k++){ if (salaK[k]>=0) continue; const [px,py]=path[k];
+      for (const [dx,dy] of [[1,0],[0,1],[1,1]]){ const i=px+dx, j=py+dy; if (i>0 && j>0 && i<W-1 && j<H-1 && g[j*W+i]===0 && roomAt(i,j)<0) g[j*W+i]=2; } }
+  });
+  conex.splice(0, conex.length, ...feitas);
+  const at = (i,j) => (i<0||j<0||i>=W||j>=H) ? 0 : g[j*W+i];
+  /* porta só onde a passagem tem exatamente dois lados abertos e opostos */
+  const dl = [];
+  if (!aberto) for (const d of doors.values()){
+    const L=!!at(d.x-1,d.y), R=!!at(d.x+1,d.y), U=!!at(d.x,d.y-1), D=!!at(d.x,d.y+1);
+    if ((L&&R&&!U&&!D) || (U&&D&&!L&&!R)) dl.push({x:d.x, y:d.y, o:(L&&R)?'h':'v', t:rng.weighted({normal:70,trancada:14,secreta:8,emperrada:8})});
+  }
+  const g0 = (tema==='caverna' || aberto) ? g.slice() : null;
+  if (aberto){
+    /* clareiras: só a elipse dentro do retângulo (com borda irregular), menos onde passa trilha */
+    rooms.forEach(r=>{
+      const cx=r.x+r.w/2, cy=r.y+r.h/2, rx=r.w/2, ry=r.h/2;
+      for(let j=r.y;j<r.y+r.h;j++) for(let i=r.x;i<r.x+r.w;i++){
+        if (viaCorr.has(j*W+i)) continue;
+        const dx=(i+.5-cx)/rx, dy=(j+.5-cy)/ry;
+        if (dx*dx+dy*dy > .85 + rng.f()*.35) g[j*W+i]=0;
+      }
+      for(let j=r.y-1;j<=r.y+r.h;j++) for(let i=r.x-1;i<=r.x+r.w;i++){
+        if (i<1||j<1||i>=W-1||j>=H-1) continue;
+        const out = i<r.x||j<r.y||i>=r.x+r.w||j>=r.y+r.h, corner=(i<r.x||i>=r.x+r.w)&&(j<r.y||j>=r.y+r.h);
+        if (out && !corner && g[j*W+i]===0 && rng.chance(.12)) g[j*W+i]=1;
+      }
+    });
+  }
+  else if (tema==='caverna'){
+    /* bordas irregulares nas grutas */
+    const keep = new Set(); dl.forEach(d=>{ for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++) keep.add((d.x+dx)+','+(d.y+dy)); });
+    rooms.forEach(r=>{
+      for(let j=r.y;j<r.y+r.h;j++) for(let i=r.x;i<r.x+r.w;i++){
+        const edge = i===r.x||j===r.y||i===r.x+r.w-1||j===r.y+r.h-1, corner=(i===r.x||i===r.x+r.w-1)&&(j===r.y||j===r.y+r.h-1);
+        if (!edge || keep.has(i+','+j) || viaCorr.has(j*W+i)) continue;
+        const nearCorr = [[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>at(i+dx,j+dy)===2);
+        if (!nearCorr && (corner || rng.chance(.35))) g[j*W+i]=0;
+      }
+      for(let j=r.y-1;j<=r.y+r.h;j++) for(let i=r.x-1;i<=r.x+r.w;i++){
+        if (i<1||j<1||i>=W-1||j>=H-1) continue;
+        const out = i<r.x||j<r.y||i>=r.x+r.w||j>=r.y+r.h, corner=(i<r.x||i>=r.x+r.w)&&(j<r.y||j>=r.y+r.h);
+        if (out && !corner && g[j*W+i]===0 && rng.chance(.18)) g[j*W+i]=1;
+      }
+    });
+  }
+  /* porta secreta só em atalho: sem ela, todas as salas continuam alcançáveis a partir da entrada (sala 1) */
+  const foraDoAlcance = bloq => {
+    const seen = new Uint8Array(W*H), [sx,sy] = cen(rooms[0]), fila=[sy*W+sx]; seen[sy*W+sx]=1;
+    while(fila.length){ const c=fila.pop(), x=c%W, y=(c-x)/W;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const i=x+dx, j=y+dy, n=j*W+i;
+        if (at(i,j) && !seen[n] && !bloq.has(n)){ seen[n]=1; fila.push(n); } } }
+    return rooms.map((r,i)=>i).filter(i=>{ const [cx,cy]=cen(rooms[i]); return !seen[cy*W+cx]; });
+  };
+  const alcancaTudo = bloq => !foraDoAlcance(bloq).length;
+  /* se as bordas irregulares da caverna cortaram alguma passagem, desfaz a erosão neste mapa */
+  /* campo aberto: se arredondar uma clareira cortou a passagem, religa só o caminho mais curto (pelo mapa antes de arredondar) */
+  if (aberto) for (let tent=0; tent<60; tent++){
+    const fora = foraDoAlcance(new Set()); if (!fora.length) break;
+    const alcan = new Uint8Array(W*H), [sx,sy] = cen(rooms[0]), f0=[sy*W+sx]; alcan[f0[0]]=1;
+    while(f0.length){ const c=f0.pop(), x=c%W, y=(c-x)/W; for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const i=x+dx, j=y+dy, n=j*W+i; if (at(i,j) && !alcan[n]){ alcan[n]=1; f0.push(n); } } }
+    const [tx,ty] = cen(rooms[fora[0]]), alvo = ty*W+tx, pai = new Int32Array(W*H).fill(-2), fila=[];
+    for (let n=0;n<W*H;n++) if (alcan[n]){ pai[n]=-1; fila.push(n); }
+    for (let q=0; q<fila.length && pai[alvo]===-2; q++){ const c=fila[q], x=c%W, y=(c-x)/W;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const i=x+dx, j=y+dy, n=j*W+i; if (i<0||j<0||i>=W||j>=H||pai[n]!==-2||!g0[n]) continue; pai[n]=c; fila.push(n); } }
+    if (pai[alvo]===-2) break;
+    for (let n=alvo; n>=0 && !alcan[n]; n=pai[n]) g[n]=g0[n];
+  }
+  if (g0 && !alcancaTudo(new Set())) g.set(g0);
+  const bloq = new Set();
+  /* ...e atalho de verdade: sem a porta, o outro caminho entre os dois lados dela tem que ser bem mais longo */
+  const desvio = (dr, bl) => {
+    const [ax,ay,bx,by] = dr.o==='h' ? [dr.x-1,dr.y,dr.x+1,dr.y] : [dr.x,dr.y-1,dr.x,dr.y+1];
+    const dist = new Int32Array(W*H).fill(-1), fila=[ay*W+ax]; dist[ay*W+ax]=0;
+    for (let q=0;q<fila.length;q++){ const c=fila[q], x=c%W, y=(c-x)/W; if (c===by*W+bx) return dist[c];
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const i=x+dx, j=y+dy, n=j*W+i;
+        if (at(i,j) && dist[n]<0 && !bl.has(n)){ dist[n]=dist[c]+1; fila.push(n); } } }
+    return Infinity;
+  };
+  for (const dr of dl) if (dr.t==='secreta'){ const n=dr.y*W+dr.x; bloq.add(n); if (!alcancaTudo(bloq) || desvio(dr,bloq) < 48){ bloq.delete(n); dr.t='normal'; } }
+  /* salas secretas: uma sala que só se alcança por uma porta secreta, fora do caminho até o chefe.
+     A porta fica, de preferência, na parede da sala vizinha, escondendo também o corredor. */
+  let secretas = [];
+  if (rngSec){
+    const ultima = rooms.length-1;
+    const qtd = tamanho==='grande' ? rngSec.int(1,2) : tamanho==='pequena' ? (rngSec.chance(.5)?1:0) : (rngSec.chance(.75)?1:0);
+    const encosta = (dr,r) => (dr.x>=r.x && dr.x<r.x+r.w && (dr.y===r.y-1 || dr.y===r.y+r.h)) || (dr.y>=r.y && dr.y<r.y+r.h && (dr.x===r.x-1 || dr.x===r.x+r.w));
+    for (let k=0;k<qtd;k++){
+      const cand = [];
+      for (const dr of dl) if (dr.t!=='secreta'){
+        const n=dr.y*W+dr.x; bloq.add(n); const fora = foraDoAlcance(bloq).filter(ri=>!secretas.some(x=>x.sala===ri)); bloq.delete(n);
+        if (fora.length===1 && fora[0]!==0 && fora[0]!==ultima && !secretas.some(x=>x.sala===fora[0])) cand.push({dr, sala:fora[0], longe:!encosta(dr, rooms[fora[0]])});
+      }
+      const melhores = cand.filter(c=>c.longe); const c = rngSec.pick(melhores.length ? melhores : cand); if (!c) break;
+      c.dr.t='secreta'; bloq.add(c.dr.y*W+c.dr.x); secretas.push({sala:c.sala, x:c.dr.x, y:c.dr.y});
+    }
+    /* salas secretas vão para o fim da numeração (depois do chefe), para não deixar buracos na lista dos jogadores */
+    if (secretas.length){
+      const sec = secretas.map(x=>x.sala), ord = rooms.map((r,i)=>i).filter(i=>!sec.includes(i)).concat(sec);
+      const novo = {}; ord.forEach((old,nw)=>novo[old]=nw);
+      rooms = ord.map(i=>rooms[i]);
+      conex.forEach(c=>{ c.a=novo[c.a]; c.b=novo[c.b]; });
+      secretas = secretas.map(x=>({...x, sala:novo[x.sala]}));
+    }
+  }
+  return {w:W, h:H, grid:Array.from(g).join(''), doors:dl, rooms, conex, secretas};
+}
+
+/* ================= gerador de conteúdo ================= */
+const MON_DG = MON.filter(m=>m.tags!=='x' && !foraSorteio(m)); /* reserva quando o tema não tem opções: só criaturas de masmorra */
+/* reserva do campo aberto: criaturas de ar livre e as dos cenários abertos */
+const MON_AB = MON.filter(m=>!foraSorteio(m) && (m.tags.includes('x') || Object.values(TEMAS).some(t=>t.aberto && t.pool.includes(m.en))));
+/* homebrew entra no fim da lista (sem homebrew as masmorras saem iguais); "só chefe" só entra quando a lista é para o chefe */
+function poolFor(tema, chefe){ const T=TEMAS[tema];
+  const base = (T.pool ? MON.filter(m=>!m.hb && T.pool.includes(m.en)) : MON.filter(m=>!m.hb && m.tags.includes(T.tag))).filter(m=>!foraSorteio(m));
+  const hb = MON.filter(m=>m.hb && m.temas.includes(tema) && (chefe || !m.soChefe));
+  return hb.length ? base.concat(hb) : base; }
+function buildEncounter(rng, p, dif, chefe, forcar){
+  const per = BUD[p.nivel][dif]; let alvo = per*p.jogadores; if (chefe && p.ritmo==='pesado') alvo=Math.round(alvo*1.25);
+  const pool = poolFor(p.tema, chefe), RES = TEMAS[p.tema].aberto ? MON_AB : MON_DG;
+  const fits = (list,lo,hi) => list.filter(m=>m.xp<=hi && m.xp>=lo);
+  let cand = fits(pool, alvo/(chefe?4:10), alvo*(chefe?.85:1)); if (cand.length<2) cand = fits(RES, alvo/(chefe?4:10), alvo*(chefe?.85:1));
+  if (!cand.length) cand = [RES.filter(m=>m.xp<=alvo).sort((a,b)=>b.xp-a.xp)[0] || MON[0]];
+  let prim, n;
+  if (chefe){ const sorted=[...cand].sort((a,b)=>b.xp-a.xp); prim = forcar || rng.pick(sorted.slice(0,Math.max(1,Math.ceil(sorted.length/3)))); n=1; }
+  else { prim = rng.pick(cand); const maxN=Math.max(1,Math.min(8,Math.floor(alvo/prim.xp))); n=Math.max(1,Math.round(maxN*(.6+.4*rng.f()))); }
+  const grupos=[{pt:prim.pt,en:prim.en,cr:prim.cr,xp:prim.xp,qtd:n}];
+  let resto = alvo - n*prim.xp;
+  if (resto >= alvo*.2){
+    let c2 = pool.filter(m=>m.xp<=resto && m.pt!==prim.pt && m.xp>=resto/6 && !m.soChefe); if(!c2.length) c2 = RES.filter(m=>m.xp<=resto && m.pt!==prim.pt && m.xp>=resto/6);
+    if (c2.length){ const s=rng.pick(c2); const k=Math.max(1,Math.min(6,Math.floor(resto/s.xp))); grupos.push({pt:s.pt,en:s.en,cr:s.cr,xp:s.xp,qtd:k}); }
+  }
+  const xp = grupos.reduce((t,gp)=>t+gp.xp*gp.qtd,0);
+  return {dif, orcamento:alvo, xp, grupos, comport:''};
+}
+const fill = (txt, ctx) => txt.replace(/\{(\w+)\}/g,(m,k)=>ctx[k]!==undefined?ctx[k]:m)
+  .replace(/\bde o /g,'do ').replace(/\bde a /g,'da ').replace(/\bde os /g,'dos ').replace(/\bde as /g,'das ')
+  .replace(/\bem o /g,'no ').replace(/\bem a /g,'na ').replace(/\bem as /g,'nas ').replace(/\bpor o /g,'pelo ').replace(/\bpor a /g,'pela ')
+  .replace(/^(o|a|as|os) /,c=>c.charAt(0).toUpperCase()+c.slice(1));
+const cap = s => s ? s.charAt(0).toUpperCase()+s.slice(1) : s;
+
+/* ===== chefe da masmorra: tipo de criatura, nome e textos coerentes ===== */
+const CAT_EXTRA = { /* monstros fora do SRD: categoria */
+  morto:['Banshee','Flameskull','Bone Naga','Beholder Zombie','Revenant','Death Tyrant','Death Knight','Demilich'],
+  aberracao:['Flumph','Slaad Tadpole','Intellect Devourer','Nothic','Spectator','Red Slaad','Blue Slaad','Green Slaad','Gray Slaad','Death Slaad','Mind Flayer','Beholder','Cranium Rat','Swarm of Cranium Rats'],
+  constructo:['Monodrone','Duodrone','Tridrone','Quadrone','Pentadrone','Helmed Horror'],
+  elemental:['Mud Mephit','Smoke Mephit','Salamander Fire Snake','Water Weird','Galeb Duhr','Dao','Marid','Azer Pyromancer'],
+  planta:['Myconid Sprout','Myconid Adult','Myconid Sovereign','Twig Blight','Needle Blight','Vine Blight','Gas Spore Fungus'],
+  fada:['Pixie'], celestial:['Empyrean'], gigante:['Cyclops Sentry','Fomorian'],
+  infero:['Manes','Spined Devil','Shadow Demon','Cambion','Barlgura','Mezzoloth','Chasme','Nycaloth','Arcanaloth','Ultroloth','Goristro'],
+  monstro:['Umber Hulk','Piercer','Peryton','Carrion Crawler','Quaggoth','Displacer Beast','Hook Horror','Young Remorhaz','Yeti','Abominable Yeti','Jackalwere','Yuan-ti Malison','Yuan-ti Abomination']
+};
+const CAT_DE = {}; Object.entries(CAT_EXTRA).forEach(([c,l])=>l.forEach(en=>CAT_DE[en]=c));
+const FERAS_EXTRA = new Set(['Umber Hulk','Piercer','Peryton','Carrion Crawler','Quaggoth','Displacer Beast','Hook Horror','Young Remorhaz','Yeti','Abominable Yeti','Gas Spore Fungus','Twig Blight','Needle Blight','Vine Blight','Myconid Sprout','Cranium Rat','Mud Mephit','Smoke Mephit','Salamander Fire Snake','Water Weird','Manes','Barlgura','Chasme','Goristro','Monodrone','Duodrone','Helmed Horror','Beholder Zombie','Swarm of Cranium Rats','Slaad Tadpole']);
+const CAT_PALAVRA = [['Morto-Vivo','morto'],['Mortos-Vivos','morto'],['Dragão','dragao'],['Ínfero','infero'],['Gigante','gigante'],['Aberração','aberracao'],['Constructo','constructo'],['Elemental','elemental'],['Feras','fera'],['Fera','fera'],['Monstruosidade','monstro'],['Gosma','gosma'],['Planta','planta'],['Humanoide','humanoide'],['Celestial','celestial'],['Fada','fada']];
+const FEM = new Set(['Aranha','Múmia','Serpe','Hidra','Quimera','Medusa','Banshee','Harpia','Gárgula','Bruxa','Mantícora','Naga','Esfinge','Lâmia','Dríade','Erínia','Marilith','Tartaruga-Dragão','Gosma','Armadura','Espada','Cobra','Coruja','Águia','Aparição','Sombra','Górgona','Abominação','Cria','Roca','Vespa','Hiena','Pantera','Orca','Centopeia','Estirge','Caveira','Salamandra','Piranha','Cocatriz','Doninha','Mula','Arquimaga']);
+const PROPRIOS = ['Baphomet','Yeenoghu'];
+const NOMES_MONSTRO = ['Vhaerun','Ssalith','Krovax','Zhenna','Orrimax','Thal’Zur','Ixarra','Mordrekh'];
+function chefeInfo(en){
+  const m = MON_BY_EN[en]; if (!m) return null;
+  const f = monstro(en, {semMestre:true});
+  let cat = CAT_DE[en] || 'monstro';
+  const tp = f.oficial ? f.oficial.tipo : f.hb ? f.tipo : '';
+  if (tp){ const p = CAT_PALAVRA.find(([w])=>tp.includes(w)); if (p) cat = p[1]; }
+  const intel = f.atr ? f.atr[3] : null;
+  let tipo;
+  if (['fera','gosma','planta'].includes(cat) || FERAS_EXTRA.has(en) || (intel!=null && intel<=5)) tipo = 'fera';
+  else if (cat==='humanoide' || (cat==='morto' && (intel==null || intel>=8))) tipo = 'pessoa';
+  else tipo = 'inteligente';
+  const fem = FEM.has(m.pt.split(' ')[0]);
+  let nome = m.pt.toLowerCase(); PROPRIOS.forEach(p=>{ nome = nome.replace(p.toLowerCase(), p); });
+  const papel = tipo==='fera' && (cat==='constructo' || cat==='elemental') ? 'guardiao' : tipo;
+  return {en, pt:m.pt, cat, tipo, papel, fem, b:(fem?'uma ':'um ')+nome};
+}
+const COVIL_CAT = {
+  morto:['O ar gela a cada passo, e a luz das tochas fica fraca e azulada.','Restos das vítimas foram arrumados como uma corte silenciosa ao redor de um trono.','Símbolos necromânticos brilham fracamente no chão, ainda úmidos.'],
+  dragao:['Moedas e ossos se misturam num monte que serve de cama.','As paredes estão derretidas, corroídas ou congeladas pelo sopro da criatura.','Escamas soltas, do tamanho de escudos, brilham entre os escombros.'],
+  infero:['Um círculo de invocação rachado ainda solta fumaça com cheiro de enxofre.','As sombras se movem um instante depois de quem as projeta.','Inscrições infernais prometem poder em troca de um nome verdadeiro.'],
+  gigante:['Móveis do tamanho de casas: uma mesa de troncos e um trono de pedra bruta.','Ossos de gado empilhados ao lado de um caldeirão enorme.','O teto foi escavado para caber alguém muito maior que um humano.'],
+  aberracao:['As paredes têm marcas que doem nos olhos de quem tenta lê-las.','Um zumbido sem origem dá dor de cabeça a quem fica muito tempo aqui.','Restos de criaturas jazem com o crânio aberto e vazio.'],
+  constructo:['Engrenagens, runas e peças de reposição cobrem bancadas de pedra.','Um pedestal com runas acesas parece ser o ponto de comando de algo grande.','Marcas regulares no chão mostram uma patrulha repetida mil vezes.'],
+  elemental:['O elemento domina a sala: brasas, rochas soltas, poças agitadas ou rajadas de vento.','Um portal instável pulsa num canto, ligado a um plano elemental.','Nada aqui foi feito por mãos; tudo foi moldado pela força bruta da natureza.'],
+  fera:['O chão está coberto de ossos roídos e restos de presas recentes.','Um ninho enorme de galhos, panos e pelos ocupa o fundo da sala.','Marcas de garras e sangue seco mostram onde a criatura costuma se deitar.'],
+  monstro:['Restos de aventureiros e seus equipamentos se espalham perto da toca.','O cheiro de almíscar e carniça é forte e impregna tudo.','Riscos fundos nas paredes marcam o território da criatura.'],
+  gosma:['Uma película viscosa cobre o chão e as paredes, dissolvendo devagar o que toca.','Objetos de metal e ossos limpos estão presos na gosma.','O chão é liso e corroído, como se tivesse sido lambido por ácido.'],
+  planta:['Raízes e trepadeiras cobrem tudo, apertando ossos e armaduras velhas.','Esporos flutuam no ar, iluminados por fungos pálidos.','O chão é fofo, feito de folhas podres e terra fértil.'],
+  humanoide:['Uma mesa com mapas, cartas e um diário de planos ocupa o centro.','Um trono improvisado domina a sala, cercado pelos estandartes do bando.','Um baú trancado fica sempre à vista de quem se senta no trono.'],
+  celestial:['Uma luz suave sem origem enche a sala, mesmo no escuro.','Inscrições sagradas, algumas riscadas com raiva, cobrem as paredes.','Penas brancas maiores que um braço se espalham pelo chão.'],
+  fada:['Flores fora de estação crescem entre as pedras e perfumam o ar.','Risos baixos parecem vir de todos os lados.','Nada fica no mesmo lugar quando se olha de novo.']
+};
+const PRESENCA = {
+  pessoa:['{Vc}, {b}, espera aqui com seus seguidores.','É aqui que {V}, {b}, planeja o próximo passo.','{Vc}, {b}, governa a masmorra desta sala.'],
+  inteligente:['{Vc}, {b}, espera aqui e observa cada intruso.','É aqui que {V}, {b}, guarda o que mais preza.','{Vc}, {b}, governa a masmorra desta sala.'],
+  fera:['Esta é a toca de {b} que chamam de {Vs}.','{Vc}, {b}, dorme aqui entre os restos das presas.','O cheiro e os ossos não deixam dúvida: aqui vive {V}, {b}.']
+};
+PRESENCA.guardiao = ['{Vc}, {b}, guarda esta sala sem descanso.','Aqui fica {V}, {b}, imóvel como uma estátua até alguém entrar.','{Vc}, {b}, cumpre aqui a última ordem que recebeu: ninguém passa.'];
+const COMPORT_CHEFE = {
+  pessoa:'{Oc} chefe, {V}, lidera os defensores e luta até o fim, a menos que os personagens ofereçam algo que deseje mais do que a vitória.',
+  inteligente:'{Vc} luta com astúcia, usa o terreno e os aliados e pode negociar se perceber que vai perder.',
+  fera:'{Vc} ataca qualquer um que entre no covil e luta até a morte para defender seu território.',
+  guardiao:'{Vc} ataca qualquer intruso e não recua, não negocia e não se rende.'
+};
+/* nomes e contexto do chefe, gravados em d.chefe na geração */
+function montarChefe(rng, T, en){
+  const ci = chefeInfo(en); if (!ci) return null;
+  const V = ci.tipo==='fera' ? rng.pick(T.apelidos) : ci.tipo==='pessoa' ? rng.pick(T.viloes) : rng.pick(NOMES_MONSTRO);
+  /* vilã: a descrição vai para o feminino ("uma capitã pirata", "uma maga") */
+  const vf = ci.tipo==='pessoa' && vilaFem(V);
+  return {...ci, nome:V, lugar:rng.pick(T.lugares), ...(vf ? {vfem:true, b:femB(ci.b)} : {})};
+}
+/* gênero do nome do vilão: começa com "a", tem título feminino ou aposto ", a …" */
+const VILAS_FEM = new Set(['Morwen do Musgo','Ilyra das Mil Chaves']);
+const vilaFem = n => /^(a |Lady |Madame |Mama |Mãe |Irmã |Velha |Capitã |Baronesa |Viúva |Rainha |Dama |Senhora )/.test(n) || /, a /.test(n) || VILAS_FEM.has(n);
+/* "um capitão pirata" → "uma capitã pirata"; criaturas (espectro, lich, fantasma…) ficam como estão */
+const FEM_PAL = {bandido:'bandida', 'acólito':'acólita', batedor:'batedora', 'espião':'espiã', 'capitão':'capitã', 'fanático':'fanática', sacerdote:'sacerdotisa', cavaleiro:'cavaleira',
+  guerreiro:'guerreira', veterano:'veterana', gladiador:'gladiadora', mago:'maga', assassino:'assassina', arquimago:'arquimaga', vampiro:'vampira', plebeu:'plebeia', bruxo:'bruxa', monge:'monja', 'campeão':'campeã', duque:'duquesa', conde:'condessa', rei:'rainha', lorde:'lady'};
+const FEM_IGUAL = new Set(['cultista','guarda','brutamontes','nobre','druida','pirata','berserker','chefe','espiã','agente','líder','xamã']);
+function femB(b){
+  const m = /^um (.+)$/.exec(b||''); if (!m) return b;
+  const ws = m[1].split(' '); if (!(FEM_PAL[ws[0]] || FEM_IGUAL.has(ws[0]))) return b;
+  return 'uma ' + ws.map(w => FEM_PAL[w] || w).join(' ');
+}
+const chefeForcado = d => d && d.chefe && MON_BY_EN[d.chefe.en] || null;
+const ctxChefe = c => ({V:c.nome, Vc:cap(c.nome), Oc:c.vfem ? 'A' : 'O', Vs:c.nome.replace(/^(o|a|os|as) /,''), b:c.b, L:c.lugar, Lc:cap(c.lugar)});
+/* sorteia um item mágico que ainda não está na masmorra (usados = Set de nomes sem raridade).
+   Se a raridade esgotou, tenta as outras do mesmo tier e depois as menores; sem opção, devolve null. */
+const RAR_ORDEM = ['comum','incomum','rara','muitorara','lendaria'];
+const itemNome = txt => String(txt).split(' · ')[0].trim();
+function pickItem(rng, rar, usados, t){
+  usados = usados || new Set();
+  const ordem = [rar, ...(t ? Object.keys(RAR_TIER[t]).filter(r=>r!==rar) : []), ...RAR_ORDEM.slice(0, RAR_ORDEM.indexOf(rar)).reverse()];
+  for (const r of [...new Set(ordem)]){
+    const livres = [];
+    for (const tpl of ITENS[r]){
+      const vs = tpl.includes('{arma}') ? ARMAS.map(a=>tpl.replace('{arma}',a)) : tpl.includes('{armadura}') ? ARMADURAS.map(a=>tpl.replace('{armadura}',a)) : [tpl];
+      const ok = vs.filter(v=>!usados.has(v)); if (ok.length) livres.push(ok);
+    }
+    if (livres.length){ const nome = rng.pick(rng.pick(livres)); usados.add(nome); return nome+' · '+RAR_NOME[r]; }
+  }
+  return null;
+}
+function usadosNa(d, excetoI){
+  const u = new Set();
+  (d.salas||[]).forEach((s,j)=>{ if (j!==excetoI && s && s.tesouro) s.tesouro.itens.forEach(it=>u.add(itemNome(it))); });
+  return u;
+}
+function gem(rng, v){ return rng.pick(GEMAS[v])+' ('+fmt(v)+' PO)'; }
+function individual(rng,t){ return t===1?rng.roll(3,6)+' PO' : t===2?fmt(rng.roll(2,8)*10)+' PO' : t===3?fmt(rng.roll(2,10)*10)+' PL' : fmt(rng.roll(2,8)*100)+' PL'; }
+function pouco(rng,t){ return individual(rng,t); }
+function genTesouro(rng, t, tipo, qtd, usados){
+  const Q = ITEM_QTD[qtd] || ITEM_QTD.normal; usados = usados || new Set();
+  const itens=[], mag=[]; let moedas;
+  const add = rar => { const it = pickItem(rng, rar, usados, t); if (it) mag.push(it); };
+  const baixa = Object.keys(RAR_TIER[t])[0];
+  if (tipo==='chefe'){
+    moedas = t===1 ? fmt(rng.roll(2,4)*100)+' PO' : t===2 ? fmt(rng.roll(2,6)*100)+' PO e '+fmt(rng.roll(3,6)*10)+' PL' : t===3 ? fmt(rng.roll(4,6)*1000)+' PO e '+fmt(rng.roll(5,6)*100)+' PL' : fmt(rng.roll(12,6)*1000)+' PO e '+fmt(rng.roll(8,6)*1000)+' PL';
+    const gv = {1:[10,50],2:[50,100],3:[100,500,1000],4:[1000,5000]}[t]; const ng=rng.int(1,3)+t-1;
+    for(let i=0;i<ng;i++) itens.push(gem(rng, rng.pick(gv)));
+    const av = {1:25,2:250,3:750,4:2500}[t]; if (rng.chance(.6)) itens.push(rng.pick(ARTE[av])+' ('+fmt(av)+' PO)');
+    const [lo,hi] = Q.chefe[t<=2?0:1], nm = rng.int(lo,hi);
+    for(let i=0;i<nm;i++) add(rng.weighted(RAR_TIER[t]));
+  } else if (tipo==='tesouro'){
+    moedas = individual(rng,t)+' + '+individual(rng,t)+' + '+individual(rng,t);
+    itens.push(gem(rng, {1:10,2:50,3:100,4:1000}[t]));
+    for(let i=0;i<Q.tes[0];i++) add(i===0 ? baixa : rng.weighted(RAR_TIER[t]));
+    if (rng.chance(Q.tes[1])) add(Q.tes[0] ? rng.weighted(RAR_TIER[t]) : baixa);
+  } else {
+    moedas = individual(rng,t);
+    if (rng.chance(Q.ind)) add(baixa);
+  }
+  return {moedas, itens:[...itens, ...mag]};
+}
+function portaNaParede(dr, r, dir){
+  const dentroX = dr.x>=r.x && dr.x<r.x+r.w, dentroY = dr.y>=r.y && dr.y<r.y+r.h;
+  return dir==='norte' ? dentroX && dr.y===r.y-1 : dir==='sul' ? dentroX && dr.y===r.y+r.h : dir==='oeste' ? dentroY && dr.x===r.x-1 : dentroY && dr.x===r.x+r.w;
+}
+/* portas secretas do mapa: em que sala ficam e em qual parede */
+function portasSecretas(m){
+  const out = [];
+  for (const dr of m.doors) if (dr.t==='secreta') m.rooms.forEach((r,ri)=>{
+    const dentroX = dr.x>=r.x && dr.x<r.x+r.w, dentroY = dr.y>=r.y && dr.y<r.y+r.h;
+    let dir = null;
+    if (dentroX && dr.y===r.y-1) dir='norte'; else if (dentroX && dr.y===r.y+r.h) dir='sul';
+    else if (dentroY && dr.x===r.x-1) dir='oeste'; else if (dentroY && dr.x===r.x+r.w) dir='leste';
+    if (dir) out.push({sala:ri, dir});
+  });
+  return out;
+}
+/* salas secretas ainda não reveladas pelo mestre ficam fora da visão do jogador */
+/* o que os jogadores veem de cada sala/área: com névoa de guerra (d.nevoa), só as que o mestre revelou;
+   sem névoa (masmorras antigas), todas menos as secretas não reveladas */
+function reveladaJog(d, i){
+  const s = d.salas[i]; if (!s) return false;
+  if (d.nevoa === true || (d.mapa.secretas||[]).some(x=>x.sala===i)) return s.revelada === true;
+  return true;
+}
+const salaVisivel = (d,i) => isMestre() || reveladaJog(d,i);
+const ehEscada = (s, k) => !!s && (s.tipo===k || s.escada===k);
+const grupoAqui = (d,i) => !!d.grupoEm && (d.grupoEm.andar||0)===(d.andar||0) && d.grupoEm.sala===i;
+/* corredores da planta compacta: cada quadrado de passagem (fora de sala, porta e vão desabado) ganha o número do
+   seu corredor = o menor índice de quadrado do trecho ligado. Corredores que se cruzam formam um só. */
+const CORR_CACHE = new WeakMap();
+function corredoresPlanta(m){
+  if (CORR_CACHE.has(m)) return CORR_CACHE.get(m);
+  const W=m.w, H=m.h, G=m.grid, comp = new Int32Array(W*H).fill(-1), ids = [];
+  const sala = new Uint8Array(W*H); m.rooms.forEach(r=>{ for(let y=r.y;y<r.y+r.h;y++) for(let x=r.x;x<r.x+r.w;x++) sala[y*W+x]=1; });
+  const fora = new Set([...m.doors.map(p=>p.y*W+p.x), ...(m.escombros||[])]);
+  const passa = n => G[n]!=='0' && !sala[n] && !fora.has(n);
+  for (let n=0;n<W*H;n++){ if (!passa(n) || comp[n]>=0) continue;
+    ids.push(n); comp[n]=n; const f=[n];
+    while (f.length){ const c=f.pop(), x=c%W, y=(c-x)/W;
+      for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const i=x+dx, j=y+dy, k=j*W+i; if (i<0||j<0||i>=W||j>=H||comp[k]>=0||!passa(k)) continue; comp[k]=n; f.push(k); } } }
+  const out = {comp, ids}; CORR_CACHE.set(m, out); return out;
+}
+function celulasOcultas(d){
+  if (isMestre()) return null;
+  const m = d.mapa, W=m.w, H=m.h, G=m.grid, V4=[[1,0],[-1,0],[0,1],[0,-1]];
+  /* iluminação ligada: quem esconde o mapa é a luz (o escuro cobre o que o grupo não vê). A névoa por salas deixa de esconder
+     o chão; só as salas atrás de porta secreta continuam escondidas até o mestre revelar */
+  const luz = !!(LUZ && LUZ.ativa(d)), nev = d.nevoa===true && !luz;
+  const vis = m.rooms.map((_,i)=> luz && !(m.secretas||[]).some(x=>x.sala===i) ? true : reveladaJog(d,i));
+  const salaDe = new Int16Array(W*H).fill(-1);
+  m.rooms.forEach((r,i)=>{ for(let y=r.y;y<r.y+r.h;y++) for(let x=r.x;x<r.x+r.w;x++) salaDe[y*W+x]=i; });
+  const bloq = new Set(m.doors.filter(x=>x.t==='secreta').map(x=>x.y*W+x.x));
+  (m.secretas||[]).forEach(x=>{ if (vis[x.sala]) bloq.delete(x.y*W+x.x); });
+  const corredor = n => G[n]!=='0' && salaDe[n]<0 && !bloq.has(n);
+  /* planta compacta: com névoa, cada corredor fica escondido até o mestre revelar (m.corrRev). Portas e vãos desabados
+     aparecem junto de uma sala ou corredor visível; porta secreta fechada nunca aparece */
+  if (m.planta){
+    const fog = nev, rev = new Set(m.corrRev||[]), comp = corredoresPlanta(m).comp;
+    const vivo = n => salaDe[n]>=0 ? vis[salaDe[n]] : comp[n]>=0 ? (!fog || rev.has(comp[n])) : false;
+    const outP = new Set();
+    for (let n=0;n<W*H;n++){
+      if (G[n]==='0') continue;
+      if (salaDe[n]>=0 || comp[n]>=0){ if (!vivo(n)) outP.add(n); continue; }
+      const x=n%W, y=(n-x)/W;
+      if (bloq.has(n) || !V4.some(([dx,dy])=>{ const i=x+dx, j=y+dy; return i>=0 && j>=0 && i<W && j<H && vivo(j*W+i); })) outP.add(n);
+    }
+    return outP.size ? outP : null;
+  }
+  const ver = new Uint8Array(W*H), dist = new Int32Array(W*H).fill(-1), fila = [];
+  for (let n=0;n<W*H;n++) if (G[n]!=='0' && salaDe[n]>=0 && vis[salaDe[n]]){ ver[n]=1; dist[n]=0; fila.push(n); }
+  const LIM = nev ? 6 : 1e9;
+  for (let q=0;q<fila.length;q++){ const c=fila[q], x=c%W, y=(c-x)/W; if (dist[c]>=LIM) continue;
+    for (const [dx,dy] of V4){ const i=x+dx, j=y+dy, n=j*W+i; if (i<0||j<0||i>=W||j>=H||dist[n]>=0||!corredor(n)) continue; dist[n]=dist[c]+1; ver[n]=1; fila.push(n); } }
+  if (nev){ /* trechos de corredor que só ligam salas reveladas aparecem inteiros */
+    const seen = new Uint8Array(W*H);
+    for (let n=0;n<W*H;n++){ if (seen[n] || !corredor(n)) continue;
+      const cells=[], f=[n], salas=new Set(); seen[n]=1;
+      while(f.length){ const c=f.pop(), x=c%W, y=(c-x)/W; cells.push(c);
+        for (const [dx,dy] of V4){ const i=x+dx, j=y+dy, k=j*W+i; if (i<0||j<0||i>=W||j>=H) continue;
+          if (salaDe[k]>=0 && G[k]!=='0') salas.add(salaDe[k]); else if (!seen[k] && corredor(k)){ seen[k]=1; f.push(k); } } }
+      if (salas.size && [...salas].every(r=>vis[r])) cells.forEach(c=>ver[c]=1); }
+  }
+  const out = new Set(); for (let n=0;n<W*H;n++) if (G[n]!=='0' && !ver[n]) out.add(n);
+  return out.size ? out : null;
+}
+/* para onde leva uma porta secreta encostada na sala i (busca pelo corredor até a próxima sala) */
+function destinoPorta(m, dr, i){
+  const W=m.w, H=m.h, G=m.grid, dentro=(x,y,r)=>x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h;
+  const seen = new Set([dr.y*W+dr.x]), fila=[[dr.x,dr.y]];
+  while(fila.length){ const [x,y]=fila.shift();
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const a=x+dx, b=y+dy, n=b*W+a;
+      if (a<0||b<0||a>=W||b>=H||G[n]==='0'||seen.has(n)||dentro(a,b,m.rooms[i])) continue;
+      const r = m.rooms.findIndex(rr=>dentro(a,b,rr)); if (r>=0) return r;
+      seen.add(n); fila.push([a,b]); } }
+  return -1;
+}
+function genSala(rng, d, i, tipo, nomeUsado){
+  const p=paramsAndar(d), T=TEMAS[p.tema], AB=!!T.aberto, ARM=armSalas(p.tema), t=tierOf(p.nivel), r=d.mapa.rooms[i], ns=d.mapa.rooms.length;
+  const US = usadosNa(d, i);
+  const nsv = ns - (d.mapa.secretas||[]).length; /* {k} só aponta salas comuns */
+  let k = rng.int(1,nsv); if (k===i+1) k = (k % nsv)+1;
+  const ctx = {det:TDC.det[t-1], sv:TDC.sv[t-1], dano:danoArm(p.nivel,'forte'), leve:danoArm(p.nivel,'leve'), k, n:d.vilao, pouco:pouco(rng,t)};
+  const s = {tipo, nome:'', desc:'', sentido:rng.pick(T.sentidos), encontro:null, armadilha:null, tesouro:null, misterio:'', descanso:'', pista:'', notas:''};
+  const det = rng.shuffle(T.detalhes);
+  const an = (d.andar||0)+1; ctx.a1 = an-1; ctx.a2 = an+1;
+  if (tipo==='entrada'){ s.nome='Entrada'; s.desc = rng.pick(T.entrada)+' '+det[0]; }
+  else if (tipo==='subida'){ s.nome='Pé da escada'; s.desc = fill(rng.pick(SUBIDA_DESC), ctx)+' '+det[0]; }
+  else if (tipo==='descida'){ s.nome = rng.pick(DESCIDA_NOMES); s.desc = fill(rng.pick(DESCIDA_DESC), ctx)+' '+det[0]; }
+  else if (tipo==='chefe'){ s.nome = fill(rng.pick(T.chefe), ctx);
+    if (d.chefe){ const c=d.chefe, cx=ctxChefe(c); s.desc = fill(rng.pick(PRESENCA[c.papel||c.tipo]), cx)+' '+rng.pick(COVIL_CAT[c.cat]||COVIL_CAT.monstro)+' '+det[0]; }
+    else s.desc = det[0]+' '+det[1]; }
+  else if (tipo==='secreta'){ s.nome = rng.pick(SECRETA_NOMES); s.desc = rng.pick(SECRETA_DESC)+' '+det[0]; }
+  else { s.nome = nomeUsado || rng.pick(T.salas); s.desc = det[0] + (rng.chance(.5)?' '+det[1]:''); }
+  const ritmo = {leve:{0:6,1:3,2:1}, padrao:{0:4,1:4,2:2}, pesado:{0:2,1:4,2:4}}[p.ritmo] || {0:4,1:4,2:2};
+  const enc = chefe => { const e = buildEncounter(rng, p, chefe?2:+rng.weighted(ritmo), chefe, chefe ? chefeForcado(d) : null);
+    e.comport = chefe ? (d.chefe ? fill(COMPORT_CHEFE[d.chefe.papel||d.chefe.tipo], ctxChefe(d.chefe)) : fill('O chefe, {n}, lidera os defensores e luta até o fim, a menos que os personagens ofereçam algo que deseje mais do que a vitória.', ctx)) : fill(rng.pick(AB?COMPORT_AB:T.urbano?COMPORT_URB:COMPORT), ctx); return e; };
+  if (tipo==='descida' && rng.chance(.6)){ s.encontro = buildEncounter(rng,p,rng.chance(.5)?2:1,false); s.encontro.comport = fill(GUARDA_ESCADA, ctx); }
+  if (tipo==='combate'){ s.encontro = enc(false); if (rng.chance(.5)) s.tesouro = genTesouro(rng,t,'individual',p.itens,US); }
+  if (tipo==='chefe'){ s.encontro = enc(true); s.tesouro = genTesouro(rng,t,'chefe',p.itens,US); }
+  if (tipo==='entrada' && rng.chance(.35)){ s.encontro = buildEncounter(rng,p,0,false); s.encontro.comport = 'Vigiam a entrada; um deles corre para dar o alarme na '+(AB?'área ':T.palavras?T.palavras.s+' ':'sala ')+Math.min(2,ns)+'.'; }
+  if (tipo==='armadilha'){ s.armadilha = armDe(rng.pick(ARM), ctx); if (rng.chance(.35)) s.tesouro = genTesouro(rng,t,'individual',p.itens,US); }
+  if (tipo==='tesouro'){ s.tesouro = genTesouro(rng,t,'tesouro',p.itens,US); if (rng.chance(.4)) s.armadilha = armDe(rng.pick(ARM), ctx, 'Mexer no tesouro'); }
+  if (tipo==='secreta'){
+    s.tesouro = genTesouro(rng,t,'tesouro',p.itens,US);
+    if (rng.chance(.6)){ s.encontro = buildEncounter(rng,p,1,false); s.encontro.comport = fill(rng.pick(SECRETA_GUARDA), ctx); }
+    else if (rng.chance(.5)) s.armadilha = armDe(rng.pick(ARM), ctx, 'Mexer no tesouro');
+  }
+  const sec = portasSecretas(d.mapa);
+  if (tipo==='misterio'){
+    const outras = sec.filter(x=>x.sala!==i), alvo = outras.length ? rng.pick(outras) : (sec.length ? rng.pick(sec) : null);
+    if (alvo){ ctx.ks = alvo.sala+1; ctx.sdir = alvo.dir; }
+    s.misterio = fill(rng.pick(AB ? MISTERIOS_AB : T.urbano ? MISTERIOS_URB : alvo ? MISTERIOS : MISTERIOS.filter(x=>!x.includes('{ks}'))), ctx);
+  }
+  if (tipo==='descanso') s.descanso = rng.pick(AB?DESCANSOS_AB:T.urbano?DESCANSOS_URB:DESCANSOS);
+  if (tipo==='vazia'){
+    const aqui = sec.filter(x=>x.sala===i);
+    if (aqui.length){ ctx.sdir = rng.pick(aqui).dir; s.pista = fill(PISTA_SECRETA, ctx); }
+    else s.pista = fill(rng.pick(AB?PISTAS_AB:T.urbano?PISTAS_URB:PISTAS), ctx);
+  }
+  return s;
+}
+/* ===== armadilhas nos corredores (trilhas, no campo aberto) =====
+   Corredor = trecho ligado de quadrados de corredor do mapa. No máximo 1 armadilha a cada 5 corredores;
+   a chance cai com menos tesouro (ARM_CORR). Fica fora do quadrado encostado em sala ou porta. */
+/* corredores do andar aberto: salas que cada um liga e quadrados livres (longe de salas e portas) */
+function corredoresDe(d){
+  const m=d.mapa, W=m.w, H=m.h, G=m.grid;
+  const seen=new Uint8Array(W*H), comps=[], V4=[[1,0],[-1,0],[0,1],[0,-1]];
+  for (let n=0;n<W*H;n++){
+    if (G[n]!=='2' || seen[n]) continue;
+    const cells=[], fila=[n]; seen[n]=1;
+    while(fila.length){ const c=fila.pop(); cells.push(c); const x=c%W, y=(c-x)/W;
+      for (const [dx,dy] of V4){ const i=x+dx, j=y+dy, k=j*W+i; if (i<0||j<0||i>=W||j>=H||seen[k]||G[k]!=='2') continue; seen[k]=1; fila.push(k); } }
+    comps.push(cells.sort((a,b)=>a-b));
+  }
+  const salaDe = (x,y) => m.rooms.findIndex(r=>x>=r.x && x<r.x+r.w && y>=r.y && y<r.y+r.h);
+  const portas = new Set(m.doors.map(p=>p.y*W+p.x));
+  const info = comps.map(cells=>{
+    const salas=new Set(), livres=[];
+    cells.forEach(c=>{ const x=c%W, y=(c-x)/W; let encosta=false;
+      for (const [dx,dy] of V4){ const i=x+dx, j=y+dy; if (i<0||j<0||i>=W||j>=H) continue;
+        if (G[j*W+i]==='1'){ encosta=true; const r=salaDe(i,j); if (r>=0) salas.add(r); } }
+      if (!encosta && !portas.has(c)) livres.push(c); });
+    return {salas:[...salas].sort((a,b)=>a-b), livres};
+  }).filter(o=>o.salas.length);
+  return info;
+}
+function genArmCorr(d, rng){
+  const m=d.mapa, W=m.w, t=tierOf(paramsAndar(d).nivel), info = corredoresDe(d);
+  const N = info.length, max = Math.floor(N/5);
+  const n = Math.min(max, Math.floor(N*(ARM_CORR[d.params.itens] ?? ARM_CORR.normal) + rng.f()));
+  if (n<=0) return [];
+  const cand = rng.shuffle(info.filter(o=>o.livres.length)).sort((a,b)=>(b.livres.length>=3)-(a.livres.length>=3));
+  const lista = armCorrDe(d.params.tema), usadas = new Set();
+  return cand.slice(0,n).map(o=>{
+    const c = o.livres[Math.floor(o.livres.length/2)], x=c%W, y=(c-x)/W;
+    const livres = lista.filter(z=>!usadas.has(z.nome)), a = rng.pick(livres.length ? livres : lista); usadas.add(a.nome);
+    const nv = paramsAndar(d).nivel, ctx = {det:TDC.det[t-1], sv:TDC.sv[t-1], dano:danoArm(nv,'forte'), leve:danoArm(nv,'leve'), k:o.salas[o.salas.length-1]+1, n:d.vilao, pouco:''};
+    return {x, y, salas:o.salas.map(s=>s+1), ...armDe(a, ctx)};
+  });
+}
+/* perigos do Homebrew em todos os andares: s.perigo nas salas e perCorr (A.perCorr) nos corredores. Só roda se houver perigo do tema;
+   em cada andar só entram os perigos cuja faixa de níveis inclui o nível daquele andar. */
+function genPerigos(d, rng){
+  const doTema = HB_PER.filter(x=>x.temas.includes(d.params.tema)); if (!doTema.length) return;
+  (d.andares || [d]).forEach((A, k)=>{
+    if (d.andares) irAndar(d, k);
+    const p = paramsAndar(d), lista = doTema.filter(x=>p.nivel>=x.min && p.nivel<=x.max), corr = lista.filter(x=>!x.soSalas);
+    if (!lista.length){ A.perCorr = []; d.perCorr = A.perCorr; return; }
+    const t = tierOf(p.nivel), m = d.mapa, W = m.w, ns = m.rooms.length, nsv = ns - (m.secretas||[]).length;
+    const ctx = kk => ({det:TDC.det[t-1], sv:TDC.sv[t-1], dano:danoArm(p.nivel,'forte'), leve:danoArm(p.nivel,'leve'), k:kk, n:d.vilao, pouco:''});
+    const maxS = Math.max(1, Math.floor(ns/4)); let n = 0;
+    rng.shuffle(d.salas.map((_,i)=>i)).forEach(i=>{
+      if (n>=maxS || d.salas[i].tipo==='entrada' || !rng.chance(PER_SALA)) return;
+      d.salas[i].perigo = perDe(rng.pick(lista), ctx(i+1<nsv ? i+2 : 1)); n++; });
+    const out = [];
+    if (corr.length){
+      const info = corredoresDe(d).filter(o=>o.livres.length), maxC = Math.max(1, Math.floor(info.length/6));
+      const arm = new Set((d.armCorr||[]).map(a=>a.y*W+a.x));
+      rng.shuffle(info).forEach(o=>{
+        if (out.length>=maxC || !rng.chance(PER_CORR)) return;
+        const livres = o.livres.filter(c=>!arm.has(c)); if (!livres.length) return;
+        const c = livres[Math.floor(livres.length/4)], x = c%W, y = (c-x)/W;
+        out.push({x, y, salas:o.salas.map(s=>s+1), ...perDe(rng.pick(corr), ctx(o.salas[o.salas.length-1]+1))}); });
+    }
+    A.perCorr = out; d.perCorr = out;
+  });
+  if (d.andares) irAndar(d, 0);
+}
+function genErrantes(rng, d){
+  const out=[]; for(let i=0;i<6;i++){ const e=buildEncounter(rng, d.params, 0, false); out.push(e.grupos.map(gp=>gp.qtd+'× '+gp.pt).join(' e ')+' ('+fmt(e.xp)+' XP)'); }
+  return out;
+}
+/* tipos das salas de um andar: a primeira é a chegada, a última comum é o chefe (ou a escada para baixo), depois as secretas */
+function tiposAndar(rng, mapa, primeiro, ultimo){
+  const ns = mapa.rooms.length, nb = ns - mapa.secretas.length;
+  const tipos = [primeiro];
+  /* sala vazia: só 10% das que saem vazias ficam assim; as outras 90% são sorteadas de novo entre os outros tipos */
+  const sortear = () => { const t = rng.weighted({combate:40, armadilha:13, tesouro:9, vazia:18, misterio:12, descanso:5});
+    return t==='vazia' && !rng.chance(0.1) ? rng.weighted({combate:40, armadilha:13, tesouro:9, misterio:12, descanso:5}) : t; };
+  for(let i=1;i<nb-1;i++) tipos.push(sortear());
+  tipos.push(ultimo);
+  if (nb>=6){
+    if (!tipos.includes('tesouro')) tipos[rng.int(1,nb-2)]='tesouro';
+    if (!tipos.includes('armadilha')){ let j=rng.int(1,nb-2); if (tipos[j]==='tesouro') j = j===1?2:j-1; tipos[j]='armadilha'; }
+  }
+  for(let i=nb;i<ns;i++) tipos.push('secreta');
+  return tipos;
+}
+/* masmorra de vários andares: d.andares[k] = {mapa, salas, armCorr}. d.mapa, d.salas e d.armCorr apontam
+   para o andar aberto (os mesmos objetos), então o resto do gerador funciona sem mudar. Ao salvar, só vai d.andares. */
+function irAndar(d, k){
+  if (!d || !d.andares || !d.andares.length) return;
+  k = Math.max(0, Math.min(d.andares.length-1, +k||0)); const A = d.andares[k];
+  d.andar = k; d.mapa = A.mapa; d.salas = A.salas; d.armCorr = A.armCorr; d.perCorr = A.perCorr;
+  if (d.id) S.andarDe[d.id] = k;
+}
+function prepar(d){ if (d && !d.luz) d.luz = {on:true, pj:{}}; /* masmorras antigas, sem configuração de luz: iluminação ligada (o mestre pode desligar) */
+  if (d && d.andares) irAndar(d, d.id && S.andarDe[d.id]!=null ? S.andarDe[d.id] : d.grupoEm ? d.grupoEm.andar : (d.andar||0)); return d; }
+function paraSalvar(d){ const c = clone(d); if (c.andares){ delete c.mapa; delete c.salas; delete c.armCorr; delete c.perCorr; delete c.andar; } return c; }
+const nAndares = d => d.andares ? d.andares.length : 1;
+/* andares mais fundos são mais difíceis: cada andar abaixo do primeiro conta como 1 nível a mais
+   para encontros, CDs de armadilhas e portas e tesouro. O nível do grupo (d.params.nivel) não muda. */
+const nivelAndar = (nivel, k) => Math.min(20, nivel + (k||0));
+function paramsAndar(d){ const k = d && d.andares ? (d.andar||0) : 0; return k ? {...d.params, nivel:nivelAndar(d.params.nivel, k)} : d.params; }
+/* traços de criaturas (Livro do Mestre 2024, cap. 3): dão personalidade sem mudar PV nem dano, então o ND fica igual.
+   Na geração, 10% dos monstros (arredondado) ganham 1 traço sorteado; o chefe nunca. Só o mestre vê. */
+const TRACOS = {
+  'Agouro da Morte':'Ao morrer, uma criatura aleatória a até 3 m dela sofre os efeitos da magia Perdição (CD 13 para evitar), pela duração completa.',
+  'Ancestralidade Feérica':'Vantagem nas salvaguardas contra ficar ou continuar Enfeitiçada, e magia não a faz dormir.',
+  'Aversão ao Fogo':'Quando sofre dano de fogo, tem desvantagem em jogadas de ataque e testes de atributo até o fim do próximo turno dela.',
+  'Caos Dimensional':'Emanação de 9 m de energia caótica: ninguém mais consegue se teleportar para dentro ou para fora dela; a tentativa é perdida.',
+  'Cólera de Guerreiro':'Vantagem nas jogadas de ataque corpo a corpo contra criaturas Sangrando (com metade dos PV ou menos).',
+  'Conexão Ressonante':'Ligada por magia a uma criatura ou objeto: sabe o caminho mais direto até ele enquanto estiverem a até 1,5 km.',
+  'Desintegração':'Ao morrer, o corpo e os pertences não mágicos viram pó; os itens mágicos ficam no lugar.',
+  'Discípulo dos Nove Infernos':'Ao morrer, do corpo sai um diabrete hostil, no mesmo espaço.',
+  'Emissário de Juiblex':'Ao morrer, do corpo sai uma geleia ocre hostil, no mesmo espaço.',
+  'Empatia com Feras':'Conversa com feras como se tivessem um idioma em comum.',
+  'Hospedeiro de Slaad':'Ao morrer, do corpo sai um girino de slaad hostil, no mesmo espaço.',
+  'Inabalável':'Não pode ficar Amedrontada enquanto enxergar um aliado a até 9 m.',
+  'Luz':'Brilha com luz plena num raio de 3 m e meia-luz por mais 3 m. Ação bônus: apaga ou reacende. A luz some quando morre.',
+  'Manto de Melancolia':'Emanação de 6 m de energia do Sombral: as outras criaturas nela têm desvantagem em testes e salvaguardas de Carisma.',
+  'Manto Telepático':'Imune a efeitos que percebam suas emoções ou leiam seus pensamentos e a magias de Adivinhação. Ação bônus: desliga ou religa o traço.',
+  'Mimetismo':'Imita sons de feras e vozes de humanoides. Quem ouvir percebe a imitação com Sabedoria (Intuição) CD 14.',
+  'Monstro de Cerco':'Causa dano dobrado a objetos e estruturas.',
+  'Proibição':'Não consegue entrar numa residência sem ser convidada por alguém que mora nela.',
+  'Prontidão em Batalha':'Vantagem nas jogadas de iniciativa.',
+  'Talento Selvagem':'Conjura um truque à escolha do mestre, sem componentes, usando Inteligência, Sabedoria ou Carisma.',
+  'Tolerância a Veneno':'Vantagem nas salvaguardas contra ficar ou continuar Envenenada.',
+  'Ventriloquismo':'Ao falar, pode fazer a voz sair de um ponto a até 9 m dela.',
+  'Vínculo Telepático':'Ligada à mente de outra criatura: conversam por telepatia enquanto estiverem no mesmo plano.'
+};
+const TRACOS_N = Object.keys(TRACOS), TRACO_CHANCE = .1;
+/* grupos que podem ganhar traço: o primeiro grupo do encontro do chefe é o próprio chefe */
+const gruposComTraco = (e, chefe) => e ? e.grupos.filter((g,j)=>!(chefe && j===0)) : [];
+function sortearTraco(rng, usados){ const livres = TRACOS_N.filter(n=>!usados.has(n)); const n = rng.pick(livres.length ? livres : TRACOS_N); usados.add(n); return n; }
+/* masmorra nova: exatamente 10% dos monstros (arredondado), sorteados entre todos os andares */
+function aplicarTracos(d, rng){
+  const todas = d.andares ? d.andares.flatMap(A=>A.salas) : d.salas, vagas = [];
+  todas.forEach(x=>gruposComTraco(x.encontro, x.tipo==='chefe').forEach(g=>{ for (let q=0;q<g.qtd;q++) vagas.push(g); }));
+  const n = Math.round(vagas.length*TRACO_CHANCE), usados = new Set();
+  rng.shuffle(vagas).slice(0, n).forEach(g=>{ (g.tracos = g.tracos||[]).push(sortearTraco(rng, usados)); });
+}
+/* encontro gerado de novo: cada monstro (menos o chefe) tem 10% de chance */
+function tracosEncontro(rng, e, chefe){
+  const usados = new Set();
+  gruposComTraco(e, chefe).forEach(g=>{ for (let q=0;q<g.qtd;q++) if (rng.chance(TRACO_CHANCE)) (g.tracos = g.tracos||[]).push(sortearTraco(rng, usados)); });
+}
+function genDungeon(params){
+  const p = {...params, nivel:Math.max(1,Math.min(20,+params.nivel||1)), jogadores:Math.max(1,Math.min(8,+params.jogadores||4))};
+  const semente = (p.semente||'').trim() || randSeed();
+  const rng = makeRng(semente+'|'+p.tema+'|'+p.tamanho+'|'+p.nivel+'|'+p.jogadores+'|'+p.ritmo);
+  const T = TEMAS[p.tema];
+  /* andares: o mestre escolhe antes de gerar (campo Andares). Campo aberto tem sempre 1. */
+  const nA = T.aberto ? 1 : Math.max(1, Math.min(MAX_ANDARES, Math.floor(+p.andares||1)));
+  /* o chefe mora no último andar: escolhido para o desafio daquele andar */
+  const chefe = montarChefe(rng, T, buildEncounter(rng, nA>1 ? {...p, nivel:nivelAndar(p.nivel, nA-1)} : p, 2, true).grupos[0].en);
+  const cx = ctxChefe(chefe), vilao = chefe.nome;
+  const nomeTit = T.titulo==='pessoa' && chefe.tipo==='pessoa' ? vilao : chefe.lugar;
+  const mapa = genMap(rng, p.tamanho, p.tema, T.aberto ? null : makeRng(semente+'|secretas|'+p.tamanho+'|'+p.tema));
+  const ns = mapa.rooms.length;
+  const d = {id:null, nome:(p.nome||'').trim() || fill(rng.pick(T.titulos),{n:nomeTit}), vilao, chefe, gancho:fill(rng.pick(T.ganchos[chefe.tipo==='fera'?'fera':'pessoa']), cx), semente,
+    params:{tema:p.tema, tamanho:p.tamanho, nivel:p.nivel, jogadores:p.jogadores, ritmo:p.ritmo, itens:ITEM_QTD[p.itens]?p.itens:'normal', campanha:String(p.campanha||'')}, mapa, salas:[], errantes:[], publicada:false, criada:Date.now(), atualizada:Date.now()};
+  if (nA>1){ d.params.andares = nA; d.andar = 0; d.andares = [{mapa:d.mapa, salas:d.salas}]; }
+  const gerarSalas = (r, m, primeiro, ultimo) => {
+    const tipos = tiposAndar(r, m, primeiro, ultimo), nomes = r.shuffle(T.salas); let ni=0;
+    tipos.forEach((tp,i)=>{ d.salas.push(genSala(r, d, i, tp, d.mapa.rooms[i].nome || nomes[(ni++)%nomes.length])); });
+  };
+  gerarSalas(rng, mapa, 'entrada', nA>1 ? 'descida' : 'chefe');
+  for (let k=1; k<nA; k++){ /* cada andar com rng próprio: o 1º andar não muda */
+    const rk = makeRng(semente+'|andar|'+k+'|'+p.tema+'|'+p.tamanho+'|'+p.nivel+'|'+p.jogadores+'|'+p.ritmo);
+    const mk = genMap(rk, p.tamanho, p.tema, makeRng(semente+'|secretas|'+k+'|'+p.tamanho+'|'+p.tema));
+    d.andares.push({mapa:mk, salas:[]}); irAndar(d, k);
+    gerarSalas(rk, mk, 'subida', k===nA-1 ? 'chefe' : 'descida');
+  }
+  if (nA>1) irAndar(d, 0);
+  d.errantes = genErrantes(rng, d);
+  if (nA>1) d.andares.forEach((A,k)=>{ irAndar(d, k); A.armCorr = genArmCorr(d, makeRng(semente+'|corredores|'+(k?k+'|':'')+p.tamanho+'|'+p.tema)); });
+  if (nA>1) irAndar(d, 0);
+  else d.armCorr = genArmCorr(d, makeRng(semente+'|corredores|'+p.tamanho+'|'+p.tema)); /* rng próprio: não muda o resto da masmorra */
+  aplicarTracos(d, makeRng(semente+'|tracos')); /* rng próprio: não muda o resto da masmorra */
+  genPerigos(d, makeRng(semente+'|perigos')); /* idem; só com perigos do Homebrew */
+  /* névoa de guerra: os jogadores começam vendo só a entrada, onde o grupo está */
+  genObjetos(d, makeRng(semente+'|objetos')); /* rng próprio: não muda o resto da masmorra */
+  d.nevoa = true; (d.andares ? d.andares[0].salas : d.salas)[0].revelada = true; d.grupoEm = {andar:0, sala:0};
+  d.luz = {on:true, pj:{}}; /* iluminação dinâmica ligada por padrão nas masmorras novas (o mestre pode desligar) */
+  return d;
+}
+
+/* ================= estado ================= */
+const S = {
+  mode:'local', isOwner:true, viewAs:'mestre', tab:'gerar', myId:null,
+  params:{tema:'cripta', tamanho:'media', nivel:3, jogadores:4, ritmo:'padrao', itens:'normal', andares:1, semente:'', nome:''}, andarDe:{},
+  cur:null, sel:null, objEdit:null, tst:{}, salvasF:(()=>{ try { return localStorage.getItem('mesa-salvas-f')||''; } catch { return ''; } })(), mini:(()=>{ try { return localStorage.getItem('mesa-mini')||'sala'; } catch { return 'sala'; } })(), miniM:'sala', miniFicha:'', dirty:false, genArm:false, zoom:false, foco:0, focoCentrar:false,
+  lista:{}, publicas:{}, openPub:null, notice:'', saving:false, delArm:null, loaded:false,
+  monTxt:{}, pop:null, popEdit:false, popResetArm:false, imgs:{}, assets:null, dbMode:false, imgZoom:false, imgBusy:false, imgMsg:'', imgDelArm:false,
+  mestres:[], pessoas:[], nomes:{}, busca:'', achados:[], userApi:null
+};
+/* mestre = dono do app ou alguém que o dono pôs na lista (config/mestres) */
+/* papel e nomes vêm da Mesa (lista única de mestres, "Ver como") */
+const podeMestrar = () => M.podeMestrar();
+const isMestre = () => M.isMestre();
+let store = null;
+
+/* cópia para os jogadores: sem anotações do mestre e sem armadilhas nem perigos (de sala ou de corredor). Sala do tipo Armadilha aparece como Vazia. */
+/* Salas não reveladas vão vazias; monstros e tesouro só se o mestre mostrou (verEnc/verTes); o tipo da sala só aparece na Entrada; textos de Mistério e Pista ficam só com o mestre;
+   sem monstros errantes nem ficha do chefe. */
+function playerCopy(d){
+  const c = paraSalvar(d), fog = c.nevoa===true, luzObj = !!(c.luz && c.luz.on);
+  (c.andares||[c]).forEach(a=>{
+    a.salas = a.salas.map((s,i)=>{
+      const sec = (a.mapa.secretas||[]).some(x=>x.sala===i);
+      /* sala ainda não revelada: vai vazia. Com a iluminação ligada, os objetos vão junto (o escuro esconde o que o grupo não viu) */
+      if ((fog || sec) && s.revelada!==true) return {tipo:'', nome:'', desc:'', sentido:'', revelada:false, ...(luzObj && !sec && Array.isArray(s.obj) ? {obj:s.obj} : {})};
+      if (s.armadilha && s.armadilha.achada) s.armAchada = {nome:s.armadilha.nome, gatilho:s.armadilha.gatilho, desarmada:!!s.armadilha.desarmada};
+      delete s.notas; delete s.armadilha; delete s.perigo; delete s.misterio; delete s.pista;
+      if (s.tipo==='descida' || s.tipo==='subida') s.escada = s.tipo; /* a escada continua desenhada e com os botões de andar */
+      if (s.tipo!=='entrada') s.tipo=''; /* o tipo da sala só aparece na Entrada */
+      if (!s.verEnc) delete s.encontro; else if (s.encontro){ delete s.encontro.comport; s.encontro.grupos.forEach(g=>delete g.tracos); }
+      if (!s.verTes) delete s.tesouro;
+      return s; });
+    delete a.armCorr; delete a.perCorr; });
+  delete c.armCorr; delete c.perCorr; delete c.errantes; delete c.chefe; delete c.aventura; return c;
+}
+
+function makeLocalStore(){
+  let mem = {masmorras:{}, publicas:{}};
+  try { const raw = localStorage.getItem('gerador-masmorras-demo'); if (raw) mem = JSON.parse(raw); } catch {}
+  const persist = () => { try { localStorage.setItem('gerador-masmorras-demo', JSON.stringify(mem)); } catch {} };
+  const L=[], P=[], M=[], IM=[];
+  return {
+    onLista(cb){ L.push(cb); setTimeout(()=>cb(clone(mem.masmorras))); },
+    onPublicas(cb){ P.push(cb); setTimeout(()=>cb(clone(mem.publicas))); },
+    async save(d){ mem.masmorras[d.id]=clone(d); if (d.publicada) mem.publicas[d.id]=playerCopy(d); else delete mem.publicas[d.id]; persist(); L.forEach(f=>f(clone(mem.masmorras))); P.forEach(f=>f(clone(mem.publicas))); },
+    async remove(id){ delete mem.masmorras[id]; delete mem.publicas[id]; persist(); L.forEach(f=>f(clone(mem.masmorras))); P.forEach(f=>f(clone(mem.publicas))); },
+    onMestres(cb){ setTimeout(()=>cb([])); },
+    async saveMestres(){}, registrar(){ return Promise.resolve(); }, onPessoas(){},
+    onMonstros(cb){ M.push(cb); setTimeout(()=>cb(clone(mem.monstros||{}))); },
+    async saveMonstro(slug, dados){ mem.monstros = mem.monstros||{}; mem.monstros[slug] = clone(dados); persist(); M.forEach(f=>f(clone(mem.monstros))); },
+    async delMonstro(slug){ if (mem.monstros) delete mem.monstros[slug]; persist(); M.forEach(f=>f(clone(mem.monstros||{}))); },
+    onImagens(cb){ IM.push(cb); setTimeout(()=>cb(clone(mem.imagens||{}))); },
+    async saveImagem(slug, d){ mem.imagens = mem.imagens||{}; mem.imagens[slug] = clone(d); persist(); IM.forEach(f=>f(clone(mem.imagens))); },
+    async delImagem(slug){ if (mem.imagens) delete mem.imagens[slug]; persist(); IM.forEach(f=>f(clone(mem.imagens||{}))); }
+  };
+}
+function makeDbStore(db){
+  const chain = {};
+  const q = (k,fn) => (chain[k] = (chain[k]||Promise.resolve()).catch(()=>{}).then(fn));
+  const toMap = s => { const m={}; s.docs.forEach(x=>{ if (x.exists) m[x.id] = {...clone(x.data()), id:x.id}; }); return m; };
+  return {
+    onLista(cb, err){ return db.collection('masmorras').onSnapshot(s=>cb(toMap(s)), err); },
+    onPublicas(cb, err){ return db.collection('publicas').onSnapshot(s=>cb(toMap(s)), err); },
+    save(d){ const {id, ...rest} = clone(d); return q(id, async ()=>{
+      await db.doc('masmorras/'+id).set(rest);
+      if (d.publicada){ const {id:_, ...pub} = playerCopy(d); await db.doc('publicas/'+id).set(pub); }
+      else { await db.doc('publicas/'+id).delete().catch(()=>{}); }
+    }); },
+    remove(id){ return q(id, async ()=>{ await db.doc('publicas/'+id).delete().catch(()=>{}); await db.doc('masmorras/'+id).delete(); }); },
+    onMestres(cb, err){ return db.collection('config').onSnapshot(s=>{ const m = toMap(s).mestres; cb(m && Array.isArray(m.ids) ? m.ids.filter(x=>typeof x==='string') : []); }, err); },
+    saveMestres(ids){ return q('config/mestres', ()=>db.doc('config/mestres').set({ids:[...ids]})); },
+    /* cada pessoa que abre o app deixa um registro (só o id), para o dono poder escolhê-la como mestre */
+    registrar(id){ return db.doc('pessoas/'+id).set({visto:Date.now()}); },
+    onPessoas(cb, err){ return db.collection('pessoas').onSnapshot(s=>cb(Object.keys(toMap(s))), err); },
+    onMonstros(cb, err){ return db.collection('monstros').onSnapshot(s=>cb(toMap(s)), err); },
+    saveMonstro(slug, dados){ return q('mon:'+slug, ()=>db.doc('monstros/'+slug).set(dados)); },
+    delMonstro(slug){ return q('mon:'+slug, ()=>db.doc('monstros/'+slug).delete()); },
+    onImagens(cb, err){ return db.collection('imagens').onSnapshot(s=>cb(toMap(s)), err); },
+    saveImagem(slug, d){ return q('img:'+slug, ()=>db.doc('imagens/'+slug).set(d)); },
+    delImagem(slug){ return q('img:'+slug, ()=>db.doc('imagens/'+slug).delete()); }
+  };
+}
+
+/* ================= desenho do mapa ================= */
+/* texturas do mapa por ambiente: só visual (não muda a geração nem as masmorras salvas).
+   tons = variação do piso por quadrado; det/risco/agua/osso/brilho = detalhes desenhados quando o quadrado tem 5 px ou mais */
+const TEX = {
+  cripta:   {tipo:'lajes',    rocha:'#15161b', hach:'#2e3039', parede:'#1e1f26', grade:'rgba(30,32,42,.20)', tons:['#bdbbb2','#b2b0a7','#c7c5bc','#aba9a0'], risco:'rgba(50,50,58,.55)'},
+  caverna:  {tipo:'rocha',    rocha:'#1b150f', hach:'#3a2d20', parede:'#2c2015', grade:'rgba(60,42,24,.16)', tons:['#c0a884','#b59d78','#c9b28f','#ab9370'], det:['#8f7859','#d6c3a2','#7d684c'], mancha:'rgba(90,70,45,.22)'},
+  fortaleza:{tipo:'blocos',   rocha:'#17150f', hach:'#35301f', parede:'#26221a', grade:'rgba(50,44,30,.10)', tons:['#c6bb9f','#bcb194','#cfc5aa','#b4a98c'], risco:'rgba(70,60,42,.40)', quebra:'rgba(60,50,35,.28)'},
+  templo:   {tipo:'ladrilhos',rocha:'#170d0d', hach:'#3d1f1f', parede:'#2a1414', grade:'rgba(70,30,28,.25)', tons:['#bc9d92','#a9877c'], det:['#7a3b33','#c9a64f']},
+  esgoto:   {tipo:'umido',    rocha:'#0f1512', hach:'#25352c', parede:'#1a241f', grade:'rgba(30,48,38,.20)', tons:['#a9b096','#a0a78c','#b2b9a0','#98a084'], det:['#6f8550','#5f7a48'], agua:'rgba(54,92,86,.55)'},
+  covil:    {tipo:'terra',    rocha:'#16110b', hach:'#382a1a', parede:'#2a1e12', grade:'rgba(70,48,22,.14)', tons:['#c3a878','#b89c6c','#cbb184','#ae9262'], det:['#e0c97f','#d2b768'], osso:'#efe6d0', mancha:'rgba(80,55,30,.22)'},
+  arcana:   {tipo:'runas',    rocha:'#111122', hach:'#2a2a4a', parede:'#1c1c33', grade:'rgba(40,40,80,.18)', tons:['#b8b8c8','#afafc0','#c1c1d0','#a8a8ba'], risco:'rgba(80,80,130,.35)', brilho:'rgba(70,120,220,.75)'},
+  floresta: {tipo:'grama',    det:['#7d8a4c','#8f9a55','#6c7a40'], flor:['#d9c45a','#c97a8a']},
+  pantano:  {tipo:'lama',     det:['#7c7c55','#6b6e4a'], agua:'rgba(60,88,78,.55)'},
+  montanha: {tipo:'cascalho', det:['#9f9580','#b3a990','#857c68']},
+  ermos:    {tipo:'estrada',  det:['#b9a671','#a8945f'], mancha:'rgba(120,100,60,.18)'},
+  cidade:   {tipo:'blocos',   rocha:'#1a1a1c', hach:'#3a3a40', parede:'#2a2a30', grade:'rgba(40,40,48,.10)', tons:['#b9b6ae','#aeaba3','#c3c0b8','#a5a29a'], risco:'rgba(60,60,66,.45)', quebra:'rgba(90,80,60,.25)'},
+  mansao:   {tipo:'ladrilhos',rocha:'#161210', hach:'#3a2c22', parede:'#2a1f18', grade:'rgba(60,45,35,.18)', tons:['#d9d3c6','#a99f90'], det:['#7a5a3a','#c9a64f']},
+  estalagem:{tipo:'tabuas',   rocha:'#17110b', hach:'#3d2c1a', parede:'#2b1f13', grade:'rgba(70,48,22,.12)', tons:['#b48a5c','#aa8152','#bd9466','#a17a4d'], risco:'rgba(70,45,20,.55)'},
+  docas:    {tipo:'tabuas',   rocha:'#0f1719', hach:'#22363b', parede:'#18262a', grade:'rgba(30,48,52,.14)', tons:['#9d927f','#948a77','#a69b88','#8b816f'], risco:'rgba(45,50,48,.55)'}
+};
+/* faixa em volta das salas e corredores (estilo hachura de mapa desenhado à mão), uma variação por ambiente */
+const BORDA = {
+  cripta:   {tipo:'hachura',   cor:'#5d6172'},
+  caverna:  {tipo:'pedras',    cor:'#5e4a33', cor2:'#3a2e21'},
+  fortaleza:{tipo:'alvenaria', cor:'#5c543e', cor2:'#2f2b21'},
+  templo:   {tipo:'brasas',    cor:'#61302b', cor2:'#b5482f'},
+  esgoto:   {tipo:'limo',      cor:'#3f5648', cor2:'#557540'},
+  covil:    {tipo:'estacas',   cor:'#5c442a', cor2:'#80603a', osso:'#cfc4a8'},
+  arcana:   {tipo:'cristais',  cor:'#40406e', cor2:'#5d7fd0', cor3:'#b4c8ff'},
+  floresta: {tipo:'arvores',   hach:false, cor:'#121c0c', cor2:'#3a5a2a', cor3:'#4d7336'},
+  pantano:  {tipo:'juncos',    hach:false, cor:'#2c3a2a', cor2:'#7c8650', cor3:'rgba(140,170,160,.45)'},
+  montanha: {tipo:'rochedo',   cor:'#615a52', cor2:'#3f3a35'},
+  ermos:    {tipo:'arbustos',  hach:false, cor:'#22200f', cor2:'#5e5e2e', cor3:'#76733a'},
+  cidade:   {tipo:'alvenaria', cor:'#55555c', cor2:'#2d2d33'},
+  mansao:   {tipo:'alvenaria', cor:'#5e4a3a', cor2:'#33271e'},
+  estalagem:{tipo:'alvenaria', cor:'#5c442a', cor2:'#33251a'},
+  docas:    {tipo:'limo',      cor:'#2f4a50', cor2:'#4f7a72'}
+};
+Object.keys(BORDA).forEach(k => { if (TEX[k]) TEX[k].borda = BORDA[k]; });
+function texBorda(x, c, m, at, B){
+  const R = 3, lw = Math.max(1, c*.07);
+  for(let j=0;j<m.h;j++) for(let i=0;i<m.w;i++){
+    if (at(i,j)) continue;
+    let d = 0;
+    for(let r=1; r<=R && !d; r++) for(let dy=-r; dy<=r && !d; dy++) for(let dx=-r; dx<=r; dx++) if (Math.max(Math.abs(dx),Math.abs(dy))===r && at(i+dx,j+dy)){ d = r; break; }
+    if (!d) continue;
+    const k = texHash(i+911, j+353), rr = n => ((k>>>n)&255)/255;
+    if ((d===2 && k%4===0) || (d===3 && k%2)) continue; /* mais rala longe da parede */
+    const px = i*c, py = j*c;
+    if (c < 5){ if (d===1){ x.globalAlpha = .35; x.fillStyle = B.cor; x.fillRect(px, py, c+.5, c+.5); x.globalAlpha = 1; } continue; }
+    const cx = px+c*(.3+rr(3)*.4), cy = py+c*(.3+rr(11)*.4);
+    /* grupo de traços paralelos com ângulo sorteado */
+    if (B.hach!==false && !(B.tipo==='alvenaria' && d===1)){
+      const a = rr(19)*Math.PI, n = 4+(k%3), L = c*(.35+rr(7)*.3), sp = c*.13, ca = Math.cos(a), sa = Math.sin(a);
+      x.strokeStyle = B.cor; x.lineWidth = lw; x.beginPath();
+      for(let t=0; t<n; t++){ const o = (t-(n-1)/2)*sp, ox = -sa*o, oy = ca*o; x.moveTo(cx+ox-ca*L, cy+oy-sa*L); x.lineTo(cx+ox+ca*L, cy+oy+sa*L); }
+      x.stroke();
+    }
+    const pedra = (raio, fundo, linha) => { x.fillStyle = fundo; x.strokeStyle = linha; x.lineWidth = lw; x.beginPath();
+      for(let t=0; t<6; t++){ const a = t*Math.PI/3 + rr(5), q = raio*(.7+((k>>>(t*3))&7)/20); t ? x.lineTo(cx+Math.cos(a)*q, cy+Math.sin(a)*q) : x.moveTo(cx+Math.cos(a)*q, cy+Math.sin(a)*q); }
+      x.closePath(); x.fill(); x.stroke(); };
+    switch (B.tipo){
+      case 'pedras': case 'rochedo':
+        if (k%(B.tipo==='rochedo'?3:4)===0) pedra(c*(.22+rr(23)*.16), B.cor2, B.cor);
+        break;
+      case 'alvenaria':
+        if (d===1){ x.fillStyle = B.cor2; x.strokeStyle = B.cor; x.lineWidth = lw;
+          const sh = (j&1) ? c*.25 : 0;
+          [[px+.06*c, py+.08*c, .88*c, .38*c], [px+.06*c-sh, py+.54*c, .42*c, .38*c], [px+.52*c-sh, py+.54*c, .42*c, .38*c]].forEach(b => { x.fillRect(b[0], b[1], b[2], b[3]); x.strokeRect(b[0], b[1], b[2], b[3]); }); }
+        break;
+      case 'brasas':
+        if (k%11===0){ x.fillStyle = B.cor2; x.beginPath(); x.arc(cx, cy, c*.08, 0, Math.PI*2); x.fill(); }
+        break;
+      case 'limo':
+        if (d===1 && k%3===0){ x.fillStyle = B.cor2; x.beginPath(); x.ellipse(cx, cy, c*(.25+rr(13)*.2), c*.15, rr(9)*3, 0, Math.PI*2); x.fill(); x.fillRect(cx-lw/2, cy, lw, c*(.2+rr(17)*.3)); }
+        break;
+      case 'estacas':
+        if (k%5===0){ x.strokeStyle = B.cor2; x.lineWidth = lw*2; const a = rr(21)*Math.PI; x.beginPath(); x.moveTo(cx-Math.cos(a)*c*.35, cy-Math.sin(a)*c*.35); x.lineTo(cx+Math.cos(a)*c*.35, cy+Math.sin(a)*c*.35); x.stroke(); }
+        if (k%19===0){ x.fillStyle = B.osso; x.beginPath(); x.arc(cx, cy, c*.13, 0, Math.PI*2); x.fill(); x.fillStyle = B.cor; x.fillRect(cx-c*.06, cy-c*.03, c*.04, c*.04); x.fillRect(cx+c*.02, cy-c*.03, c*.04, c*.04); }
+        break;
+      case 'cristais':
+        if (k%6===0){ const s = c*(.18+rr(25)*.14), a = rr(9)*Math.PI; x.fillStyle = B.cor2; x.strokeStyle = B.cor3; x.lineWidth = lw; x.beginPath();
+          x.moveTo(cx+Math.cos(a)*s*1.6, cy+Math.sin(a)*s*1.6); x.lineTo(cx+Math.cos(a+1.57)*s*.5, cy+Math.sin(a+1.57)*s*.5); x.lineTo(cx-Math.cos(a)*s*1.6, cy-Math.sin(a)*s*1.6); x.lineTo(cx-Math.cos(a+1.57)*s*.5, cy-Math.sin(a+1.57)*s*.5); x.closePath(); x.fill(); x.stroke(); }
+        break;
+      case 'arvores':
+        if (k%2===0){ const q = c*(.45+rr(23)*.3); x.fillStyle = (k&4) ? B.cor2 : B.cor3; x.strokeStyle = B.cor; x.lineWidth = lw*1.3; x.beginPath(); x.arc(cx, cy, q, 0, Math.PI*2); x.fill(); x.stroke();
+          x.lineWidth = lw; x.beginPath(); x.arc(cx-q*.15, cy-q*.15, q*.55, Math.PI*.9, Math.PI*1.7); x.stroke(); }
+        break;
+      case 'juncos':
+        if (k%2===0){ x.strokeStyle = B.cor2; x.lineWidth = lw; x.beginPath(); for(let t=-1; t<=1; t++){ x.moveTo(cx+t*c*.12, cy+c*.3); x.lineTo(cx+t*c*.2, cy-c*.3); } x.stroke(); x.fillStyle = B.cor; x.beginPath(); x.arc(cx, cy-c*.32, c*.06, 0, Math.PI*2); x.fill(); }
+        if (k%7===0){ x.strokeStyle = B.cor3; x.lineWidth = lw; x.beginPath(); x.ellipse(cx, cy, c*.35, c*.15, 0, 0, Math.PI*2); x.stroke(); }
+        break;
+      case 'arbustos':
+        if (k%3===0){ x.strokeStyle = B.cor; x.lineWidth = lw; [[-.15,.05],[.15,.05],[0,-.12]].forEach((o,t) => { x.fillStyle = t===2 ? B.cor3 : B.cor2; x.beginPath(); x.arc(cx+o[0]*c, cy+o[1]*c, c*.17, 0, Math.PI*2); x.fill(); x.stroke(); }); }
+        else if (k%3===1){ x.strokeStyle = B.cor3; x.lineWidth = lw; x.beginPath(); x.moveTo(cx, cy+c*.2); x.lineTo(cx-c*.12, cy-c*.15); x.moveTo(cx, cy+c*.2); x.lineTo(cx, cy-c*.2); x.moveTo(cx, cy+c*.2); x.lineTo(cx+c*.12, cy-c*.15); x.stroke(); }
+        break;
+    }
+  }
+}
+const texHash = (i,j) => { let k = (i*374761393 + j*668265263)|0; k = Math.imul(k ^ (k>>>13), 1274126177); return (k ^ (k>>>16))>>>0; };
+function texCelula(x, c, i, j, T, v){
+  const k = texHash(i,j), px = i*c, py = j*c, lw = Math.max(1, c*.07), r = n => ((k>>>n)&255)/255;
+  if (T.tons){ x.fillStyle = T.tipo==='ladrilhos' ? T.tons[(i+j)&1] : T.tons[k%T.tons.length]; x.fillRect(px, py, c+.5, c+.5); }
+  if (c < 5) return;
+  const ponto = (cor, rr) => { x.fillStyle = cor; x.beginPath(); x.arc(px+c*(.15+r(4)*.7), py+c*(.15+r(12)*.7), rr, 0, Math.PI*2); x.fill(); };
+  switch (T.tipo){
+    case 'lajes':
+      if (k%7===0){ x.strokeStyle = T.risco; x.lineWidth = lw; x.beginPath(); x.moveTo(px+c*(.1+r(3)*.5), py+c*.1); x.lineTo(px+c*(.35+r(9)*.3), py+c*.5); x.lineTo(px+c*(.3+r(17)*.6), py+c*.92); x.stroke(); }
+      break;
+    case 'blocos':
+      x.strokeStyle = T.risco; x.lineWidth = lw; x.beginPath();
+      x.moveTo(px, py+c/2); x.lineTo(px+c, py+c/2);
+      if (j&1){ x.moveTo(px+c/2, py+c/2); x.lineTo(px+c/2, py+c); } else { x.moveTo(px+c/2, py); x.lineTo(px+c/2, py+c/2); }
+      x.stroke();
+      if (k%13===0){ x.fillStyle = T.quebra; x.fillRect(px+(k&2?c/2:0), py+(k&4?c/2:0), c/2, c/2); }
+      break;
+    case 'tabuas':
+      x.strokeStyle = T.risco; x.lineWidth = lw; x.beginPath();
+      x.moveTo(px, py+c/2); x.lineTo(px+c, py+c/2); x.moveTo(px, py+c); x.lineTo(px+c, py+c);
+      if (k%3===0){ const jx = px+c*(.2+r(5)*.6), jy = k%2 ? py : py+c/2; x.moveTo(jx, jy); x.lineTo(jx, jy+c/2); }
+      x.stroke();
+      if (k%17===0) ponto(T.risco, c*.05);
+      break;
+    case 'ladrilhos':
+      if (k%6===0){ x.fillStyle = T.det[k%11===0?1:0]; const cx = px+c/2, cy = py+c/2, s = c*.16; x.beginPath(); x.moveTo(cx, cy-s); x.lineTo(cx+s, cy); x.lineTo(cx, cy+s); x.lineTo(cx-s, cy); x.closePath(); x.fill(); }
+      break;
+    case 'rocha': case 'cascalho':
+      if (T.mancha && k%9===0){ x.fillStyle = T.mancha; x.beginPath(); x.ellipse(px+c/2, py+c/2, c*.55, c*.35, r(6)*3, 0, Math.PI*2); x.fill(); }
+      if (k%(T.tipo==='rocha'?3:2)===0) ponto(T.det[k%T.det.length], c*(.06+r(20)*.08));
+      if (T.tipo==='cascalho' && k%5===0) ponto(T.det[(k>>3)%T.det.length], c*(.05+r(24)*.06));
+      break;
+    case 'umido': case 'lama':
+      if (k%(T.tipo==='umido'?11:6)===0){ x.fillStyle = T.agua; x.beginPath(); x.ellipse(px+c*(.3+r(5)*.4), py+c*(.3+r(13)*.4), c*(.35+r(21)*.3), c*(.22+r(7)*.15), r(15)*3, 0, Math.PI*2); x.fill(); }
+      if (k%4===0) ponto(T.det[k%T.det.length], c*.07);
+      break;
+    case 'terra':
+      if (T.mancha && k%10===0){ x.fillStyle = T.mancha; x.beginPath(); x.ellipse(px+c/2, py+c/2, c*.5, c*.3, r(6)*3, 0, Math.PI*2); x.fill(); }
+      if (k%3===0){ x.strokeStyle = T.det[k%T.det.length]; x.lineWidth = lw; x.beginPath(); const a = r(9)*Math.PI, cx = px+c*(.25+r(3)*.5), cy = py+c*(.25+r(17)*.5), l = c*.3; x.moveTo(cx-Math.cos(a)*l, cy-Math.sin(a)*l); x.lineTo(cx+Math.cos(a)*l, cy+Math.sin(a)*l); x.moveTo(cx-Math.cos(a+.5)*l*.7, cy-Math.sin(a+.5)*l*.7); x.lineTo(cx+Math.cos(a+.5)*l*.7, cy+Math.sin(a+.5)*l*.7); x.stroke(); }
+      if (k%23===0){ x.strokeStyle = x.fillStyle = T.osso; x.lineWidth = lw*1.6; const a = r(5)*Math.PI, cx = px+c/2, cy = py+c/2, l = c*.28; x.beginPath(); x.moveTo(cx-Math.cos(a)*l, cy-Math.sin(a)*l); x.lineTo(cx+Math.cos(a)*l, cy+Math.sin(a)*l); x.stroke(); [-1,1].forEach(s => { x.beginPath(); x.arc(cx+s*Math.cos(a)*l, cy+s*Math.sin(a)*l, lw*1.4, 0, Math.PI*2); x.fill(); }); }
+      break;
+    case 'runas':
+      if (k%8===0){ x.strokeStyle = T.risco; x.lineWidth = lw; x.beginPath(); x.moveTo(px, py+c*r(3)); x.quadraticCurveTo(px+c*r(11), py+c*r(19), px+c, py+c*r(27)); x.stroke(); }
+      if (k%29===0){ x.strokeStyle = T.brilho; x.lineWidth = lw; const cx = px+c/2, cy = py+c/2, s = c*.28; x.beginPath(); x.arc(cx, cy, s, 0, Math.PI*2); x.moveTo(cx, cy-s); x.lineTo(cx, cy+s); x.moveTo(cx-s*.6, cy-s*.3); x.lineTo(cx+s*.6, cy+s*.3); x.stroke(); }
+      break;
+    case 'grama':
+      if (v===1 && k%2===0){ x.strokeStyle = T.det[k%T.det.length]; x.lineWidth = lw; const bx = px+c*(.2+r(4)*.6), by = py+c*(.55+r(12)*.3), hh = c*.3; x.beginPath(); x.moveTo(bx, by); x.lineTo(bx-c*.1, by-hh); x.moveTo(bx, by); x.lineTo(bx, by-hh*1.1); x.moveTo(bx, by); x.lineTo(bx+c*.1, by-hh); x.stroke(); }
+      if (v===1 && k%37===0) ponto(T.flor[k%2], c*.09);
+      if (v===2 && k%5===0) ponto('rgba(90,70,40,.35)', c*.06);
+      break;
+    case 'estrada':
+      if (T.mancha && k%8===0){ x.fillStyle = T.mancha; x.beginPath(); x.ellipse(px+c/2, py+c/2, c*.5, c*.3, r(6)*3, 0, Math.PI*2); x.fill(); }
+      if (k%3===0) ponto(T.det[k%T.det.length], c*.06);
+      if (v===2 && k%4===0){ x.strokeStyle = 'rgba(90,70,40,.30)'; x.lineWidth = lw; x.beginPath(); x.moveTo(px+c*.1, py+c*.3); x.lineTo(px+c*.9, py+c*.3); x.moveTo(px+c*.1, py+c*.7); x.lineTo(px+c*.9, py+c*.7); x.stroke(); }
+      break;
+  }
+}
+/* planta de prédio: chão em tudo o que é do prédio; paredes internas viram uma linha no meio do quadrado de parede
+   (os cômodos parecem encostados), e a parede de fora fica cheia. Com névoa, só aparece a parede junto de um quadrado visível. */
+function desenhaPlanta(x, c, m, at, TX, cor, col){
+  const W=m.w, H=m.h, P=m.planta, G=m.grid;
+  const dentro = (i,j) => i>=0 && j>=0 && i<W && j<H && P[j*W+i]==='1';
+  const V8 = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+  const portasM = new Set(m.doors.map(d=>d.y*W+d.x));
+  /* parede: quadrado de parede do prédio junto de algo visível; porta escondida do jogador (secreta) conta como parede */
+  const parede = (i,j) => dentro(i,j) && (G[j*W+i]==='0' || (portasM.has(j*W+i) && !(at(i,j)>0))) && V8.some(([dx,dy])=>at(i+dx,j+dy)>0);
+  const externa = (i,j) => parede(i,j) && V8.some(([dx,dy])=>!dentro(i+dx,j+dy));
+  const porta = (i,j) => i>=0 && j>=0 && i<W && j<H && portasM.has(j*W+i) && at(i,j)>0;
+  /* fim de parede: o quadrado ao lado é passagem aberta e do outro lado a parede continua (corredor que encontra corredor) */
+  const fimParede = (i,j,dx,dy) => at(i+dx,j+dy)>0 && !porta(i+dx,j+dy) && dentro(i-dx,j-dy) && G[(j-dy)*W+(i-dx)]==='0' && at(i+dy,j+dx)>0 && at(i-dy,j-dx)>0;
+  /* faixa do ambiente em volta do prédio (por fora da parede externa) */
+  if (TX && TX.borda) texBorda(x, c, m, (i,j) => dentro(i,j) && (at(i,j)>0 || parede(i,j)) ? 1 : 0, TX.borda);
+  /* jogador: dentro do prédio, o que ainda está escondido fica liso (sem a faixa de fora) */
+  x.fillStyle = cor('--rock');
+  for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (dentro(i,j) && !(at(i,j)>0) && !parede(i,j)) x.fillRect(i*c, j*c, c+.5, c+.5);
+  /* água (docas): por cima da faixa, com marolas */
+  const agua = (i,j) => i>=0 && j>=0 && i<W && j<H && P[j*W+i]==='2';
+  if (P.includes('2')){
+    x.fillStyle = '#1b3640'; for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (agua(i,j)) x.fillRect(i*c, j*c, c+.5, c+.5);
+    x.strokeStyle = 'rgba(150,200,210,.28)'; x.lineWidth = Math.max(1, c*.08); x.beginPath();
+    for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (agua(i,j) && (i*7+j*13)%5===0){ const px=i*c, py=j*c; x.moveTo(px+c*.1, py+c*.6); x.quadraticCurveTo(px+c*.5, py+c*.25, px+c*.9, py+c*.6); }
+    x.stroke();
+  }
+  x.fillStyle = col('--floor');
+  const chao = (i,j) => at(i,j)>0 || (parede(i,j) && !externa(i,j));
+  for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (chao(i,j)){ if (TX) texCelula(x, c, i, j, TX, 1); else x.fillRect(i*c, j*c, c+.5, c+.5); }
+  x.strokeStyle = cor('--floorgrid'); x.lineWidth = 1; x.beginPath();
+  if (c >= 5) for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (chao(i,j)) x.rect(i*c+.5, j*c+.5, c-1, c-1);
+  x.stroke();
+  /* paredes internas: linha de centro a centro entre quadrados de parede; perto de porta, até a borda da porta */
+  x.strokeStyle = cor('--wall'); x.lineWidth = Math.max(2, c*.3); x.lineCap='square'; x.beginPath();
+  for (let j=0;j<H;j++) for (let i=0;i<W;i++){
+    if (!parede(i,j) || externa(i,j)) continue; const cx=(i+.5)*c, cy=(j+.5)*c;
+    for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      if (parede(i+dx,j+dy) && (dx>0 || dy>0 || externa(i+dx,j+dy))){ x.moveTo(cx,cy); x.lineTo(cx+dx*c, cy+dy*c); }
+      else if (porta(i+dx,j+dy)){ x.moveTo(cx,cy); x.lineTo(cx+dx*c*.57, cy+dy*c*.57); }
+      else if (fimParede(i,j,dx,dy)){ x.moveTo(cx,cy); x.lineTo(cx+dx*c*.5, cy+dy*c*.5); }
+    }
+  }
+  x.stroke();
+  /* parede de fora, cheia */
+  x.fillStyle = cor('--wall');
+  for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (externa(i,j)) x.fillRect(i*c, j*c, c+.5, c+.5);
+  /* píeres: borda escura do tablado onde encosta na água, com estacas */
+  if (P.includes('2')){
+    const borda = [];
+    for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (at(i,j)>0) for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) if (agua(i+dx,j+dy)){
+      const ax = dx>0 ? (i+1)*c : i*c, ay = dy>0 ? (j+1)*c : j*c;
+      borda.push(dx ? [ax, j*c, ax, (j+1)*c] : [i*c, ay, (i+1)*c, ay]); }
+    x.strokeStyle = '#3a2816'; x.lineWidth = Math.max(1.5, c*.16); x.lineCap='square'; x.beginPath();
+    borda.forEach(([a,b,cc,dd])=>{ x.moveTo(a,b); x.lineTo(cc,dd); }); x.stroke();
+    x.fillStyle = '#2a1c0f'; const e = Math.max(3, c*.3);
+    borda.forEach(([a,b,cc,dd],k)=>{ if (k%2) return; x.fillRect(a-e/2, b-e/2, e, e); x.fillRect(cc-e/2, dd-e/2, e, e); });
+  }
+  /* paredes desabadas: pedras soltas no vão */
+  (m.escombros||[]).forEach(n=>{ const i=n%W, j=(n-i)/W; if (!(at(i,j)>0)) return;
+    [[.25,.3,.16],[.62,.22,.12],[.45,.62,.18],[.78,.7,.11],[.2,.78,.1]].forEach(([u,v,r],k)=>{
+      x.fillStyle = k%2 ? cor('--wall') : 'rgba(110,104,96,.9)'; x.beginPath(); x.arc((i+u)*c, (j+v)*c, Math.max(1.5, r*c), 0, Math.PI*2); x.fill(); }); });
+  /* paredes em diagonal: apaga o canto e desenha a parede cortando na diagonal */
+  const poli = pts => { x.beginPath(); pts.forEach(([a,b],k)=>k ? x.lineTo(a,b) : x.moveTo(a,b)); x.closePath(); x.fill(); };
+  (m.chanfros||[]).forEach(ch=>{
+    const dx = ch.q[1]==='o' ? 1 : -1, dy = ch.q[0]==='n' ? 1 : -1;
+    if (!(at(ch.x+dx*ch.s, ch.y+dy*ch.s)>0)) return;
+    const X = (ch.x+(dx<0?1:0))*c, Y = (ch.y+(dy<0?1:0))*c, s = ch.s*c, b = c*Math.SQRT2;
+    x.fillStyle = cor('--rock'); poli([[X,Y],[X+dx*s,Y],[X,Y+dy*s]]);
+    x.fillStyle = cor('--wall'); poli([[X+dx*s,Y],[X,Y+dy*s],[X,Y+dy*(s+b)],[X+dx*(s+b),Y]]);
+  });
+}
+/* ===== objetos nas salas: móveis e obstáculos (bloqueiam os tokens) =====
+   s.obj = [{t, x, y, w, h}] em quadrados do mapa do andar da sala. Gerados com rng próprio (semente+'|objetos'): o resto da masmorra não muda.
+   Masmorras antigas ficam sem objetos até o mestre usar "Pôr objetos nas salas". Os cantos (▲ ◆ G, escada) e o número da sala ficam livres,
+   e um caminho entre todas as entradas da sala continua aberto. */
+const OBJ = {
+  sarcofago:{nome:'Sarcófago', m:'pedra'}, urna:{nome:'Urna', m:'pedra'}, altar:{nome:'Altar', m:'pedra'}, estatua:{nome:'Estátua', m:'pedra'},
+  pilar:{nome:'Pilar', m:'pedra'}, banco:{nome:'Banco', m:'madeira'}, mesa:{nome:'Mesa', m:'madeira'}, estante:{nome:'Estante', m:'madeira'},
+  cama:{nome:'Cama', m:'madeira'}, barril:{nome:'Barril', m:'madeira'}, caixote:{nome:'Caixote', m:'madeira'}, bau:{nome:'Baú', m:'madeira'},
+  trono:{nome:'Trono', m:'pedra'}, braseiro:{nome:'Braseiro', m:'ferro'}, balcao:{nome:'Balcão', m:'madeira'}, lareira:{nome:'Lareira', m:'pedra'},
+  rocha:{nome:'Rocha', m:'rocha'}, estalagmite:{nome:'Estalagmite', m:'rocha'}, arvore:{nome:'Árvore', m:'planta'}, tronco:{nome:'Tronco caído', m:'planta'},
+  armas:{nome:'Suporte de armas', m:'ferro'}, carroca:{nome:'Carroça', m:'madeira'}
+};
+/* conjuntos por ambiente: [tipo, onde, w, h, min, max]. onde: parede | centro | livre | pilares | bancos */
+const OBJ_TEMA = {
+  cripta:   [['pilar','pilares',1,1],['sarcofago','livre',2,1,1,3],['urna','parede',1,1,1,3],['estatua','livre',1,1,0,1]],
+  templo:   [['pilar','pilares',1,1],['banco','bancos',3,1],['braseiro','livre',1,1,0,2],['estatua','parede',1,1,0,2]],
+  fortaleza:[['mesa','centro',3,2,0,1],['armas','parede',2,1,0,2],['barril','parede',1,1,1,3],['caixote','livre',1,1,0,2],['pilar','pilares',1,1]],
+  arcana:   [['estante','parede',3,1,1,3],['mesa','centro',2,2,0,1],['estatua','livre',1,1,0,1],['pilar','pilares',1,1]],
+  caverna:  [['rocha','livre',1,1,1,3],['rocha','livre',2,2,0,1],['estalagmite','livre',1,1,1,4]],
+  covil:    [['rocha','livre',1,1,1,3],['rocha','livre',2,2,0,1],['estalagmite','livre',1,1,0,2]],
+  esgoto:   [['caixote','livre',1,1,0,2],['barril','parede',1,1,0,2],['rocha','livre',1,1,0,2],['pilar','pilares',1,1]],
+  floresta: [['arvore','livre',1,1,2,5],['arvore','livre',2,2,0,1],['tronco','livre',3,1,0,1],['rocha','livre',1,1,0,2]],
+  pantano:  [['arvore','livre',1,1,1,3],['tronco','livre',3,1,0,1],['rocha','livre',1,1,0,2]],
+  montanha: [['rocha','livre',1,1,2,4],['rocha','livre',2,2,0,2],['estalagmite','livre',1,1,0,2]],
+  ermos:    [['rocha','livre',1,1,1,3],['arvore','livre',1,1,0,2],['tronco','livre',3,1,0,1],['carroca','livre',3,2,0,1]],
+  cidade:   [['caixote','livre',1,1,1,3],['barril','parede',1,1,1,3],['mesa','centro',2,1,0,1],['carroca','livre',3,2,0,1]],
+  docas:    [['caixote','livre',1,1,2,4],['barril','parede',1,1,1,4],['pilar','pilares',1,1]],
+  mansao:   [['mesa','centro',3,2,0,1],['estante','parede',3,1,0,2],['estatua','parede',1,1,0,1],['lareira','parede',2,1,0,1],['banco','parede',2,1,0,1]],
+  estalagem:[['mesa','livre',2,1,1,3],['banco','livre',2,1,0,2],['balcao','parede',4,1,0,1],['barril','parede',1,1,1,3],['lareira','parede',2,1,0,1]]
+};
+/* extras pelo tipo da sala */
+const OBJ_SALA = {
+  chefe:[['trono','centro',1,1,1,1],['braseiro','livre',1,1,1,2]], tesouro:[['bau','livre',1,1,1,3]], descanso:[['cama','parede',1,2,1,3]],
+  misterio:[['altar','centro',2,1,0,1],['estatua','livre',1,1,0,1]], entrada:[]
+};
+function objSala(d, i, rng, s){
+  const m = d.mapa, r = m.rooms[i], tema = d.params.tema; s = s || d.salas[i];
+  if (!r || !s || s.tipo==='secreta') return [];
+  const W = m.w, cel = (x, y) => y*W+x, dentro = (x, y) => x>=r.x && y>=r.y && x<r.x+r.w && y<r.y+r.h && m.grid[cel(x,y)]!=='0';
+  const salaCel = []; for (let y=r.y; y<r.y+r.h; y++) for (let x=r.x; x<r.x+r.w; x++) if (dentro(x,y)) salaCel.push(cel(x,y));
+  if (salaCel.length < 12) return [];
+  const peq = r.w < 8 || r.h < 8; /* salas das plantas compactas: reservas menores */
+  /* entradas: quadrados da sala encostados em chão de fora (porta, corredor, trilha) */
+  const fora = (x, y) => x>=0 && y>=0 && x<W && y<m.h && m.grid[cel(x,y)]!=='0' && !(x>=r.x && y>=r.y && x<r.x+r.w && y<r.y+r.h);
+  const entradas = salaCel.filter(n=>{ const x=n%W, y=(n-x)/W; return fora(x-1,y)||fora(x+1,y)||fora(x,y-1)||fora(x,y+1); });
+  /* reservados: perto das entradas, cantos com marcadores, número no centro, escada */
+  const res = new Set(), reserva = (x0, y0, x1, y1) => { for (let y=y0; y<=y1; y++) for (let x=x0; x<=x1; x++) res.add(cel(x,y)); };
+  entradas.forEach(n=>{ const x=n%W, y=(n-x)/W; reserva(x-1, y-1, x+1, y+1); });
+  const q = peq ? 0 : 1;
+  reserva(r.x, r.y, r.x+q, r.y+q); reserva(r.x+r.w-1-q, r.y, r.x+r.w-1, r.y+q); reserva(r.x, r.y+r.h-1-q, r.x+q, r.y+r.h-1);
+  const cx = Math.floor(r.x+r.w/2), cy = Math.floor(r.y+r.h/2); if (peq) reserva(cx-1, cy, cx, cy); else reserva(cx-2, cy-1, cx+1, cy);
+  if (i===0 || ehEscada(s,'descida') || ehEscada(s,'subida')) reserva(r.x, r.y, r.x+2, r.y+2);
+  const bloq = new Set(), out = [];
+  const livre = (x, y, w, h) => { for (let yy=y; yy<y+h; yy++) for (let xx=x; xx<x+w; xx++){ if (!dentro(xx,yy) || res.has(cel(xx,yy)) || bloq.has(cel(xx,yy))) return false; } return true; };
+  const folga = (x, y, w, h) => { for (let yy=y-1; yy<=y+h; yy++) for (let xx=x-1; xx<=x+w; xx++) if (bloq.has(cel(xx,yy))) return false; return true; };
+  /* todas as entradas continuam ligadas e quase toda a sala alcançável */
+  const conectada = () => {
+    const livres = salaCel.filter(n=>!bloq.has(n)), ini = entradas.find(n=>!bloq.has(n)); if (ini==null) return true;
+    const vis = new Set([ini]), fila = [ini];
+    while (fila.length){ const n = fila.pop(), x = n%W, y = (n-x)/W;
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{ const a = x+dx, b = y+dy; if (!dentro(a,b)) return; const k = cel(a,b); if (bloq.has(k) || vis.has(k)) return; vis.add(k); fila.push(k); }); }
+    return entradas.every(n=>vis.has(n)) && vis.size >= livres.length*.97;
+  };
+  const max = Math.floor(salaCel.length*(peq ? .22 : .16));
+  const por = (t, x, y, w, h) => {
+    if (!livre(x, y, w, h)) return false;
+    const novos = []; for (let yy=y; yy<y+h; yy++) for (let xx=x; xx<x+w; xx++){ novos.push(cel(xx,yy)); }
+    if (bloq.size + novos.length > max) return false;
+    novos.forEach(n=>bloq.add(n));
+    if (!conectada()){ novos.forEach(n=>bloq.delete(n)); return false; }
+    out.push({t, x, y, w, h}); return true;
+  };
+  const tenta = (t, onde, w, h) => {
+    for (let k=0; k<40; k++){
+      let x, y, ww = w, hh = h;
+      if (onde==='parede'){ const lado = rng.int(0,3); if (lado>1){ ww = h; hh = w; }
+        if (lado===0){ x = rng.int(r.x, r.x+r.w-ww); y = r.y; } else if (lado===1){ x = rng.int(r.x, r.x+r.w-ww); y = r.y+r.h-hh; }
+        else if (lado===2){ x = r.x; y = rng.int(r.y, r.y+r.h-hh); } else { x = r.x+r.w-ww; y = rng.int(r.y, r.y+r.h-hh); } }
+      else if (onde==='centro'){ x = cx - Math.floor(w/2) + rng.int(-1,1); y = cy + 1 + rng.int(0,1); }
+      else { if (rng.chance(.5)){ ww = h; hh = w; } x = rng.int(r.x+1, r.x+r.w-1-ww); y = rng.int(r.y+1, r.y+r.h-1-hh); }
+      if (onde!=='parede' && !folga(x, y, ww, hh)) continue;
+      if (por(t, x, y, ww, hh)) return true;
+    }
+    return false;
+  };
+  /* primeiro o que a descrição da sala cita (estátua, altar, mesa...): o mapa combina com o texto */
+  const txt = (s.desc||'')+' '+(s.nome||'');
+  OBJ_TEXTO.forEach(([re, t, onde, w, h])=>{ if (re.test(txt)) tenta(t, onde, w, h) || tenta(t, 'livre', w, h) || tenta(t, 'parede', w, h); });
+  const conj = [...(OBJ_SALA[s.tipo]||[]), ...(OBJ_TEMA[tema] || OBJ_TEMA.cripta)];
+  conj.forEach(([t, onde, w, h, mi, ma])=>{
+    if (onde==='pilares'){ /* duas fileiras de pilares em salas grandes */
+      if (r.w < 8 || r.h < 7 || !rng.chance(.7)) return;
+      for (let y=r.y+2; y<=r.y+r.h-3; y+=3){ por(t, r.x+2, y, 1, 1); por(t, r.x+r.w-3, y, 1, 1); }
+      return; }
+    if (onde==='bancos'){ /* fileiras de bancos com corredor no meio, na metade de baixo */
+      if (r.w < 7 || r.h < 5) return;
+      const bw = Math.max(2, Math.min(w, Math.floor((r.w-3)/2)));
+      for (let y=cy+(peq?1:2); y<=r.y+r.h-2; y+=2){ por(t, cx-1-bw, y, bw, 1); por(t, cx+1, y, bw, 1); }
+      return; }
+    const n = rng.int(mi||0, ma||0);
+    for (let k=0; k<n; k++) tenta(t, onde, w, h);
+  });
+  return out;
+}
+/* gera os objetos de todas as salas de todos os andares (rng próprio) */
+function genObjetos(d, rng){
+  const ant = d.andar||0;
+  (d.andares||[d]).forEach((A, k)=>{ if (d.andares) irAndar(d, k); d.salas.forEach((s, i)=>{ s.obj = objSala(d, i, rng); }); });
+  if (d.andares) irAndar(d, ant);
+}
+const temObjetos = d => (d.andares||[d]).some(A=>(A.salas||[]).some(s=>s && s.obj && s.obj.length));
+/* quadrados bloqueados por objetos no andar aberto (os tokens não param neles) */
+function obstaculos(d){
+  const set = new Set(); if (!d || !d.mapa || !d.salas) return set; const W = d.mapa.w;
+  d.salas.forEach(s=>(s && Array.isArray(s.obj) ? s.obj : []).forEach(o=>{ for (let y=o.y; y<o.y+o.h; y++) for (let x=o.x; x<o.x+o.w; x++) set.add(y*W+x); }));
+  return set;
+}
+const objNomes = l => { const n = {}; (l||[]).forEach(o=>{ const k = (OBJ[o.t]||{nome:o.t}).nome; n[k] = (n[k]||0)+1; }); return Object.entries(n).map(([k,v])=>v>1 ? v+'× '+k : k).join(', '); };
+/* desenho: formas simples no tom do material */
+function desenhaObj(x, c, o){
+  const X0 = o.x*c, Y0 = o.y*c, W_ = o.w*c, H_ = o.h*c, p = c*.12, mx = X0+W_/2, my = Y0+H_/2, k = Math.min(W_, H_);
+  const M_ = {pedra:['#a9a49b','#4a453e'], madeira:['#8a5a32','#3b2614'], ferro:['#5d5f63','#222'], rocha:['#9a9284','#2e2924'], planta:['#5c9a48','#16260f']}[(OBJ[o.t]||{}).m||'pedra'];
+  x.save(); x.lineWidth = Math.max(1, c*.08); x.strokeStyle = M_[1]; x.fillStyle = M_[0];
+  x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = c*.25; x.shadowOffsetY = c*.06;
+  const rr = (a, b, w, h, rad) => { x.beginPath(); x.roundRect ? x.roundRect(a, b, w, h, rad) : x.rect(a, b, w, h); };
+  const circ = (a, b, rad) => { x.beginPath(); x.arc(a, b, rad, 0, Math.PI*2); };
+  switch (o.t){
+    case 'pilar': case 'estalagmite': circ(mx, my, k*.42); x.fill(); x.shadowColor='transparent'; x.stroke();
+      if (o.t==='pilar'){ circ(mx, my, k*.26); x.stroke(); } else { x.fillStyle = '#9c9484'; circ(mx-k*.08, my-k*.08, k*.16); x.fill(); } break;
+    case 'barril': case 'urna': case 'braseiro': circ(mx, my, k*.38); x.fill(); x.shadowColor='transparent'; x.stroke(); circ(mx, my, k*.22); x.stroke();
+      if (o.t==='braseiro'){ x.fillStyle = '#e0702a'; circ(mx, my, k*.18); x.fill(); } break;
+    case 'arvore': circ(mx, my, k*.5); x.fill(); x.shadowColor='transparent'; x.lineWidth = Math.max(1.5, c*.12); x.stroke(); x.fillStyle = '#86c06a'; circ(mx-k*.14, my-k*.14, k*.2); x.fill(); x.fillStyle = '#5a3a1e'; circ(mx, my, k*.08); x.fill(); break;
+    case 'rocha': x.beginPath(); for (let a=0;a<7;a++){ const ang = a/7*Math.PI*2, rad = k*(.42+.07*Math.sin(a*2.3+o.x)); const px = mx+Math.cos(ang)*rad, py = my+Math.sin(ang)*rad; a ? x.lineTo(px,py) : x.moveTo(px,py); }
+      x.closePath(); x.fill(); x.shadowColor='transparent'; x.stroke(); break;
+    default:
+      rr(X0+p, Y0+p, W_-2*p, H_-2*p, c*.15); x.fill(); x.shadowColor='transparent'; x.stroke();
+      x.beginPath();
+      if (o.t==='sarcofago'){ x.moveTo(mx, Y0+p*2.5); x.lineTo(mx, Y0+H_-p*2.5); if (W_>H_){ x.moveTo(X0+p*2.5, my); x.lineTo(X0+W_-p*2.5, my); } else { x.moveTo(X0+p*2.5, Y0+H_*.35); x.lineTo(X0+W_-p*2.5, Y0+H_*.35); } }
+      else if (o.t==='mesa' || o.t==='banco' || o.t==='balcao' || o.t==='tronco' || o.t==='carroca'){ const n = Math.max(1, Math.round((W_>H_?W_:H_)/c)); for (let q=1;q<n*2;q++){ if (W_>H_){ const xx = X0+W_*q/(n*2); x.moveTo(xx, Y0+p); x.lineTo(xx, Y0+H_-p); } else { const yy = Y0+H_*q/(n*2); x.moveTo(X0+p, yy); x.lineTo(X0+W_-p, yy); } } }
+      else if (o.t==='estante' || o.t==='armas'){ const n = 3; for (let q=1;q<n;q++){ if (W_>H_){ x.moveTo(X0+p, Y0+H_*q/n); x.lineTo(X0+W_-p, Y0+H_*q/n); } else { x.moveTo(X0+W_*q/n, Y0+p); x.lineTo(X0+W_*q/n, Y0+H_-p); } } }
+      else if (o.t==='cama'){ x.fillStyle = '#d8d2c4'; if (H_>W_) x.fillRect(X0+p*2, Y0+p*2, W_-p*4, H_*.22); else x.fillRect(X0+p*2, Y0+p*2, W_*.22, H_-p*4); }
+      else if (o.t==='bau' || o.t==='caixote'){ x.moveTo(X0+p, my); x.lineTo(X0+W_-p, my); if (o.t==='caixote'){ x.moveTo(X0+p, Y0+p); x.lineTo(X0+W_-p, Y0+H_-p); } else { x.fillStyle = '#c9a64f'; x.fillRect(mx-k*.08, my-k*.12, k*.16, k*.24); } }
+      else if (o.t==='altar' || o.t==='trono' || o.t==='estatua' || o.t==='lareira'){ x.fillStyle = o.t==='lareira' ? '#e0702a' : '#c9a64f'; const q = k*.28; x.fillRect(mx-q/2, my-q/2, q, q); }
+      x.stroke();
+  }
+  x.restore();
+}
+/* ----- objetos: edição pelo mestre e ambientação ----- */
+/* gramática para a frase de ambientação: gênero, singular, plural */
+const OBJ_G = {
+  sarcofago:['m','sarcófago de pedra','sarcófagos de pedra'], urna:['f','urna funerária','urnas funerárias'], altar:['m','altar','altares'],
+  estatua:['f','estátua','estátuas'], pilar:['m','pilar de pedra','pilares de pedra'], banco:['m','banco de madeira','bancos de madeira'],
+  mesa:['f','mesa','mesas'], estante:['f','estante','estantes'], cama:['f','cama','camas'], barril:['m','barril','barris'], caixote:['m','caixote','caixotes'],
+  bau:['m','baú','baús'], trono:['m','trono','tronos'], braseiro:['m','braseiro aceso','braseiros acesos'], balcao:['m','balcão','balcões'],
+  lareira:['f','lareira','lareiras'], rocha:['f','rocha','rochas'], estalagmite:['f','estalagmite','estalagmites'], arvore:['f','árvore','árvores'],
+  tronco:['m','tronco caído','troncos caídos'], armas:['m','suporte de armas','suportes de armas'], carroca:['f','carroça','carroças']
+};
+const NUM_PT = ['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez'];
+function objAmbiente(s, i){
+  const l = s && Array.isArray(s.obj) ? s.obj : []; if (!l.length) return '';
+  const n = {}; l.forEach(o=>{ n[o.t] = (n[o.t]||0)+1; });
+  const itens = Object.entries(n).sort((a,b)=>b[1]-a[1]).map(([t, q])=>{ const g = OBJ_G[t] || ['m', (OBJ[t]||{nome:t}).nome.toLowerCase(), (OBJ[t]||{nome:t}).nome.toLowerCase()];
+    const num = q===1 ? (g[0]==='f' ? 'uma' : 'um') : q===2 ? (g[0]==='f' ? 'duas' : 'dois') : q<=10 ? NUM_PT[q] : (g[0]==='f' ? 'várias' : 'vários');
+    return num + ' ' + (q===1 ? g[1] : g[2]); });
+  const lista = itens.length===1 ? itens[0] : itens.slice(0,-1).join(', ') + ' e ' + itens[itens.length-1];
+  const L = lista.charAt(0).toUpperCase() + lista.slice(1), varios = l.length>1, k = (i||0) % 3;
+  if (!varios) return [L+' ocupa o lugar.', 'Aqui há '+lista+'.', 'Chama a atenção '+lista+'.'][k];
+  return [L+' ocupam o lugar.', 'Pelo espaço, '+lista+'.', 'Aqui há '+lista+'.'][k];
+}
+/* o que a descrição da sala cita vira objeto no mapa (um de cada) */
+const OBJ_TEXTO = [
+  [/estátua/i,'estatua','livre',1,1], [/sarcófago/i,'sarcofago','livre',2,1], [/\baltar/i,'altar','centro',2,1], [/\bmesas?\b/i,'mesa','centro',2,1],
+  [/estante|prateleira|livros/i,'estante','parede',3,1], [/\btrono/i,'trono','centro',1,1], [/barril|barris|tonéis|tonel/i,'barril','parede',1,1],
+  [/caixote|caixas/i,'caixote','livre',1,1], [/\bcamas?\b|catre|beliche/i,'cama','parede',1,2], [/pilar|coluna/i,'pilar','livre',1,1],
+  [/\burna/i,'urna','parede',1,1], [/\bbaú/i,'bau','livre',1,1], [/braseiro/i,'braseiro','livre',1,1], [/lareira/i,'lareira','parede',2,1],
+  [/\bbancos?\b/i,'banco','livre',2,1], [/árvore|carvalho|salgueiro/i,'arvore','livre',1,1], [/pedregulho|rochedo|\brochas?\b/i,'rocha','livre',1,1],
+  [/tronco caído|troncos caídos/i,'tronco','livre',3,1], [/estalagmite/i,'estalagmite','livre',1,1], [/carroça/i,'carroca','livre',3,2], [/balcão/i,'balcao','parede',4,1]
+];
+/* tamanho padrão de um tipo (para acrescentar à mão) */
+function objTam(t){
+  for (const l of [...Object.values(OBJ_TEMA), ...Object.values(OBJ_SALA), OBJ_TEXTO.map(x=>x.slice(1))]) for (const e of l) if (e[0]===t && e[1]!=='pilares') return [e[2]||1, e[3]||1];
+  return [1, 1];
+}
+/* cabe o objeto k da sala i em (nx, ny)? dentro da sala, no chão, sem encostar em outro objeto */
+function objCabe(d, i, k, nx, ny, w, h){
+  const r = d.mapa.rooms[i], s = d.salas[i], o = k!=null ? s.obj[k] : null; if (!r) return false;
+  w = w || o.w; h = h || o.h;
+  const ob = obstaculos(d), W = d.mapa.w;
+  if (o) for (let y=o.y; y<o.y+o.h; y++) for (let x=o.x; x<o.x+o.w; x++) ob.delete(y*W+x);
+  for (let y=ny; y<ny+h; y++) for (let x=nx; x<nx+w; x++){
+    if (x<r.x || y<r.y || x>=r.x+r.w || y>=r.y+r.h || d.mapa.grid[y*W+x]==='0' || ob.has(y*W+x)) return false; }
+  return true;
+}
+function objMover(d, i, k, nx, ny){ const s = d.salas[i]; if (!s || !s.obj || !s.obj[k] || !objCabe(d, i, k, nx, ny)) return false; s.obj[k].x = nx; s.obj[k].y = ny; mudouVisao(); return true; }
+function objPor(d, i, t){
+  const r = d.mapa.rooms[i], s = d.salas[i]; if (!r || !s || !OBJ[t]) return false;
+  const [w, h] = objTam(t), cx = r.x + r.w/2, cy = r.y + r.h/2, opc = [];
+  for (let y=r.y; y<r.y+r.h; y++) for (let x=r.x; x<r.x+r.w; x++) opc.push({x, y, k:Math.hypot(x+w/2-cx, y+h/2-cy+1.5)});
+  opc.sort((a,b)=>a.k-b.k);
+  for (const p of opc) for (const [ww, hh] of [[w,h],[h,w]]) if (objCabe(d, i, null, p.x, p.y, ww, hh)){ s.obj = [...(s.obj||[]), {t, x:p.x, y:p.y, w:ww, h:hh}]; mudouVisao(); return true; }
+  return false;
+}
+/* quadro da sala (mestre): lista, apagar um, acrescentar, mover no mapa, trocar/tirar todos */
+function objPainel(d, i){
+  const s = d.salas[i], l = (s && s.obj) || [], movendo = S.objEdit===i;
+  const tema = d.params.tema, primeiro = [...new Set([...(OBJ_SALA[s.tipo]||[]), ...(OBJ_TEMA[tema]||[])].map(e=>e[0]))];
+  const tipos = [...primeiro, ...Object.keys(OBJ).filter(t=>!primeiro.includes(t))];
+  return `<div class="panel"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Objetos</h3>
+      <button class="btn sm${movendo?' pri':''}" data-act="obj-mover" data-i="${i}" aria-pressed="${movendo}">${movendo?'Parar de mover':'Mover no mapa'}</button></div>
+    ${movendo ? '<p class="small" style="margin:6px 0 0;color:var(--gold2)">Arraste os objetos desta sala no mapa (contorno tracejado). Eles ficam dentro da sala e não encostam em outro objeto.</p>' : ''}
+    ${l.length ? `<div class="row" style="gap:6px;margin-top:8px">${l.map((o,k)=>`<span class="cond-chip">${h((OBJ[o.t]||{nome:o.t}).nome)} <button class="cmb-x" data-act="obj-del" data-i="${i}" data-k="${k}" aria-label="Apagar ${h((OBJ[o.t]||{nome:o.t}).nome)}">✕</button></span>`).join('')}</div>` : '<p class="small muted" style="margin:6px 0 0">Nenhum objeto nesta sala.</p>'}
+    <div class="row" style="gap:6px;margin-top:8px"><select class="btn sm" data-act-change="obj-add" data-i="${i}" aria-label="Acrescentar objeto"><option value="">+ Objeto…</option>${tipos.map(t=>`<option value="${t}">${h(OBJ[t].nome)}</option>`).join('')}</select>
+      <button class="btn sm" data-act="obj-trocar" data-i="${i}">Sortear de novo</button>${l.length?`<button class="btn sm" data-act="obj-tirar" data-i="${i}">Tirar todos</button>`:''}</div></div>`;
+}
+function drawMap(d){
+  const cv = document.getElementById('mapa'); if (!cv || !d) return;
+  const wrap = cv.parentElement, m = d.mapa;
+  /* foco: o quadro fica do tamanho normal e o mapa dentro dele 2x ou 3x maior */
+  const base = wrap.clientWidth; wrap.style.height = S.foco && base ? Math.round(Math.min(base*m.h/m.w, innerHeight*.8))+'px' : '';
+  const cssW = S.foco ? base*S.foco : S.zoom ? m.w*(m.w>70?12:18) : base; if (!cssW) return; /* mapas antigos (grade menor) continuam com 18 px por quadrado */
+  const c = cssW/m.w, cssH = c*m.h, dpr = window.devicePixelRatio||1;
+  cv.width = Math.round(cssW*dpr); cv.height = Math.round(cssH*dpr); cv.style.width = cssW+'px'; cv.style.height = cssH+'px';
+  const x = cv.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0);
+  const css = getComputedStyle(document.documentElement), col = n => css.getPropertyValue(n).trim();
+  const G = m.grid, oculto = celulasOcultas(d), at = (i,j) => (i<0||j<0||i>=m.w||j>=m.h||(oculto&&oculto.has(j*m.w+i))) ? 0 : +G[j*m.w+i];
+  const TA = TEMAS[d.params.tema];
+  const TX = TEX[d.params.tema];
+  if (TA && TA.aberto) desenhaAberto(x, c, cssW, cssH, m, at, TA.cores, TX);
+  else {
+  const cor = n => TX ? TX[{'--rock':'rocha','--hatch':'hach','--wall':'parede','--floorgrid':'grade'}[n]] || col(n) : col(n);
+  x.fillStyle = cor('--rock'); x.fillRect(0,0,cssW,cssH);
+  if (m.planta) desenhaPlanta(x, c, m, at, TX, cor, col);
+  else {
+  /* hachura da rocha junto às paredes (com textura: faixa própria do ambiente) */
+  if (TX && TX.borda) texBorda(x, c, m, at, TX.borda);
+  else {
+  x.strokeStyle = cor('--hatch'); x.lineWidth = 1; x.beginPath();
+  for(let j=0;j<m.h;j++) for(let i=0;i<m.w;i++){
+    if (at(i,j)) continue; let near=false; for(let dy=-1;dy<=1&&!near;dy++) for(let dx=-1;dx<=1;dx++) if (at(i+dx,j+dy)){ near=true; break; }
+    if (!near) continue; const px=i*c, py=j*c;
+    x.moveTo(px,py+c); x.lineTo(px+c,py);
+    x.moveTo(px,py+c/2); x.lineTo(px+c/2,py); x.moveTo(px+c/2,py+c); x.lineTo(px+c,py+c/2);
+  }
+  x.stroke();
+  }
+  x.fillStyle = col('--floor');
+  for(let j=0;j<m.h;j++) for(let i=0;i<m.w;i++) if (at(i,j)){ if (TX) texCelula(x, c, i, j, TX, 1); else x.fillRect(i*c, j*c, c+.5, c+.5); }
+  x.strokeStyle = cor('--floorgrid'); x.lineWidth = 1; x.beginPath();
+  if (c >= 5) for(let j=0;j<m.h;j++) for(let i=0;i<m.w;i++) if (at(i,j)) x.rect(i*c+.5, j*c+.5, c-1, c-1); /* quadrados muito pequenos (celular): sem linhas da grade */
+  x.stroke();
+  /* paredes */
+  x.strokeStyle = cor('--wall'); x.lineWidth = Math.max(2, c*.18); x.lineCap='square'; x.beginPath();
+  for(let j=0;j<m.h;j++) for(let i=0;i<m.w;i++){
+    if (!at(i,j)) continue; const px=i*c, py=j*c;
+    if (!at(i,j-1)){ x.moveTo(px,py); x.lineTo(px+c,py); }
+    if (!at(i,j+1)){ x.moveTo(px,py+c); x.lineTo(px+c,py+c); }
+    if (!at(i-1,j)){ x.moveTo(px,py); x.lineTo(px,py+c); }
+    if (!at(i+1,j)){ x.moveTo(px+c,py); x.lineTo(px+c,py+c); }
+  }
+  x.stroke();
+  }
+  /* portas */
+  const showSecret = isMestre();
+  /* iluminação ligada: porta aberta = batentes e a folha encostada na parede (passagem livre) */
+  const abertas = LUZ && LUZ.ativa(d) ? new Set(m.abertas||[]) : null;
+  const portaAberta = dr => { const cx=dr.x*c+c/2, cy=dr.y*c+c/2, horiz = dr.o==='h', L_ = c*.86, k = Math.max(2, c*.16);
+    x.fillStyle = cor('--wall'); x.strokeStyle = '#6b4a2b'; x.lineWidth = Math.max(1.5, c*.14); x.lineCap = 'round'; x.beginPath();
+    if (horiz){ x.fillRect(cx-k/2, cy-L_/2-k/2, k, k); x.fillRect(cx-k/2, cy+L_/2-k/2, k, k); x.moveTo(cx, cy-L_/2); x.lineTo(cx+L_*.85, cy-L_/2+k*.6); }
+    else { x.fillRect(cx-L_/2-k/2, cy-k/2, k, k); x.fillRect(cx+L_/2-k/2, cy-k/2, k, k); x.moveTo(cx-L_/2, cy); x.lineTo(cx-L_/2+k*.6, cy+L_*.85); }
+    x.stroke(); x.lineCap = 'square'; };
+  m.doors.forEach(dr=>{
+    if (oculto && oculto.has(dr.y*m.w+dr.x)) return;
+    if (abertas && abertas.has(dr.y*m.w+dr.x)){ portaAberta(dr); return; }
+    const revelada = !showSecret && dr.t==='secreta' && (m.secretas||[]).some(x=>x.x===dr.x&&x.y===dr.y);
+    const cx=dr.x*c+c/2, cy=dr.y*c+c/2, horiz = dr.o==='h'; const dw = horiz? c*.32 : c*.86, dh = horiz? c*.86 : c*.32;
+    if (dr.t==='secreta' && !revelada){
+      x.strokeStyle = cor('--wall'); x.lineWidth = Math.max(2,c*(m.planta?.3:.18)); x.beginPath();
+      if (horiz){ x.moveTo(cx,dr.y*c); x.lineTo(cx,dr.y*c+c); } else { x.moveTo(dr.x*c,cy); x.lineTo(dr.x*c+c,cy); } x.stroke();
+      if (showSecret){ x.fillStyle = col('--sel'); x.font = `700 ${Math.max(8,c*.7)}px ${col('--display')}`; x.textAlign='center'; x.textBaseline='middle'; x.fillText('S', cx + (horiz? c*.32:0), cy + (horiz?0:-c*.32)); }
+      return;
+    }
+    x.fillStyle = TX && TX.tons ? TX.tons[0] : col('--floor');
+    x.fillRect(cx-dw/2, cy-dh/2, dw, dh);
+    x.strokeStyle = cor('--wall'); x.lineWidth = Math.max(1, c*.08); x.strokeRect(cx-dw/2, cy-dh/2, dw, dh);
+    if (dr.t==='emperrada' && showSecret){ /* só o mestre vê que a porta está emperrada */ x.beginPath(); x.moveTo(cx-dw/2,cy-dh/2); x.lineTo(cx+dw/2,cy+dh/2); x.stroke(); }
+    /* trancada: cadeado dourado em cima da porta */
+    if (dr.t==='trancada' && showSecret){ /* só o mestre vê que a porta está trancada */
+      const k = Math.max(11, c*.85), bw = k*.78, bh = k*.58, by = cy - bh*.25;
+      x.lineWidth = Math.max(1.5, k*.16); x.strokeStyle = '#2a1d10';
+      x.beginPath(); x.arc(cx, by, bw*.3, Math.PI, 0); x.stroke();
+      x.strokeStyle = '#e0b555'; x.lineWidth = Math.max(1, k*.09); x.beginPath(); x.arc(cx, by, bw*.3, Math.PI, 0); x.stroke();
+      x.fillStyle = '#e0b555'; x.fillRect(cx-bw/2, by, bw, bh);
+      x.strokeStyle = '#2a1d10'; x.lineWidth = Math.max(1, k*.08); x.strokeRect(cx-bw/2, by, bw, bh);
+      x.fillStyle = '#2a1d10'; x.fillRect(cx-k*.05, by+bh*.3, k*.1, bh*.4);
+    }
+  });
+  /* escada na entrada */
+  const esc = [m.rooms[0], ...m.rooms.filter((r,i)=>ehEscada(d.salas[i],'descida'))];
+  esc.forEach(e=>{ if (!e) return; const sx=(e.x+1)*c, sy=(e.y+1)*c; x.strokeStyle=col('--ink'); x.lineWidth=Math.max(1,c*.08); x.beginPath(); for(let k=0;k<5;k++){ const yy=sy+k*c/5+c*.1; x.moveTo(sx+c*.1,yy); x.lineTo(sx+c*.9,yy); } x.stroke(); });
+  }
+  /* objetos das salas (os de salas escondidas não vêm na cópia dos jogadores) */
+  d.salas.forEach(s=>{ if (s && Array.isArray(s.obj)) s.obj.forEach(o=>{ if (oculto && oculto.has(o.y*m.w+o.x)) return; desenhaObj(x, c, o); }); });
+  if (isMestre() && S.objEdit!=null && S.objEdit===S.sel && d.salas[S.objEdit]){ x.save(); x.strokeStyle = '#e0b555'; x.lineWidth = Math.max(1.5, c*.1); x.setLineDash([4,3]);
+    (d.salas[S.objEdit].obj||[]).forEach(o=>x.strokeRect(o.x*c+1, o.y*c+1, o.w*c-2, o.h*c-2)); x.restore(); }
+  /* armadilhas: ▲ nos corredores/trilhas e no canto das salas/áreas com armadilha. Só o mestre vê */
+  const tri = (gx, gy) => { const cx=(gx+.5)*c, cy=(gy+.5)*c, r=Math.max(5, c*.55);
+    x.fillStyle = col('--sel'); x.beginPath(); x.moveTo(cx, cy-r); x.lineTo(cx+r*.9, cy+r*.7); x.lineTo(cx-r*.9, cy+r*.7); x.closePath(); x.fill();
+    x.strokeStyle = '#fff4dc'; x.lineWidth = Math.max(1, c*.08); x.stroke(); };
+  if (isMestre()){
+    (d.armCorr||[]).forEach(a=>tri(a.x, a.y));
+    m.rooms.forEach((r,i)=>{ if (d.salas[i] && d.salas[i].armadilha && salaVisivel(d,i)) tri(r.x+r.w-1, r.y); });
+    /* perigos: ◆ verde no corredor/trilha e no canto esquerdo da sala */
+    const dia = (gx, gy) => { const cx=(gx+.5)*c, cy=(gy+.5)*c, r=Math.max(5, c*.55);
+      x.fillStyle = '#3f8f4a'; x.beginPath(); x.moveTo(cx, cy-r); x.lineTo(cx+r*.8, cy); x.lineTo(cx, cy+r); x.lineTo(cx-r*.8, cy); x.closePath(); x.fill();
+      x.strokeStyle = '#fff4dc'; x.lineWidth = Math.max(1, c*.08); x.stroke(); };
+    (d.perCorr||[]).forEach(p=>dia(p.x, p.y));
+    m.rooms.forEach((r,i)=>{ if (d.salas[i] && d.salas[i].perigo && salaVisivel(d,i)) dia(r.x, r.y); });
+  }
+  /* névoa: para o mestre, as salas que os jogadores ainda não veem ficam escurecidas */
+  const fo = m.planta ? .5 : 0; /* planta: a névoa cobre até o meio da parede */
+  if (isMestre() && d.nevoa===true) m.rooms.forEach((r,i)=>{ if (!reveladaJog(d,i)){ x.fillStyle = 'rgba(12,10,8,.5)'; x.fillRect((r.x-fo)*c, (r.y-fo)*c, (r.w+2*fo)*c, (r.h+2*fo)*c); } });
+  /* corredores ainda escondidos dos jogadores também ficam escurecidos para o mestre */
+  if (isMestre() && d.nevoa===true && m.planta){ const cp = corredoresPlanta(m).comp, rev = new Set(m.corrRev||[]); x.fillStyle = 'rgba(12,10,8,.5)';
+    const pw = (i,j) => i<0||j<0||i>=m.w||j>=m.h||m.grid[j*m.w+i]==='0'; /* até o meio da parede, como nas salas */
+    for (let n=0;n<m.w*m.h;n++) if (cp[n]>=0 && !rev.has(cp[n])){ const i=n%m.w, j=(n-i)/m.w;
+      const l = pw(i-1,j)?.5:0, r = pw(i+1,j)?.5:0, t = pw(i,j-1)?.5:0, b = pw(i,j+1)?.5:0;
+      x.fillRect((i-l)*c, (j-t)*c, (1+l+r)*c, (1+t+b)*c); } }
+  /* números das salas */
+  x.textAlign='center'; x.textBaseline='middle';
+  m.rooms.forEach((r,i)=>{
+    if (!salaVisivel(d,i)) return;
+    const fs = Math.max(10, Math.min(c*(m.w>70?2.2:1.1), 22)); x.font = `700 ${fs}px ${col('--display')}`;
+    const cx=(r.x+r.w/2)*c, cy=(r.y+r.h/2)*c;
+    x.fillStyle = col('--ink'); x.fillText(String(i+1), cx, cy);
+    if (S.sel===i){ x.strokeStyle = col('--sel'); x.lineWidth = Math.max(2,c*.2); x.strokeRect(r.x*c+c*.2, r.y*c+c*.2, r.w*c-c*.4, r.h*c-c*.4); }
+  });
+  /* entrada da masmorra: etiqueta dourada no canto de baixo da sala inicial (andar 1, sala 1; todos veem) */
+  if (!(d.andar||0) && m.rooms[0] && salaVisivel(d,0)){ const r = m.rooms[0];
+    const fs = Math.max(8, Math.min(c*.75, 14)); x.font = `700 ${fs}px ${col('--display')}`;
+    const tw = x.measureText('Entrada').width + fs*.9, th = fs*1.5, bx = r.x*c + c*.25, by = (r.y+r.h)*c - c*.25 - th;
+    x.fillStyle = '#e0b555'; x.beginPath(); x.roundRect ? x.roundRect(bx, by, tw, th, th/3) : x.rect(bx, by, tw, th); x.fill();
+    x.strokeStyle = '#2a1d10'; x.lineWidth = Math.max(1, c*.08); x.stroke();
+    x.fillStyle = '#2a1d10'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('Entrada', bx+tw/2, by+th/2+fs*.05); }
+  TOK.desenhar(); /* tokens no canvas de cima */
+}
+function mapClick(e, d){
+  const cv = e.currentTarget, rc = cv.getBoundingClientRect(), m = d.mapa;
+  const i = Math.floor((e.clientX-rc.left)/rc.width*m.w), j = Math.floor((e.clientY-rc.top)/rc.height*m.h);
+  if (LUZ && LUZ.clique(d, i, j)) return; /* iluminação: mestre abre/fecha porta ou põe tocha */
+  const idx = m.rooms.findIndex(r => i>=r.x && i<r.x+r.w && j>=r.y && j<r.y+r.h);
+  if (idx>=0 && salaVisivel(d,idx)){ if (!(isMestre() && S.cur)) return; S.sel = S.sel===idx ? null : idx; render(); const side=document.querySelector('.side'); if (side && window.innerWidth<=920) side.scrollIntoView({behavior:'smooth', block:'start'}); return; }
+  /* planta compacta com névoa: o mestre toca num corredor para revelar ou esconder dos jogadores */
+  if (idx<0 && m.planta && isMestre() && d.nevoa===true && i>=0 && j>=0 && i<m.w && j<m.h){
+    const id = corredoresPlanta(m).comp[j*m.w+i]; if (id<0) return;
+    const rev = new Set(m.corrRev||[]); if (rev.has(id)) rev.delete(id); else rev.add(id);
+    m.corrRev = [...rev]; mudouVisao();
+  }
+}
+
+/* ================= telas ================= */
+const opt = (v, cur, label) => `<option value="${h(v)}" ${String(v)===String(cur)?'selected':''}>${h(label)}</option>`;
+function viewForm(){
+  const p = S.params;
+  return `<section class="panel"><div class="form">
+    <label class="f">Tema<select id="p-tema" data-p="tema">${temaOpts(p.tema)}</select></label>
+    <label class="f">Tamanho<select id="p-tamanho" data-p="tamanho">${Object.entries(SIZES).map(([k,z])=>opt(k,p.tamanho,z.nome)).join('')}</select></label>
+    <label class="f">Nível do grupo<select id="p-nivel" data-p="nivel">${Array.from({length:20},(_,i)=>opt(i+1,p.nivel,'Nível '+(i+1))).join('')}</select></label>
+    <label class="f">Personagens<select id="p-jog" data-p="jogadores">${Array.from({length:8},(_,i)=>opt(i+1,p.jogadores,(i+1)+(i?' personagens':' personagem'))).join('')}</select></label>
+    <label class="f">Ritmo dos combates<select id="p-ritmo" data-p="ritmo">${opt('leve',p.ritmo,'Leve')}${opt('padrao',p.ritmo,'Equilibrado')}${opt('pesado',p.ritmo,'Pesado')}</select></label>
+    <label class="f">Andares<select id="p-andares" data-p="andares" ${TEMAS[p.tema]&&TEMAS[p.tema].aberto?'disabled title="Campo aberto tem um andar só"':''}>${Array.from({length:MAX_ANDARES},(_,i)=>opt(i+1,TEMAS[p.tema]&&TEMAS[p.tema].aberto?1:(p.andares||1),(i+1)+(i?' andares':' andar'))).join('')}</select></label>
+    <label class="f">Itens mágicos<select id="p-itens" data-p="itens">${Object.entries(ITEM_QTD).map(([k,q])=>opt(k,p.itens||'normal',q.nome)).join('')}</select></label>
+    <label class="f">Semente (opcional)<input id="p-semente" data-p="semente" value="${h(p.semente)}" placeholder="aleatória" autocomplete="off"></label>
+    <label class="f wide">Nome (opcional)<input id="p-nome" data-p="nome" value="${h(p.nome)}" placeholder="gerado com o tema" autocomplete="off"></label>
+    ${grupoForm()}
+    <button class="btn pri" data-act="gerar">${S.genArm?'Gerar e descartar alterações':'Gerar masmorra'}</button>
+  </div>${(+p.andares||1)>1 && !(TEMAS[p.tema]&&TEMAS[p.tema].aberto) ? `<p class="muted small" style="margin:10px 0 0">${+p.andares} andares: cada um tem o tamanho escolhido, ligados por escadas. Quanto mais fundo, mais difícil: cada andar abaixo do primeiro conta como 1 nível a mais para encontros, armadilhas e tesouro (${Array.from({length:+p.andares},(_,k)=>'andar '+(k+1)+': nível '+Math.min(20,(+p.nivel||1)+k)).join(', ')}). O chefe fica no último andar.</p>` : ''}${grupoInfo()}${S.genArm?'<p class="dirty" style="margin:10px 0 0">A masmorra aberta tem alterações não salvas. Clique de novo para gerar outra mesmo assim.</p>':''}</section>`;
+}
+/* ---- grupo das fichas (Mesa) ---- */
+const numBR = n => String(Math.round(n*10)/10).replace('.', ',');
+function grupoForm(){
+  if (!isMestre()) return '';
+  const camp = S.params.campanha||'', camps = M.campanhas(), g = M.grupo(camp);
+  return `<label class="f">Grupo das fichas<select id="p-campanha" data-p="campanha">${opt('',camp,'Todos os ativos')}${[...new Set([...camps, ...(camp?[camp]:[])])].map(c=>opt(c,camp,c)).join('')}</select></label>
+    <button class="btn" data-act="usar-grupo" ${g.length?'':'disabled'}>Usar nível e quantidade</button>`;
+}
+function grupoInfo(){
+  if (!isMestre()) return '';
+  const g = M.grupo(S.params.campanha||'');
+  if (!g.length) return `<p class="muted small grupo-info">Nenhuma ficha ativa de jogador${S.params.campanha?' nesta campanha':''} ainda. O painel de vida nas salas usa estas fichas.</p>`;
+  const media = g.reduce((t,c)=>t+c.nivel,0)/g.length;
+  return `<p class="muted small grupo-info">Grupo: ${g.map(c=>h(c.nome)+' ('+c.nivel+')').join(', ')} · nível médio ${numBR(media)}${g.length>8?' · o gerador conta no máximo 8 personagens':''}. A masmorra gerada guarda este grupo para o painel de vida.</p>`;
+}
+function grupoHtml(d, edit){
+  const camp = (d.params && d.params.campanha) || '';
+  const extras = (d.params && d.params.extras) || [], fora = (d.params && d.params.fora) || [], g = M.grupo(camp, extras, fora), camps = M.campanhas();
+  const sel = edit && (camps.length || camp) ? `<select class="btn sm" data-act-change="grupo" aria-label="Grupo desta masmorra">${opt('',camp,'Todos os ativos')}${[...new Set([...camps, ...(camp?[camp]:[])])].map(c=>opt(c,camp,c)).join('')}</select>` : '';
+  const tirar = c => edit ? `<button class="btn sm" data-act="grupo-tirar" data-id="${h(c.id)}" aria-label="Tirar ${h(c.nome)} do grupo">Tirar do grupo</button>` : '';
+  const lista = g.length ? g.map(c=>{
+    if (c.segredo) return `<div class="pvc"><div class="row" style="justify-content:space-between"><span>${h(c.nome)}</span><span class="chip t-vazia">Ficha do mestre</span></div></div>`;
+    const r = c.max ? Math.max(0,Math.min(1,c.pv/c.max)) : 0;
+    return `<div class="pvc"><div class="row" style="justify-content:space-between">
+        <span>${edit?`<button class="rl" data-act="abrir-ficha" data-id="${h(c.id)}">${h(c.nome)}</button>`:h(c.nome)} <span class="muted small">${h(c.classe)} ${c.nivel} · CA ${c.ca}</span>${edit&&c.oculta?' <span class="chip t-vazia" title="Os jogadores veem só o nome desta ficha">Jogadores veem só o nome</span>':''}${edit&&c.extra&&!c.oculta?' <span class="chip t-vazia">Incluída</span>':''}</span>
+        <span class="num">${c.pv}/${c.max}${c.temp?` <span class="small" style="color:var(--blue)">+${c.temp}</span>`:''}${c.pv===0?' <span class="chip t-chefe">Caído</span>':''}</span></div>
+      ${(c.cond&&c.cond.length)||c.ex ? `<div class="row" style="gap:4px;margin:4px 0">${(c.cond||[]).map(x=>`<span class="cond-chip" title="${h(x.nome)}">${x.ico} ${h(x.nome)}</span>`).join('')}${c.ex?`<span class="cond-chip ex">😩 Exaustão ${c.ex}</span>`:''}</div>` : ''}
+      <div class="pvbar"><i style="width:${r*100}%;background:${c.cor}"></i></div>
+      ${edit?`<div class="row"><input id="pvn-${h(c.id)}" type="number" min="1" inputmode="numeric" placeholder="Qtd." aria-label="Pontos para ${h(c.nome)}" style="width:80px">
+        <button class="btn sm danger" data-act="pv" data-mode="dano" data-id="${h(c.id)}">Dano</button><button class="btn sm" data-act="pv" data-mode="cura" data-id="${h(c.id)}" ${(c.cond||[]).some(x=>x.k==='semcura')?'disabled title="Sem cura"':''}>Cura</button><button class="btn sm" data-act="pv" data-mode="temp" data-id="${h(c.id)}">Temporários</button>${tirar(c)}</div>`:''}</div>`; }).join('')
+    : `<p class="muted small" style="margin:0">${camp?'Nenhuma ficha ativa nesta campanha.':'Nenhuma ficha ativa de jogador ainda.'}</p>`;
+  const cand = edit ? M.candidatos(camp, extras, fora) : [];
+  const incluir = edit && cand.length ? `<div class="row" style="margin-top:12px"><select class="btn sm" data-act-change="grupo-incluir" aria-label="Incluir personagem no grupo"><option value="">Incluir personagem no grupo…</option>${cand.map(c=>`<option value="${h(c.id)}">${h(c.rotulo)}</option>`).join('')}</select></div>` : '';
+  return `<div class="panel"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Grupo · pontos de vida</h3>${sel}</div><div class="pvlist">${lista}</div>${incluir}</div>`;
+}
+/* palavras do mapa: masmorra (sala, corredor) ou campo aberto (área, trilha) */
+const palavras = d => TEMAS[d.params.tema]?.palavras || (TEMAS[d.params.tema] && TEMAS[d.params.tema].aberto ? {s:'área', S:'Área', p:'áreas', P:'Áreas', c:'trilha', cs:'trilhas'} : {s:'sala', S:'Sala', p:'salas', P:'Salas', c:'corredor', cs:'corredores'});
+function temaOpts(cur){
+  const g = (ab, urb) => Object.entries(TEMAS).filter(([,t])=>!!t.aberto===ab && !!t.urbano===urb).map(([k,t])=>opt(k,cur,t.nome)).join('');
+  return `<optgroup label="Masmorras">${g(false,false)}</optgroup><optgroup label="Cidade e prédios">${g(false,true)}</optgroup><optgroup label="Campo aberto">${g(true,false)}</optgroup>`;
+}
+function legenda(d, edit){
+  const W_ = palavras(d), arm = (edit && ((d.armCorr||[]).length || d.salas.some(s=>s.armadilha)) ? ' · ▲ = armadilha (só você vê)' : '')
+    + (edit && ((d.perCorr||[]).length || d.salas.some(s=>s.perigo)) ? ' · ◆ = perigo (só você vê)' : '')
+    + (edit && d.nevoa===true ? ` · ${W_.s} escurecida = os jogadores ainda não veem` : '');
+  return TEMAS[d.params.tema] && TEMAS[d.params.tema].aberto
+    ? `1 quadrado = 1,5 m · toque numa ${W_.s} para ver os detalhes${arm}`
+    : `1 quadrado = 1,5 m · toque numa ${W_.s} para ver os detalhes${edit?' · S = porta secreta · cadeado = porta trancada · traço = porta emperrada':''}${arm}`;
+}
+/* armadilhas nos corredores/trilhas: todas (visão geral) ou só as que encostam na sala i */
+function armCorrHtml(d, i){
+  const W_ = palavras(d), ab = TEMAS[d.params.tema] && TEMAS[d.params.tema].aberto;
+  const lista = (d.armCorr||[]).map((a,ix)=>({...a, ix})).filter(a=>i==null || a.salas.includes(i+1)); if (!lista.length) return '';
+  const lig = s => s.length===1 ? `saindo da ${W_.s} ${s[0]}` : `entre as ${W_.p} ${s.slice(0,-1).join(', ')} e ${s[s.length-1]}`;
+  const tit = lista.length>1 ? (ab ? 'Armadilhas nas trilhas' : 'Armadilhas nos corredores') : (ab ? 'Armadilha na trilha' : 'Armadilha no corredor');
+  return `<div class="panel"><h3>${tit}</h3>
+    ${lista.map(a=>`<div style="margin-top:8px"><b>${h(a.nome)}</b> <span class="muted small">· ${W_.c} ${lig(a.salas)}</span>
+      <dl class="kv" style="margin-top:6px"><dt>Gatilho</dt><dd>${h(a.gatilho)}</dd><dt>Perceber</dt><dd>Sabedoria (Percepção) CD ${a.det}</dd><dt>Desarmar</dt><dd>${a.desarmar ? h(a.desarmar)+' (CD '+a.det+')' : (ab?'Sabedoria (Sobrevivência) ou Destreza (Prestidigitação)':'Destreza (Prestidigitação) com Ferramentas de Ladrão')+' CD '+a.det}</dd></dl>
+      <p style="margin:6px 0 0">${h(a.efeito)}</p>${testeCtl(d, 'c'+a.ix)}</div>`).join('')}
+    <p class="muted small" style="margin:8px 0 0">Os jogadores não veem este quadro nem o ▲ no mapa.</p></div>`;
+}
+/* perigos nos corredores/trilhas: todos (visão geral) ou só os que encostam na sala i */
+const perDl = p => `<dl class="kv" style="margin-top:6px">${p.desc ? `<dt>Como é</dt><dd>${h(p.desc)}</dd>` : ''}<dt>Perceber</dt><dd>Sabedoria (Percepção) CD ${p.det}</dd>${p.lidar ? `<dt>Como lidar</dt><dd>${h(p.lidar)}</dd>` : ''}</dl><p style="margin:6px 0 0">${h(p.efeito)}</p>`;
+function perCorrHtml(d, i){
+  const W_ = palavras(d), ab = TEMAS[d.params.tema] && TEMAS[d.params.tema].aberto;
+  const lista = (d.perCorr||[]).map((a,ix)=>({...a, ix})).filter(a=>i==null || a.salas.includes(i+1)); if (!lista.length) return '';
+  const lig = s => s.length===1 ? `saindo da ${W_.s} ${s[0]}` : `entre as ${W_.p} ${s.slice(0,-1).join(', ')} e ${s[s.length-1]}`;
+  const tit = lista.length>1 ? (ab ? 'Perigos nas trilhas' : 'Perigos nos corredores') : (ab ? 'Perigo na trilha' : 'Perigo no corredor');
+  return `<div class="panel"><h3>${tit}</h3>
+    ${lista.map(a=>`<div style="margin-top:8px"><b>${h(a.nome)}</b> <span class="muted small">· ${W_.c} ${lig(a.salas)}</span>${perDl(a)}${testeCtl(d, 'q'+a.ix)}</div>`).join('')}
+    <p class="muted small" style="margin:8px 0 0">Os jogadores não veem este quadro nem o ◆ no mapa.</p></div>`;
+}
+/* campo aberto: vegetação ou rochas em volta, clareiras e trilhas, sem paredes nem portas */
+function desenhaAberto(x, c, cssW, cssH, m, at, cor, TX){
+  x.fillStyle = cor.fundo; x.fillRect(0,0,cssW,cssH);
+  const hs = (i,j) => ((i*73856093) ^ (j*19349663)) >>> 0;
+  const perto = (i,j) => { for(let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++) if (at(i+dx,j+dy)) return true; return false; };
+  for(let j=0;j<m.h;j++) for(let i=0;i<m.w;i++){
+    if (at(i,j)) continue; const k = hs(i,j);
+    if (!perto(i,j) && k%3) continue;
+    x.fillStyle = cor.blob[k%3]; x.beginPath();
+    x.arc((i+.5+((k>>3)%5-2)*.08)*c, (j+.5+((k>>6)%5-2)*.08)*c, c*(.55+((k>>9)%3)*.15), 0, Math.PI*2); x.fill();
+  }
+  if (TX && TX.borda) texBorda(x, c, m, at, TX.borda);
+  for(let j=0;j<m.h;j++) for(let i=0;i<m.w;i++){ const v = at(i,j); if (!v) continue; x.fillStyle = v===2 ? cor.trilha : cor.chao; x.fillRect(i*c, j*c, c+.5, c+.5); }
+  if (TX) for(let j=0;j<m.h;j++) for(let i=0;i<m.w;i++){ const v = at(i,j); if (v) texCelula(x, c, i, j, TX, v); }
+  x.strokeStyle = 'rgba(40,32,20,.14)'; x.lineWidth = 1; x.beginPath();
+  if (c >= 5) for(let j=0;j<m.h;j++) for(let i=0;i<m.w;i++) if (at(i,j)) x.rect(i*c+.5, j*c+.5, c-1, c-1);
+  x.stroke();
+  x.strokeStyle = cor.borda; x.lineWidth = Math.max(1, c*.12); x.lineCap='round'; x.beginPath();
+  for(let j=0;j<m.h;j++) for(let i=0;i<m.w;i++){
+    if (!at(i,j)) continue; const px=i*c, py=j*c;
+    if (!at(i,j-1)){ x.moveTo(px,py); x.lineTo(px+c,py); }
+    if (!at(i,j+1)){ x.moveTo(px,py+c); x.lineTo(px+c,py+c); }
+    if (!at(i-1,j)){ x.moveTo(px,py); x.lineTo(px,py+c); }
+    if (!at(i+1,j)){ x.moveTo(px+c,py); x.lineTo(px+c,py+c); }
+  }
+  x.stroke();
+}
+/* controle do mestre: mostrar/esconder dos jogadores (monstros, tesouro) */
+const verCtl = (k, i, on) => `<span class="row" style="gap:6px"><span class="muted small">${on?'Os jogadores veem':'Escondido dos jogadores'}</span><button class="btn sm" data-act="ver-${k}" data-i="${i}">${on?'Esconder':'Mostrar aos jogadores'}</button></span>`;
+const tracosHtml = g => (g.tracos||[]).map(n=>`<div class="small" style="flex-basis:100%;padding-left:12px;border-left:2px solid var(--gold)"><b>${g.qtd>1?'Um deles':'Traço'} · ${h(n)}.</b> ${h(TRACOS[n]||'')}</div>`).join('');
+function encHtml(e, extra, jog){
+  if (!e) return '';
+  if (jog) return `<div class="panel"><h3>Monstros</h3><div class="mon">${e.grupos.map(g=>`<div class="m"><span>${imgMini(g)||icoMini(g)}<span class="q num">${g.qtd}×</span> ${fichaJog(g.en) ? `<button class="rl" data-act="jog-ver" data-en="${h(g.en)}">${h(g.pt)}</button>` : imgMini(g) ? `<button class="rl" data-act="img-ver" data-en="${h(g.en)}">${h(g.pt)}</button>` : h(g.pt)}</span></div>`).join('')}</div></div>`;
+  return `<div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">Encontro · dificuldade ${h(DIFS[e.dif])}</h3>${extra||''}</div>
+    <div class="mon">${e.grupos.map(g=>`<div class="m"><span>${imgMini(g)||icoMini(g)}<span class="q num">${g.qtd}×</span> ${MON_BY_EN[g.en] ? `<button class="rl" data-act="mon" data-en="${h(g.en)}">${h(g.pt)}</button> <span class="en">(${h(g.en)})</span>` : `${h(g.pt)} <span class="en">(ficha nas anotações)</span>`}</span><span class="muted small num">ND ${h(g.cr)} · ${fmt(g.xp)} XP cada</span>${tracosHtml(g)}</div>`).join('')}</div>
+    <p class="small muted num" style="margin:8px 0 0">Total ${fmt(e.xp)} XP · orçamento ${fmt(e.orcamento)} XP</p>
+    ${e.comport?`<p style="margin:8px 0 0">${h(e.comport)}</p>`:''}</div>`;
+}
+/* ===== testes do mestre nos elementos da masmorra (armadilha, perigo, porta secreta) =====
+   chave: a<sala> armadilha da sala, c<n> armadilha de corredor, p<sala> perigo da sala, q<n> perigo de corredor, s<sala> porta secreta.
+   Encontrada/desarmada fica gravado no próprio elemento (achada, desarmada; porta: sala.portaAchada). */
+const AB_PT = {'Força':'FOR','Destreza':'DES','Constituição':'CON','Inteligência':'INT','Sabedoria':'SAB','Carisma':'CAR'};
+function svDe(txt){
+  const m = /(Força|Destreza|Constituição|Inteligência|Sabedoria|Carisma) CD (\d+)/.exec(txt||''); if (!m) return null;
+  const dn = /(\d+d\d+) de dano (\S+?)[.,;\s]/.exec((txt||'')+' ');
+  return {ab:AB_PT[m[1]], nome:m[1], cd:+m[2], dano:dn?dn[1]:'', tipo:dn?dn[2]:'', metade:/sucesso, metade/i.test(txt||'')};
+}
+function desSk(txt){ const t = txt||''; return /Atletismo/.test(t) ? 'atletismo' : /Arcanismo/.test(t) ? 'arcanismo' : /Sobreviv/.test(t) ? 'sobrevivencia' : /Investiga/.test(t) ? 'investigacao' : 'prestidigitacao'; }
+function elem(d, k){
+  const t = k[0], n = +k.slice(1), sl = d.salas[n];
+  const de = (o, trap, lugar) => o && {o, flag:'achada', nome:o.nome, det:+o.det, ef:o.efeito, sv:svDe(o.efeito), trap, des:desSk(o.desarmar), lugar};
+  if (t==='a') return de(sl && sl.armadilha, true, palavras(d).S+' '+(n+1));
+  if (t==='c') return de((d.armCorr||[])[n], true, (W=>W.c[0].toUpperCase()+W.c.slice(1))(palavras(d)));
+  if (t==='p') return de(sl && sl.perigo, false, 'Sala '+(n+1));
+  if (t==='q') return de((d.perCorr||[])[n], false, (W=>W.c[0].toUpperCase()+W.c.slice(1))(palavras(d)));
+  if (t==='s' && sl) return {o:sl, flag:'portaAchada', nome:'Porta secreta', det:TDC.det[tierOf(paramsAndar(d).nivel)-1], lugar:'Sala '+(n+1)};
+  return null;
+}
+/* bônus de iniciativa do monstro (modelo único: SRD, Homebrew ou Destreza do resumo) */
+const monIni = en => monstro(en, {semMestre:true}).ini;
+function cmbBtn(d, i){
+  if (!d.id) return '<span class="muted small">Salve a masmorra para rolar iniciativa.</span>';
+  const ja = M.cmbAtivo(d.id);
+  return `<button class="btn sm pri" data-act="cmb-come" data-i="${i}">${ja ? '⚔️ Pôr estes monstros no combate' : '⚔️ Rolar iniciativa'}</button><label class="small row" style="gap:4px"><input type="checkbox" data-act-change="cmb-um" ${S.cmbUm?'checked':''}> monstros um por um</label>`;
+}
+function pedir(d, k){
+  const e = elem(d, k); if (!e || !d.id) return;
+  const T = S.tst[k] = S.tst[k] || {alvo:'cada'}, g = grupoTst(d), quem = T.alvo==='cada' || T.alvo==='grupo' ? g : g.filter(c=>c.id===T.alvo);
+  if (!quem.length){ M.toast('Ponha personagens no grupo desta masmorra.'); return; }
+  T.pedido = M.cmbPedir(d.id, {chave:'per:percepcao', rot:'Sabedoria (Percepção)', cd:e.det, oculta:!!T.oculta, local:e.lugar+' · Procurar', sala:e.lugar, alvos:quem.map(c=>c.id), k});
+  M.toast('Pedido enviado: aparece na tela de '+quem.map(c=>c.nome).join(', ')+'.'); render();
+}
+const grupoTst = d => M.grupo((d.params&&d.params.campanha)||'', (d.params&&d.params.extras)||[], (d.params&&d.params.fora)||[]).filter(c=>!c.segredo);
+function testar(d, k, tp){
+  const e = elem(d, k); if (!e) return;
+  const T = S.tst[k] = S.tst[k] || {alvo:'cada'}, g = grupoTst(d);
+  const quem = T.alvo==='cada' || T.alvo==='grupo' ? g : g.filter(c=>c.id===T.alvo);
+  if (!quem.length){ M.toast('Ponha personagens no grupo desta masmorra para rolar.'); return; }
+  const cfg = {per:['per:percepcao', e.det, 'Procurar'], inv:['per:investigacao', e.det, 'Investigar'], des:['per:'+(e.des||'prestidigitacao'), e.det, 'Desarmar'], sv:e.sv ? ['res:'+e.sv.ab, e.sv.cd, 'Resistência'] : null}[tp];
+  if (!cfg) return;
+  const [chave, cd, rot] = cfg, local = e.lugar+' · '+rot; /* sem o nome do elemento: o histórico é visto pelos jogadores */
+  T.tipo = tp; T.cd = cd; T.dano = null;
+  T.res = quem.map(c=>{ const r = M.teste(c.id, chave, {cd, local, quieto:true, oculta:!!T.oculta, sala:e.lugar}); return r && {id:c.id, nome:c.nome, total:r.total, nat:r.nat, dados:r.dados, bonus:r.bonus, ok:r.ok}; }).filter(Boolean);
+  const n = T.res.filter(x=>x.ok).length;
+  T.grupo = T.alvo==='grupo' ? n*2 >= T.res.length : null;
+  const passou = T.alvo==='grupo' ? T.grupo : n>0;
+  if (tp==='sv' && e.sv.dano){ const r = rollExpr(e.sv.dano); T.dano = {expr:e.sv.dano, total:r.total, dados:r.dados, tipo:e.sv.tipo, metade:e.sv.metade};
+    T.res.forEach(x=>{ x.n = x.ok ? (e.sv.metade ? Math.floor(r.total/2) : 0) : r.total; }); }
+  let mudou = false;
+  if ((tp==='per' || tp==='inv') && passou && !e.o[e.flag]){ e.o[e.flag] = true; mudou = true; }
+  if (tp==='des' && passou && !e.o.desarmada){ e.o.desarmada = true; e.o.achada = true; mudou = true; }
+  if (mudou) mudouVisao(); else render();
+}
+function danoTeste(k, id){
+  const T = S.tst[k]; if (!T || !T.res) return;
+  T.res.filter(x=>(!id || x.id===id) && x.n>0 && !x.aplicado).forEach(x=>{ M.mudarPv(x.id, 'dano', x.n); x.aplicado = true; });
+  render();
+}
+function testeCtl(d, k){
+  const e = elem(d, k); if (!e) return '';
+  const g = grupoTst(d);
+  if (!g.length) return '<p class="muted small" style="margin:8px 0 0">Para rolar testes daqui, ponha personagens no grupo desta masmorra.</p>';
+  const T = S.tst[k] || {alvo:'cada'}, achada = !!e.o[e.flag], desarm = !!e.o.desarmada;
+  const pass = achada ? [] : g.map(c=>({c, p:M.passiva(c.id)})).filter(x=>x.p!=null && x.p>=e.det);
+  const passiva = achada ? '' : pass.length
+    ? '<div class="tst-pass">👁 <b>'+pass.map(x=>h(x.c.nome)+' ('+x.p+')').join(', ')+'</b> '+(pass.length>1?'notam':'nota')+' algo pela Percepção passiva (CD '+e.det+'). Só você vê este aviso.</div>'
+    : '<div class="small muted">Ninguém do grupo nota pela Percepção passiva (CD '+e.det+').</div>';
+  const st = desarm ? '<span class="badge">Desarmada</span>' : achada ? '<span class="badge gold">Encontrada</span>' : '<span class="badge">Escondida</span>';
+  const alvo = '<select class="btn sm" data-act-change="tst-alvo" data-k="'+k+'" aria-label="Quem rola">'
+    + [['cada','Todos (cada um por si)'],['grupo','Teste em grupo (metade passa)'], ...g.map(c=>[c.id, c.nome])].map(([v,l])=>'<option value="'+h(v)+'"'+(T.alvo===v?' selected':'')+'>'+h(l)+'</option>').join('') + '</select>';
+  const bts = [];
+  if (!achada){ bts.push('<button class="btn sm pri" data-act="tst" data-k="'+k+'" data-t="per">Procurar (Percepção)</button>'); bts.push('<button class="btn sm" data-act="tst" data-k="'+k+'" data-t="inv">Investigação</button>'); }
+  if (e.trap && achada && !desarm) bts.push('<button class="btn sm pri" data-act="tst" data-k="'+k+'" data-t="des">Desarmar</button>');
+  if (e.sv && !desarm) bts.push('<button class="btn sm" data-act="tst" data-k="'+k+'" data-t="sv">Teste de resistência ('+e.sv.nome+' CD '+e.sv.cd+')</button>');
+  if (!achada && d.id) bts.push('<button class="btn sm" data-act="tst-pedir" data-k="'+k+'" title="Aparece na tela de cada jogador para ele rolar Percepção pela própria ficha">📱 Pedir aos jogadores</button>');
+  if (achada && !desarm) bts.push('<button class="btn sm" data-act="tst-esconder" data-k="'+k+'" title="Marcar como não encontrada">Esconder de novo</button>');
+  let res = '';
+  if (T.res && T.res.length){
+    const nome = {per:'Percepção', inv:'Investigação', des:'Desarmar', sv:'Resistência'}[T.tipo];
+    const lin = T.res.map(x=>{
+      const nat = x.nat===20 ? ' <span class="n20">20 natural</span>' : x.nat===1 ? ' <span class="n1">1 natural</span>' : '';
+      const dano = x.n!=null ? (x.n>0 ? ' · '+x.n+' de dano '+(x.aplicado ? '<span class="muted">(aplicado)</span>' : '<button class="btn sm" data-act="tst-dano" data-k="'+k+'" data-id="'+h(x.id)+'">Aplicar</button>') : ' · sem dano') : '';
+      const dispara = T.tipo==='des' && !x.ok && x.total <= T.cd-5 ? ' · <b class="n1">falhou por 5 ou mais: a armadilha dispara</b>' : '';
+      return '<div><b>'+h(x.nome)+'</b> <span class="muted">· d20 ['+x.dados.join(', ')+'] '+(x.bonus<0?'−'+(-x.bonus):'+'+x.bonus)+' =</span> <span class="t">'+x.total+'</span> '+(x.ok?'<span class="n20">✅</span>':'<span class="n1">❌</span>')+nat+dano+dispara+'</div>';
+    }).join('');
+    const okN = T.res.filter(x=>x.ok).length;
+    const resumo = T.grupo!=null ? 'Teste em grupo: '+okN+' de '+T.res.length+' passaram → <b class="'+(T.grupo?'n20':'n1')+'">o grupo '+(T.grupo?'passa':'falha')+'</b>'
+      : T.tipo==='sv' ? okN+' de '+T.res.length+' passaram' : okN ? '<b class="n20">Sucesso</b>'+(T.tipo==='des'?': armadilha desarmada.':': elemento encontrado.') : '<b class="n1">Ninguém conseguiu.</b>'+(T.tipo==='des'?'':' O elemento continua escondido.');
+    const dn = T.dano ? '<div>Dano: '+h(T.dano.expr)+' ['+T.dano.dados.join(', ')+'] = <b>'+T.dano.total+'</b> '+h(T.dano.tipo)+(T.dano.metade?' (sucesso: metade)':' (sucesso: nenhum)')+(T.res.some(x=>x.n>0 && !x.aplicado) ? ' <button class="btn sm pri" data-act="tst-dano" data-k="'+k+'" data-id="">Aplicar em todos</button>' : '')+'</div>' : '';
+    res = '<div class="rol-lista" aria-live="polite" style="margin-top:6px"><div class="small muted">'+nome+' CD '+T.cd+'</div>'+lin+dn+'<div>'+resumo+'</div></div>';
+  }
+  const oc = '<label class="small row" style="gap:4px;align-items:center"><input type="checkbox" data-act-change="tst-oculta" data-k="'+k+'"'+(T.oculta?' checked':'')+'> Rolagem oculta</label>';
+  let resp = '';
+  const pdv = d.id && M.cmbPedido(d.id); if (!T.pedido && pdv && pdv.k===k) T.pedido = pdv.id;
+  if (T.pedido && d.id){ const rs = M.cmbRespostas(d.id, T.pedido), esperam = grupoTst(d).filter(c=>!rs.some(r=>r.charId===c.id));
+    const okR = rs.some(r=>r.ok);
+    resp = '<div class="rol-lista" style="margin-top:6px"><div class="small muted">Pedido aos jogadores · Percepção CD '+e.det+'</div>'
+      + rs.map(r=>'<div><b>'+h(r.nome)+'</b> '+(r.dados ? '<span class="muted">· d20 ['+r.dados.join(', ')+'] =</span> <span class="t">'+r.total+'</span> '+(r.ok?'<span class="n20">✅</span>':'<span class="n1">❌</span>') : '<span class="muted">· rolou</span>')+'</div>').join('')
+      + (esperam.length ? '<div class="small muted">⏳ Esperando: '+esperam.map(c=>h(c.nome)).join(', ')+'</div>' : '')
+      + (okR && !achada ? '<div><button class="btn sm pri" data-act="tst-achar" data-k="'+k+'">Marcar como encontrada</button></div>' : '') + '</div>'; }
+  return '<div class="tst"><div class="row" style="gap:6px;align-items:center">'+st+alvo+oc+'</div>'+passiva+'<div class="row" style="gap:6px">'+bts.join('')+'</div>'+res+resp+'</div>';
+}
+function roomView(d, i, edit, parte){
+  const s = d.salas[i], r = d.mapa.rooms[i], W_ = palavras(d);
+  const vis = d.salas.map((_,j)=>j).filter(j=>salaVisivel(d,j)), pos = vis.indexOf(i), ant = vis[(pos-1+vis.length)%vis.length], prox = vis[(pos+1)%vis.length];
+  const secreta = (d.mapa.secretas||[]).some(x=>x.sala===i);
+  const tiposOpc = Object.entries(TIPOS).filter(([k])=>(k!=='secreta' || secreta || s.tipo==='secreta') && ((k!=='subida' && k!=='descida') || s.tipo===k));
+  const det = TDC.det[tierOf(paramsAndar(d).nivel)-1];
+  const portasSec = !edit ? [] : d.mapa.doors.filter(o=>o.t==='secreta').map(dr=>{
+    const dir = ['norte','sul','oeste','leste'].find(dd=>portaNaParede(dr, r, dd)); if (!dir) return null;
+    const dst = destinoPorta(d.mapa, dr, i);
+    return 'Parede '+dir+(dst>=0?' → sala '+(dst+1)+((d.mapa.secretas||[]).some(y=>y.sala===dst)?' (secreta)':''):'');
+  }).filter(Boolean);
+  const soEv = parte==='eventos', semEv = parte==='sala';
+  const cab = `<div class="panel" style="display:flex;flex-direction:column;gap:10px">
+      <div class="row" style="justify-content:space-between"><button class="btn sm" data-act="sel" data-i="">← Visão geral</button>
+        <span class="row"><button class="btn sm" data-act="sel" data-i="${ant}" aria-label="${W_.S} anterior">‹</button><button class="btn sm" data-act="sel" data-i="${prox}" aria-label="Próxima ${W_.s}">›</button></span></div>
+      <div class="row">${s.tipo?`<span class="chip t-${h(s.tipo)}">${h(TIPOS[s.tipo]||s.tipo)}</span>`:''}${grupoAqui(d,i)?'<span class="badge gold">O grupo está aqui</span>':''}${d.andares?`<span class="badge">Andar ${d.andar+1}</span>`:''}<span class="muted small num">${fmt(r.w*1.5)} × ${fmt(r.h*1.5)} m</span></div>
+      <h2>${i+1}. ${h(s.nome)}</h2>
+      <p class="prose" style="margin:0">${h(s.desc)}</p>
+      <p class="muted" style="margin:0"><i>${h(s.sentido)}</i></p>
+      ${s.obj && s.obj.length ? `<p class="prose" style="margin:0">${h(objAmbiente(s, i))}</p>` : ''}
+      ${d.andares && ehEscada(s,'descida') && d.andar<d.andares.length-1 ? `<div class="row"><button class="btn sm pri" data-act="andar" data-k="${d.andar+1}" data-sel="0">Descer para o andar ${d.andar+2} →</button></div>` : ''}
+      ${d.andares && ehEscada(s,'subida') && d.andar>0 ? `<div class="row"><button class="btn sm" data-act="andar" data-k="${d.andar-1}" data-sel="desce">← Subir para o andar ${d.andar}</button></div>` : ''}
+      ${edit?`<div class="row"><button class="btn sm" data-act="reroll-sala" data-i="${i}">Gerar ${W_.s} de novo</button>${s.encontro?`<button class="btn sm" data-act="reroll-enc" data-i="${i}">Trocar encontro</button>`:''}
+        <select id="tipo-${i}" class="btn sm" data-act-change="tipo" data-i="${i}" aria-label="Mudar tipo da ${W_.s}">${tiposOpc.map(([k,v])=>opt(k,s.tipo,'Tipo: '+v)).join('')}</select></div>`:''}
+      ${edit ? `<div class="row"><span class="muted small">${(d.nevoa===true || secreta) ? (s.revelada ? 'Os jogadores veem esta '+W_.s+' no mapa.' : 'Escondida dos jogadores até você revelar.') : 'Os jogadores veem esta '+W_.s+' (névoa de guerra desligada).'}</span>${(d.nevoa===true || secreta) ? `<button class="btn sm" data-act="revelar" data-i="${i}">${s.revelada?'Esconder dos jogadores':'Revelar aos jogadores'}</button>` : ''}${grupoAqui(d,i) ? '' : `<button class="btn sm" data-act="grupo-aqui" data-i="${i}">O grupo está aqui</button>`}</div>` : ''}
+    </div>`;
+  return `${soEv ? '' : cab}
+    ${edit && !soEv ? objPainel(d, i) : ''}
+    ${edit && !semEv ? armCorrHtml(d, i) + perCorrHtml(d, i) : ''}
+    ${!soEv && portasSec.length ? `<div class="panel"><h3>Porta secreta</h3><ul class="plain">${portasSec.map(t=>`<li>${h(t)}</li>`).join('')}</ul><p class="muted small" style="margin:6px 0 0">Sabedoria (Percepção) CD ${det} para encontrar. Os jogadores não veem este quadro.</p>${testeCtl(d, 's'+i)}</div>` : ''}
+    ${semEv ? '' : encHtml(s.encontro, edit ? '<span class="row">'+TOK.botaoEnc(d, i)+verCtl('enc', i, s.verEnc)+'</span>' : '', !edit)}
+    ${!semEv && edit && s.encontro ? `<div class="row" style="gap:8px;margin:-4px 0 0">${cmbBtn(d, i)}</div>` : ''}
+    ${soEv ? '' : grupoHtml(d, edit)}
+    ${!semEv && s.armadilha?`<div class="panel"><h3>Armadilha · ${h(s.armadilha.nome)}</h3><dl class="kv"><dt>Gatilho</dt><dd>${h(s.armadilha.gatilho)}</dd><dt>Perceber</dt><dd>Sabedoria (Percepção) CD ${s.armadilha.det}</dd><dt>Desarmar</dt><dd>${s.armadilha.desarmar ? h(s.armadilha.desarmar)+' (CD '+s.armadilha.det+')' : 'Destreza (Prestidigitação) com Ferramentas de Ladrão CD '+s.armadilha.det}</dd></dl><p style="margin:8px 0 0">${h(s.armadilha.efeito)}</p>${edit ? testeCtl(d, 'a'+i) : ''}</div>`:''}
+    ${!edit && !soEv && s.armAchada ? `<div class="panel"><h3>Armadilha encontrada · ${h(s.armAchada.nome)}</h3><p style="margin:0">Gatilho: ${h(s.armAchada.gatilho)}</p><p class="small ${s.armAchada.desarmada?'':'muted'}" style="margin:6px 0 0">${s.armAchada.desarmada ? 'Desarmada.' : 'Ainda armada.'}</p></div>` : ''}
+    ${!semEv && s.perigo && edit ? `<div class="panel"><h3>Perigo · ${h(s.perigo.nome)}</h3>${perDl(s.perigo)}${testeCtl(d, 'p'+i)}<p class="muted small" style="margin:8px 0 0">Os jogadores não veem este quadro.</p></div>` : ''}
+    ${!soEv && s.misterio?`<div class="panel"><h3>Mistério</h3><p class="prose" style="margin:0">${h(s.misterio)}</p></div>`:''}
+    ${!soEv && s.descanso?`<div class="panel"><h3>Lugar seguro</h3><p style="margin:0">${h(s.descanso)}</p></div>`:''}
+    ${!soEv && s.pista?`<div class="panel"><h3>Pista</h3><p style="margin:0">${h(s.pista)}</p></div>`:''}
+    ${!soEv && s.tesouro?`<div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">Tesouro</h3>${edit ? verCtl('tes', i, s.verTes) : ''}</div><dl class="kv"><dt>Moedas</dt><dd>${h(s.tesouro.moedas)}</dd></dl>${s.tesouro.itens.length?`<ul class="plain" style="margin-top:8px">${s.tesouro.itens.map(t=>`<li>${linkItem(t)}</li>`).join('')}</ul>`:''}</div>`:''}
+    ${edit && !soEv?`<div class="panel"><h3>Anotações do mestre</h3><textarea id="notas-${i}" data-notas="${i}" placeholder="Só você vê estas anotações.">${h(s.notas||'')}</textarea></div>`:''}${edit && !soEv && M.lembrancas ? M.lembrancas([s.nome, s.desc, s.notas].filter(Boolean).join(' ')) : ''}`;
+}
+/* o mestre vê a mini aba Eventos quando a sala tem encontro, armadilha, perigo ou armadilha/perigo de corredor perto */
+const temEventos = (d, i) => { const s = d.salas[i]; return !!(s && (s.encontro || s.armadilha || s.perigo || (armCorrHtml(d, i) + perCorrHtml(d, i)).trim())); };
+/* onde o grupo está (todos veem) */
+function ondeGrupo(d){
+  const g = d.grupoEm; if (!g) return '';
+  if ((g.andar||0)!==(d.andar||0)) return `<dt>Onde o grupo está</dt><dd><button class="rl" data-act="andar" data-k="${g.andar||0}" data-sel="${g.sala}">no andar ${(g.andar||0)+1}</button></dd>`;
+  if (!salaVisivel(d, g.sala)) return '';
+  return `<dt>Onde o grupo está</dt><dd><button class="rl" data-act="sel" data-i="${g.sala}">${palavras(d).s} ${g.sala+1} · ${h(d.salas[g.sala].nome)}</button></dd>`;
+}
+/* painel do mestre: névoa de guerra */
+function nevoaHtml(d){
+  const W_ = palavras(d), on = d.nevoa===true;
+  const comuns = d.salas.map((_,i)=>i).filter(i=>!(d.mapa.secretas||[]).some(x=>x.sala===i)), rev = comuns.filter(i=>d.salas[i].revelada===true).length;
+  return `<div class="panel"><h3>O que os jogadores veem</h3>
+    <div class="row" style="justify-content:space-between"><span>Névoa de guerra: <b>${on?'ligada':'desligada'}</b>${on?` · ${rev} de ${comuns.length} ${W_.p} reveladas${d.andares?' neste andar':''}`:''}</span><button class="btn sm" data-act="nevoa">${on?'Desligar':'Ligar'}</button></div>
+    ${on ? `<div class="row" style="margin-top:8px"><button class="btn sm" data-act="revelar-todas">Revelar todas</button><button class="btn sm" data-act="esconder-todas">Esconder todas</button></div>` : ''}
+    ${on && d.mapa.planta && corredoresPlanta(d.mapa).ids.length ? (()=>{ const ids = corredoresPlanta(d.mapa).ids, rv = new Set(d.mapa.corrRev||[]), n = ids.filter(x=>rv.has(x)).length;
+      return `<p class="small" style="margin:8px 0 0">Corredores: <b>${n} de ${ids.length}</b> revelados. Toque num corredor no mapa para revelar ou esconder; os escondidos ficam escurecidos para você. "Revelar todas" e "Esconder todas" valem também para eles.</p>`; })() : ''}
+    <p class="muted small" style="margin:8px 0 0">Monstros e tesouros ficam escondidos dos jogadores até você mostrar, no painel de cada ${W_.s}. Armadilhas, perigos, monstros errantes e anotações nunca aparecem para eles.${d.publicada?' Com a masmorra à vista dos jogadores, o que você revela é salvo na hora.':''}</p></div>`;
+}
+function overview(d, edit){
+  const W_ = palavras(d), p = d.params, pa = paramsAndar(d), vis = d.salas.map((_,j)=>j).filter(j=>salaVisivel(d,j)), xpTot = vis.reduce((t,j)=>t+(d.salas[j].encontro?d.salas[j].encontro.xp:0),0);
+  const oc = celulasOcultas(d), nSec = (d.mapa.secretas||[]).length;
+  const portas = d.mapa.doors.filter(x=>!oc||!oc.has(x.y*d.mapa.w+x.x)).reduce((o,x)=>(o[x.t]=(o[x.t]||0)+1,o),{});
+  return `<div class="panel" style="display:flex;flex-direction:column;gap:10px">
+      <div class="row"><span class="badge gold">${h(TEMAS[p.tema].nome)}</span><span class="badge">Nível ${p.nivel}</span><span class="badge">${p.jogadores} personagens</span>${d.andares?`<span class="badge gold">Andar ${d.andar+1} de ${d.andares.length}</span>${d.andar?`<span class="badge" style="color:var(--orange);border-color:var(--orange)">Desafio de nível ${pa.nivel}</span>`:''}`:''}<span class="badge">${vis.length} ${W_.p}${d.andares?' neste andar':''}${edit&&nSec?` (${nSec} secreta${nSec>1?'s':''})`:''}</span></div>
+      <h3 style="margin:0">Gancho</h3><p class="prose" style="margin:0">${h(d.gancho)}</p>
+      ${edit && !temObjetos(d) ? `<div class="notice small">Esta masmorra não tem objetos nas salas (móveis, pilares, rochas). <button class="btn sm" data-act="obj-por">Pôr objetos nas salas</button></div>` : ''}
+      <dl class="kv">${ondeGrupo(d)}${edit && d.aventura ? `<dt>Aventura</dt><dd>${h(d.aventura.titulo)}, capítulo ${h(d.aventura.n)}</dd>` : ''}${edit ? `<dt>${d.chefe||d.aventura?'Chefe':'Mente por trás'}</dt><dd>${h(cap(d.vilao))}${d.chefe&&MON_BY_EN[d.chefe.en]?`, <button class="rl" data-act="mon" data-en="${h(d.chefe.en)}">${h(d.chefe.b)}</button>`:''}</dd><dt>XP dos encontros</dt><dd>${fmt(xpTot)} XP ${d.andares?'neste andar':'no total'}</dd>` : ''}${d.andares?`<dt>Andares</dt><dd>${d.andares.length} · o chefe está no andar ${d.andares.length}. Cada andar abaixo do primeiro tem desafio de 1 nível a mais (${d.andares.map((_,k)=>'andar '+(k+1)+': nível '+nivelAndar(p.nivel,k)).join(', ')}).</dd>`:''}
+        ${TEMAS[p.tema].aberto || !edit ?'':`<dt>Portas</dt><dd>${portas.normal||0} comuns · ${portas.trancada||0} trancadas (Destreza (Prestidigitação) CD ${TDC.det[tierOf(pa.nivel)-1]}) · ${portas.emperrada||0} emperradas (Força (Atletismo) CD ${TDC.det[tierOf(pa.nivel)-1]-2})${edit?` · ${portas.secreta||0} secretas`:''}</dd>`}</dl>
+    </div>
+    ${edit ? nevoaHtml(d) : ''}
+    ${grupoHtml(d, edit)}
+    <div class="panel"><h3>${W_.P}${d.andares?' · andar '+(d.andar+1):''}</h3><div class="rooms">${d.salas.map((s,i)=>!salaVisivel(d,i)?'':`<button class="roomlink" data-act="sel" data-i="${i}"><span class="n">${i+1}</span><span>${h(s.nome)}${edit&&s.armadilha?'<span class="arm-m" title="Tem armadilha (só você vê)" aria-label="tem armadilha">▲</span>':''}${edit&&s.perigo?'<span class="per-m" title="Tem perigo (só você vê)" aria-label="tem perigo">◆</span>':''}${grupoAqui(d,i)?'<span class="grp-m" title="O grupo está aqui">G</span>':''}${edit&&d.nevoa===true&&!reveladaJog(d,i)?'<span class="muted small" style="margin-left:6px">(escondida)</span>':''}</span>${s.tipo?`<span class="chip t-${h(s.tipo)}">${h(TIPOS[s.tipo]||s.tipo)}</span>`:'<span></span>'}</button>`).join('')}</div></div>
+    ${edit ? armCorrHtml(d) + perCorrHtml(d) : ''}
+    ${edit && d.errantes ? `<div class="panel"><h3>Monstros errantes (role 1d6 a cada 30 minutos; 6 = encontro)</h3><table class="d6"><tbody>${d.errantes.map((e,i)=>`<tr><td>${i+1}</td><td>${linkMon(e)}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+}
+function statLinesHtml(lines){
+  return lines.map(l=>{ const i = l.indexOf('. '); return (i>0 && i<70) ? `<p><b>${h(l.slice(0,i+1))}</b> ${h(l.slice(i+2))}</p>` : `<p>${h(l)}</p>`; }).join('');
+}
+/* textos do mestre de monstros e itens ficam na mesma coleção "monstros" (itens com prefixo "item-") */
+const isItemPop = () => typeof S.pop==='string' && S.pop.startsWith('item:');
+const popSlug = () => isItemPop() ? itemSlug(itemKey(S.pop.slice(5))) : monSlug(S.pop);
+function itemPopView(){
+  const txt = S.pop.slice(5), k = itemKey(txt); if (!k) return '';
+  const [nome, rar] = txt.split(' · '), it = ITEM_DESC[k], slug = itemSlug(k);
+  const custom = S.monTxt[slug] && typeof S.monTxt[slug].texto==='string' ? S.monTxt[slug].texto : null;
+  const base = it.linhas.join('\n'), im = HB_ITEM[k] && !S.popEdit ? imgDe({item:k}) : null, verImg = im && (isMestre() || im.jogadores);
+  const body = S.popEdit ? `<textarea id="mon-txt" aria-label="Descrição do item">${h(custom ?? base)}</textarea>
+      <p class="small muted" style="margin:0">Uma linha por item. O trecho até o primeiro ponto aparece em destaque.${k!==nome?' O texto vale para todos os itens "'+h(k)+'".':''}</p>
+      <div class="row"><button class="btn pri" data-act="mon-save">Salvar texto</button><button class="btn" data-act="mon-cancel">Cancelar</button></div>`
+    : statLinesHtml((custom ?? base).split('\n').filter(x=>x.trim()));
+  return `<div class="mpop-bg" data-act="pop-bg"><div class="mpop" data-act="noop" role="dialog" aria-modal="true" aria-label="Descrição de ${h(nome)}">
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2>${h(nome)}</h2><div class="en">Item mágico${rar?' '+h(rar):''} · ${h(it.sint||'Não exige sintonia')}</div></div><button class="btn sm" data-act="pop-close" id="pop-close">Fechar</button></div>
+    ${verImg?`<figure class="mon-img${S.imgZoom?' grande':''}"><button class="mon-img-b" data-act="img-zoom" aria-label="${S.imgZoom?'Diminuir':'Ampliar'} a imagem"><img src="${h(imgSrc(im))}" alt="Imagem de ${h(nome)}"></button></figure>${isMestre()?'<div class="row">'+(im.jogadores?'<span class="badge gold">Os jogadores veem a imagem</span>':'<span class="badge">Só o mestre vê a imagem</span>')+'</div>':''}`:''}
+    <div class="sb">${body}</div>
+    ${S.popEdit?'':`<div class="row" style="justify-content:space-between"><span class="small muted">${HB_ITEM[k]?'Homebrew · Fonte: '+h(fonteTxt(HB_ITEM[k].fonte))+(custom!=null?' · texto editado pelo mestre':''):custom!=null?'Texto editado pelo mestre.':'Resumo do app; confira o Livro do Mestre em caso de dúvida.'}</span>
+      ${isMestre()?`<span class="row"><button class="btn sm" data-act="mon-edit">Editar texto</button>${custom!=null?`<button class="btn sm danger" data-act="mon-reset">${S.popResetArm?'Confirmar: voltar ao resumo':'Voltar ao resumo'}</button>`:''}</span>`:''}</div>`}
+  </div></div>`;
+}
+/* ===== MODELO ÚNICO DE MONSTRO =====
+   Fontes: ficha oficial (SRD 5.2.1, dados-srd.js), resumo em português (STATS, dados-regras.js), Homebrew (HB_MON; o
+   Homebrew também entra em STATS) e o que o mestre salvou em monstros/{slug}. Toda a Mesa lê monstro por aqui:
+   monstro(en) = com as edições do mestre; monstro(en, {semMestre:true}) = só os dados de base (geração de masmorras).
+   Números: mestre > SRD > STATS/Homebrew. Campo salvo (mesmo vazio/null) vence; docs antigos só têm "texto".
+   Campos: ca, pv, pvN (número), desl, atr[6] | null, ini (número), tipo, info [[rótulo, texto]], texto, pag,
+   oficial (objeto do SRD), hb (doc do Homebrew), fonte ('srd' | 'homebrew' | 'resumo' | null), editada, textoMeu, resumoPt. */
+const iniNum = v => { const m = /([+\-−]?\d+)/.exec(String(v==null?'':v)); return m ? +m[1].replace('−','-') : null; };
+function monstro(en, op){ return monFicha(en, op && op.semMestre ? null : S.monTxt[monSlug(en)]); }
+function monFicha(en, cu){
+  const o = SRD[en] || null, s = STATS[en], c = cu && typeof cu==='object' ? cu : null;
+  const b = o || s;
+  const has = k => !!c && Object.prototype.hasOwnProperty.call(c, k);
+  const txt = v => v==null ? '' : String(v);
+  let atr = has('atr') ? c.atr : (b ? b.atr : null);
+  atr = Array.isArray(atr) && atr.length===6 && atr.every(v=>Number.isFinite(Number(v)) && String(v).trim()!=='') ? atr.map(Number) : null;
+  const meu = has('texto') && typeof c.texto==='string';
+  const hb = HB_MON[en] || null, hf = hb && hb.ficha || null;
+  const pv = has('pv') ? txt(c.pv) : (b ? b.pv : '');
+  const iniB = iniNum(o && o.ini) ?? iniNum(hf && hf.ini);
+  const atrB = s && Array.isArray(s.atr) ? s.atr : null;
+  return {
+    ca: has('ca') ? (c.ca==null || c.ca==='' ? null : txt(c.ca)) : (b ? String(b.ca) : null),
+    pv,
+    pvN: [pv, o && o.pv, s && s.pv, hf && hf.pv].map(v => parseInt(String(v||''), 10)).find(n => n > 0) || 0,
+    tipo: String((o && o.tipo) || (hf && hf.tipo) || ''),
+    ini: iniB != null ? iniB : atrB && atrB[1] ? Math.floor((atrB[1]-10)/2) : 0,
+    info: o ? (o.info || []) : hf ? (hf.info || []).filter(x => Array.isArray(x) && x[0] && x[1]) : [],
+    hb, fonte: o ? 'srd' : hb ? 'homebrew' : s ? 'resumo' : null,
+    desl: has('desl') ? txt(c.desl) : (b ? b.desl : ''),
+    atr, pag: has('pag') ? txt(c.pag) : '',
+    texto: meu ? c.texto : (s && !o ? s.linhas.join('\n') : ''),
+    textoMeu: meu, resumoPt: !meu && !!s && !o, oficial: o,
+    editada: !!c
+  };
+}
+const oficialTexto = o => o.secoes.map(([t,ls]) => '— '+t+' —\n'+ls.join('\n')).join('\n');
+function oficialHtml(o, ingles){
+  const ss = ingles ? (o.secoesEn || o.secoes) : o.secoes;
+  return ss.map(([t,ls]) => `<h4>${h(t)}</h4>${statLinesHtml(ls)}`).join('');
+}
+const originalHtml = o => o.secoesEn ? `<details class="oficial"><summary>Ver o texto original em inglês</summary>${oficialHtml(o, true)}</details>` : '';
+const SRD_CREDITO = 'This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.';
+function lerFichaForm(){
+  const v = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+  const a = [0,1,2,3,4,5].map(i=>v('mf-a'+i));
+  const algum = a.some(x=>x!==''), todos = a.every(x=>/^\d{1,2}$/.test(x));
+  if (algum && !todos) return {erro:'Preencha os seis atributos com números (ex.: 14) ou deixe todos vazios.'};
+  return {dados:{ca:v('mf-ca') || null, pv:v('mf-pv'), desl:v('mf-desl'), pag:v('mf-pag'), atr: algum ? a.map(Number) : null, texto: (document.getElementById('mon-txt')||{}).value || ''}};
+}
+/* ===== imagem dos monstros (coleção "imagens", doc m-<slug>: {asset, jogadores, autor, at}; na demonstração, {url} em dataURL) =====
+   O arquivo fica no armazenamento da Mesa (assets, só Editores enviam); jogadores só veem quando jogadores=true. */
+/* chave da imagem: nome do monstro (texto) ou {item:nome} para itens do Homebrew */
+const imgSlug = en => en && typeof en==='object' ? 'i-'+itemSlug(en.item).slice(5) : 'm-'+monSlug(en);
+const imgDe = en => S.imgs[imgSlug(en)] || null;
+/* ícones do game-icons.net (dados-icones.js) para os monstros do SRD que não têm imagem enviada */
+const ICO = window.MESA_ICONES || {m:{}, i:[]};
+/* monstros do Homebrew sem imagem: ícone escolhido pelo nome (palavra-chave) ou, sem acerto, pelo tipo; cor pelo tipo (dragões pela cor no nome) */
+const ICO_PALAVRA = [
+  [/lich/, 'Lich'], [/vampir/, 'Vampire'], [/esquelet|skelet|ossad/, 'Skeleton'], [/carnical|ghoul|ghast/, 'Ghoul'], [/zumbi|zombie|morto.?vivo/, 'Zombie'],
+  [/mumia|mummy/, 'Mummy'], [/fantasma|ghost|espectr|specter|spectre|assombra|banshee|carpideira/, 'Ghost'], [/aparic|wraith|sombra|shadow/, 'Wraith'],
+  [/dragao|dragon|drac|serpe\b|wyrm|wyvern/, 'Young Red Dragon'], [/hidra|hydra/, 'Hydra'], [/beholder|observador|\bolho/, 'Gibbering Mouther'], [/devorador de mentes|mind flayer|illithid/, 'Aboleth'],
+  [/aranha|spider|aracn/, 'Giant Spider'], [/escorpi|scorpion/, 'Giant Scorpion'], [/centopeia|centipede|verme|worm/, 'Purple Worm'], [/inseto|insect|enxame|swarm|vespa|abelha/, 'Swarm of Insects'],
+  [/lobisomem|werewolf/, 'Werewolf'], [/urso.?coruja|owlbear/, 'Owlbear'], [/\blobo|wolf|warg|worg/, 'Wolf'], [/\burso|bear/, 'Brown Bear'], [/javali|boar|\bporco/, 'Boar'],
+  [/tigre|tiger|\bleao|lion|pantera|panther|felin|\bgato|\bcat\b/, 'Tiger'], [/macaco|\bape\b|gorila/, 'Ape'], [/\brato|\brat\b|ratazana/, 'Rat'], [/morcego|\bbat\b/, 'Bat'],
+  [/cobra|serpente|snake|vibora|naga/, 'Constrictor Snake'], [/crocodil|jacare/, 'Crocodile'], [/\bsapo|\bra\b|toad|frog/, 'Giant Toad'], [/caranguej|crab/, 'Giant Crab'],
+  [/tubara|shark/, 'Giant Shark'], [/polvo|octopus|\blula|squid|kraken/, 'Kraken'], [/peixe|fish|sereia|tritao|merfolk|siren/, 'Merfolk Skirmisher'],
+  [/harpia|harpy/, 'Harpy'], [/aguia|eagle|falcao|hawk|grifo|griffon/, 'Griffon'], [/corvo|raven|crow/, 'Raven'], [/coruja|\bowl\b/, 'Owl'], [/abutre|vulture/, 'Vulture'],
+  [/unicornio|unicorn/, 'Unicorn'], [/cavalo|horse|pegaso|pegasus|corcel/, 'Riding Horse'], [/dinossaur|tiranoss|raptor|\bdino/, 'Tyrannosaurus Rex'],
+  [/golem/, 'Iron Golem'], [/armadura|armor|construto|automato|automaton/, 'Animated Armor'], [/gargula|gargoyle|estatua|statue/, 'Gargoyle'],
+  [/gosma|\blimo\b|\blodo|ooze|slime|geleia|pudim|pudding|\bcubo|\bcube/, 'Ochre Jelly'], [/mimico|mimic|\bbau\b|chest/, 'Mimic'],
+  [/arvore|\btree|treant/, 'Treant'], [/driade|dryad|ninfa|nymph/, 'Dryad'], [/fungo|fungi|fungus|cogumel|mushroom|\bmofo|planta|plant|vinha|\bvine/, 'Shambling Mound'],
+  [/succub|sucub|incub/, 'Succubus'], [/cao infernal|hell ?hound/, 'Hell Hound'], [/diabrete|\bimp\b|quasit/, 'Imp'], [/demonio|demon|balor|abismo|abyss/, 'Balor'], [/diabo|devil|infern/, 'Barbed Devil'],
+  [/\banjo|angel|celest|\bdeva\b|planetar|\bsolar\b/, 'Deva'], [/\bgenio|djinn|efreet|ifrit/, 'Djinni'],
+  [/\bfogo|\bfire|chama|flame|brasa|magma|\blava\b/, 'Fire Elemental'], [/\bagua\b|water|\bonda\b|\bmar\b/, 'Water Elemental'], [/\bar\b|\bair\b|vento|wind|tempest/, 'Air Elemental'], [/\bterra\b|earth|\bpedra|stone|\brocha/, 'Earth Elemental'],
+  [/minotaur/, 'Minotaur of Baphomet'], [/\bogro|ogre/, 'Ogre'], [/troll/, 'Troll'], [/ettin/, 'Ettin'], [/gigante|giant|ciclope|cyclop|tita/, 'Hill Giant'],
+  [/hobgoblin/, 'Hobgoblin Warrior'], [/bugbear/, 'Bugbear Warrior'], [/goblin/, 'Goblin Warrior'], [/kobold/, 'Kobold Warrior'], [/gnoll/, 'Gnoll Warrior'], [/\borc|\borque/, 'Hobgoblin Warrior'],
+  [/bruxa|\bhag\b/, 'Green Hag'], [/medusa|gorgona/, 'Medusa'], [/\bfada|\bfey\b|pixie|sprite|duende/, 'Sprite'],
+  [/\bmago|wizard|feiticeir|sorcer|bruxo|warlock|arquimago|archmage|necromant/, 'Mage'], [/sacerdot|clerigo|priest|cultist|\bculto|sectari/, 'Cultist'],
+  [/cavaleir|knight|paladino|\bguarda|\bguard\b|soldad|soldier/, 'Knight'], [/assassin|\bladra|\bladrao|thief|ladino|rogue|espiao|\bspy\b/, 'Assassin'], [/bandid|bandit|pirat|saqueador|raider/, 'Bandit'],
+  [/berserk|barbar/, 'Berserker'], [/druid/, 'Druid'], [/nobre|noble|\brei\b|rainha|\bking|queen/, 'Noble']
+];
+const ICO_TIPO = [[/aberra/, 'Aboleth', '#6b3fa0'], [/celest/, 'Deva', '#a87d14'], [/constru/, 'Animated Armor', '#56626b'], [/drag/, 'Young Red Dragon', '#a83232'],
+  [/element/, 'Fire Elemental', '#b85a1a'], [/fada|fey/, 'Sprite', '#a8437f'], [/infer|fiend/, 'Barbed Devil', '#7a1f2b'], [/gigante|giant/, 'Hill Giant', '#3f5f8a'],
+  [/morto|undead/, 'Skeleton', '#4a4560'], [/monstruos|monstrosit/, 'Chimera', '#5a6628'], [/gosma|ooze/, 'Ochre Jelly', '#3a8045'], [/planta|plant/, 'Shambling Mound', '#2d7438'],
+  [/fera|beast/, 'Wolf', '#6d5a2e'], [/humanoid/, 'Bandit', '#2d6a6e']];
+const ICO_COR_DRAG = [[/vermelh|\bred\b/, '#b3261e'], [/azul|blue/, '#2563b8'], [/verde|green/, '#2e7d46'], [/negr|\bpret|black/, '#26262b'], [/branc|white/, '#5f7884'],
+  [/dourad|\bouro|gold/, '#b08410'], [/prata|prateado|silver/, '#6f7d87'], [/bronze/, '#85562a'], [/cobre|copper/, '#a85a2c'], [/latao|brass/, '#9c7020']];
+const semAcento = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const icoHb = {};
+function icoHomebrew(en){
+  const hm = HB_MON[en], m = MON_BY_EN[en], chave = en + '|' + (m ? m.pt : '') + '|' + (hm && hm.ficha && hm.ficha.tipo || '');
+  if (chave in icoHb) return icoHb[chave];
+  let r = null;
+  if (hm){
+    const pt = semAcento(m ? m.pt : ''), ing = semAcento(en), nome = pt + ' ' + ing, tipo = semAcento(hm.ficha && hm.ficha.tipo);
+    /* o substantivo manda: em português é a primeira palavra que acerta ("Lobo Sombrio"), em inglês a última ("Shadow Wolf") */
+    const acha = (s, ultimo) => { let mel = null, pos = -1; ICO_PALAVRA.forEach(([re, alvo]) => { if (!ICO.m[alvo]) return; const g = new RegExp(re.source, 'g'); let k;
+      while ((k = g.exec(s))){ if (mel===null || (ultimo ? k.index > pos : k.index < pos)){ mel = alvo; pos = k.index; } if (!k[0].length) g.lastIndex++; } }); return mel; };
+    const t = ICO_TIPO.find(([re]) => re.test(tipo)), pa = acha(pt, false) || acha(ing, true), p = pa ? [null, pa] : null;
+    const alvo = p ? p[1] : t ? t[1] : 'Bandit', x = ICO.m[alvo], i = x && ICO.i[x[0]];
+    let cor = t ? t[2] : x ? x[1] : '#5a4a3a';
+    if ((t && t[1]==='Young Red Dragon') || /dragao|dragon/.test(nome)){ const c = ICO_COR_DRAG.find(([re]) => re.test(nome)); if (c) cor = c[1]; }
+    if (i) r = {cor, aut:i[0], d:i[2], hb:true};
+  }
+  return icoHb[chave] = r;
+}
+const icoDe = en => { const x = ICO.m[en], i = x && ICO.i[x[0]]; return i ? {cor:x[1], aut:i[0], d:i[2]} : HB_MON[en] ? icoHomebrew(en) : null; };
+const icoSvg = (en, rot) => { const x = icoDe(en); return x ? `<svg viewBox="0 0 512 512" ${rot ? `role="img" aria-label="${h(rot)}"` : 'aria-hidden="true"'}><rect width="512" height="512" rx="64" fill="${h(x.cor)}"/><path fill="#fff" d="${h(x.d)}"/></svg>` : ''; };
+const icoMini = g => icoDe(g.en) ? `<span class="mon-mini ico">${icoSvg(g.en)}</span>` : '';
+const imgSrc = x => x ? (x.asset ? '/_blob/'+x.asset : (x.url||'')) : '';
+const podeImg = () => !S.dbMode || !!S.assets;
+/* recorta (caixa em frações [esq, topo, dir, base]) e reduz para no máximo 900 px; devolve um Blob WebP (ou JPEG) */
+async function recortarImg(src, caixa, max){
+  const bmp = await createImageBitmap(src);
+  const [l,t,r,b] = Array.isArray(caixa) && caixa.length===4 ? caixa : [0,0,1,1];
+  const sx = Math.round(Math.max(0,Math.min(1,l))*bmp.width), sy = Math.round(Math.max(0,Math.min(1,t))*bmp.height);
+  const sw = Math.max(8, Math.round(Math.max(0,Math.min(1,r))*bmp.width) - sx), sh = Math.max(8, Math.round(Math.max(0,Math.min(1,b))*bmp.height) - sy);
+  const k = Math.min(1, (max||900)/Math.max(sw, sh)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(sw*k)); c.height = Math.max(1, Math.round(sh*k));
+  c.getContext('2d').drawImage(bmp, sx, sy, sw, sh, 0, 0, c.width, c.height); if (bmp.close) bmp.close();
+  let blob = await new Promise(res=>c.toBlob(res, 'image/webp', .85));
+  if (!blob || blob.type!=='image/webp') blob = await new Promise(res=>c.toBlob(res, 'image/jpeg', .85));
+  return blob;
+}
+const lerDataUrl = blob => new Promise((res, rej)=>{ const f = new FileReader(); f.onload = ()=>res(f.result); f.onerror = rej; f.readAsDataURL(blob); });
+async function salvarImg(en, blob, jogadores){
+  const slug = imgSlug(en), velho = S.imgs[slug];
+  let doc;
+  if (S.dbMode){
+    if (!S.assets) throw {code:'sem_permissao'};
+    const r = await S.assets.upload(blob, {type:blob.type});
+    doc = {asset:r.id, jogadores:!!jogadores, autor:M.myId()||'', at:Date.now()};
+  } else doc = {url:await lerDataUrl(await recortarImg(blob, null, 500)), jogadores:!!jogadores, autor:M.myId()||'', at:Date.now()};
+  S.imgs = {...S.imgs, [slug]:doc};
+  await store.saveImagem(slug, doc);
+  if (velho && velho.asset && S.assets && velho.asset!==doc.asset) S.assets.delete(velho.asset).catch(()=>{});
+}
+async function removerImg(en){
+  const slug = imgSlug(en), velho = S.imgs[slug]; if (!velho) return;
+  const novo = {...S.imgs}; delete novo[slug]; S.imgs = novo;
+  await store.delImagem(slug);
+  if (velho.asset && S.assets) S.assets.delete(velho.asset).catch(()=>{});
+}
+async function imgJogadores(en, v){ const slug = imgSlug(en), x = S.imgs[slug]; if (!x) return; const doc = {...x, jogadores:!!v}; S.imgs = {...S.imgs, [slug]:doc}; await store.saveImagem(slug, doc); }
+async function moverImg(de, para){ const a = imgSlug(de), b = imgSlug(para), x = S.imgs[a]; if (!x || a===b) return; S.imgs = {...S.imgs, [b]:x}; await store.saveImagem(b, x); const n = {...S.imgs}; delete n[a]; S.imgs = n; await store.delImagem(a); }
+const erroImg = e => e && e.code==='sem_permissao' ? 'Só quem tem acesso de Editor à Mesa pode enviar imagens.' : e && e.code==='quota_exceeded' ? 'O espaço de arquivos da Mesa acabou. Remova imagens que não usa mais.' : e && e.code==='unsupported_type' ? 'Formato de imagem não aceito. Use PNG, JPG ou WebP.' : 'Não foi possível salvar a imagem ('+h((e && (e.code||e.message)) || 'erro')+').';
+const IMG_TIPOS = /^image\/(png|jpeg|webp|gif)$/;
+async function imgDoArquivo(en, file){
+  if (!file) return;
+  if (!IMG_TIPOS.test(file.type)){ S.imgMsg = 'Formato de imagem não aceito. Use PNG, JPG ou WebP (fotos HEIC do iPhone: tire um print da tela).'; render(); return; }
+  S.imgBusy = true; S.imgMsg = ''; render();
+  try { await salvarImg(en, await recortarImg(file, null), imgDe(en) ? imgDe(en).jogadores : false); }
+  catch (e){ S.imgMsg = erroImg(e); }
+  S.imgBusy = false; render();
+}
+function imgBloco(m){
+  const im = imgDe(m.en), mestre = isMestre(), ver = im && (mestre || im.jogadores);
+  const fig = ver ? `<figure class="mon-img${S.imgZoom?' grande':''}"><button class="mon-img-b" data-act="img-zoom" aria-label="${S.imgZoom?'Diminuir':'Ampliar'} a imagem"><img src="${h(imgSrc(im))}" alt="Imagem de ${h(m.pt)}"></button></figure>` : '';
+  const ico = !ver && icoDe(m.en);
+  const figI = ico ? `<figure class="mon-img mon-ico-fig">${icoSvg(m.en, 'Ícone de '+m.pt)}<figcaption class="credito">Ícone: ${h(ico.aut)}, game-icons.net (CC BY 3.0)${ico.hb ? ' · escolhido pelo nome ou pelo tipo' : ''}${mestre && podeImg() ? ' · uma imagem enviada fica no lugar dele' : ''}</figcaption></figure>` : '';
+  if (!mestre || !podeImg()) return fig || figI;
+  const ctl = `<div class="row img-ctl">
+      <label class="btn sm">${S.imgBusy?'Enviando…':im?'Trocar imagem':'Adicionar imagem'}<input type="file" class="vh" accept="image/png,image/jpeg,image/webp,image/gif" data-img-mon="${h(m.en)}" ${S.imgBusy?'disabled':''}></label>
+      ${im?`<button class="btn sm" data-act="img-jog">${im.jogadores?'Esconder dos jogadores':'Mostrar aos jogadores'}</button>
+      <button class="btn sm danger" data-act="img-del">${S.imgDelArm?'Confirmar: remover':'Remover imagem'}</button>
+      ${im.jogadores?'<span class="badge gold">Os jogadores veem</span>':'<span class="badge">Só o mestre vê</span>'}`:'<span class="small muted">ou cole com Ctrl+V</span>'}</div>${AVISO_APP}
+    ${S.imgMsg?`<p class="small" role="alert" style="margin:0;color:var(--red)">${S.imgMsg}</p>`:''}`;
+  return (fig || figI) + ctl;
+}
+/* só a imagem (é o que o jogador abre: ele não vê a ficha) */
+function imgPopView(){
+  const en = S.pop.slice(4), m = MON_BY_EN[en], im = imgDe(en);
+  if (!im || (!isMestre() && !im.jogadores)) return '';
+  const nome = m ? m.pt : en;
+  return `<div class="mpop-bg" data-act="pop-bg"><div class="mpop" data-act="noop" role="dialog" aria-modal="true" aria-label="Imagem de ${h(nome)}">
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><h2>${h(nome)}</h2><button class="btn sm" data-act="pop-close" id="pop-close">Fechar</button></div>
+    <figure class="mon-img grande"><img src="${h(imgSrc(im))}" alt="Imagem de ${h(nome)}"></figure></div></div>`;
+}
+const imgMini = g => { const im = imgDe(g.en); return im && (isMestre() || im.jogadores) ? `<button class="mon-mini" data-act="${fichaJog(g.en)?'jog-ver':'img-ver'}" data-en="${h(g.en)}" aria-label="Ver ${fichaJog(g.en)?'a ficha':'a imagem'} de ${h(g.pt)}"><img src="${h(imgSrc(im))}" alt=""></button>` : ''; };
+/* ===== ficha resumida para os jogadores: coleção "monstros", doc jog-<slug> = {ver:true, autor, at}.
+   O jogador vê só nome, resistências, imunidades, sentidos e traços (nada de CA, PV, atributos ou ações). */
+const jogSlug = en => 'jog-'+monSlug(en);
+const fichaJog = en => { const x = S.monTxt[jogSlug(en)]; return !!(x && x.ver); };
+async function fichaJogMudar(en, v){
+  const slug = jogSlug(en);
+  if (v){ const doc = {ver:true, autor:M.myId()||'', at:Date.now()}; S.monTxt = {...S.monTxt, [slug]:doc}; await store.saveMonstro(slug, doc); }
+  else { const n = {...S.monTxt}; delete n[slug]; S.monTxt = n; await store.delMonstro(slug); }
+}
+/* tira do texto da ficha (o do mestre, o do Homebrew/resumo ou o do SRD) só a seção de traços e as linhas de informação */
+const MON_ACAO = /Acerto:|^(Multiataque|Ataque Múltiplo)\b|\(Recarga|Salvaguarda de (For|Des|Con|Int|Sab|Car)/i;
+function fichaJogDados(en){
+  const m = MON_BY_EN[en], st = monstro(en), o = st.oficial;
+  const info = st.info;
+  const r = {nome: m ? m.pt : en, resist:[], imun:[], sentidos:[], tracos:[]}, txt = {resist:[], imun:[], sentidos:[]};
+  const poe = (k, v, alvo) => { const c = semAcento(k).trim(); v = String(v||'').trim(); if (!v) return false;
+    const q = /^resist/.test(c) ? 'resist' : /^imun/.test(c) ? 'imun' : /^sentid/.test(c) ? 'sentidos' : ''; if (!q) return false; alvo[q].push(v); return true; };
+  info.forEach(x => { if (Array.isArray(x)) poe(x[0], x[1], r); });
+  const linhas = st.texto.trim() ? st.texto.split('\n').map(x=>x.trim()).filter(Boolean) : o ? o.secoes.flatMap(([t,ls]) => ['— '+t+' —', ...ls]) : [];
+  const temSecao = linhas.some(l => /^—.*—$/.test(l));
+  let sec = '';
+  linhas.forEach(l => {
+    const t = l.match(/^—\s*(.*?)\s*—$/); if (t){ sec = semAcento(t[1]); return; }
+    /* linhas "Sentidos. ..." / "Resistências: ..." (resumos sem seções) contam como informação */
+    const k = l.match(/^([^.:]{3,40})[.:]\s+(.*)$/); if (k && poe(k[1], k[2], txt)) return;
+    if (temSecao ? /^tracos?\b/.test(sec) : !MON_ACAO.test(l)) r.tracos.push(l);
+  });
+  /* o que está escrito no texto (do mestre ou do resumo) vale no lugar da informação oficial */
+  ['resist','imun','sentidos'].forEach(k => r[k] = [...new Set(txt[k].length ? txt[k] : r[k])]);
+  return r;
+}
+function jogPopView(){
+  const en = S.pop.slice(4); if (!MON_BY_EN[en] || (!isMestre() && !fichaJog(en))) return '';
+  const r = fichaJogDados(en), im = imgDe(en), verImg = im && (isMestre() || im.jogadores), ico = !verImg && icoDe(en);
+  const fig = verImg ? `<figure class="mon-img${S.imgZoom?' grande':''}"><button class="mon-img-b" data-act="img-zoom" aria-label="${S.imgZoom?'Diminuir':'Ampliar'} a imagem"><img src="${h(imgSrc(im))}" alt="Imagem de ${h(r.nome)}"></button></figure>`
+    : ico ? `<figure class="mon-img mon-ico-fig">${icoSvg(en, 'Ícone de '+r.nome)}<figcaption class="credito">Ícone: ${h(ico.aut)}, game-icons.net (CC BY 3.0)</figcaption></figure>` : '';
+  const lin = (rot, xs, vazio) => `<dt>${rot}</dt><dd>${xs.length ? h(xs.join('; ')) : `<span class="muted">${vazio}</span>`}</dd>`;
+  return `<div class="mpop-bg" data-act="pop-bg"><div class="mpop" data-act="noop" role="dialog" aria-modal="true" aria-label="Ficha de ${h(r.nome)}">
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2>${h(r.nome)}</h2>${isMestre()?'<div class="en">Como os jogadores veem a ficha</div>':''}</div><span class="row">${isMestre()?`<button class="btn sm" data-act="mon" data-en="${h(en)}">Ficha completa</button>`:''}<button class="btn sm" data-act="pop-close" id="pop-close">Fechar</button></span></div>
+    ${fig}
+    <dl class="kv info">${lin('Resistências', r.resist, 'Nenhuma')}${lin('Imunidades', r.imun, 'Nenhuma')}${lin('Sentidos', r.sentidos, 'Nenhum especial')}</dl>
+    <div class="sb"><h4>Traços</h4>${r.tracos.length ? statLinesHtml(r.tracos) : '<p class="muted">Nenhum traço.</p>'}</div>
+  </div></div>`;
+}
+/* ações da janela de ficha (usadas também na aba Eventos, que abre as fichas dos monstros ligados aos eventos) */
+const POP_ACTS = new Set(['mon','item','noop','pop-close','pop-bg','img-zoom','img-ver','img-jog','img-del','mon-edit','mon-cancel','mon-save','mon-reset','jog-ver','mon-jog']);
+function popView(){
+  if (typeof S.pop==='string' && S.pop.startsWith('img:')) return imgPopView();
+  if (typeof S.pop==='string' && S.pop.startsWith('jog:')) return jogPopView();
+  if (isItemPop()) return itemPopView();
+  const m = MON_BY_EN[S.pop]; if (!m) return '';
+  const slug = monSlug(m.en), st = monstro(m.en), o = st.oficial, hbm = st.hb;
+  const NOMES_ATR = ['FOR','DES','CON','INT','SAB','CAR'];
+  const temFicha = st.ca!=null || st.pv || st.desl || st.atr;
+  let corpo;
+  if (S.popEdit) corpo = `<div class="mon-form">
+      <label class="f">Classe de Armadura<input id="mf-ca" inputmode="numeric" value="${h(st.ca ?? '')}" placeholder="ex.: 15"></label>
+      <label class="f">Pontos de Vida<input id="mf-pv" value="${h(st.pv ?? '')}" placeholder="ex.: 45 (6d10+12)"></label>
+      <label class="f">Deslocamento<input id="mf-desl" value="${h(st.desl ?? '')}" placeholder="ex.: 9 m, voo 18 m"></label>
+      <label class="f">Página do livro<input id="mf-pag" value="${h(st.pag ?? '')}" placeholder="ex.: 213"></label>
+    </div>
+    <div class="atr atr-ed">${NOMES_ATR.map((n,i)=>`<label><b>${n}</b><input id="mf-a${i}" inputmode="numeric" value="${h(st.atr ? st.atr[i] : '')}" aria-label="${n}"></label>`).join('')}</div>
+    <label class="f">Traços, ações e o resto da ficha<textarea id="mon-txt" aria-label="Texto da ficha">${h(st.texto || (o ? oficialTexto(o) : ''))}</textarea></label>
+    <p class="small muted" style="margin:0">Uma linha por traço ou ação. O trecho até o primeiro ponto aparece em destaque, ex.: "Mordida. Corpo a corpo +5 (1,5 m). Acerto: 8 (1d10+3) Perfurante." Campos vazios ficam de fora.</p>
+    <p id="mf-err" class="dirty" role="alert" style="margin:0"></p>
+    <div class="row"><button class="btn pri" data-act="mon-save">Salvar ficha</button><button class="btn" data-act="mon-cancel">Cancelar</button></div>`;
+  else {
+    const info = st.info;
+    const meuOuPt = st.texto.trim() ? statLinesHtml(st.texto.split('\n').filter(x=>x.trim())) : '';
+    let texto;
+    if (meuOuPt && o) texto = `${meuOuPt}
+      <details class="oficial"><summary>Ficha oficial do SRD 5.2.1</summary>${oficialHtml(o)}${originalHtml(o)}</details>`;
+    else if (meuOuPt) texto = meuOuPt;
+    else if (o) texto = oficialHtml(o) + originalHtml(o);
+    else texto = `<p class="muted">O app ainda não tem a ficha deste monstro: ele não faz parte do SRD 5.2.1. Consulte o Livro dos Monstros 2024${st.pag?'':' (no livro em inglês: '+h(m.en)+')'}${isMestre()?'; com o botão Preencher ficha você copia CA, PV, atributos e ações do seu livro para cá.':'.'}</p>`;
+    corpo = `${temFicha?`<dl class="kv">${st.ca!=null?`<dt>Classe de Armadura</dt><dd>${h(st.ca)}</dd>`:''}${st.pv?`<dt>Pontos de Vida</dt><dd>${h(st.pv)}</dd>`:''}${st.desl?`<dt>Deslocamento</dt><dd>${h(st.desl)}</dd>`:''}${o&&o.ini?`<dt>Iniciativa</dt><dd>${h(o.ini)}</dd>`:hbm&&hbm.ficha.ini?`<dt>Iniciativa</dt><dd>${h(hbm.ficha.ini)}</dd>`:''}</dl>
+    ${st.atr?`<div class="atr">${st.atr.map((v,i)=>`<div><b>${NOMES_ATR[i]}</b><span>${v} (${mod(v)})</span></div>`).join('')}</div>`:''}`:''}
+    ${info.length?`<dl class="kv info">${info.map(([k,v])=>`<dt>${h(k)}</dt><dd>${h(v)}</dd>`).join('')}</dl>`:''}
+    <div class="sb">${texto}</div>`;
+  }
+  const nota = hbm ? 'Homebrew'+(hbm.soChefe?' · só chefe de masmorra':'')+' · Fonte: '+h(fonteTxt(hbm.fonte))+(st.editada?' · ficha editada pelo mestre':'') : st.editada ? 'Ficha preenchida pelo mestre.' : o ? 'Ficha oficial do SRD 5.2.1, traduzida para o português.' : st.resumoPt ? 'Resumo escrito de memória (este monstro não está no SRD 5.2.1); confira o livro.' : '';
+  return `<div class="mpop-bg" data-act="pop-bg"><div class="mpop" data-act="noop" role="dialog" aria-modal="true" aria-label="Ficha de ${h(m.pt)}">
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2>${h(m.pt)}</h2><div class="en">${h(m.en)} · ND ${h(m.cr)} · ${fmt(m.xp)} XP${st.pag?` · <b>Livro dos Monstros 2024, p. ${h(st.pag)}</b>`:''}</div>${o?`<div class="en">${h(o.tipo)}</div>`:hbm&&hbm.ficha.tipo?`<div class="en">${h(hbm.ficha.tipo)}</div>`:''}</div><button class="btn sm" data-act="pop-close" id="pop-close">Fechar</button></div>
+    ${S.popEdit?'':imgBloco(m)}
+    ${corpo}
+    ${S.popEdit?'':`<div class="row" style="justify-content:space-between"><span class="small muted">${nota}</span>
+      ${isMestre()?`<span class="row"><button class="btn sm" data-act="mon-edit">${o||STATS[m.en]||st.editada?'Editar ficha':'Preencher ficha'}</button>${st.editada?`<button class="btn sm danger" data-act="mon-reset">${S.popResetArm?'Confirmar: apagar o que escrevi':'Apagar o que escrevi'}</button>`:''}</span>`:''}</div>
+    ${isMestre()?`<div class="row img-ctl"><button class="btn sm${fichaJog(m.en)?'':' pri'}" data-act="mon-jog">${fichaJog(m.en)?'Esconder ficha dos jogadores':'Mostrar ficha aos jogadores'}</button>
+      <button class="btn sm" data-act="jog-ver" data-en="${h(m.en)}">Ver como os jogadores</button>
+      ${fichaJog(m.en)?'<span class="badge gold">Os jogadores veem a ficha</span>':'<span class="badge">Ficha só do mestre</span>'}
+      <span class="small muted" style="flex-basis:100%">Os jogadores veem só nome, resistências, imunidades, sentidos e traços.</span></div>`:''}
+    ${o?`<p class="credito">${h(SRD_CREDITO)}</p>`:''}`}
+  </div></div>`;
+}
+function andaresHtml(d){
+  if (!d.andares) return '';
+  return `<div class="andares" role="group" aria-label="Andares"><span class="muted small">Andar</span>${d.andares.map((A,k)=>`<button class="btn sm ${k===d.andar?'on':''}" data-act="andar" data-k="${k}" title="Desafio de nível ${nivelAndar(d.params.nivel,k)}" ${k===d.andar?'aria-current="true"':''}>${k+1}${k===d.andares.length-1?' · chefe':''}</button>`).join('')}</div>`;
+}
+/* coluna ao lado do mapa com mini abas. Jogador (sem painel da sala nem do grupo): Ficha · Ataques e magias · Talentos e perícias · Anotações.
+   Mestre: Sala · Eventos, só quando a sala aberta tem encontro, armadilha ou perigo. */
+function ladoMesa(d, edit){
+  const W_ = palavras(d), naSala = S.sel!=null && salaVisivel(d, S.sel);
+  const abas = edit ? [['sala', naSala ? W_.S+' '+(S.sel+1) : 'Visão geral'], ...(naSala && temEventos(d, S.sel) ? [['eventos', 'Eventos']] : []), ...(d.id ? [['rolagens', 'Rolagens']] : [])]
+    : [['ficha', 'Ficha'], ['ataques', 'Ataques e magias'], ['pericias', 'Talentos e perícias'], ['rolagens', 'Rolagens'], ['notas', 'Anotações']];
+  let am = edit ? S.miniM : S.mini; if (!abas.some(x=>x[0]===am)) am = abas[0][0];
+  const bar = abas.length>1 ? `<div class="mini-abas" role="tablist" aria-label="Painéis ao lado do mapa">${abas.map(([k, l])=>`<button class="btn sm${k===am?' pri':''}" role="tab" aria-selected="${k===am}" data-act="mini-aba" data-k="${k}">${h(l)}</button>`).join('')}</div>` : '';
+  let corpo;
+  if (am==='sala' || am==='eventos') corpo = naSala ? roomView(d, S.sel, edit, edit && abas.some(x=>x[0]==='eventos') ? am : undefined) : overview(d, edit);
+  else if (am==='rolagens') corpo = M.rolHist(d);
+  else corpo = M.fichaMini(am, d, S.miniFicha);
+  return M.cmbBarra(d, edit ? grupoTst(d) : []) + bar + corpo;
+}
+function viewMesa(d, edit){
+  const toolbar = edit ? `<div class="toolbar">
+      <input class="nm" id="nome-masmorra" data-nome value="${h(d.nome)}" aria-label="Nome da masmorra">
+      <div class="row">
+        <span class="muted small">Semente <b class="num">${h(d.semente)}</b></span>
+        <span class="salvo-st">${S.dirty?'<span class="dirty">Alterações não salvas</span>':(d.id?'<span class="ok">Salva</span>':'')}</span>
+        <button class="btn salvar-b ${S.dirty||!d.id?'pri':''}" data-act="salvar" ${S.saving?'disabled':''}>${S.saving?'Salvando…':'Salvar'}</button>
+        <button class="btn" data-act="publicar" ${S.saving?'disabled':''}>${d.publicada?'Ocultar dos jogadores':'Mostrar aos jogadores'}</button>
+        ${d.publicada?'<span class="badge gold">Visível aos jogadores</span>':'<span class="badge">Só o mestre vê</span>'}
+        <button class="btn${d.sessao?'':' pri'}" data-act="sessao" ${S.saving?'disabled':''}>${d.sessao?'Encerrar sessão':'🎲 Usar na sessão de hoje'}</button>
+        ${d.sessao?'<span class="badge gold">🎲 Sessão de hoje</span>':''}
+      </div></div>`
+    : `<div class="toolbar"><h2 style="color:var(--gold2);font-size:20px">${h(d.nome)}${d.sessao?' <span class="badge gold" style="vertical-align:middle">🎲 Sessão de hoje</span>':''}</h2>${!d.sessao || Object.keys(pubVisiveis()).length>1 ? `<button class="btn" data-act="voltar">${d.sessao?'Outras masmorras':'← Todas as masmorras'}</button>` : ''}</div>`;
+  return `${toolbar}<div class="mesa">
+    <div class="mapbox">${andaresHtml(d)}${TOK.selecao(d, edit)}<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="tokens" aria-hidden="true"></canvas></div>
+      <div class="legend"><span>${legenda(d, edit)}</span>${botoesZoom()}</div>${TOK.controles(d, edit)}${LUZ ? LUZ.controles(d, edit) : ''}</div>
+    <aside class="side">${ladoMesa(d, edit)}</aside></div>`;
+}
+function cards(map, actOpen, master, porCap){
+  const list = Object.values(map).sort(porCap ? (a,b)=>(+a.aventura.n||0)-(+b.aventura.n||0) : (a,b)=>(+!!b.sessao)-(+!!a.sessao) || (b.atualizada||0)-(a.atualizada||0));
+  return `<div class="grid-cards">${list.map(d=>`<div class="card" tabindex="0" role="button" data-act="${actOpen}" data-id="${h(d.id)}"${d.sessao?' style="border-color:var(--gold)"':''}>
+    ${d.sessao?'<div><span class="badge gold">🎲 Sessão de hoje</span></div>':''}<h2>${h(d.nome)}</h2>
+    <div class="row"><span class="badge gold">${h(TEMAS[d.params.tema]?.nome||'')}</span><span class="badge">Nível ${d.params.nivel}</span>${d.andares?`<span class="badge">${d.andares.length} andares</span>`:''}<span class="badge">${(d.andares||[d]).reduce((t,A)=>t+(master ? A.salas.length : A.salas.filter((x,i)=>x.revelada===true || (d.nevoa!==true && !(A.mapa.secretas||[]).some(y=>y.sala===i))).length),0)} ${palavras(d).p}</span>${master?(d.publicada?'<span class="badge gold">Visível aos jogadores</span>':'<span class="badge">Só o mestre</span>'):''}</div>
+    ${master && d.aventura ? `<div class="row"><span class="badge" style="border-color:var(--gold);color:var(--gold2)" title="Criada a partir de um capítulo da aba Aventuras">📜 ${h(d.aventura.titulo||'Aventura')}${d.aventura.n ? ' · cap. '+h(d.aventura.n) : ''}</span></div>` : ''}
+    <p class="muted small" style="margin:0">${h(d.gancho)}</p>
+    ${master && M.mestres().length && d.autor ? `<div class="muted small">Criada por ${h(nomeDe(d.autor))}</div>` : ''}
+    ${master?`<div class="row"><button class="btn sm danger" data-act="excluir" data-id="${h(d.id)}">${S.delArm===d.id?'Confirmar exclusão':'Excluir'}</button></div>`:''}
+  </div>`).join('')}</div>`;
+}
+function viewSalvas(){
+  const n = Object.keys(S.lista).length;
+  if (!n) return `<div class="panel empty"><h2>Nenhuma masmorra salva</h2><p>Gere uma masmorra na aba Gerador e clique em Salvar. Ela aparece aqui para você abrir depois.</p><button class="btn pri" data-act="tab" data-tab="gerar">Ir para o Gerador</button></div>`;
+  /* mini abas: avulsas (feitas no Gerador) e de aventuras (criadas por um capítulo), agrupadas por aventura */
+  const todas = Object.values(S.lista), av = todas.filter(d=>d.aventura), sol = todas.filter(d=>!d.aventura);
+  let k = S.salvasF || 'avulsas'; if (!av.length || !sol.length) k = 'todas';
+  const abas = av.length && sol.length ? `<div class="mini-abas" role="tablist" aria-label="Quais masmorras">${[['avulsas','Avulsas',sol.length],['aventuras','De aventuras',av.length],['todas','Todas',todas.length]].map(([v,l,c])=>`<button class="btn sm${k===v?' pri':''}" role="tab" aria-selected="${k===v}" data-act="salvas-f" data-k="${v}">${l} <span class="num">(${c})</span></button>`).join('')}</div>` : '';
+  const mapa = l => Object.fromEntries(l.map(d=>[d.id, d]));
+  if (k==='avulsas') return abas + cards(mapa(sol), 'abrir', true);
+  if (k==='todas') return abas + cards(S.lista, 'abrir', true);
+  const grupos = {}; av.forEach(d=>{ const t = d.aventura.titulo || 'Aventura sem título'; (grupos[t] = grupos[t] || []).push(d); });
+  return abas + Object.keys(grupos).sort((a,b)=>a.localeCompare(b)).map(t=>{
+    const l = grupos[t].sort((a,b)=>(+a.aventura.n||0)-(+b.aventura.n||0));
+    return `<h3 style="margin:16px 0 8px;color:var(--gold2)">📜 ${h(t)} <span class="muted small num">(${l.length})</span></h3>${cards(mapa(l), 'abrir', true, true)}`; }).join('');
+}
+const nomeDe = id => M.nomeDe(id);
+function carregarNomes(){ M.loadNames(); }
+/* jogador tirado do grupo da masmorra (params.fora) deixa de vê-la, se nenhuma ficha dele continua no grupo.
+   É só na tela: os dados das masmorras à vista continuam no banco que todos leem. */
+function barrado(d){
+  const fora = (d && d.params && d.params.fora) || []; if (isMestre() || !fora.length) return false;
+  const minhas = (M.fichas()||[]).filter(c=>c.ownerId===M.myId()); if (!minhas.length) return false;
+  const g = new Set(grupoTst(d).map(c=>c.id));
+  return minhas.some(c=>fora.includes(c.id)) && !minhas.some(c=>g.has(c.id));
+}
+const pubVisiveis = () => Object.fromEntries(Object.entries(S.publicas).filter(([, d])=>!barrado(d)));
+/* masmorra da sessão: a marcada por último (d.sessao = quando o mestre marcou) */
+const ultimaSessao = map => Object.values(map).filter(d=>d && d.sessao).sort((a,b)=>b.sessao-a.sessao)[0] || null;
+const sessaoAtual = () => isMestre() ? ultimaSessao(S.lista) : ultimaSessao(pubVisiveis());
+function abrirPub(id){ S.openPub = id; S.sel = null; } /* jogador não abre o painel da sala: o lado do mapa começa na Ficha */
+function entrarSessao(){
+  const s = sessaoAtual(); if (!s) return;
+  if (!isMestre()){ S.sesVista = s.id+'|'+s.sessao; abrirPub(s.id); return; }
+  S.tab = 'gerar';
+  if (S.cur && S.cur.id===s.id) return;
+  if (S.dirty && S.cur && !confirmLeave()) return;
+  S.cur = prepar(clone(s)); S.sel = null; S.dirty = false;
+}
+function viewJogador(){
+  const vis = pubVisiveis();
+  /* ao entrar na aba, o jogador cai direto na masmorra da sessão (uma vez por marcação; "Outras masmorras" volta à lista) */
+  const ses = ultimaSessao(vis);
+  if (!S.openPub && ses && S.sesVista!==ses.id+'|'+ses.sessao){ S.sesVista = ses.id+'|'+ses.sessao; abrirPub(ses.id); }
+  if (S.openPub && vis[S.openPub]) return viewMesa(vis[S.openPub], false);
+  if (S.openPub && S.publicas[S.openPub]) S.openPub = null;
+  const n = Object.keys(vis).length;
+  if (!n) return `<div class="panel empty"><h2>Nenhuma masmorra à vista</h2><p>Quando o mestre mostrar uma masmorra, ela aparece aqui com o mapa.</p></div>`;
+  return cards(vis, 'ver', false);
+}
+/* conteúdo das abas Masmorras (mestre) e Masmorra (jogador); a Mesa põe isto no <main> */
+function view(){
+  const mestre = isMestre();
+  if (S.cur) notarVisitas(S.cur, true);
+  if (!mestre) S.tab = 'jogador'; else if (S.tab!=='gerar' && S.tab!=='salvas') S.tab = 'gerar';
+  let body;
+  if (S.tab==='gerar') body = viewForm() + (S.cur ? viewMesa(S.cur, true) : '');
+  else if (S.tab==='salvas') body = viewSalvas();
+  else body = viewJogador();
+  const nl = Object.keys(S.lista).length;
+  const sub = mestre ? `<div class="subnav" role="group" aria-label="Masmorras">${[['gerar','Gerador'],['salvas','Masmorras salvas',nl]].map(([k,l,c])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-tab="${k}" ${S.tab===k?'aria-current="page"':''}>${l}${c?` (${c})`:''}</button>`).join('')}</div>` : '';
+  return `<div class="mas">${S.notice?`<div class="notice">${S.notice}</div>`:''}${sub}<div class="mas-body">${body}</div>${S.pop?popView():''}</div>`;
+}
+/* botões de tamanho do mapa: Ampliar (mapa inteiro grande, com rolagem) ou Foco (quadro normal, mapa perto do token) */
+function botoesZoom(){
+  if (S.foco) return `<span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="foco-nivel">${S.foco===2?'Mais perto':'Menos perto'}</button><button class="btn sm" data-act="foco-centrar">Centralizar</button><button class="btn sm" data-act="foco-sair">Ver mapa inteiro</button></span>`;
+  const a = TOK.alvo(), rot = !a ? '' : a.tipo==='meu' ? 'Focar no meu token' : a.tipo==='sel' ? 'Focar no token' : 'Focar no grupo';
+  return `<span class="row" style="gap:6px;flex-wrap:wrap">${rot ? `<button class="btn sm pri" data-act="foco">${rot}</button>` : ''}<button class="btn sm" data-act="zoom">${S.zoom?'Ajustar à tela':'Ampliar mapa'}</button></span>`;
+}
+function centrarFoco(wrap, cv, d){
+  const a = TOK.alvo(); if (!a || !d.mapa) return;
+  const c = parseFloat(cv.style.width)/d.mapa.w, t = a.t;
+  wrap.scrollLeft = (t.x + t.tam/2)*c - wrap.clientWidth/2; wrap.scrollTop = (t.y + t.tam/2)*c - wrap.clientHeight/2;
+  S.mapRol = {k:chaveRol(d), l:wrap.scrollLeft, t:wrap.scrollTop};
+}
+const chaveRol = d => (d.id||'') + '|' + (d.andar||0) + '|' + (S.foco ? 'f'+S.foco : S.zoom?1:0);
+const mapaAtual = () => S.tab==='gerar' ? S.cur : (S.tab==='jogador' && S.openPub ? S.publicas[S.openPub] : null);
+/* depois que a Mesa desenha a página: mapa no canvas */
+function depois(){ const d = mapaAtual(), cv = document.getElementById('mapa'); if (cv && d){ drawMap(d); TOK.ligar(cv);
+  /* mapa ampliado: mantém a rolagem entre um redesenho e outro (tocar num token redesenha a página) */
+  const wrap = cv.parentElement, k = chaveRol(d);
+  if (S.foco && (S.focoCentrar || !S.mapRol || S.mapRol.k!==k)){ S.focoCentrar = false; centrarFoco(wrap, cv, d); }
+  else if (S.mapRol && S.mapRol.k===k){ wrap.scrollLeft = S.mapRol.l; wrap.scrollTop = S.mapRol.t; }
+  wrap.addEventListener('scroll', ()=>{ S.mapRol = {k, l:wrap.scrollLeft, t:wrap.scrollTop}; }, {passive:true});
+  cv.addEventListener('click', e=>{ if (TOK.engoliu()) return; const tinha = TOK.limparSel(); mapClick(e,d); if (tinha) render(); }); } }
+/* diário: sala revelada pela primeira vez (pelo mestre, à mão ou pela luz) vira evento sala_visitada.
+   Ao abrir a masmorra, as já reveladas viram a base (não geram evento). */
+const VISTAS = {};
+function salasRev(d){ const out = []; (d.andares || [{salas:d.salas}]).forEach((A,ai)=>(A.salas||[]).forEach((s,i)=>{ if (s && s.revelada===true) out.push(ai+':'+i); })); return out; }
+function notarVisitas(d, base){
+  if (!d || !d.id || !isMestre() || !M.evento) return;
+  const atual = salasRev(d); if (!VISTAS[d.id]){ VISTAS[d.id] = new Set(atual); return; } if (base) return;
+  const W_ = palavras(d);
+  atual.forEach(x=>{ if (VISTAS[d.id].has(x)) return; VISTAS[d.id].add(x);
+    const [ai, i] = x.split(':').map(Number), A = d.andares ? d.andares[ai] : d, s = A.salas[i];
+    M.evento('sala_visitada', {texto:`${W_.S} ${i+1}${s.nome?' ('+s.nome+')':''} revelada em ${d.nome||'masmorra'}${d.andares?' · andar '+(ai+1):''}`,
+      dados:{mid:d.id, masmorra:d.nome||'', andar:ai, sala:i+1, nome:s.nome||''}}); });
+}
+function render(){ if (S.cur) notarVisitas(S.cur, true); M.render(); }
+
+/* ================= ações ================= */
+/* mudança no que os jogadores veem: com a masmorra à vista deles, salva na hora */
+function mudouVisao(){ notarVisitas(S.cur); S.dirty = true; if (S.cur && S.cur.id && S.cur.publicada && !S.saving) salvar(); else render(); }
+function markDirty(){ if (!S.dirty){ S.dirty = true; render(); } }
+async function salvar(){
+  const d = S.cur; if (!d || S.saving) return;
+  if (!d.id) d.id = newId();
+  if (!d.autor && M.myId()) d.autor = M.myId();
+  d.atualizada = Date.now(); S.saving = true; render();
+  try { await store.save(paraSalvar(d)); S.dirty = false; S.notice = ''; }
+  catch(err){ S.notice = 'Não foi possível salvar ('+h(err && (err.code||err.message) || 'erro')+'). Tente de novo.'; }
+  S.saving = false; render();
+}
+document.addEventListener('click', e=>{
+  const t = e.target.closest('[data-act]'); if (!t) return;
+  const a = t.dataset.act;
+  if (!(M.ativo() || (M.abaEv() && POP_ACTS.has(a))) || a==='aba' || a==='ver-como') return;
+  if (t.closest('.mas-ficha')) return; /* ficha resumida nas mini abas: quem cuida é a parte das fichas */
+  if (a!=='excluir') S.delArm = null;
+  if (a!=='mon-reset') S.popResetArm = false;
+  if (a==='noop') return;
+  if (a.startsWith('tok-')){ TOK.acao(a, t, mapaAtual()); return; }
+  if (a.startsWith('luz-')){ if (LUZ) LUZ.acao(a, t, mapaAtual()); return; }
+  if (a==='mon' || a==='item'){ S.pop = a==='item' ? 'item:'+t.dataset.it : t.dataset.en; S.popEdit = false; S.imgZoom = false; S.imgMsg = ''; render(); const c=document.getElementById('pop-close'); if (c) c.focus(); return; }
+  if (a!=='img-del') S.imgDelArm = false;
+  if (a==='pop-close' || (a==='pop-bg' && e.target===t)){ S.pop = null; S.popEdit = false; S.imgZoom = false; S.imgMsg = ''; render(); return; }
+  if (a==='img-zoom'){ S.imgZoom = !S.imgZoom; render(); return; }
+  if (a==='img-ver'){ S.pop = 'img:'+t.dataset.en; S.popEdit = false; render(); const c=document.getElementById('pop-close'); if (c) c.focus(); return; }
+  if (a==='jog-ver'){ S.pop = 'jog:'+t.dataset.en; S.popEdit = false; S.imgZoom = false; render(); const c=document.getElementById('pop-close'); if (c) c.focus(); return; }
+  if (a==='mon-jog' && typeof S.pop==='string' && MON_BY_EN[S.pop]){ fichaJogMudar(S.pop, !fichaJog(S.pop)).catch(err=>{ S.notice='Não foi possível mudar a ficha dos jogadores ('+h(err && (err.code||err.message))+').'; render(); }); render(); return; }
+  if (a==='img-jog' && typeof S.pop==='string'){ const im = imgDe(S.pop); if (im) imgJogadores(S.pop, !im.jogadores).catch(e=>{ S.imgMsg = erroImg(e); render(); }); render(); return; }
+  if (a==='img-del' && typeof S.pop==='string'){ if (!S.imgDelArm){ S.imgDelArm = true; render(); return; } S.imgDelArm = false; removerImg(S.pop).catch(e=>{ S.imgMsg = erroImg(e); render(); }); S.imgZoom = false; render(); return; }
+  if (a==='mon-edit'){ S.popEdit = true; render(); const ta=document.getElementById('mon-txt'); if (ta) ta.focus(); return; }
+  if (a==='mon-cancel'){ S.popEdit = false; render(); return; }
+  if (a==='mon-save'){
+    const slug = popSlug(); let dados;
+    if (isItemPop()){ const ta = document.getElementById('mon-txt'); dados = {texto: ta ? ta.value : ''}; }
+    else { const r = lerFichaForm(); if (r.erro){ const el = document.getElementById('mf-err'); if (el) el.textContent = r.erro; return; } dados = r.dados; }
+    S.monTxt[slug] = dados; S.popEdit = false; render();
+    store.saveMonstro(slug, dados).catch(err=>{ S.notice='Não foi possível salvar o texto do monstro ('+h(err && (err.code||err.message))+').'; render(); });
+    return;
+  }
+  if (a==='mon-reset'){
+    if (!S.popResetArm){ S.popResetArm = true; render(); return; }
+    S.popResetArm = false; const slug = popSlug(); delete S.monTxt[slug]; render();
+    store.delMonstro(slug).catch(err=>{ S.notice='Não foi possível restaurar o resumo ('+h(err && (err.code||err.message))+').'; render(); });
+    return;
+  }
+  if (a==='tab'){ S.tab = t.dataset.tab; S.sel = null; render(); }
+  else if (a==='usar-grupo'){ const g = M.grupo(S.params.campanha||''); if (!g.length) return;
+    S.params.nivel = Math.max(1, Math.min(20, Math.round(g.reduce((t,c)=>t+c.nivel,0)/g.length))); S.params.jogadores = Math.min(8, g.length); render(); }
+  else if (a==='pv'){ const inp = document.getElementById('pvn-'+t.dataset.id); const n = Math.floor(+(inp && inp.value) || 0);
+    if (n<1){ M.toast('Digite a quantidade.'); if (inp) inp.focus(); return; } M.mudarPv(t.dataset.id, t.dataset.mode, n); }
+  else if (a==='abrir-ficha'){ M.abrirFicha(t.dataset.id); }
+  else if (a==='grupo-tirar'){ const d = S.cur, id = t.dataset.id; if (!d) return;
+    const ex = d.params.extras||[];
+    if (ex.includes(id)){ d.params.extras = ex.filter(x=>x!==id); if (!d.params.extras.length) delete d.params.extras; }
+    else { const fo = d.params.fora = d.params.fora||[]; if (!fo.includes(id)) fo.push(id); }
+    S.dirty = true; render(); M.toast(d.publicada ? 'Tirado do grupo. Salve para os jogadores verem.' : 'Tirado do grupo desta masmorra. Dá para incluir de novo pela lista "Incluir personagem no grupo".'); }
+  else if (a==='gerar'){
+    if (S.dirty && !S.genArm){ S.genArm = true; render(); return; }
+    S.genArm = false; S.cur = genDungeon(S.params); S.sel = null; S.dirty = true; render();
+  }
+  else if (a==='andar'){ const d = mapaAtual(); if (!d || !d.andares) return; irAndar(d, +t.dataset.k);
+    const sv = t.dataset.sel; S.sel = sv==='0' ? 0 : sv==='desce' ? Math.max(0, d.salas.findIndex(x=>ehEscada(x,'descida'))) : null; render(); }
+  else if (a==='sel'){ e.stopPropagation(); S.sel = t.dataset.i===''?null:+t.dataset.i; render(); }
+  else if (a==='obj-por'){ const d = S.cur; if (!d) return; genObjetos(d, makeRng(d.semente+'|objetos')); mudouVisao(); M.toast('Objetos postos em todas as salas'+(d.andares?' de todos os andares':'')+'. Tokens que já estavam em cima de um continuam onde estão.'); }
+  else if (a==='obj-mover'){ const i = +t.dataset.i; S.objEdit = S.objEdit===i ? null : i; render(); }
+  else if (a==='obj-del'){ const d = S.cur, s = d && d.salas[+t.dataset.i]; if (!s || !s.obj) return; s.obj = s.obj.filter((_,k)=>k!==+t.dataset.k); mudouVisao(); }
+  else if (a==='obj-trocar' || a==='obj-tirar'){ const d = S.cur, i = +t.dataset.i; if (!d || !d.salas[i]) return; d.salas[i].obj = a==='obj-tirar' ? [] : objSala(d, i, makeRng(d.semente+'|obj|'+i+'|'+Date.now())); mudouVisao(); }
+  else if (a==='salvas-f'){ S.salvasF = t.dataset.k; try { localStorage.setItem('mesa-salvas-f', S.salvasF); } catch {} render(); }
+  else if (a==='mini-aba'){ const k = t.dataset.k; if (isMestre() && S.cur) S.miniM = k; else { S.mini = k; try { localStorage.setItem('mesa-mini', k); } catch {} } render(); }
+  else if (a==='mini-ficha'){ S.miniFicha = t.dataset.id; render(); }
+  else if (a==='zoom'){ S.zoom = !S.zoom; S.foco = 0; render(); }
+  else if (a==='foco'){ S.foco = 2; S.zoom = false; S.focoCentrar = true; render(); }
+  else if (a==='foco-nivel'){ S.foco = S.foco===2 ? 3 : 2; S.focoCentrar = true; render(); }
+  else if (a==='foco-centrar'){ const cv = document.getElementById('mapa'), d = mapaAtual(); if (cv && d) centrarFoco(cv.parentElement, cv, d); }
+  else if (a==='foco-sair'){ S.foco = 0; render(); }
+  else if (a==='tst'){ if (S.cur) testar(S.cur, t.dataset.k, t.dataset.t); }
+  else if (a==='tst-dano'){ danoTeste(t.dataset.k, t.dataset.id); }
+  else if (a==='tst-pedir'){ if (S.cur) pedir(S.cur, t.dataset.k); }
+  else if (a==='tst-achar'){ const e = S.cur && elem(S.cur, t.dataset.k); if (e){ e.o[e.flag] = true; mudouVisao(); } }
+  else if (a==='cmb-come'){ const d = S.cur, sl = d && d.salas[+t.dataset.i]; if (!d || !d.id || !sl || !sl.encontro) return;
+    const pjs = grupoTst(d).map(c=>({charId:c.id, nome:c.nome})), mons = [];
+    sl.encontro.grupos.forEach(g=>{ const b = monIni(g.en); if (S.cmbUm && g.qtd>1) for (let k=1;k<=g.qtd;k++) mons.push({nome:g.pt+' '+k, bonus:b}); else mons.push({nome:g.pt, bonus:b, qtd:g.qtd}); });
+    M.cmbIniciar(d.id, pjs, mons, {ocultar:true}); }
+  else if (a==='tst-esconder'){ const e = S.cur && elem(S.cur, t.dataset.k); if (e){ e.o[e.flag] = false; delete S.tst[t.dataset.k]; mudouVisao(); } }
+  else if (a==='revelar'){ const sl = S.cur && S.cur.salas[+t.dataset.i]; if (!sl) return; sl.revelada = !sl.revelada; mudouVisao(); }
+  else if (a==='ver-enc' || a==='ver-tes'){ const sl = S.cur && S.cur.salas[+t.dataset.i]; if (!sl) return; const k = a==='ver-enc' ? 'verEnc' : 'verTes'; sl[k] = !sl[k]; if (sl[k]) sl.revelada = true; mudouVisao(); }
+  else if (a==='grupo-aqui'){ const d = S.cur, i = +t.dataset.i; if (!d || !d.salas[i]) return; d.grupoEm = {andar:d.andar||0, sala:i}; d.salas[i].revelada = true; mudouVisao(); }
+  else if (a==='nevoa'){ const d = S.cur; if (!d) return; d.nevoa = d.nevoa!==true;
+    if (d.nevoa){ const todas = d.andares ? d.andares.flatMap(A=>A.salas) : d.salas; if (!todas.some(x=>x.revelada)) (d.andares ? d.andares[0].salas : d.salas)[0].revelada = true;
+      if (d.grupoEm){ const A = d.andares ? d.andares[d.grupoEm.andar||0] : d; if (A && A.salas[d.grupoEm.sala]) A.salas[d.grupoEm.sala].revelada = true; } }
+    mudouVisao(); }
+  else if (a==='revelar-todas' || a==='esconder-todas'){ const d = S.cur; if (!d) return; const sec = new Set((d.mapa.secretas||[]).map(x=>x.sala));
+    d.salas.forEach((x,i)=>{ if (sec.has(i)) return; x.revelada = a==='revelar-todas' || grupoAqui(d,i); });
+    if (d.mapa.planta) d.mapa.corrRev = a==='revelar-todas' ? [...corredoresPlanta(d.mapa).ids] : [];
+    mudouVisao(); }
+  else if (a==='salvar') salvar();
+  else if (a==='publicar'){ if (!S.cur) return; S.cur.publicada = !S.cur.publicada; if (!S.cur.publicada) S.cur.sessao = 0; S.dirty = true; salvar(); }
+  else if (a==='sessao'){ const d = S.cur; if (!d) return;
+    if (d.sessao){ d.sessao = 0; M.toast('Sessão encerrada: o aviso some para os jogadores.'); }
+    else { d.sessao = Date.now(); d.publicada = true;
+      /* só uma masmorra da sessão por vez: desmarca as outras */
+      Object.values(S.lista).forEach(x=>{ if (x.sessao && x.id!==d.id){ const y = clone(x); y.sessao = 0; store.save(y).catch(err=>{ S.notice='Não foi possível desmarcar "'+h(x.nome)+'" ('+h(err && (err.code||err.message))+').'; render(); }); } });
+      M.toast('Masmorra da sessão de hoje: os jogadores veem o aviso para entrar.'); }
+    S.dirty = true; salvar(); }
+  else if (a==='reroll-sala' || a==='reroll-enc'){
+    const i = +t.dataset.i, d = S.cur, rng = makeRng(d.semente+':'+i+':'+Date.now()+Math.random());
+    const old = d.salas[i];
+    if (a==='reroll-sala'){ const ns = genSala(rng, d, i, old.tipo, rng.pick(TEMAS[d.params.tema].salas)); ns.notas = old.notas||''; if (!['entrada','chefe','secreta','subida','descida'].includes(old.tipo)) ns.nome = rng.pick(TEMAS[d.params.tema].salas); ns.revelada = old.revelada; if (old.perigo) ns.perigo = old.perigo; tracosEncontro(rng, ns.encontro, ns.tipo==='chefe'); if (temObjetos(d)) ns.obj = objSala(d, i, rng, ns); d.salas[i] = ns; }
+    else { const enc = buildEncounter(rng, paramsAndar(d), old.tipo==='chefe'?2:old.encontro.dif, old.tipo==='chefe', old.tipo==='chefe' ? chefeForcado(d) : null); enc.comport = old.encontro.comport; tracosEncontro(rng, enc, old.tipo==='chefe'); old.encontro = enc; }
+    S.dirty = true; render();
+  }
+  else if (a==='abrir'){ if (e.target.closest('[data-act="excluir"]')) return; const d = S.lista[t.dataset.id]; if (!d) return; if (S.dirty && S.cur && !confirmLeave()) return; S.cur = prepar(clone(d)); S.sel = null; S.dirty = false; S.tab = 'gerar'; render(); window.scrollTo(0,0); }
+  else if (a==='excluir'){ e.stopPropagation(); const id = t.dataset.id;
+    if (S.delArm !== id){ S.delArm = id; render(); return; }
+    S.delArm = null; store.remove(id).catch(err=>{ S.notice='Não foi possível excluir ('+h(err && (err.code||err.message))+').'; render(); });
+    if (S.cur && S.cur.id===id){ S.cur.id = null; S.cur.publicada = false; S.dirty = true; }
+  }
+  else if (a==='ver'){ abrirPub(t.dataset.id); render(); window.scrollTo(0,0); }
+  else if (a==='voltar'){ S.openPub = null; S.sel = null; render(); }
+});
+/* abrir uma masmorra salva por cima de alterações não salvas: segundo clique confirma */
+let leaveArm = 0;
+function confirmLeave(){ if (Date.now()-leaveArm < 4000) return true; leaveArm = Date.now(); S.notice = 'A masmorra aberta no Gerador tem alterações não salvas. Clique de novo na masmorra para abri-la mesmo assim.'; render(); return false; }
+document.addEventListener('keydown', e=>{ if (!M.ativo() && !(M.abaEv() && e.key==='Escape')) return; if (e.key==='Escape' && S.pop){ S.pop = null; S.popEdit = false; render(); return; }if ((e.key==='Enter'||e.key===' ') && e.target.classList && e.target.classList.contains('card')){ e.preventDefault(); e.target.click(); } });
+document.addEventListener('input', e=>{
+  const t = e.target; if (!M.ativo() || (t.closest && t.closest('.mas-ficha'))) return;
+  if (t.dataset.p){ S.params[t.dataset.p] = t.value; return; }
+  if (t.dataset.notas!==undefined && S.cur){ S.cur.salas[+t.dataset.notas].notas = t.value; if (!S.dirty){ S.dirty = true; const tb=document.querySelector('.toolbar .row'); if (tb) render(); } return; }
+  if (t.dataset.nome!==undefined && S.cur){ S.cur.nome = t.value; if (!S.dirty){ S.dirty = true; render(); } }
+});
+document.addEventListener('change', e=>{
+  const t = e.target; if (!M.ativo() && !(M.abaEv() && t.dataset.imgMon)) return; if (t.closest && t.closest('.mas-ficha')) return;
+  if (t.dataset.imgMon){ const f = t.files && t.files[0]; const en = t.dataset.imgMon; t.value = ''; imgDoArquivo(en, f); return; }
+  if (t.dataset.tok){ TOK.mudou(t, mapaAtual()); return; }
+  if (t.dataset.luz){ if (LUZ) LUZ.mudou(t, mapaAtual()); return; }
+  if (t.dataset.actChange==='tst-alvo'){ const k = t.dataset.k; (S.tst[k] = S.tst[k] || {alvo:'cada'}).alvo = t.value; return; }
+  if (t.dataset.actChange==='obj-add' && S.cur){ if (!t.value) return; if (!objPor(S.cur, +t.dataset.i, t.value)) M.toast('Não coube: a sala não tem espaço livre para esse objeto.'); return; }
+  if (t.dataset.actChange==='cmb-um'){ S.cmbUm = t.checked; return; }
+  if (t.dataset.actChange==='tst-oculta'){ const k = t.dataset.k; (S.tst[k] = S.tst[k] || {alvo:'cada'}).oculta = t.checked; return; }
+  if (t.dataset.actChange==='grupo-incluir' && S.cur){ if (!t.value) return;
+    const fo = S.cur.params.fora||[];
+    if (fo.includes(t.value)){ S.cur.params.fora = fo.filter(x=>x!==t.value); if (!S.cur.params.fora.length) delete S.cur.params.fora; }
+    else { const ex = S.cur.params.extras = S.cur.params.extras||[]; if (!ex.includes(t.value)) ex.push(t.value); }
+    S.dirty = true; render(); M.toast(S.cur.publicada ? 'Incluído. Salve para os jogadores verem.' : 'Incluído no grupo desta masmorra.'); return; }
+  if (t.dataset.actChange==='grupo' && S.cur){ S.cur.params.campanha = t.value; S.dirty = true; render(); return; }
+  if (t.dataset.p==='campanha'){ S.params.campanha = t.value; render(); return; }
+  if (t.dataset.p==='tema' || t.dataset.p==='andares'){ S.params[t.dataset.p] = t.dataset.p==='andares' ? +t.value : t.value; render(); return; } /* Andares: some no campo aberto; aviso abaixo do formulário */
+  if (t.dataset.p){ S.params[t.dataset.p] = t.tagName==='SELECT' && t.dataset.p!=='tema' && t.dataset.p!=='tamanho' && t.dataset.p!=='ritmo' && t.dataset.p!=='itens' ? +t.value : t.value; return; }
+  if (t.dataset.actChange==='tipo' && S.cur){
+    const i = +t.dataset.i, d = S.cur, rng = makeRng(d.semente+':t:'+i+':'+Date.now());
+    const old = d.salas[i]; const ns = genSala(rng, d, i, t.value, old.nome); ns.notas = old.notas||''; if (t.value!=='entrada' && t.value!=='chefe' && t.value!=='secreta') ns.nome = ['entrada','chefe','subida','descida'].includes(old.tipo) ? rng.pick(TEMAS[d.params.tema].salas) : old.nome; ns.revelada = old.revelada; if (old.perigo) ns.perigo = old.perigo;
+    if (temObjetos(d)) ns.obj = objSala(d, i, rng, ns);
+    d.salas[i] = ns; S.dirty = true; render();
+  }
+});
+let rzT; window.addEventListener('resize', ()=>{ clearTimeout(rzT); rzT = setTimeout(()=>{ if (M.ativo()) drawMap(mapaAtual()); }, 120); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(()=>{ if (M.ativo()) drawMap(mapaAtual()); });
+
+/* ================= início (chamado pela Mesa) ================= */
+let listaUnsub = null;
+/* liga/desliga as masmorras salvas (só mestres) quando a lista de mestres muda */
+function papel(){
+  if (!store) return;
+  const pode = podeMestrar();
+  if (pode && !listaUnsub) listaUnsub = store.onLista(m=>{ Object.values(m).forEach(prepar); S.lista = m; carregarNomes(); render(); }, e=>{ S.notice = 'Não foi possível carregar as masmorras salvas ('+h(e && (e.code||e.message))+').'; render(); }) || (()=>{});
+  if (!pode && listaUnsub){ try { listaUnsub(); } catch {} listaUnsub = null; S.lista = {}; }
+  if (pode && !S.cur){ S.cur = genDungeon({...S.params, semente:'exemplo-cripta'}); S.dirty = true; }
+  if (!pode){ S.cur = null; S.dirty = false; }
+  TOK.papel();
+}
+function start(db){
+  store = db ? makeDbStore(db) : makeLocalStore();
+  const err = what => e => { S.notice = 'Não foi possível carregar '+what+' ('+h(e && (e.code||e.message))+').'; render(); };
+  store.onMonstros(m=>{ S.monTxt = m; if (!S.popEdit) render(); }, err('os textos dos monstros'));
+  S.dbMode = !!db;
+  store.onImagens(m=>{ const n = {}; Object.entries(m||{}).forEach(([k,v])=>{ const {id, ...r} = v||{}; n[k] = r; }); S.imgs = n; if (!S.popEdit) render(); }, ()=>{});
+  if (db && window.claude && typeof window.claude.use==='function') Promise.resolve(window.claude.use('assets')).then(a=>{ S.assets = a || null; render(); }, ()=>{});
+  store.onPublicas(m=>{ Object.values(m).forEach(prepar); S.publicas = m; if (S.openPub && !m[S.openPub]) S.openPub = null; render(); }, err('as masmorras visíveis'));
+  S.loaded = true; papel(); TOK.start(db);
+}
+function reset(){ S.sel = null; S.openPub = null; S.pop = null; S.popEdit = false; }
+const autores = () => Object.values(S.lista).map(d=>d.autor).filter(x=>typeof x==='string');
+/* ===== homebrew (aba Homebrew): monstros e itens do mestre entram nas listas da Mesa =====
+   Coleção "homebrew": monstro {tipo, pt, en, cr, soChefe, temas[], ficha{tipo,ca,pv,desl,ini,atr,info,linhas}, fonte{nome,pagina,link}}
+   item {tipo, nome, raridade, categoria, sint, linhas[], tesouro, fonte}
+   armadilha {tipo, nome, original, gatilho, efeito, cd, temas[], soSalas, fonte}
+   perigo {tipo, nome, original, descricao, efeito, cd, lidar, temas[], soSalas, nivelMin, nivelMax (vazio = 1 e 20), fonte}. Nomes que já existem na Mesa ficam de fora. */
+const HB_MON = {}, HB_ITEM = {}, HB_ARM = [], HB_PER = [];
+const nomesArm = () => [...ARMADILHAS, ...ARMADILHAS_AB].map(a=>a.nome);
+let hbFeitos = [];
+const fonteTxt = f => { f = f || {}; const n = String(f.nome||'').trim() || 'não informada'; return n + (String(f.pagina||'').trim() ? ', p. '+String(f.pagina).trim() : ''); };
+function hbConflito(tipo, nomes, ignorar){
+  const lim = s => String(s||'').trim().toLowerCase();
+  const alvo = nomes.map(lim).filter(Boolean);
+  if (tipo==='item') return alvo.some(n => Object.keys(ITEM_DESC).some(k => lim(k)===n && !(HB_ITEM[k] && HB_ITEM[k].id===ignorar)));
+  if (tipo==='armadilha') return alvo.some(n => nomesArm().some(k => lim(k)===n) || HB_ARM.some(a => lim(a.nome)===n && a.id!==ignorar));
+  if (tipo==='perigo') return alvo.some(n => HB_PER.some(a => lim(a.nome)===n && a.id!==ignorar));
+  if (tipo==='classe') return alvo.some(n => Object.values(CLASSES).some(c => ruleKey(c.nome)===ruleKey(n) && c.id!==ignorar));
+  if (tipo==='talento') return alvo.some(n => { const f = FEATS[ruleKey(n)]; return f && f.id!==ignorar; });
+  if (tipo==='subclasse') return alvo.some(n => Object.values(SUB_RES).some(L => L.some(e => ruleKey(e.n)===ruleKey(n) && e.id!==ignorar)));
+  /* um monstro da lista que não tem ficha pode ganhar uma ficha homebrew com o mesmo nome */
+  return alvo.some(n => MON.some(m => (lim(m.pt)===n || lim(m.en)===n) && !semFicha(m) && !(m.hb && HB_MON[m.en] && HB_MON[m.en].id===ignorar)));
+}
+function aplicarHb(lista){
+  HB_ARM.length = 0; HB_PER.length = 0;
+  Object.keys(HB_ID).forEach(k => delete HB_ID[k]); Object.keys(HB_ANT).forEach(k => delete HB_ANT[k]); const hbAnts = [];
+  hbFeitos.slice().reverse().forEach(x => { /* de trás para frente: o monstro da lista que a homebrew substituiu volta ao mesmo lugar */
+    if (x.arm || x.per) return;
+    if (x.m){ const i = MON.indexOf(x.m); if (i>=0) MON.splice(i,1); delete MON_BY_EN[x.m.en]; delete MON_BY_PT[x.m.pt]; delete STATS[x.m.en]; delete HB_MON[x.m.en];
+      if (x.base){ MON.splice(Math.min(x.base.i, MON.length), 0, x.base.m); MON_BY_EN[x.base.m.en] = x.base.m; MON_BY_PT[x.base.m.pt] = x.base.m; } }
+    else { if (x.rar){ const L = ITENS[x.rar], i = L.indexOf(x.nome); if (i>=0) L.splice(i,1); } delete ITEM_DESC[x.nome]; delete HB_ITEM[x.nome]; delete HB_WEAP[x.nome]; delete HB_ITEMF[x.nome]; }
+  });
+  hbFeitos = [];
+  const docs = Object.values(lista||{}).filter(Boolean).sort((a,b)=>String(a.id).localeCompare(String(b.id)));
+  for (const x of docs){
+    if (x.tipo==='monstro'){
+      const pt = String(x.pt||'').trim(), en = String(x.en||'').trim() || pt, cr = String(x.cr||'').trim();
+      if (!pt || CRXP[cr]==null) continue;
+      /* mesmo nome de um monstro da lista sem ficha: a homebrew toma o lugar dele (nas masmorras salvas o nome passa a abrir esta ficha) */
+      const ant = MON_BY_EN[en] || MON_BY_PT[pt]; let base = null;
+      if (ant){ if (!semFicha(ant) || [MON_BY_EN[en], MON_BY_PT[pt]].some(o => o && o!==ant)) continue;
+        base = {m:ant, i:MON.indexOf(ant)}; MON.splice(base.i, 1); delete MON_BY_EN[ant.en]; delete MON_BY_PT[ant.pt]; }
+      const f = x.ficha || {};
+      const m = {pt, en, cr, xp:CRXP[cr], tags:'', hb:true, soChefe:!!x.soChefe, temas:(Array.isArray(x.temas)?x.temas:[]).filter(t=>TEMAS[t])};
+      MON.push(m); MON_BY_EN[en] = m; MON_BY_PT[pt] = m;
+      const atr = Array.isArray(f.atr) && f.atr.length===6 && f.atr.every(v=>Number.isFinite(+v)) ? f.atr.map(Number) : null;
+      STATS[en] = {ca:f.ca==null||String(f.ca).trim()===''?'—':String(f.ca), pv:String(f.pv||''), desl:String(f.desl||''), atr, linhas:(Array.isArray(f.linhas)?f.linhas:[]).map(String)};
+      HB_MON[en] = {...x, ficha:{...f, info:Array.isArray(f.info)?f.info:[]}}; hbFeitos.push({m, base});
+    } else if (x.tipo==='item'){
+      const nome = String(x.nome||'').trim(), rar = RAR_NOME[x.raridade] ? x.raridade : null;
+      if (!nome || ITEM_DESC[nome] || itemKey(nome)) continue;
+      ITEM_DESC[nome] = {sint:String(x.sint||''), linhas:(Array.isArray(x.linhas)?x.linhas:[]).map(String)};
+      const entra = rar && x.tesouro!==false && ITENS[rar];
+      if (entra) ITENS[rar].push(nome);
+      HB_ITEM[nome] = x; hbFeitos.push({nome, rar:entra?rar:null});
+      const hw = hbArmaObj(nome, x.arma); if (hw){ hw.hbDesc = ITEM_DESC[nome].linhas; HB_WEAP[nome] = hw; }
+      const sintTxt = String(x.sint||'');
+      if (x.id){ HB_ID[x.id] = nome; (Array.isArray(x.antigos)?x.antigos:[]).forEach(a => { const k = String(a||'').trim().toLowerCase(); if (k) hbAnts.push([k, nome]); }); }
+      HB_ITEMF[nome] = {id:x.id||'', desc:ITEM_DESC[nome].linhas.join('\n').slice(0,1500) || nome, usos:Math.max(0, Math.min(20, Math.floor(+x.usos||0))), sint:/exige/i.test(sintTxt) && !/n[aã]o exige/i.test(sintTxt)};
+    } else if (x.tipo==='armadilha'){
+      const nome = String(x.nome||'').trim(), ef = String(x.efeito||'').trim(), lim = s => s.toLowerCase();
+      const temas = (Array.isArray(x.temas)?x.temas:[]).filter(t=>TEMAS[t]), cd = String(x.cd??'').trim();
+      if (!nome || !ef || !temas.length || nomesArm().some(k=>lim(k)===lim(nome)) || HB_ARM.some(a=>lim(a.nome)===lim(nome))) continue;
+      HB_ARM.push({id:x.id, nome, gat:String(x.gatilho||'').trim() || 'A critério do mestre', ef, cd:/^\d{1,2}$/.test(cd) ? +cd : null, des:String(x.desarmar||'').trim(), temas, soSalas:!!x.soSalas});
+      hbFeitos.push({arm:x.id});
+    } else if (x.tipo==='perigo'){
+      const nome = String(x.nome||'').trim(), ef = String(x.efeito||'').trim(), lim = s => s.toLowerCase();
+      const temas = (Array.isArray(x.temas)?x.temas:[]).filter(t=>TEMAS[t]), cd = String(x.cd??'').trim();
+      if (!nome || !ef || !temas.length || HB_PER.some(a=>lim(a.nome)===lim(nome))) continue;
+      const nv = (v, d) => { const n = parseInt(v, 10); return n>=1 && n<=20 ? n : d; }, min = nv(x.nivelMin, 1), max = nv(x.nivelMax, 20);
+      if (min > max) continue;
+      HB_PER.push({id:x.id, nome, desc:String(x.descricao||'').trim(), ef, cd:/^\d{1,2}$/.test(cd) ? +cd : null, lidar:String(x.lidar||'').trim(), temas, soSalas:!!x.soSalas, min, max});
+      hbFeitos.push({per:x.id});
+    }
+  }
+  hbAnts.forEach(([k, n]) => { if (!hbItemDe(k)) HB_ANT[k] = n; });
+  aplicarHbRegras(docs); /* classes, subclasses e talentos vão para as fichas */
+  remontarMonRe();
+}
+/* usado pela aba Aventuras: gerar a planta, guardar e abrir a masmorra de um capítulo */
+const av = {
+  dados:{BUD, CRXP, MON, foraSorteio},
+  hbFicha: en => HB_MON[en] ? HB_MON[en].ficha : null,
+  temas: () => Object.fromEntries(Object.entries(TEMAS).map(([k,t])=>[k,{nome:t.nome, aberto:!!t.aberto}])),
+  tipos: () => TIPOS, pool: tema => poolFor(tema), gerar: p => genDungeon(p),
+  async guardar(d){ d.id = newId(); if (M.myId()) d.autor = M.myId(); d.atualizada = Date.now(); const c = paraSalvar(d); S.lista[d.id] = prepar(clone(c)); await store.save(c); return d.id; },
+  existe: id => !!S.lista[id], nome: id => S.lista[id] ? S.lista[id].nome : '',
+  abrir(id, forcar){ const d = S.lista[id]; if (!d) return 'sumiu'; const exemplo = S.cur && !S.cur.id && S.cur.semente==='exemplo-cripta'; /* a masmorra de exemplo do Gerador não conta como trabalho não salvo */
+    if (!forcar && S.dirty && S.cur && !exemplo && S.cur.id!==id) return 'sujo';
+    S.cur = prepar(clone(d)); S.sel = null; S.dirty = false; S.tab = 'gerar'; return ''; }
+};
+/* colar imagem com Ctrl+V na ficha aberta de um monstro (mestre) */
+document.addEventListener('paste', e=>{
+  if (!(M.ativo() || M.abaEv()) || !S.pop || isItemPop() || S.popEdit || !isMestre() || !podeImg() || !MON_BY_EN[S.pop]) return;
+  const f = Array.from((e.clipboardData && e.clipboardData.files) || []).find(x=>String(x.type).startsWith('image/'));
+  if (f){ e.preventDefault(); imgDoArquivo(S.pop, f); }
+});
+/* usado pela aba Homebrew */
+const hb = {
+  armas: () => ({lista:Object.fromEntries(Object.entries(WEAPONS).map(([k,w])=>[k,w.nome])), danos:DANO_TIPOS,
+    resumo:Object.fromEntries(Object.entries(WEAPONS).map(([k,w])=>[k,armaResumo(w)])),
+    txt: a => { const w = hbArmaObj('x', a); return w ? (a.base!=='custom' ? WEAPONS[a.base].nome+' · ' : '')+armaResumo(w)+(w.hbBonus ? ` · +${w.hbBonus} no ataque e no dano` : '') : ''; }}),
+  img: {pode:podeImg, de:en=>{ const x = imgDe(en); return x ? {src:imgSrc(x), jogadores:!!x.jogadores} : null; }, item:nome=>({item:nome}), recortar:recortarImg, salvar:salvarImg, remover:removerImg, jogadores:imgJogadores, mover:moverImg, erro:erroImg},
+  temas: () => Object.fromEntries(Object.entries(TEMAS).map(([k,t])=>[k,{nome:t.nome, aberto:!!t.aberto}])),
+  CRXP, RAR_NOME, conflito: hbConflito, fonteTxt,
+  ativo: id => hbRegrasFeitas.some(f => f.cls ? CLASSES[f.cls].id===id : f.sub ? f.sub.e.id===id : f.tal.id===id) || hbFeitos.some(f => f.arm ? f.arm===id : f.per ? f.per===id : f.m ? HB_MON[f.m.en] && HB_MON[f.m.en].id===id : HB_ITEM[f.nome] && HB_ITEM[f.nome].id===id),
+  aplicar(lista){ aplicarHb(lista); if (!S.popEdit) render(); },
+  /* monstros ou itens que já estão em masmorras salvas (para avisar antes de excluir) */
+  emUso(x){ const nome = x.tipo==='monstro' ? x.en : x.nome; let n = 0;
+    if (x.tipo==='classe' || x.tipo==='subclasse' || x.tipo==='talento'){ const k = hbClasseKey(x.id), nk = ruleKey(x.nome);
+      return (M.fichas()||[]).filter(c => x.tipo==='classe' ? c.classe===k : x.tipo==='subclasse' ? c.classe===x.classe && ruleKey(c.subclasse)===nk : (c.talentos||[]).some(t => ruleKey(t)===nk)).length; }
+    if (x.tipo==='armadilha' || x.tipo==='perigo'){ const k = x.tipo==='perigo' ? 'perigo' : 'armadilha', kc = x.tipo==='perigo' ? 'perCorr' : 'armCorr';
+      Object.values(S.lista).forEach(d => (d.andares||[d]).forEach(A => { (A.salas||[]).forEach(s => { if (s[k] && s[k].nome===nome) n++; }); (A[kc]||[]).forEach(a => { if (a.nome===nome) n++; }); }));
+      return n; }
+    Object.values(S.lista).forEach(d => (d.andares||[d]).forEach(A => (A.salas||[]).forEach(s => {
+      if (x.tipo==='item' ? s.tesouro && s.tesouro.itens.some(it=>itemNome(it)===nome) : s.encontro && s.encontro.grupos.some(g=>g.en===nome)) n++; })));
+    return n; }
+};
+/* tokens no mapa (arquivo mesa-tokens.js) */
+const tokTipo = en => monstro(en).tipo;
+const tokPv = en => monstro(en).pvN;
+/* iluminação com a névoa por salas ligada: salas e corredores (planta compacta) que o grupo enxerga são revelados
+   sozinhos pelo mestre que está com a masmorra aberta */
+function luzRevelar(d, vis){
+  if (!d || d!==S.cur || d.nevoa!==true || !isMestre() || !d.id) return;
+  const m = d.mapa, W = m.w; let mudou = false;
+  m.rooms.forEach((r, i)=>{ const s = d.salas[i]; if (!s || s.revelada===true) return;
+    for (let y=r.y;y<r.y+r.h;y++) for (let x=r.x;x<r.x+r.w;x++) if (vis[y*W+x]){ s.revelada = true; mudou = true; return; } });
+  if (m.planta){ const comp = corredoresPlanta(m).comp, rev = new Set(m.corrRev||[]), n0 = rev.size;
+    for (let n=0;n<vis.length;n++) if (vis[n] && comp[n]>=0) rev.add(comp[n]);
+    if (rev.size>n0){ m.corrRev = [...rev]; mudou = true; } }
+  if (mudou) setTimeout(()=>{ if (S.cur===d) mudouVisao(); }, 0);
+}
+/* iluminação dinâmica (teste). Código no arquivo mesa-luz.js */
+const LUZ = window.MESA_LUZ ? window.MESA_LUZ(M, {
+  mapa: () => mapaAtual(), mestre: () => isMestre(), render: () => render(), mudou: () => mudouVisao(),
+  tema: d => TEMAS[d.params.tema], dv: id => M.visaoEscuro ? M.visaoEscuro(id) : 0, tokens: () => TOK.lista(),
+  revelar: (d, vis) => luzRevelar(d, vis), mostrarAuto: d => TOK.mostrarAuto && TOK.mostrarAuto(d)
+}) : null;
+const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
+  mapa: () => mapaAtual(), mestre: () => isMestre(), ocultas: d => celulasOcultas(d), render: () => render(), ativo: () => M.ativo(),
+  img: en => { const x = imgDe(en); return x && (isMestre() || x.jogadores) ? imgSrc(x) : ''; },
+  tamanho: en => { const t = tokTipo(en); return /imens|colossal|gargantuan/i.test(t) ? 4 : /enorme|huge/i.test(t) ? 3 : /grande|large/i.test(t) ? 2 : 1; },
+  pv: en => tokPv(en), temFicha: en => !!MON_BY_EN[en], fichaJog: en => !!MON_BY_EN[en] && fichaJog(en), ico: en => icoDe(en), obstaculos: d => obstaculos(d), luz: LUZ,
+  /* mestre movendo os objetos da sala aberta (botão Mover no mapa) */
+  objEdit: () => S.tab==='gerar' && S.cur && isMestre() && S.objEdit!=null && S.objEdit===S.sel ? S.objEdit : null,
+  objetos: (d, i) => (d.salas[i] && d.salas[i].obj) || [], objCabe: (d, i, k, nx, ny) => objCabe(d, i, k, nx, ny), objMover: (d, i, k, nx, ny) => objMover(d, i, k, nx, ny)
+}) : {start(){}, papel(){}, desenhar(){}, ligar(){}, selecao:()=>'', controles:()=>'', botaoEnc:()=>'', acao(){}, mudou(){}, engoliu:()=>false, limparSel:()=>false, alvo:()=>null};
+const ctx = () => { if (!M.ativo()) return null; const d = mapaAtual(); if (!d || !d.id) return null; const g = d.grupoEm;
+  return {mid:d.id, sala: g && (g.andar||0)===(d.andar||0) && d.salas[g.sala] ? palavras(d).S+' '+(g.sala+1) : ''}; };
+return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, itens:ITENS, monstro,
+  /* aba Loja: descrição de um item mágico (pelo nome ou pela chave, ex.: Arma +1) e itens do Homebrew */
+  loja: {desc: k => ITEM_DESC[k] || ITEM_DESC[itemKey(k)] || null, hb: () => HB_ITEM},
+  /* imagem de um item do Homebrew (para a ficha): src ou '' */
+  imgItem: nome => { const n = String(nome||'').trim().toLowerCase(), k = Object.keys(HB_ITEM).find(x=>x.toLowerCase()===n); const x = k && imgDe({item:k}); return x && (isMestre() || x.jogadores) ? imgSrc(x) : ''; },
+  sessao: () => { const s = sessaoAtual(); return s ? {id:s.id, nome:s.nome} : null; }, entrarSessao,
+  naSessao: () => { const s = sessaoAtual(), d = M.ativo() && mapaAtual(); return !!(s && d && d.id===s.id); }, pop: () => S.pop ? '<div class="mas">'+popView()+'</div>' : ''};
+};
