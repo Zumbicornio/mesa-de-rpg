@@ -365,6 +365,11 @@ async function salvar(){
   const antigo = r.id && S.lista[r.id];
   const id = r.id || ({item:'i-', armadilha:'a-', perigo:'p-', classe:'c-', subclasse:'s-', talento:'t-'}[r.tipo] || 'm-') + slug(nomeDe(m.doc)) + '-' + Math.random().toString(36).slice(2, 6);
   const doc = {...m.doc, autor:(antigo && antigo.autor) || M.myId() || '', criado:(antigo && antigo.criado) || Date.now(), atualizado:Date.now()};
+  /* item renomeado: o nome antigo fica guardado, para fichas, masmorras e lojas que usavam o nome antigo acharem o item */
+  if (doc.tipo === 'item' && antigo && antigo.tipo === 'item'){
+    const ants = [...arr(antigo.antigos), antigo.nome].map(x => String(x || '').trim()).filter(x => x && x.toLowerCase() !== String(doc.nome).toLowerCase());
+    if (ants.length) doc.antigos = [...new Set(ants)].slice(-10);
+  }
   S.salvando = true; S.erro = ''; render();
   try {
     await salvarDoc(id, doc);

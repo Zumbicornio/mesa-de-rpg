@@ -572,6 +572,14 @@ const MAESTRIAS = {trespassar:'Trespassar', raspao:'Raspão', agil:'Ágil', empu
 const HB_WEAP = {};
 /* itens do catálogo do Homebrew para a ficha: nome → {desc, usos, sint}. Receber o item pelo nome já o marca como mágico */
 const HB_ITEMF = {};
+/* item do Homebrew por id: id do documento → nome atual; nome antigo (minúsculo) → nome atual (o Homebrew guarda os nomes
+   antigos ao renomear). A ficha guarda o id (campo hb) nos itens e armas novos; os antigos são achados pelo nome ou nome antigo. */
+const HB_ID = {}, HB_ANT = {};
+function hbAtual(o){
+  const id = o && typeof o==='object' ? o.hb : null; if (id && HB_ID[id]) return HB_ID[id];
+  const n = String(o && typeof o==='object' ? o.nome||'' : o||'').trim();
+  return hbItemDe(n) || HB_ANT[n.toLowerCase()] || null;
+}
 const hbItemDe = nome => { const n=String(nome||'').trim().toLowerCase(); return Object.keys(HB_ITEMF).find(k=>k.toLowerCase()===n) || null; };
 function hbArmaObj(nome, a){
   if (!a || typeof a!=='object') return null;
@@ -1623,6 +1631,7 @@ function newWeapon(base, p={}){
   } else if (String(base).startsWith('hb:')){
     const hw = HB_WEAP[base.slice(3)]; if (!hw) throw new Error('Essa arma do Homebrew não está mais no catálogo.');
     w = clone(hw); if (!(+p.bonus)) p = {...p, bonus:hw.hbBonus||0}; delete w.hbBonus; delete w.hbDesc;
+    const hid = HB_ITEMF[base.slice(3)] && HB_ITEMF[base.slice(3)].id; if (hid) w.hb = hid;
   } else {
     if (!WEAPONS[base]) throw new Error('Escolha uma arma.');
     w = clone(WEAPONS[base]);
@@ -1717,7 +1726,7 @@ function applyChange(c0, type, p){
       if (hbi){ const X=HB_ITEMF[hbi]; mg={desc:X.desc, bonus:[], usos:X.usos, ...(X.sint?{sint:true, sintonizado:false}:{})}; }
       const aplicaBonus=(m,sinal)=>(m?.bonus||[]).forEach(([a,v])=>{ const nv=c.atributos[a]+sinal*v; if(nv>30) throw new Error(AB_NOME[a]+' não pode passar de 30.'); if(nv<1) throw new Error(AB_NOME[a]+' não pode ficar abaixo de 1.'); c.atributos[a]=nv; });
       if (p.acao==='add'){ if(i>=0){ const it=c.inventario[i]; it.qtd+=n; if(p.obs) it.obs=p.obs; if(p.municao==='on') it.municao=true; if(mg && !it.magico){ it.magico=mg; if(magicAtivo(mg)) aplicaBonus(mg,1); } }
-        else { c.inventario.push({nome:(hbi||nome).slice(0,80),qtd:n,obs:String(p.obs||'').slice(0,120),...(p.municao==='on'?{municao:true}:{}),...(mg?{magico:mg}:{})}); if(magicAtivo(mg)) aplicaBonus(mg,1); } }
+        else { c.inventario.push({nome:(hbi||nome).slice(0,80),qtd:n,obs:String(p.obs||'').slice(0,120),...(hbi&&HB_ITEMF[hbi].id?{hb:HB_ITEMF[hbi].id}:{}),...(p.municao==='on'?{municao:true}:{}),...(mg?{magico:mg}:{})}); if(magicAtivo(mg)) aplicaBonus(mg,1); } }
       if (p.acao==='add'){ const hk=hbArmaDe(nome); if (hk && !c.armas.some(w=>w.base==='hb:'+hk) && c.armas.length<12) c.armas.push(newWeapon('hb:'+hk,{})); }
       else { if(i<0) throw new Error('Item não está no inventário.'); if(c.inventario[i].qtd<n) throw new Error('Quantidade maior que a disponível.'); c.inventario[i].qtd-=n; if(!c.inventario[i].qtd){ if(magicAtivo(c.inventario[i].magico)) aplicaBonus(c.inventario[i].magico,-1); c.inventario.splice(i,1); } }
       /* arma mágica da lista entra nos ataques (e sai quando o item sai do inventário) */
@@ -2648,10 +2657,11 @@ function magicPanel(c){
   const ns=sintCount(c); const temSint=its.some(i=>i.magico.sint);
   return `<div class="panel"><h3>Itens mágicos</h3>${temSint?`<div class="small" style="margin-bottom:6px">Sintonização: <b>${ns} de ${SINT_MAX}</b></div>`:''}<div class="list">${its.map(i=>{ const m=i.magico; const ativo=magicAtivo(m); const k=h(ammoKey(i)); const gastos=Math.min(m.usos||0,+(e.itemUsos||{})[ammoKey(i)]||0); const left=(m.usos||0)-gastos;
     const efi = efItem(i);
-    return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>✨ <b>${h(i.nome)}</b>${(m.bonus||[]).map(([a,v])=>` <span class="chip" style="font-size:11px${ativo?'':';opacity:.45;text-decoration:line-through'}" title="${ativo?'Ativo':'Inativo: precisa de sintonização'}">${sg(v)} ${a}</span>`).join('')}${m.sint?(m.sintonizado?' <span class="chip aprovado" style="font-size:11px">Sintonizado</span>':' <span class="chip" style="font-size:11px">Não sintonizado</span>'):''}${efi?.estudo?(m.lido?' <span class="chip" style="font-size:11px">Estudado</span>':pode?` <button class="btn sm" data-act="estudo" data-ref="${h(i.nome)}">Estudar (48 h)</button>`:''):''}${m.sint&&pode?` <button class="btn sm" data-act="sint-open" data-ref="${h(i.nome)}">${m.sintonizado?'Encerrar sintonização':'Sintonizar'}</button>`:''}</span>
+    const hbn = hbAtual(i), mdesc = hbn && HB_ITEMF[hbn] ? HB_ITEMF[hbn].desc : m.desc;
+    return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>✨ <b>${h(hbn||i.nome)}</b>${(m.bonus||[]).map(([a,v])=>` <span class="chip" style="font-size:11px${ativo?'':';opacity:.45;text-decoration:line-through'}" title="${ativo?'Ativo':'Inativo: precisa de sintonização'}">${sg(v)} ${a}</span>`).join('')}${m.sint?(m.sintonizado?' <span class="chip aprovado" style="font-size:11px">Sintonizado</span>':' <span class="chip" style="font-size:11px">Não sintonizado</span>'):''}${efi?.estudo?(m.lido?' <span class="chip" style="font-size:11px">Estudado</span>':pode?` <button class="btn sm" data-act="estudo" data-ref="${h(i.nome)}">Estudar (48 h)</button>`:''):''}${m.sint&&pode?` <button class="btn sm" data-act="sint-open" data-ref="${h(i.nome)}">${m.sintonizado?'Encerrar sintonização':'Sintonizar'}</button>`:''}</span>
       ${m.usos?`<span class="small">${ativo?'':'<span class="muted">(sem sintonização) </span>'}${left} de ${m.usos} hoje <span class="pips">${Array.from({length:m.usos},(_,j)=>{ const on=j<left; return `<i class="pip ${on?'on':''}" ${pode&&ativo?`data-act="item-uso" data-k="${k}" data-d="${on?1:-1}" style="cursor:pointer" title="${on?'Usar':'Recuperar'}"`:''}></i>`; }).join('')}</span></span>`:''}
       ${efi?.nota&&!m.lido?`<div class="small" style="flex-basis:100%;${ativo?'':'opacity:.6'}">Na ficha: ${h(efi.nota)}${ativo?'':' (desligado até sintonizar)'}</div>`:''}
-      <details style="flex-basis:100%"><summary class="small muted" style="cursor:pointer">Descrição</summary><div class="small" style="white-space:pre-wrap;margin-top:4px">${h(m.desc)}</div></details></div>`; }).join('')}</div>
+      <details style="flex-basis:100%"><summary class="small muted" style="cursor:pointer">Descrição</summary><div class="small" style="white-space:pre-wrap;margin-top:4px">${h(mdesc)}</div></details></div>`; }).join('')}</div>
     ${its.some(i=>i.magico.usos)&&pode?'<div class="small muted" style="margin-top:6px">Os usos diários voltam no descanso longo.</div>':''}</div>`;
 }
 function ammoPanel(c){
@@ -3178,7 +3188,7 @@ function viewSheet(){
             <div class="panel"><h3>Moedas</h3><div class="row" style="gap:14px">${COINS.map(([k,ab])=>`<span><b>${c.moedas[k]||0}</b> <span class="muted small">${ab}</span></span>`).join('')}</div></div>
             ${magicPanel(c)}
             ${ammoPanel(c)}
-            <div class="panel"><h3>Inventário</h3>${c.inventario.length?`<div class="list">${c.inventario.map(i=>`<div class="li small"><span>${i.magico?'✨ ':''}${ruleLink(i.nome,'item')}${i.obs?` <span class="muted">· ${h(i.obs)}</span>`:''}</span><b>${isAmmo(i)?`${ammoLeft(i,est(c))} de ${i.qtd}`:`×${i.qtd}`}</b></div>`).join('')}</div>`:'<div class="muted small">Vazio.</div>'}</div>
+            <div class="panel"><h3>Inventário</h3>${c.inventario.length?`<div class="list">${c.inventario.map(i=>`<div class="li small"><span>${i.magico?'✨ ':''}${ruleLink(hbAtual(i)||i.nome,'item')}${i.obs?` <span class="muted">· ${h(i.obs)}</span>`:''}</span><b>${isAmmo(i)?`${ammoLeft(i,est(c))} de ${i.qtd}`:`×${i.qtd}`}</b></div>`).join('')}</div>`:'<div class="muted small">Vazio.</div>'}</div>
           </div>
         </div>
       </div>
@@ -3426,6 +3436,8 @@ async function exportSheet(c){
 /* ============ JANELA DE REGRAS ============ */
 const ruleLink = (nome, ctx, attrs='') => `<button type="button" class="rl" data-act="regra" data-n="${h(nome)}" data-ctx="${h(ctx)}"${attrs}>${h(nome)}</button>`;
 const para = t => String(t).split('\n').map(l=>`<p>${h(l)}</p>`).join('');
+/* arma do Homebrew numa ficha: nome atual no catálogo (pelo id guardado na arma, pelo nome ou pelo nome antigo) */
+function hbArmaAtual(c, a){ const w = (c.armas||[]).find(x=>x.id===a.id); const n = hbAtual({hb:w && w.hb, nome:String(a.base).slice(3)}); return n && HB_WEAP[n] ? n : null; }
 function popData(p){
   const c=S.chars.find(x=>x.id===S.charId);
   let titulo=p.n, tipo='', corpo='', srd=false, comp=p.n;
@@ -3438,7 +3450,7 @@ function popData(p){
       corpo += `<div class="pop-stats"><span>Ataque <b>${sg(a.atk)}</b></span><span>Dano <b>${/d/.test(a.dado)?h(a.dado)+(a.mod?sg(a.mod):''):Math.max(1,+a.dado+a.mod)}</b> ${h(a.dano)}</span>${(a.modos||[]).map(m=>`<span>${h(m.rot)} <b>${h(m.dado)}${m.mod?sg(m.mod):''}</b></span>`).join('')}${a.alc?`<span>Alcance <b>${h(pesM(a.alc))}</b> m</span>`:''}</div>
         <p class="muted small">Usa ${AB_NOME[a.ab]}${a.prof?' + proficiência':' (sem proficiência)'}${a.bonus?`, com bônus mágico +${a.bonus}`:''}.</p>`;
       if (a.id==='_desarmado') add(RULES['ataque desarmado']);
-      const hwd = String(a.base).startsWith('hb:') && HB_WEAP[a.base.slice(3)]?.hbDesc; if (hwd && hwd.length) corpo += para(hwd.join('\n'));
+      const hbw = String(a.base).startsWith('hb:') ? hbArmaAtual(c, a) : null, hwd = hbw && HB_WEAP[hbw]?.hbDesc; if (hwd && hwd.length) corpo += para(hwd.join('\n'));
       a.props.forEach(pr=>{ const r=ruleBuiltin(pr,'prop'); if(r){ corpo+=`<h4>${h(pr[0].toUpperCase()+pr.slice(1))}</h4>${para(r[1])}`; srd=true; } });
       const mk = MAESTRIA_ARMA[a.base]; if (mk){ const r=RULES[mk+'|maestria']; corpo+=`<h4>Maestria: ${h(MAESTRIAS[mk])}</h4>${para(r[1])}<p class="muted small">${a.mae?'Liberada nesta ficha'+(a.maeDet?': '+h(a.maeDet):'')+'.':maeQtd(c)?'Esta arma não está entre as escolhidas para a Maestria em Armas.':'Só quem tem a característica Maestria em Armas (ou o talento Mestre de Armas) usa esta propriedade.'}</p>`; srd=true; }
     }
@@ -3464,11 +3476,13 @@ function popData(p){
     if (ruleKey(m.nome)!==ruleKey(p.n)) titulo = p.n+' ('+m.nome+')';
     corpo += `<div class="pop-grid"><span>Conjuração</span><b>${h(m.tempo)}</b><span>Alcance</span><b>${h(m.alc)}</b><span>Componentes</span><b>${h(m.comp)}</b><span>Duração</span><b>${h(m.dur)}</b></div>` + para(m.txt);
     srd=true;
+  } else if (p.ctx==='item' && hbAtual(p.n) && HB_ITEMF[hbAtual(p.n)]){
+    const n = hbAtual(p.n); titulo = n; comp = n; tipo = 'Item do Homebrew'; corpo += para(HB_ITEMF[n].desc);
   } else add(ruleBuiltin(p.n, p.ctx));
   if (p.ctx==='prop') titulo = titulo.charAt(0).toUpperCase()+titulo.slice(1);
   if (!tipo) tipo = {magia:'Magia', item:'Item', talento:'Talento', traco:'Traço', subclasse:'Característica de subclasse', }[p.ctx] || (String(p.ctx).startsWith('classe') ? 'Característica de classe' : 'Regra');
   /* imagem do item ou da arma do Homebrew */
-  const nomeImg = p.ctx==='item' ? p.n : p.ctx==='arma' && c ? (d=>{ const a=d.ataques.find(x=>x.id===p.w); return a && String(a.base).startsWith('hb:') ? a.base.slice(3) : ''; })(derive(c)) : '';
+  const nomeImg = p.ctx==='item' ? (hbAtual(p.n)||p.n) : p.ctx==='arma' && c ? (d=>{ const a=d.ataques.find(x=>x.id===p.w); return a && String(a.base).startsWith('hb:') ? hbArmaAtual(c, a) || a.base.slice(3) : ''; })(derive(c)) : '';
   let src = ''; if (nomeImg){ try { src = MAS.imgItem(nomeImg); } catch {} }
   if (src) corpo = `<figure class="pop-img"><img src="${h(src)}" alt="Imagem de ${h(nomeImg)}"></figure>` + corpo;
   return {titulo, tipo, corpo, srd, comp, slug:ruleSlug(comp)};
@@ -3786,7 +3800,7 @@ const MESA_API = {
   notasMas: d => { const minhas = S.chars.filter(c=>c.ownerId===S.myId); if (!d || !d.id || !minhas.length) return '';
     return `<div class="panel"><h3>Minhas anotações</h3>${minhas.map(c=>notaMasCampo(c, d.id, d.nome, minhas.length>1 ? 'De '+h(c.nome) : 'De '+h(c.nome)+' · fica guardada na ficha')).join('')}</div>`; },
   abaAv: () => S.aba==='aventuras', abaHb: () => S.aba==='homebrew', abaEv: () => S.aba==='eventos', abaMundo: () => S.aba==='mundo', abaMagias: () => S.aba==='magias', abaLoja: () => S.aba==='loja', magias: () => SPELL_DB,
-  loja: () => ({armas:WEAPONS, armaduras:ARMORS, resumo:armaResumo, itens:MAS.itens, desc:MAS.loja.desc, hb:MAS.loja.hb(), img:MAS.imgItem}),
+  loja: () => ({armas:WEAPONS, armaduras:ARMORS, resumo:armaResumo, itens:MAS.itens, desc:MAS.loja.desc, hb:MAS.loja.hb(), img:MAS.imgItem, hbAtual}),
   fichasMagia: () => (S.isMaster ? S.chars : S.chars.filter(c=>c.ownerId===S.myId)).map(c=>({id:c.id, nome:c.nome, classe:c.classe, classeNome:(CLASSES[c.classe]||{}).nome||''})),
   addMagia: (id, nome, circ) => { if (!S.chars.some(c=>c.id===id)) return; abrirFicha(id); S.actionType='magia_nova'; render(true);
     const f=document.querySelector('form[data-form="acao"]'); if (!f) return;
@@ -4268,6 +4282,7 @@ function I_(k, sint, txt){ ITEM_DESC[k] = {sint, linhas:txt.split('|')}; }
 function itemKey(txt){
   const nome = String(txt).split(' · ')[0].trim();
   if (ITEM_DESC[nome]) return nome;
+  const ant = HB_ANT[nome.toLowerCase()]; if (ant && ITEM_DESC[ant]) return ant;
   const m = nome.match(/^(.+) \+([123])$/);
   if (m){ if (ARMAS.includes(m[1])) return 'Arma +'+m[2]; if (ARMADURAS.includes(m[1])) return 'Armadura +'+m[2]; }
   if (nome.startsWith('Pergaminho de Magia')) return 'Pergaminho de Magia';
@@ -6750,6 +6765,7 @@ function hbConflito(tipo, nomes, ignorar){
 }
 function aplicarHb(lista){
   HB_ARM.length = 0; HB_PER.length = 0;
+  Object.keys(HB_ID).forEach(k => delete HB_ID[k]); Object.keys(HB_ANT).forEach(k => delete HB_ANT[k]); const hbAnts = [];
   hbFeitos.slice().reverse().forEach(x => { /* de trás para frente: o monstro da lista que a homebrew substituiu volta ao mesmo lugar */
     if (x.arm || x.per) return;
     if (x.m){ const i = MON.indexOf(x.m); if (i>=0) MON.splice(i,1); delete MON_BY_EN[x.m.en]; delete MON_BY_PT[x.m.pt]; delete STATS[x.m.en]; delete HB_MON[x.m.en];
@@ -6781,7 +6797,8 @@ function aplicarHb(lista){
       HB_ITEM[nome] = x; hbFeitos.push({nome, rar:entra?rar:null});
       const hw = hbArmaObj(nome, x.arma); if (hw){ hw.hbDesc = ITEM_DESC[nome].linhas; HB_WEAP[nome] = hw; }
       const sintTxt = String(x.sint||'');
-      HB_ITEMF[nome] = {desc:ITEM_DESC[nome].linhas.join('\n').slice(0,1500) || nome, usos:Math.max(0, Math.min(20, Math.floor(+x.usos||0))), sint:/exige/i.test(sintTxt) && !/n[aã]o exige/i.test(sintTxt)};
+      if (x.id){ HB_ID[x.id] = nome; (Array.isArray(x.antigos)?x.antigos:[]).forEach(a => { const k = String(a||'').trim().toLowerCase(); if (k) hbAnts.push([k, nome]); }); }
+      HB_ITEMF[nome] = {id:x.id||'', desc:ITEM_DESC[nome].linhas.join('\n').slice(0,1500) || nome, usos:Math.max(0, Math.min(20, Math.floor(+x.usos||0))), sint:/exige/i.test(sintTxt) && !/n[aã]o exige/i.test(sintTxt)};
     } else if (x.tipo==='armadilha'){
       const nome = String(x.nome||'').trim(), ef = String(x.efeito||'').trim(), lim = s => s.toLowerCase();
       const temas = (Array.isArray(x.temas)?x.temas:[]).filter(t=>TEMAS[t]), cd = String(x.cd??'').trim();
@@ -6798,6 +6815,7 @@ function aplicarHb(lista){
       hbFeitos.push({per:x.id});
     }
   }
+  hbAnts.forEach(([k, n]) => { if (!hbItemDe(k)) HB_ANT[k] = n; });
   aplicarHbRegras(docs); /* classes, subclasses e talentos vão para as fichas */
   remontarMonRe();
 }

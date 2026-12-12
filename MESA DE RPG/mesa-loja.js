@@ -339,7 +339,7 @@ function sortearItem(l, rar, usados){
   if (usados.has(c.n)) return null;
   usados.add(e.n); usados.add(c.n);
   const it = {n:c.n, k:c.k, r:e.r, p:precoMagico(e.r, c.n, c.basePc)};
-  if (e.hb) it.hb = true;
+  if (e.hb){ it.hb = true; const x = (M.loja().hb || {})[e.n]; if (x && x.id) it.hbId = x.id; }
   if (c.base) it.base = c.base;
   if (fora) it.fora = true;
   return it;
@@ -535,6 +535,7 @@ function descHtml(d){
   return out.join('');
 }
 function destaqueHtml(l, d, i, mestre){
+  if (d.hb){ const n = M.loja().hbAtual({hb:d.hbId, nome:d.n}); if (n && n !== d.n) d = {...d, n, k:n}; }
   const key = l.id + ':' + i + ':' + d.n;
   return `<details class="dq ${d.oc ? 'oc' : ''}" data-lj-d="${h(key)}" ${S.abertos.has(key) ? 'open' : ''}><summary><b>${h(d.n)}</b>${rarTag(d.r)}${d.oc ? '<span class="lj-tag">Escondido dos jogadores</span>' : ''}${mestre && d.fora ? '<span class="lj-tag" title="Não havia item desta raridade do tipo da loja">De outra loja</span>' : ''}<span class="preco">${po(d.p)}</span></summary>
     <div class="dq-corpo">${descHtml(d)}
@@ -690,7 +691,7 @@ document.addEventListener('click', e => {
       const nome = S.add.n.trim(); if (!nome){ M.toast('Escreva o nome do item.'); return; }
       const e = catalogo().find(x => norm(x.n) === norm(nome));
       const r = e ? e.r : S.add.r, c = e ? concretizar(e, l.tipo) : {n:nome, k:nome};
-      const it = {n:c.n, k:c.k, r, p:precoMagico(r, c.n, c.basePc)}; if (e && e.hb) it.hb = true; if (c.base) it.base = c.base;
+      const it = {n:c.n, k:c.k, r, p:precoMagico(r, c.n, c.basePc)}; if (e && e.hb){ it.hb = true; const x = (M.loja().hb || {})[e.n]; if (x && x.id) it.hbId = x.id; } if (c.base) it.base = c.base;
       l.destaques.push(it); S.add.n = ''; marcar(l); render(); return;
     }
     case 'add-sorteio': {
