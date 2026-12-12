@@ -1,0 +1,28 @@
+Testes automáticos da Mesa de RPG
+
+Para rodar (no terminal, dentro desta pasta):
+
+  node rodar.js              roda todos os casos
+  node rodar.js 02-loja.js   roda só um caso
+
+Precisa só do Node e do Google Chrome que já estão no computador. Nada é instalado.
+Os testes abrem a Mesa em modo demonstração, num Chrome sem janela, a partir de uma cópia
+feita numa pasta temporária do sistema. O perfil do Chrome também fica lá, e tudo é apagado
+no fim. Nada fica dentro do projeto, nem o banco de verdade é tocado.
+
+Se o Chrome estiver em outro lugar, defina a variável CHROME com o caminho do chrome.exe.
+
+Casos (pasta casos/):
+  01-fichas-e-rolagens.js  rolagem de perícia, histórico e limpar, iniciativa e desempate,
+                           arma do Homebrew vira ataque, PV sem aprovação, magia com aprovação
+                           (aprovar e recusar), brecha dos extras fechada, ficha sem a arma no Homebrew
+  02-loja.js               cidade inteira, itens especiais, serviços, trabalhos, item escondido,
+                           visão do jogador
+
+Cada caso é o corpo de uma função que roda dentro da página (tem acesso a S, derive, MESA_API...)
+e devolve {nome do teste: 'OK · detalhe' | 'FALHA · detalhe' | 'INFO · detalhe'}.
+Antes de cada caso a página abre do zero, com dois itens de exemplo no Homebrew
+(Lâmina Teste, arma rara; Poção de Teste Verde). O resultado é 0 quando tudo passa e 1 quando algo falha.
+
+Limites: o modo demonstração só tem duas pessoas (mestre e jogador) e não tem o banco, então
+regras de acesso do banco e vários jogadores ao mesmo tempo não são testados aqui.

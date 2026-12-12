@@ -1,0 +1,64 @@
+/* Testes automáticos da Mesa de RPG (modo demonstração, Chrome sem janela).
+   Uso (dentro desta pasta):  node rodar.js            -> roda todos os casos da pasta casos/
+                              node rodar.js 02-loja.js -> roda só esse caso
+   Nada é instalado: usa o Node e o Chrome do computador. A Mesa é copiada para uma pasta temporária do sistema,
+   junto com o perfil do Chrome, e tudo é apagado no fim (nada fica dentro do projeto).
+   Cada caso é o corpo de uma função assíncrona que roda dentro da página e devolve um objeto
+   {nome do teste: 'OK · detalhe' | 'FALHA · detalhe' | 'INFO · detalhe'}. Antes de cada caso a página é aberta do zero,
+   com os itens de exemplo do Homebrew (PREPARO abaixo). */
+'use strict';
+const {spawn} = require('child_process'), path = require('path'), fs = require('fs'), os = require('os');
+const MESA = path.join(__dirname, '..', 'MESA DE RPG');
+const CASOS = path.join(__dirname, 'casos');
+const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const espera = ms => new Promise(r => setTimeout(r, ms));
+
+/* itens de exemplo do Homebrew (só no navegador de teste) */
+const PREPARO = `localStorage.clear();
+localStorage.setItem('mesa-homebrew-demo', JSON.stringify({
+ 'i-teste-ab12':{tipo:'item', nome:'Lâmina Teste', original:'Test Blade', raridade:'rara', categoria:'Arma (espada longa)', sint:'', linhas:['Brilho. Emite luz.'], tesouro:true, usos:0, arma:{base:'espada_longa', bonus:1}, fonte:{nome:'Teste'}, criado:1, atualizado:1},
+ 'i-pocao-cd34':{tipo:'item', nome:'Poção de Teste Verde', original:'x', raridade:'incomum', categoria:'Poção', sint:'', linhas:['Cura verde.'], tesouro:false, usos:0, arma:null, fonte:{nome:'Teste'}, criado:1, atualizado:1}}));
+return 'ok';`;
+
+(async () => {
+  const pedidos = process.argv.slice(2);
+  const arquivos = fs.readdirSync(CASOS).filter(f => f.endsWith('.js') && (!pedidos.length || pedidos.includes(f))).sort();
+  if (!arquivos.length){ console.log('Nenhum caso encontrado.'); process.exit(1); }
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mesa-testes-'));
+  const site = path.join(tmp, 'site'); fs.mkdirSync(site);
+  fs.readdirSync(MESA).filter(f => /\.(html|js)$/.test(f)).forEach(f => fs.copyFileSync(path.join(MESA, f), path.join(site, f)));
+  const url = require('url').pathToFileURL(path.join(site, 'mesa.html')).href;
+
+  const porta = 9400 + Math.floor(Math.random() * 400);
+  const ch = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + porta, '--user-data-dir=' + path.join(tmp, 'perfil'), '--window-size=1300,900', 'about:blank']);
+  let alvo;
+  for (let i = 0; i < 60 && !alvo; i++){ try { alvo = (await (await fetch('http://127.0.0.1:' + porta + '/json')).json()).find(t => t.type === 'page'); } catch {} if (!alvo) await espera(200); }
+  if (!alvo){ console.log('O Chrome não abriu (confira o caminho em CHROME).'); ch.kill(); process.exit(1); }
+
+  const ws = new WebSocket(alvo.webSocketDebuggerUrl); let id = 0; const pend = {}, erros = [];
+  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id && pend[m.id]){ pend[m.id](m); delete pend[m.id]; }
+    if (m.method === 'Runtime.exceptionThrown') erros.push(JSON.stringify(m.params.exceptionDetails).slice(0, 300)); };
+  await new Promise(r => ws.onopen = r);
+  const cmd = (method, params = {}) => new Promise(r => { const i = ++id; pend[i] = r; ws.send(JSON.stringify({id:i, method, params})); });
+  const rodarNaPagina = async corpo => { const r = await cmd('Runtime.evaluate', {expression:'(async()=>{' + corpo + '})()', awaitPromise:true, returnByValue:true});
+    if (r.result.exceptionDetails) return {ERRO:'FALHA · ' + (r.result.exceptionDetails.exception && r.result.exceptionDetails.exception.description || 'erro').slice(0, 300)};
+    return r.result.result && r.result.result.value; };
+  await cmd('Runtime.enable');
+
+  let falhas = 0, total = 0;
+  for (const f of arquivos){
+    await cmd('Page.navigate', {url}); await espera(3000);
+    await rodarNaPagina(PREPARO);
+    await cmd('Page.navigate', {url}); await espera(3500);
+    erros.length = 0;
+    const res = await rodarNaPagina(fs.readFileSync(path.join(CASOS, f), 'utf8')) || {ERRO:'FALHA · o caso não devolveu resultado'};
+    erros.forEach((e, i) => { res['erro na página ' + (i + 1)] = 'FALHA · ' + e; });
+    console.log('\n== ' + f);
+    for (const [k, v] of Object.entries(res)){ const s = String(v); if (!s.startsWith('INFO')){ total++; if (!s.startsWith('OK')) falhas++; } console.log('  ' + (s.startsWith('OK') ? '✔' : s.startsWith('INFO') ? '·' : '✘') + ' ' + k + ': ' + s); }
+  }
+  ws.close(); ch.kill(); await espera(800);
+  try { fs.rmSync(tmp, {recursive:true, force:true}); } catch {}
+  console.log('\n' + (falhas ? falhas + ' de ' + total + ' testes falharam.' : 'Todos os ' + total + ' testes passaram.'));
+  process.exit(falhas ? 1 : 0);
+})();
