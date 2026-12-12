@@ -79,6 +79,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .btn.pri:hover{background:var(--gold2)}
 .btn.danger{border-color:#6b3528;color:#f0a492}
 .btn.ok{border-color:#3f6b3a;color:#b6e0ae}
+.lote-aviso{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:12px}
+.lote-modo{margin-bottom:12px}
+.lote-pac{border:1px dashed var(--gold);border-radius:var(--r);padding:10px;margin:8px 0;display:flex;flex-direction:column;gap:8px}
 .btn.sm{padding:4px 10px;font-size:12px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
@@ -1285,7 +1288,7 @@ const S = {
   /* casca da Mesa: aba de cima, "Ver como", pessoas registradas (para a aba Mestres) */
   aba:lsGet('mesa-aba')||'', viewAs:'mestre', pessoas:[], busca:'', achados:[],
   /* voz no Discord (config/voz): convite do servidor e link do canal; botão "Voz" no topo */
-  voz:{convite:'', canal:''}, vozAberta:false
+  voz:{convite:'', canal:''}, vozAberta:false, aprov:'imediata'
 };
 let store = null;
 
@@ -1319,6 +1322,8 @@ function makeLocalStore(){
     async saveMestres(ids){ mem.mestres=[...ids]; mc.forEach(f=>f({ids:[...ids], dono:'demo-mestre'})); },
     _vc:[], onVoz(cb){ this._vc.push(cb); setTimeout(()=>cb(clone(mem.voz||{convite:'',canal:''}))); },
     async saveVoz(v){ mem.voz=clone(v); this._vc.forEach(f=>f(clone(v))); },
+    _ac:[], onAprov(cb){ this._ac.push(cb); setTimeout(()=>cb(mem.aprov||'imediata')); },
+    async saveAprov(v){ mem.aprov=v; this._ac.forEach(f=>f(v)); },
     async saveRegra(slug,r){ mem.regras[slug]=clone(r); emitG(); },
     async deleteRegra(slug){ delete mem.regras[slug]; emitG(); },
     async ensureEstado(){ if(!mem.est[S.myId]){ mem.est[S.myId]={chars:{}}; emitE(); } },
@@ -1373,6 +1378,9 @@ function makeDbStore(db){
     saveMestres(ids){ return q('config/mestres', ()=>db.doc('config/mestres').set({ids:[...ids], dono:S.myId})); },
     onVoz(cb,err){ return db.doc('config/voz').onSnapshot(d => { const v=d.exists?d.data():{}; cb({convite:typeof v.convite==='string'?v.convite:'', canal:typeof v.canal==='string'?v.canal:''}); }, err); },
     saveVoz(v){ return q('config/voz', ()=>db.doc('config/voz').set({convite:v.convite, canal:v.canal})); },
+    /* modo de aprovação da mesa (config/aprovacao): imediata (padrão) ou no fim da sessão */
+    onAprov(cb,err){ return db.doc('config/aprovacao').onSnapshot(d => { const v=d.exists?d.data():{}; cb(v.modo==='sessao'?'sessao':'imediata'); }, err); },
+    saveAprov(v){ return q('config/aprovacao', ()=>db.doc('config/aprovacao').set({modo:v==='sessao'?'sessao':'imediata'})); },
     onRegras(cb,err){ return db.collection('regras').onSnapshot(s => { const m={}; s.docs.forEach(d=>{ if(d.exists) m[d.id]=clone(d.data()); }); cb(m); }, err); },
     saveRegra(slug,r){ return q('regras/'+slug, ()=>db.doc('regras/'+slug).set(clone(r))); },
     deleteRegra(slug){ return q('regras/'+slug, ()=>db.doc('regras/'+slug).delete()); },
@@ -1790,7 +1798,7 @@ function applyChange(c0, type, p){
     }
     case 'arma_add': {
       if (c.armas.length>=12) throw new Error('Limite de 12 armas na ficha.');
-      c.armas.push(newWeapon(p.base, p));
+      { const w=newWeapon(p.base, p); if (p._id) w.id=p._id; c.armas.push(w); } /* _id: o pedido pendente (aprovação no fim da sessão) mantém o mesmo id */
       break;
     }
     case 'arma_rem': {
@@ -1803,7 +1811,7 @@ function applyChange(c0, type, p){
       const circ=int(p.circ,0); if(circ>9) throw new Error('Círculo inválido.');
       if (c.magias.some(s=>ruleKey(s.nome)===ruleKey(nome))) throw new Error('Essa magia já está na ficha (o nome é comparado sem acentos).');
       if (c.magias.length>=80) throw new Error('Limite de magias na ficha.');
-      c.magias.push({id:newId(), nome, circ, prep: circ===0 || !!p.prep, extra:!!p.extra, obs:String(p.obs||'').slice(0,120)});
+      c.magias.push({id:p._id||newId(), nome, circ, prep: circ===0 || !!p.prep, extra:!!p.extra, obs:String(p.obs||'').slice(0,120)});
       c.magias.sort((a,b)=>a.circ-b.circ || a.nome.localeCompare(b.nome));
       break;
     }
@@ -1890,6 +1898,28 @@ function addLog(c, text, by, motivo){
    então o pedido fica no estado dele (e.extras, mapa por id) e é somado à ficha na tela de todos (comExtras).
    O app do mestre grava a ficha já somada; a ficha guarda os ids somados (c.extrasAplicados) para nunca somar duas vezes. */
 const SEM_APROVACAO = (type, p) => type==='moedas' || (type==='item' && p.acao==='add') || type==='maestria' || type==='companheiro';
+/* ===== aprovação no fim da sessão =====
+   No modo "sessao", o pedido do jogador não bloqueia: a ficha gravada guarda só o valor aprovado, e o valor efetivo
+   (aprovado + pedidos pendentes daquela ficha, na ordem) é calculado por efetiva(c). Jogador vê a ficha efetiva;
+   o mestre vê a aprovada, e rolagens/ataques usam efetiva() dos dois lados. Pedidos de criar, clonar e imagem ficam de fora. */
+const LOTE_FORA = ['criar','clonar','retrato'];
+/* tipos que definem um estado (não somam): um pedido novo do mesmo campo substitui o anterior */
+const LOTE_ALVO = {magia_prep:p=>'prep:'+p.ref, equip:()=>'equip', status:()=>'status', estilo:()=>'estilo', ordem:()=>'ordem', linhagem:()=>'linhagem', sintonia:p=>'sint:'+p.ref, companheiro:()=>'comp'};
+const emLote = () => S.aprov==='sessao';
+function pendentesDe(c){
+  if (!emLote() || !c) return [];
+  return Object.values(S.reqDocs[c.ownerId]?.items||{}).filter(i=>i.status==='pendente' && i.charId===c.id && !LOTE_FORA.includes(i.type)).sort((a,b)=>a.at<b.at?-1:1);
+}
+const EFET = new WeakMap();
+function efetiva(c){
+  if (!c || c._efetiva) return c;
+  const P = pendentesDe(c); if (!P.length) return c;
+  const k = P.map(i=>i.id).join(','), v = EFET.get(c); if (v && v.k===k) return v.c;
+  let n = c; const falhas = [];
+  for (const i of P){ try { n = applyChange(n, i.type, i.payload||{}); } catch(e){ falhas.push(i.id); } }
+  n = {...n, _efetiva:true, _pend:P.map(i=>i.id), _pendFalha:falhas};
+  EFET.set(c, {k, c:n}); return n;
+}
 function comExtras(c){
   const ex=S.estado[c.ownerId]?.chars?.[c.id]?.extras; if (!ex || typeof ex!=='object') return c;
   const feitos=c.extrasAplicados||{};
@@ -1907,7 +1937,7 @@ function comExtras(c){
 function recalcChars(){
   const raw=S.charsRaw||[];
   S.chars=raw.map(comExtras);
-  if (!S.isMaster) return;
+  if (!S.isMaster){ S.chars=S.chars.map(efetiva); return; }
   S.chars.forEach((c,i)=>{ if (c===raw[i] || (S.gravandoExtras ||= {})[c.id]) return;
     S.gravandoExtras[c.id]=1; store.saveCharacter(c).catch(()=>{}).finally(()=>{ delete S.gravandoExtras[c.id]; }); });
 }
@@ -1936,12 +1966,67 @@ async function enviarMudanca(c, type, p, motivo=''){
       const id=newId();
       await changeEstado(c, e=>{ e.extras ||= {}; e.extras[id]={type, payload:p, motivo, by:S.myId, at:nowIso()}; });
       toast(type==='moedas' ? 'Dinheiro atualizado na ficha.' : type==='maestria' ? 'Maestria em Armas atualizada.' : type==='companheiro' ? 'Companheiro Primal atualizado.' : 'Item adicionado à ficha.');
+    } else if (emLote()){
+      await enviarLote(c, type, p, motivo);
     } else {
       await store.addRequest({id:newId(), charId:c.id, charNome:c.nome, type, payload:p, motivo, by:S.myId, at:nowIso(), status:'pendente'});
       toast('Enviado ao mestre para aprovação.');
     }
     return true;
   } catch(e){ toast(errTxt(e) || ('Não foi possível salvar ('+(e.code||'erro')+').')); return false; }
+}
+/* modo de lote: o pedido vale na hora na ficha do jogador (pendente). Mesmo campo de novo: o pedido velho sai;
+   se a mudança só desfaz o pendente (volta ao aprovado), nenhum pedido novo é criado. Subida de nível abre um pacote:
+   o que o jogador pedir depois, enquanto o nível estiver pendente, entra no mesmo pacote. */
+async function enviarLote(c, type, p, motivo){
+  const P = pendentesDe(c), chave = LOTE_ALVO[type] ? LOTE_ALVO[type](p) : null;
+  const velhos = chave ? P.filter(i=>LOTE_ALVO[i.type] && LOTE_ALVO[i.type](i.payload||{})===chave) : [];
+  for (const v of velhos) await store.resolveRequest(S.myId, v.id, {status:'substituido', resolvedAt:nowIso()});
+  if (velhos.length){
+    const base = comExtras((S.charsRaw||[]).find(x=>x.id===c.id) || c);
+    let n = base; P.filter(i=>!velhos.includes(i)).forEach(i=>{ try { n = applyChange(n, i.type, i.payload||{}); } catch {} });
+    try { applyChange(n, type, p); } catch { toast('A mudança voltou ao valor aprovado.'); return; }
+  }
+  const id = newId(), nv = P.filter(i=>i.type==='nivel').pop();
+  if (type==='magia_nova' || type==='arma_add') p = {...p, _id:newId()};
+  const pacote = type==='nivel' ? id : nv ? (nv.pacote || nv.id) : '';
+  await store.addRequest({id, charId:c.id, charNome:c.nome, type, payload:p, motivo, by:S.myId, at:nowIso(), status:'pendente', ...(pacote?{pacote}:{})});
+  toast(velhos.length ? 'Mudança trocada na ficha (pendente até o fim da sessão).' : 'Mudança aplicada na ficha. O mestre revisa no fim da sessão.');
+}
+/* aprova vários pedidos: por ficha, aplica em ordem sobre a ficha aprovada, grava uma vez e marca cada pedido */
+async function aprovarVarios(list){
+  let ok = 0; const falhas = [];
+  const esp = list.filter(i=>LOTE_FORA.includes(i.type)), resto = list.filter(i=>!LOTE_FORA.includes(i.type));
+  for (const i of esp){ if (await approve(i.owner, i.id)) ok++; }
+  const grupos = {}; resto.forEach(i=>{ (grupos[i.owner+'|'+i.charId] ||= []).push(i); });
+  for (const L of Object.values(grupos)){
+    L.sort((a,b)=>a.at<b.at?-1:1);
+    const c0 = S.chars.find(x=>x.id===L[0].charId); if (!c0){ falhas.push((L[0].charNome||'')+': personagem não encontrado'); continue; }
+    let n = c0; const feitos = [];
+    for (const i of L){
+      try { const payload = levelHpOverride(i, n); const m = applyChange(n, i.type, payload); addLog(m, describe(i.type, payload, n), i.owner, i.motivo); n = m; feitos.push([i, payload]); }
+      catch(e){ falhas.push((i.charNome||'')+': '+(e.message||'erro')); }
+    }
+    if (!feitos.length) continue;
+    try {
+      await store.saveCharacter(n);
+      for (const [i, payload] of feitos){
+        await store.resolveRequest(i.owner, i.id, {status:'aprovado', resolvedAt:nowIso(), resolvedBy:S.myId, ...(payload!==i.payload ? {payload:{hp:payload.hp, rolado:payload.rolado, rolApp:'', ajusteMestre:payload.ajusteMestre}} : {})});
+        ok++;
+      }
+    } catch(e){ falhas.push('Não foi possível salvar ('+(e.code||'erro')+')'); }
+  }
+  toast(ok+' mudança(s) aprovada(s).'+(falhas.length ? ' Não aplicadas: '+falhas.slice(0,3).join(' · ') : ''));
+  return ok;
+}
+/* recusa um pedido; recusar a subida de nível recusa o pacote inteiro */
+async function recusarLote(owner, id, motivo){
+  const it = S.reqDocs[owner]?.items?.[id]; if (!it) return;
+  const pac = it.type==='nivel' ? (it.pacote || it.id) : '';
+  const L = pac ? Object.values(S.reqDocs[owner]?.items||{}).filter(i=>i.status==='pendente' && (i.id===id || i.pacote===pac)) : [it];
+  try { for (const i of L) await store.resolveRequest(owner, i.id, {status:'rejeitado', motivoRejeicao:String(motivo||'').slice(0,200), resolvedAt:nowIso(), resolvedBy:S.myId, ...stripImg(i)});
+    toast(L.length>1 ? 'Subida de nível recusada com tudo do pacote ('+L.length+' pedidos).' : 'Mudança recusada.'); }
+  catch(e){ toast('Não foi possível recusar ('+(e.code||'erro')+').'); }
 }
 async function submitCreate(){
   const r=draftCompute(S.draft); if (r.errors.length){ toast(r.errors[0]); return; }
@@ -2152,17 +2237,22 @@ function entrarAba(k){
 }
 function subnav(){
   let t;
-  if (S.aba==='fichas'){ const p=pendingList().length; t=[['personagens','Personagens'],['criar','Criar personagem'],['aprovacoes','Aprovações'+(p?`<span class="count">${p}</span>`:'')]]; }
+  if (S.aba==='fichas'){ const p=pendingList().length; t=[['personagens','Personagens'],['criar','Criar personagem'],['aprovacoes',(emLote()?'Revisão da sessão':'Aprovações')+(p?`<span class="count">${p}</span>`:'')]]; }
   else if (S.aba==='minha'){ const p=myRequests().filter(r=>r.status==='pendente').length; t=[['personagens','Meus personagens'],['criar','Criar personagem'],['solicitacoes','Minhas solicitações'+(p?`<span class="count">${p}</span>`:'')]]; }
   else return '';
   return `<div class="subnav" role="group" aria-label="Fichas">${t.map(([k,l])=>{ const on=S.tab===k||(S.tab==='ficha'&&k==='personagens'); return `<button class="${on?'on':''}" data-act="tab" data-tab="${k}" ${on?'aria-current="page"':''}>${l}</button>`; }).join('')}</div>`;
+}
+function encerrarHtml(){
+  if (!S.isMaster || !emLote()) return '';
+  const n = pendingList().filter(i=>!LOTE_FORA.includes(i.type)).length;
+  return `<div class="notice lote-aviso">🎲 <b>Sessão em andamento.</b> ${n ? n+' mudança(s) dos jogadores esperando a revisão.' : 'Nenhuma mudança pendente.'} <button class="btn sm${n?' ok':''}" data-act="tab" data-tab="aprovacoes">Encerrar sessão e revisar</button></div>`;
 }
 function viewFichas(){
   if (S.tab==='criar') return viewCreate();
   if (S.tab==='ficha') return viewSheet();
   if (S.tab==='aprovacoes') return viewApprovals();
   if (S.tab==='solicitacoes') return viewMine();
-  return viewList();
+  return encerrarHtml()+viewList();
 }
 function etapas(){
   const e = [
@@ -2865,7 +2955,7 @@ function rolBox(c){
 }
 /* perícia (per:chave), atributo (atr:FOR), resistência (res:FOR) e iniciativa (ini) */
 function rolarFicha(c, k, op){
-  op = op || {};
+  op = op || {}; c = efetiva(c);
   const d=derive(c), [t,x]=String(k).split(':'); let o;
   if (t==='per'){ const s=d.skills.find(y=>y.k===x); if (!s) return; o={rot:s.n, tipo:'pericia', bonus:s.v, modo:modoJunto(S.rolModo, s.vant?'vant':'', s.desv?'desv':'')}; }
   else if (t==='atr' && AB.includes(x)) o={rot:'Teste de '+AB_NOME[x], tipo:'atributo', bonus:d.m[x]+(d.ief.teste||0), modo:S.rolModo};
@@ -2879,7 +2969,7 @@ function rolarFicha(c, k, op){
   registrarRolagem(r, op.quieto); return r;
 }
 function doAttack(c, id, forma){
-  const d=derive(c);
+  c = efetiva(c); const d=derive(c);
   if (id==='_intercept'){ const r=rollExpr('1d10'); registrarRolagem({charId:c.id, nome:c.nome, tipo:'dano', texto:`Interceptação: 1d10 (${r.total}) ${sg(d.P)} = dano reduzido em ${r.total+d.P}`, at:Date.now()}); return; }
   const cm = condMods(c, 'atk'), modo = modoJunto(S.rolModo, ...cm.modos);
   if (id==='_magia'){ registrarRolagem(condAplicar(testeD20({c, rot:'Ataque com magia', tipo:'ataque', bonus:d.magia.atk, modo}), cm)); return; }
@@ -3029,6 +3119,12 @@ function fichaMini(aba, d, sel){
 function abilPanel(c,d){ return `<div class="abil">${AB.map(a=>{ const s=d.saves.find(x=>x.a===a); return `<div class="ab"><div><div class="n">${AB_NOME[a]}</div><div class="s">valor ${d.atr[a]}${d.atr[a]!==c.atributos[a]?' (item)':''} · <span class="dot ${s.prof?'on':''}"></span>resist. <button class="rbtn" data-act="rol" data-k="res:${a}" title="Rolar resistência de ${AB_NOME[a]}">${sg(s.v)}</button></div></div><div class="m"><button class="rbtn" data-act="rol" data-k="atr:${a}" title="Rolar teste de ${AB_NOME[a]}">${sg(d.m[a])}</button></div></div>`; }).join('')}</div>`; }
 function periciasPanel(c,d){ return `<div class="panel"><h3>Perícias</h3><div class="list">${d.skills.map(s=>`<div class="li small"><span><span class="dot ${s.prof?'on':''}"></span>${ruleLink(s.n,'pericia',` data-sk="${s.k}"`)}${s.desv?` <span class="chip" style="font-size:10px;color:var(--red)" title="Desvantagem em Furtividade usando ${h(s.desv)}">desvantagem</span>`:''}${s.vant?` <span class="chip" style="font-size:10px;color:var(--green)" title="Vantagem por ${h(s.vant)}">vantagem</span>`:''}</span><b><button class="rbtn" data-act="rol" data-k="per:${s.k}" title="Rolar ${h(s.n)}">${sg(s.v)}</button></b></div>`).join('')}</div></div>`; }
 function tracosPanel(c,d,ro){ return `<div class="panel"><h3>Traços e talentos</h3>${LINHAGENS[c.especie]&&!LINHAGENS[c.especie].ops[c.linhagem]&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher a ${h(LINHAGENS[c.especie].rot)} de ${h(d.sp.nome)}. <button class="btn sm" data-act="linhagem-open">Escolher</button></div>`:''}${d.ordem&&!d.ordem.op&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher a ${h(d.ordem.O.rot)} (nível 1 de ${h(d.cls.nome)}). <button class="btn sm" data-act="ordem-open">Escolher</button></div>`:''}${d.ordem?.op?`<div class="small" style="margin-bottom:6px">• <b>${h(d.ordem.O.rot)}:</b> ${h(d.ordem.op.nome)} <span class="muted">· ${h(d.ordem.op.txt)}</span></div>`:''}${faltaEstilo(c)&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher o Estilo de Luta (nível ${estiloNivel(c.classe)} de ${h(d.cls.nome)}). <button class="btn sm" data-act="estilo-open">Escolher</button></div>`:''}<div class="small">${d.tracos.map(t=>`<div>• ${ruleLink(t,'traco')}${t===d.linTraco&&d.linMagias.length?` <span class="muted">· ${h(d.linMagias.join(', '))}</span>`:''}</div>`).join('')}${(c.talentos||[]).map(t=>`<div>• ${ruleLink(t,'talento')}</div>`).join('')}${(()=>{ const cf=clsFeats(c); return cf.length?`<div class="muted" style="margin-top:8px">Classe · ${h(d.cls.nome)}</div>${cf.map(([l,n])=>`<div>• ${ruleLink(n,'classe-'+c.classe)} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}${(()=>{ const sf=subFeats(c); return sf.length?`<div class="muted" style="margin-top:8px">Subclasse · ${h(subInfo(c).n)}</div>${sf.map(([l,n])=>`<div>• ${ruleLink(n,'subclasse')} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}</div></div>`; }
+function avisoLote(c){
+  const P = pendentesDe(c); if (!P.length) return '';
+  const fal = c._pendFalha && c._pendFalha.length;
+  if (S.isMaster) return `<div class="notice lote-aviso">⏳ <b>${P.length} mudança(s) pendente(s)</b> nesta ficha. Ela mostra os valores aprovados; as rolagens e os ataques já usam as mudanças pendentes. <button class="btn sm" data-act="tab" data-tab="aprovacoes">Revisar</button></div>`;
+  return `<div class="notice lote-aviso">⏳ <b>${P.length} mudança(s) pendente(s)</b> já valem nesta ficha. O mestre revisa tudo no fim da sessão.${fal?' Alguma delas não pôde ser aplicada; confira em Minhas solicitações.':''}</div>`;
+}
 function viewSheet(){
   const c=S.chars.find(x=>x.id===S.charId);
   if (!c || !canSee(c)) return `<div class="empty">Personagem não encontrado. <button class="btn" data-act="tab" data-tab="personagens">Voltar</button></div>`;
@@ -3045,6 +3141,7 @@ function viewSheet(){
       ${S.isMaster&&isMasterId(c.ownerId)?`<div class="row" style="gap:6px"><span class="small">Ficha de mestre:</span><button class="btn sm${c.visivel===true?' ok':''}" data-act="vis" title="Escolha se os jogadores podem ver esta ficha">${c.visivel===true?'Visível para os jogadores':'Oculta dos jogadores'}</button></div>`:''}
       ${S.isMaster?`<button class="btn sm danger" data-act="del" data-id="${h(c.id)}">${S.delArm===c.id?'Clique de novo para excluir':'Excluir personagem'}</button>`:''}
     </div>
+    ${avisoLote(c)}
     <div style="margin-bottom:14px"><div class="row" style="gap:12px"><h2 style="font-size:26px;color:var(--gold2)">${h(c.nome)}</h2>${statusChip(c)}</div>
       <div class="muted">${h(d.sp.nome)} · ${h(d.cls.nome)}${c.subclasse?` (${h(c.subclasse)})`:''} · nível ${c.nivel} · ${h(c.antecedenteNome)}${c.alinhamento?` · ${h(c.alinhamento)}`:''}${S.isMaster||ro?` · jogador: ${h(nameOf(c.ownerId))}`:''}</div></div>
     <div class="sheet">
@@ -3089,7 +3186,7 @@ function viewSheet(){
         <div class="panel"><h3>${S.isMaster?'Alterar ficha':'Propor mudança'}</h3>
           <div class="f"><select data-act-type>${Object.entries(ACTIONS).filter(([k])=>(k!=='estilo'||faltaEstilo(c)||S.actionType==='estilo') && (k!=='maestria'||maeQtd(c)>0) && (k!=='linhagem'||LINHAGENS[c.especie]) && (k!=='ordem'||ORDENS[c.classe]) && (k!=='companheiro'||temCompanheiro(c))).map(([k,l])=>opt(k,l,S.actionType)).join('')}</select></div>
           ${actionForm(c,d)}
-          ${!S.isMaster?`<div class="small muted" style="margin-top:8px">${S.actionType==='moedas'?'Dinheiro entra na ficha na hora, sem aprovação do mestre.':S.actionType==='item'?'Itens, inclusive os mágicos, entram na ficha na hora, sem aprovação do mestre.':'Essas mudanças só entram na ficha depois que o mestre aprovar.'}</div>`:''}
+          ${!S.isMaster?`<div class="small muted" style="margin-top:8px">${S.actionType==='moedas'?'Dinheiro entra na ficha na hora, sem aprovação do mestre.':S.actionType==='item'?'Itens, inclusive os mágicos, entram na ficha na hora, sem aprovação do mestre.':emLote()?'A mudança já vale na ficha, marcada como pendente. O mestre revisa tudo no fim da sessão.':'Essas mudanças só entram na ficha depois que o mestre aprovar.'}</div>`:''}
         </div>
         ${mine.length?`<div class="panel"><h3>Aguardando aprovação</h3>${mine.map(m=>`<div class="small" style="margin-bottom:6px">• ${h(describe(m.type,m.payload,c))}</div>`).join('')}${S.isMaster?`<button class="btn sm" data-act="tab" data-tab="aprovacoes">Ver aprovações</button>`:''}</div>`:''}
         <div class="panel"><h3>Anotações</h3>${S.isMaster?`<form data-form="notas"><textarea name="notas" maxlength="4000" style="min-height:110px">${h(c.notas)}</textarea><button class="btn sm" style="margin-top:8px">Salvar anotações</button></form>`:`<div class="small" style="white-space:pre-wrap">${h(c.notas)||'<span class="muted">Sem anotações.</span>'}</div>`}</div>
@@ -3100,11 +3197,47 @@ function viewSheet(){
     </div>`;
 }
 
+function aprovModoHtml(){
+  const sess = emLote(), dono = S.isOwner;
+  return `<div class="panel lote-modo"><div class="row between" style="gap:10px;flex-wrap:wrap"><div><b>Aprovação das mudanças da ficha</b>
+    <div class="small muted">${sess ? 'No fim da sessão: o jogador muda a ficha na hora (fica pendente) e o mestre revisa tudo de uma vez.' : 'Imediata: o jogador espera o mestre aprovar cada mudança.'}</div></div>
+    ${dono ? `<div class="row" style="gap:6px"><button class="btn sm${sess?'':' ok'}" data-act="aprov-modo" data-v="imediata" aria-pressed="${!sess}">Imediata</button><button class="btn sm${sess?' ok':''}" data-act="aprov-modo" data-v="sessao" aria-pressed="${sess}">No fim da sessão</button></div>` : '<span class="small muted">Só o dono da mesa muda esta opção.</span>'}</div></div>`;
+}
 function viewApprovals(){
   const list=pendingList();
-  if (!list.length) return `<div class="empty">Nenhuma solicitação pendente.</div>`;
-  return `<div class="row between" style="margin-bottom:12px"><span class="muted">${list.length} solicitação(ões) pendente(s)</span><button class="btn ok" data-act="approve-all">Aprovar todas</button></div>
-  ${list.map(i=>{ const c=S.chars.find(x=>x.id===i.charId);
+  if (emLote()) return aprovModoHtml()+viewRevisao(list);
+  if (!list.length) return aprovModoHtml()+`<div class="empty">Nenhuma solicitação pendente.</div>`;
+  return aprovModoHtml()+`<div class="row between" style="margin-bottom:12px"><span class="muted">${list.length} solicitação(ões) pendente(s)</span><button class="btn ok" data-act="approve-all">Aprovar todas</button></div>
+  ${list.map(i=>reqCard(i)).join('')}`;
+}
+/* revisão do fim da sessão: por jogador, por ficha, na ordem; subida de nível com o que veio junto forma um pacote */
+function viewRevisao(list){
+  if (!list.length) return `<div class="empty">Nenhuma mudança pendente nesta sessão.</div>`;
+  const donos = [...new Set(list.map(i=>i.owner))];
+  return `<div class="row between" style="margin:12px 0"><span class="muted">${list.length} mudança(s) pendente(s) de ${donos.length} jogador(es)</span><button class="btn ok" data-act="lote-aprovar" data-v="tudo">Aprovar tudo</button></div>
+  ${donos.map(o=>{ const L = list.filter(i=>i.owner===o), fichas = [...new Set(L.map(i=>i.charId||'novo:'+i.id))];
+    return `<section class="lote-jog"><div class="row between" style="margin:16px 0 8px"><h3 style="margin:0">${h(nameOf(o))}</h3><button class="btn sm ok" data-act="lote-aprovar" data-v="dono" data-owner="${h(o)}">Aprovar tudo de ${h(nameOf(o))}</button></div>
+    ${fichas.map(fid=>{ const I = L.filter(i=>(i.charId||'novo:'+i.id)===fid); let cur = S.chars.find(x=>x.id===I[0].charId);
+      let out = '', i = 0;
+      while (i < I.length){
+        const it = I[i], pac = it.pacote;
+        if (pac && !LOTE_FORA.includes(it.type)){
+          const G = []; while (i < I.length && I[i].pacote===pac) G.push(I[i++]);
+          const nivel = G.find(x=>x.type==='nivel');
+          out += `<div class="lote-pac"><div class="row between" style="gap:8px;flex-wrap:wrap"><b>📦 ${nivel ? 'Subida de nível e o que veio com ela' : 'Pacote da subida de nível'}</b>
+            <div class="row" style="gap:6px"><button class="btn sm ok" data-act="lote-aprovar" data-v="pacote" data-owner="${h(o)}" data-pac="${h(pac)}">Aprovar pacote</button>${nivel ? `<button class="btn sm danger" data-act="lote-recusar" data-owner="${h(o)}" data-id="${h(nivel.id)}">Recusar o nível (e o pacote)</button>` : ''}</div></div>
+            ${G.map(x=>{ const r = reqCard(x, cur, {pacote:true}); try { if (cur) cur = applyChange(cur, x.type, x.payload||{}); } catch {} return r; }).join('')}</div>`;
+        } else {
+          out += reqCard(it, LOTE_FORA.includes(it.type) ? undefined : cur, {lote:true});
+          if (cur && !LOTE_FORA.includes(it.type)) try { cur = applyChange(cur, it.type, it.payload||{}); } catch {}
+          i++;
+        }
+      }
+      return out; }).join('')}</section>`; }).join('')}`;
+}
+function reqCard(i, cAt, op){
+  op = op || {};
+  { const c = cAt!==undefined ? cAt : S.chars.find(x=>x.id===i.charId);
     let extra='';
     if (i.type==='retrato'){ extra = i.payload.acao!=='remover' && imgOk(i.payload.img) ? `<div class="row" style="margin-top:8px;align-items:flex-start">${c?`<div class="small muted" style="text-align:center">Atual<br>${portrait(c.retrato,c.nome,'md')}</div>`:''}<div class="small muted" style="text-align:center">Nova<br>${portrait(i.payload.img,'','md')}</div></div>` : ''; }
     if (i.type==='criar'){ const r=draftCompute(i.payload); extra=`${imgOk(i.payload.retrato)?`<div style="margin-top:8px">${portrait(i.payload.retrato,i.payload.nome,'md')}</div>`:''}<div class="small muted" style="margin-top:6px">${AB.map(a=>`${a} ${r.final[a]}`).join(' · ')} · Perícias: ${[...r.skills].map(k=>SKILL_NOME[k]).join(', ')}</div>${r.errors.length?`<div class="err">Problemas: ${r.errors.map(h).join(' ')}</div>`:''}`; }
@@ -3125,9 +3258,9 @@ function viewApprovals(){
       catch(e){ extra=`<div class="err">Não pode ser aplicada agora: ${h(e.message)}</div>`; } }
     return `<div class="req"><div class="row between"><div><b>${h(c?.nome||i.charNome||'Novo personagem')}</b> <span class="muted small">· ${h(nameOf(i.owner))} · ${fmtDate(i.at)}</span></div><span class="chip pendente">${h(ACTIONS[i.type]||{retrato:'Imagem',clonar:'Clonar ficha',estudo:'Estudar manual ou tomo'}[i.type]||'Criação de ficha')}</span></div>
       <div style="margin-top:6px">${h(describe(i.type,i.payload,c))}${i.motivo?` <span class="muted">· ${h(i.motivo)}</span>`:''}</div>${extra}
-      <div class="row" style="margin-top:10px"><button class="btn sm ok" data-act="approve" data-owner="${h(i.owner)}" data-id="${h(i.id)}">Aprovar</button>
+      <div class="row" style="margin-top:10px">${op.pacote ? '' : `<button class="btn sm ok" data-act="${op.lote?'lote-aprovar':'approve'}" data-v="um" data-owner="${h(i.owner)}" data-id="${h(i.id)}">Aprovar</button>`}
       <input class="rej-motivo" data-for="${h(i.id)}" placeholder="Motivo da rejeição (opcional)" style="flex:1;min-width:160px">
-      <button class="btn sm danger" data-act="reject" data-owner="${h(i.owner)}" data-id="${h(i.id)}">Rejeitar</button></div></div>`; }).join('')}`;
+      <button class="btn sm danger" data-act="${op.lote||op.pacote?'lote-recusar':'reject'}" data-owner="${h(i.owner)}" data-id="${h(i.id)}">${op.lote||op.pacote?'Recusar':'Rejeitar'}</button></div></div>`; }
 }
 function viewMine(){
   const list=myRequests();
@@ -3406,7 +3539,7 @@ document.addEventListener('click', async e=>{
   else if (a==='ver-como'){ if(!podeMestrar()) return; S.viewAs=t.dataset.v;
     /* na demonstração, "Jogador" vira outra pessoa (demo-jogador), como no app de fichas */
     if (S.mode==='local') S.myId = S.viewAs==='mestre' ? 'demo-mestre' : 'demo-jogador';
-    const m = S.viewAs==='mestre'; if (m!==S.isMaster){ S.isMaster=m; if (S.mode==='db') resubRoles(); }
+    const m = S.viewAs==='mestre'; if (m!==S.isMaster){ S.isMaster=m; if (S.mode==='db') resubRoles(); if (S.charsRaw) recalcChars(); }
     MAS.reset(); entrarAba(abas()[0][0]); render(true); }
   else if (a==='pb'){ const ab=t.dataset.ab; S.draft.compra[ab]=Math.max(8,Math.min(15,S.draft.compra[ab]+(+t.dataset.d))); render(true); }
   else if (a==='reset-draft'){ S.draft=newDraft(); render(true); }
@@ -3515,6 +3648,13 @@ document.addEventListener('click', async e=>{
     if (!nm){ toast('Escreva o nome do participante.'); return; } if (S.isMaster) cmbMexer(mid, doc=>{ doc.mons = [...rolArr(doc.mons), ...cmbRolarMons(mid, [{nome:nm, bonus:b}], doc.ocultar)]; }); }
   else if (a==='rol-limpar-nao'){ S.rolLimp=false; render(true); }
   else if (a==='rol-limpar-ok'){ if (S.isMaster) rolLimpar(t.dataset.esc, t.dataset.mid||''); }
+  else if (a==='aprov-modo'){ if (!S.isOwner) return; const v=t.dataset.v==='sessao'?'sessao':'imediata';
+    if (v==='imediata' && emLote() && pendingList().some(i=>!LOTE_FORA.includes(i.type))) toast('As mudanças pendentes continuam esperando aprovação, agora uma a uma.');
+    try { await store.saveAprov(v); } catch(e){ toast('Não foi possível salvar ('+(e.code||'erro')+').'); } }
+  else if (a==='lote-aprovar'){ if (!S.isMaster) return; const v=t.dataset.v, L=pendingList();
+    const sel = v==='tudo' ? L : v==='dono' ? L.filter(i=>i.owner===t.dataset.owner) : v==='pacote' ? L.filter(i=>i.owner===t.dataset.owner && i.pacote===t.dataset.pac) : L.filter(i=>i.id===t.dataset.id);
+    t.disabled=true; await aprovarVarios(sel); t.disabled=false; }
+  else if (a==='lote-recusar'){ if (!S.isMaster) return; const inp=document.querySelector(`.rej-motivo[data-for="${CSS.escape(t.dataset.id)}"]`); t.disabled=true; await recusarLote(t.dataset.owner, t.dataset.id, inp?.value); }
   else if (a==='approve-all'){ t.disabled=true; let ok=0; for (const i of pendingList()){ if(await approve(i.owner,i.id)) ok++; } toast(`${ok} solicitação(ões) aprovada(s).`); t.disabled=false; }
 });
 document.addEventListener('change', async e=>{
@@ -3637,7 +3777,7 @@ const MESA_API = {
   grupo: (camp, extras, fora) => grupoFichas(camp||'', extras||[], fora||[]), campanhas: () => campaigns(elegiveis()),
   candidatos: (camp, extras, fora) => candidatosGrupo(camp||'', extras||[], fora||[]),
   teste: (id, k, o) => { const c=S.chars.find(x=>x.id===id); return c ? rolarFicha(c, k, o) : null; },
-  passiva: id => { const c=S.chars.find(x=>x.id===id); return c ? derive(c).passiva : null; },
+  passiva: id => { const c=S.chars.find(x=>x.id===id); return c ? derive(efetiva(c)).passiva : null; },
   mudarPv: (id, modo, n) => { const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, modo, n); },
   abrirFicha: id => abrirFicha(id), toast: m => toast(m), fichas: () => S.chars, visaoEscuro: id => visaoEscuro(id),
   fichaMini: (aba, d, sel) => fichaMini(aba, d, sel), condLista: () => CONDICOES, exaustTxt: EXAUST_TXT, rolHist: d => rolHist(d),
@@ -7059,6 +7199,7 @@ function subscribe(){
     applyRole(); }, ()=>{});
   resubRoles();
   store.onRegras(m=>{ S.regras=m||{}; renderPop(); }, ()=>{});
+  store.onAprov(v=>{ S.aprov=v; recalcChars(); render(); }, ()=>{});
   store.onVoz(v=>{ S.voz=v||{convite:'',canal:''}; if (S.aba==='mestres') render(); else renderChrome(); }, ()=>{});
   if (S.mode==='db' && S.isOwner) store.onPessoas(ids=>{ S.pessoas=ids; loadNames(); render(); }, ()=>{});
   if (S.mode==='db' && S.myId && !S.isOwner) store.registrar(S.myId).catch(()=>{});
@@ -7080,7 +7221,7 @@ function resubRoles(){
   roleUnsubs.push(store.onEstado(m=>{ S.estado=m||{}; recalcChars();
     if (S.mode==='db' && !S.isMaster && !S.registered && !S.estado[S.myId]){ S.registered=true; store.ensureEstado().catch(()=>{ S.registered=false; }); }
     loadNames(); render(); }, err=>{ S.notice='Não foi possível carregar os pontos de vida ('+h(err.code)+').'; render(); }));
-  roleUnsubs.push(store.onRequests(m=>{ S.reqDocs=m||{}; loadNames(); render(); }, err=>{ S.notice='Não foi possível carregar as solicitações ('+h(err.code)+').'; render(); }));
+  roleUnsubs.push(store.onRequests(m=>{ S.reqDocs=m||{}; recalcChars(); loadNames(); render(); }, err=>{ S.notice='Não foi possível carregar as solicitações ('+h(err.code)+').'; render(); }));
 }
 async function init(){
   S.draft=newDraft(); render();
