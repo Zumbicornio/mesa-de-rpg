@@ -20,6 +20,7 @@ e 11-abas (passa por todas as abas como mestre e como jogador; mapa da masmorra 
 e 12-problemas-e-prints (botão ⚠ de problemas recentes; importar eventos de prints com a IA SIMULADA).
 e 13-backup (backup da campanha com BANCO FALSO: baixar, lembrete, restaurar só o marcado, backup antes de restaurar, nada apagado, arquivos ruins).
 e 14-desempenho (mapa da masmorra guardado entre redesenhos: igual ao desenho do zero em cada mudança; aba Magias leve).
+e 15-testes-eventos ("teste de Destreza (Acrobacia) CD 13" e "salvaguarda de ... CD N" no texto do evento viram botões que rolam pela ficha).
 No fim de cada caso, os erros que a Mesa registrou em Problemas recentes aparecem como INFO ("problema registrado"): o esperado é não aparecer nenhum fora do caso 12.
   01-fichas-e-rolagens.js  rolagem de perícia, histórico e limpar, iniciativa e desempate,
                            arma do Homebrew vira ataque, PV sem aprovação, magia com aprovação

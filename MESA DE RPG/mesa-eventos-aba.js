@@ -14,7 +14,7 @@ const MAX_HIST = 12;
 
 const S = {tela:'sortear', db:null, docs:{}, carregou:false, aviso:'', erro:'',
   cat:'cidade', camp:'', atual:null, usados:{}, hist:[], aviso2:'',
-  edEv:null, rasc:null, apagarEv:null, apagarCat:false, restaurar:false, salvando:false,
+  quem:'', edEv:null, rasc:null, apagarEv:null, apagarCat:false, restaurar:false, salvando:false,
   /* importar de prints: imp = null (fechado) ou {imgs, dica, lendo, erro, rev}; sample/lim = Claude da página */
   imp:null, sample:null, lim:null, negado:false};
 
@@ -77,6 +77,52 @@ function textoHtml(x, rol){
     .replace(/\bCD \d+/g, s => `<b class="ev-cd">${s}</b>`);
 }
 
+/* ---------- testes escritos no texto do evento ----------
+   "teste de Destreza (Acrobacia) CD 13", "teste de Atletismo CD 14", "teste de Força CD 12" e
+   "salvaguarda de Destreza CD 13" (ou "teste de resistência de ...") viram botões: o mestre escolhe o personagem
+   e a Mesa rola pela ficha (MESA_API.teste: bônus, condições, histórico) e compara com a CD. Lido do texto, sem IA. */
+const ATR_RE = 'for[cç]a|destreza|constitui[cç][aã]o|intelig[eê]ncia|sabedoria|carisma';
+const atrDe = n => { const x = norm(n); return Object.keys(AB_NOME).find(k => norm(AB_NOME[k]) === x) || null; };
+const perDe = n => { const x = norm(n).replace(/^de /, ''); const s = SKILLS.find(([, nome]) => norm(nome) === x); return s || null; };
+function testesDe(texto){
+  const out = [], vistos = new Set(), add = (k, rot, cd) => { const id = k + '|' + cd; if (!vistos.has(id)){ vistos.add(id); out.push({k, rot, cd:+cd}); } };
+  const t = String(texto || '');
+  for (const m of t.matchAll(new RegExp('(?:salvaguarda|teste de resist[eê]ncia|resist[eê]ncia) de (' + ATR_RE + ')\\s*(?:\\([^)]*\\)\\s*)?CD\\s*(\\d+)', 'gi'))){
+    const a = atrDe(m[1]); if (a) add('res:' + a, 'Salvaguarda de ' + AB_NOME[a], m[2]); }
+  for (const m of t.matchAll(new RegExp('teste de (' + ATR_RE + ')\\s*\\(([^)]+)\\)\\s*CD\\s*(\\d+)', 'gi'))){
+    const a = atrDe(m[1]), s = perDe(m[2]); if (!a) continue;
+    if (s) add('per:' + s[0], AB_NOME[a] + ' (' + s[1] + ')', m[3]); else add('atr:' + a, AB_NOME[a] + ' (' + m[2].trim() + ')', m[3]); }
+  for (const m of t.matchAll(new RegExp('teste de (' + ATR_RE + ')\\s+CD\\s*(\\d+)', 'gi'))){
+    const a = atrDe(m[1]); if (a) add('atr:' + a, AB_NOME[a], m[2]); }
+  for (const m of t.matchAll(/teste de ([A-Za-zÀ-ú ]{4,24}?)\s+CD\s*(\d+)/gi)){
+    const s = perDe(m[1]); if (s) add('per:' + s[0], s[1], m[2]); }
+  return out;
+}
+function testar(i){
+  const a = S.atual; if (!a) return;
+  const c = catDe(a.cat), e = c && c.eventos.find(x => x.id === a.id); if (!e) return;
+  const T = testesDe(e.x)[i]; if (!T) return;
+  const g = grupo(), quem = g.find(x => x.id === S.quem) || (a.alvo && g.find(x => x.id === a.alvo.id)) || g[0];
+  if (!quem){ M.toast('Nenhum personagem ativo no grupo escolhido.'); return; }
+  const r = M.teste(quem.id, T.k, {cd:T.cd, local:'Evento: ' + e.t});
+  if (!r){ M.toast('Não consegui rolar esse teste para ' + quem.nome + '.'); return; }
+  const tst = {...(a.tst || {})}; tst[i] = [{nome:quem.nome, nat:r.nat, bonus:r.bonus, total:r.total, ok:r.ok, modo:r.modo || '', dados:r.dados}, ...(tst[i] || [])].slice(0, 8);
+  a.tst = tst; gravarLocal(); render();
+}
+function testesHtml(e){
+  const T = testesDe(e.x); if (!T.length) return '';
+  const a = S.atual, g = grupo();
+  if (!g.length) return `<div class="ev-testes"><span class="muted small">Testes deste evento</span><p class="small muted" style="margin:4px 0 0">${T.map(t => h(t.rot) + ' CD ' + t.cd).join(' · ')} — não há personagens ativos no grupo escolhido para rolar.</p></div>`;
+  const sel = g.find(x => x.id === S.quem) || (a.alvo && g.find(x => x.id === a.alvo.id)) || g[0];
+  const sinal = n => (n >= 0 ? '+' : '') + n;
+  return `<div class="ev-testes"><div class="row" style="align-items:flex-end;gap:8px"><span class="muted small">Testes deste evento</span>
+      <label class="small muted">Rolar para <select data-ev-quem aria-label="Personagem que rola">${g.map(x => `<option value="${h(x.id)}" ${x.id === sel.id ? 'selected' : ''}>${h(x.nome)}</option>`).join('')}</select></label></div>
+    ${T.map((t, i) => { const rs = (a.tst || {})[i] || [];
+      return `<div class="ev-teste"><button class="btn sm" data-act="ev-testar" data-i="${i}">🎲 ${h(t.rot)} <b class="ev-cd">CD ${t.cd}</b></button>
+        ${rs.length ? `<ul class="ev-tres">${rs.map(r => `<li><b>${h(r.nome)}</b>: ${r.dados.length > 1 ? `[${r.dados.join(', ')}] ${r.modo === 'vant' ? 'vantagem' : r.modo === 'desv' ? 'desvantagem' : ''} → ` : ''}${r.nat} ${sinal(r.bonus).replace(/^([+-])/, '$1 ')} = <b>${r.total}</b> ${r.ok ? '<span class="chip ok">passou</span>' : '<span class="chip falha">falhou</span>'}</li>`).join('')}</ul>` : ''}</div>`; }).join('')}
+  </div>`;
+}
+
 /* ---------- sorteio ---------- */
 function sortear(){
   const c = catAtual(); if (!c || !c.eventos.length) return;
@@ -89,6 +135,7 @@ function sortear(){
 }
 function mostrar(catId, evId, alvo){
   const c = catDe(catId), e = c && c.eventos.find(x => x.id === evId); if (!e) return;
+  S.quem = ''; /* evento novo: quem rola volta a ser o personagem envolvido (ou o primeiro do grupo) */
   S.atual = {cat:catId, id:evId, alvo:alvo !== undefined ? alvo : (e.p ? alvoNovo() : null), rol:{}};
   S.hist = [{cat:catId, id:evId, t:e.t, alvo:S.atual.alvo, at:Date.now()}, ...S.hist.filter(x => !(x.cat === catId && x.id === evId))].slice(0, MAX_HIST);
   gravarLocal();
@@ -143,7 +190,8 @@ O mestre vai pôr esses eventos na categoria "${c.nome}" da aba Eventos da Mesa 
 Para cada evento que aparece nas imagens, devolva:
 - "t": título curto em português do Brasil (até 80 caracteres). Se a imagem não tiver título, crie um que resuma o evento.
 - "x": o que acontece, em português do Brasil, fiel ao original (até 2000 caracteres). Mantenha números, dados e CDs.
-  Escreva dados como 2d6 ou 1d4 (sem espaço), CD como "CD 13" e testes como "teste de Destreza (Acrobacia)".
+  Escreva dados como 2d6 ou 1d4 (sem espaço), CD como "CD 13", testes como "teste de Destreza (Acrobacia) CD 13"
+  e testes de resistência como "salvaguarda de Destreza CD 13" (a Mesa transforma esses trechos em botões de rolar).
   Use os termos do D&D em português: Força, Destreza, Constituição, Inteligência, Sabedoria, Carisma; Acrobacia, Atletismo,
   Enganação, Furtividade, Intimidação, Intuição, Investigação, Percepção, Persuasão, Prestidigitação, Sobrevivência etc.
   Distâncias em metros (5 pés = 1,5 m; 10 pés = 3 m; 30 pés = 9 m).
@@ -266,6 +314,7 @@ function cartao(){
     <h2>${h(e.t)}</h2>
     <p class="ev-texto">${textoHtml(e.x, a.rol)}</p>
     ${alvo}
+    ${testesHtml(e)}
     ${mons.length ? `<div class="ev-mons"><span class="muted small">Fichas ligadas a este evento</span><div class="row">${mons.map(m => `<button class="btn sm" data-act="mon" data-en="${h(m.en)}">${h(m.pt)} <span class="muted">ND ${h(m.cr)}</span></button>`).join('')}</div></div>` : ''}
   </div>`;
 }
@@ -296,7 +345,7 @@ function formEvento(c, e){
   return `<div class="ev-form" data-ev-form>
     <label class="f"><span class="small muted">Título</span><input id="ev-t" value="${h(e.t)}" maxlength="80"></label>
     <label class="f"><span class="small muted">O que acontece</span><textarea id="ev-x" rows="5" maxlength="2000">${h(e.x)}</textarea>
-      <span class="hint">Dados escritos no texto (2d6, 1d4…) viram botões de rolar. "CD 13" aparece em destaque.</span></label>
+      <span class="hint">Dados escritos no texto (2d6, 1d4…) viram botões de rolar. Testes escritos como "teste de Destreza (Acrobacia) CD 13", "teste de Atletismo CD 14" ou "salvaguarda de Destreza CD 13" viram botões que rolam pela ficha do personagem.</span></label>
     <label class="f"><span class="small muted">Monstros ligados (fichas que fazem sentido no evento), separados por vírgula</span><input id="ev-m" value="${h(mons)}" list="ev-mon-lista" placeholder="ex.: Guarda, Mastim"></label>
     <label class="row small"><input type="checkbox" id="ev-p" ${e.p ? 'checked' : ''}> Envolve um personagem do grupo (sorteia quem)</label>
     ${S.erro ? `<p class="small" role="alert" style="margin:0;color:var(--red)">${h(S.erro)}</p>` : ''}
@@ -376,6 +425,7 @@ document.addEventListener('click', async e => {
   if (a === 'ev-abrir'){ const x = S.hist.find(y => y.cat === t.dataset.c && y.id === t.dataset.id); mostrar(t.dataset.c, t.dataset.id, x ? x.alvo : undefined); render(); window.scrollTo(0, 0); return; }
   if (a === 'ev-rolar' && S.atual){ const r = rolar(t.dataset.e); if (r){ S.atual.rol = {...S.atual.rol, [t.dataset.i]:r}; gravarLocal(); render(); } return; }
   if (a === 'ev-alvo' && S.atual){ S.atual.alvo = alvoNovo(S.atual.alvo && S.atual.alvo.id); if (S.hist[0] && S.hist[0].id === S.atual.id) S.hist[0].alvo = S.atual.alvo; gravarLocal(); render(); return; }
+  if (a === 'ev-testar'){ testar(+t.dataset.i); return; }
   if (a === 'ev-ficha'){ M.abrirFicha(t.dataset.id); return; }
   if (a === 'ev-usar'){ mostrar(S.cat, t.dataset.id); S.tela = 'sortear'; render(); window.scrollTo(0, 0); return; }
   if (a === 'ev-novo'){ S.edEv = '__novo'; S.erro = ''; S.rasc = null; render(); const i = $('#ev-t'); if (i) i.focus(); return; }
@@ -426,6 +476,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', e => {
   if (!M.abaEv()) return;
   if (e.target.hasAttribute('data-ev-camp')){ S.camp = e.target.value; if (S.atual && S.atual.alvo){ /* o personagem sorteado continua; o próximo sai do grupo novo */ } gravarLocal(); render(); }
+  if (e.target.hasAttribute('data-ev-quem')){ S.quem = e.target.value; render(); }
   if (e.target.hasAttribute('data-ev-file')){ const fs = Array.from(e.target.files || []); e.target.value = ''; addImgs(fs); }
 });
 /* o que o mestre digita na revisão fica guardado (a tela é redesenhada a cada mudança do banco) */
@@ -467,6 +518,6 @@ function start(db){
   }, err => { clearTimeout(tm); S.carregou = true; S.aviso = 'Não consegui ler os eventos salvos (' + ((err && err.code) || 'erro') + '). Aparece a lista original.'; render(); });
 }
 /* testes (TESTES/casos): IA simulada, sem o Claude de verdade */
-const teste = {ia(fn, lim){ S.sample = fn ? {json:fn} : null; S.lim = lim || {images:{maxCount:5, mediaTypes:['image/png', 'image/jpeg', 'image/webp', 'image/gif']}}; S.negado = false; }, addImgs, estado:() => S};
+const teste = {ia(fn, lim){ S.sample = fn ? {json:fn} : null; S.lim = lim || {images:{maxCount:5, mediaTypes:['image/png', 'image/jpeg', 'image/webp', 'image/gif']}}; S.negado = false; }, addImgs, estado:() => S, testesDe};
 return {view, start, teste};
 };
