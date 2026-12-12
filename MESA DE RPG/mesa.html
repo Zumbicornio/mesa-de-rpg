@@ -5188,7 +5188,7 @@ function playerCopy(d){
       if (!s.verEnc) delete s.encontro; else if (s.encontro){ delete s.encontro.comport; s.encontro.grupos.forEach(g=>delete g.tracos); }
       if (!s.verTes) delete s.tesouro;
       return s; });
-    delete a.armCorr; delete a.perCorr; if (a.mapa.fundo && !a.mapa.fundo.jog) delete a.mapa.fundo; });
+    delete a.armCorr; delete a.perCorr; });
   delete c.armCorr; delete c.perCorr; delete c.errantes; delete c.chefe; delete c.aventura; return c;
 }
 
@@ -5680,51 +5680,6 @@ function objPainel(d, i){
     <div class="row" style="gap:6px;margin-top:8px"><select class="btn sm" data-act-change="obj-add" data-i="${i}" aria-label="Acrescentar objeto"><option value="">+ Objeto…</option>${tipos.map(t=>`<option value="${t}">${h(OBJ[t].nome)}</option>`).join('')}</select>
       <button class="btn sm" data-act="obj-trocar" data-i="${i}">Sortear de novo</button>${l.length?`<button class="btn sm" data-act="obj-tirar" data-i="${i}">Tirar todos</button>`:''}</div></div>`;
 }
-/* imagem de fundo do andar (m.fundo = {asset|url, x, y, w, h em quadrados, op 0–1, jog}): pintada só nos quadrados de piso
-   que quem olha enxerga (a névoa continua escondendo o resto). Cache das imagens já carregadas. */
-const FUNDO_IMG = {};
-function imgFundo(f){
-  const src = imgSrc(f); if (!src) return null;
-  let im = FUNDO_IMG[src];
-  if (!im){ im = FUNDO_IMG[src] = new Image(); im.onload = ()=>{ if (M.ativo()) drawMap(mapaAtual()); }; im.src = src; }
-  return im.complete && im.naturalWidth ? im : null;
-}
-function pintaFundo(x, c, m, at){
-  const f = m.fundo, im = f && imgFundo(f); if (!im) return;
-  x.save(); x.beginPath();
-  for(let j=0;j<m.h;j++) for(let i=0;i<m.w;i++) if (at(i,j)) x.rect(i*c, j*c, c+.5, c+.5);
-  x.clip(); x.globalAlpha = f.op==null ? 1 : Math.max(0, Math.min(1, +f.op));
-  x.drawImage(im, (+f.x||0)*c, (+f.y||0)*c, (+f.w||m.w)*c, (+f.h||m.h)*c);
-  x.restore();
-}
-async function fundoDoArquivo(file){
-  const d = S.cur; if (!d || !file) return;
-  if (!IMG_TIPOS.test(file.type)){ M.toast('Formato de imagem não aceito. Use PNG, JPG ou WebP.'); return; }
-  S.imgBusy = true; render();
-  try {
-    const blob = await recortarImg(file, null, S.dbMode ? 2400 : 1400), bmp = await createImageBitmap(blob), ratio = bmp.height/bmp.width; if (bmp.close) bmp.close();
-    let fonte;
-    if (S.dbMode){ if (!S.assets) throw {code:'sem_permissao'}; const r = await S.assets.upload(blob, {type:blob.type}); fonte = {asset:r.id}; }
-    else fonte = {url:await lerDataUrl(blob)};
-    const m = d.mapa, w = m.w; m.fundo = {...fonte, x:0, y:0, w, h:Math.round(w*ratio*100)/100, op:1, jog:true};
-    S.dirty = true; M.toast('Imagem posta no fundo. Ajuste a posição e salve.');
-  } catch (e){ M.toast(erroImg(e)); }
-  S.imgBusy = false; render();
-}
-function fundoHtml(d){
-  const m = d.mapa, f = m.fundo, W_ = palavras(d);
-  if (!podeImg()) return '';
-  const num = (k, v, rot) => `<label class="small row" style="gap:4px">${rot}<input type="number" step="0.5" value="${h(String(v))}" data-fundo="${k}" style="width:70px"></label>`;
-  return `<div class="panel"><h3>Imagem de fundo${d.andares?' · andar '+(d.andar+1):''}</h3>
-    <div class="row"><label class="btn sm">${S.imgBusy?'Enviando…':f?'Trocar imagem':'Pôr imagem no fundo'}<input type="file" class="vh" accept="image/png,image/jpeg,image/webp" data-fundo-arq="1" ${S.imgBusy?'disabled':''}></label>
-    ${f?`<button class="btn sm" data-act="fundo-tirar">Tirar imagem</button>`:''}</div>
-    ${f?`<div class="row" style="margin-top:8px;gap:10px">
-      <label class="small row" style="gap:4px">Opacidade<select class="btn sm" data-fundo="op">${[1,.75,.5,.25].map(v=>opt(v, f.op==null?1:f.op, Math.round(v*100)+'%')).join('')}</select></label>
-      ${num('x', f.x||0, 'Coluna')}${num('y', f.y||0, 'Linha')}${num('w', f.w, 'Largura')}
-      <button class="btn sm" data-act="fundo-ajustar">Esticar no mapa todo</button></div>
-      <label class="small row" style="gap:6px;margin-top:8px"><input type="checkbox" data-fundo="jog" ${f.jog?'checked':''}> Os jogadores veem a imagem</label>`:''}
-    <p class="muted small" style="margin:8px 0 0">A imagem aparece só no piso das ${W_.p} e dos ${W_.cs||'corredores'}; a névoa continua escondendo o que o grupo não viu. Coluna, linha e largura são em quadrados (a altura acompanha a proporção da imagem).</p></div>`;
-}
 function drawMap(d){
   const cv = document.getElementById('mapa'); if (!cv || !d) return;
   const wrap = cv.parentElement, m = d.mapa;
@@ -5758,7 +5713,6 @@ function drawMap(d){
   }
   x.fillStyle = col('--floor');
   for(let j=0;j<m.h;j++) for(let i=0;i<m.w;i++) if (at(i,j)){ if (TX) texCelula(x, c, i, j, TX, 1); else x.fillRect(i*c, j*c, c+.5, c+.5); }
-  pintaFundo(x, c, m, at);
   x.strokeStyle = cor('--floorgrid'); x.lineWidth = 1; x.beginPath();
   if (c >= 5) for(let j=0;j<m.h;j++) for(let i=0;i<m.w;i++) if (at(i,j)) x.rect(i*c+.5, j*c+.5, c-1, c-1); /* quadrados muito pequenos (celular): sem linhas da grade */
   x.stroke();
@@ -6177,7 +6131,6 @@ function overview(d, edit){
         ${TEMAS[p.tema].aberto || !edit ?'':`<dt>Portas</dt><dd>${portas.normal||0} comuns · ${portas.trancada||0} trancadas (Destreza (Prestidigitação) CD ${TDC.det[tierOf(pa.nivel)-1]}) · ${portas.emperrada||0} emperradas (Força (Atletismo) CD ${TDC.det[tierOf(pa.nivel)-1]-2})${edit?` · ${portas.secreta||0} secretas`:''}</dd>`}</dl>
     </div>
     ${edit ? nevoaHtml(d) : ''}
-    ${edit && !(TEMAS[p.tema] && TEMAS[p.tema].aberto) && !d.mapa.planta ? fundoHtml(d) : ''}
     ${grupoHtml(d, edit)}
     <div class="panel"><h3>${W_.P}${d.andares?' · andar '+(d.andar+1):''}</h3><div class="rooms">${d.salas.map((s,i)=>!salaVisivel(d,i)?'':`<button class="roomlink" data-act="sel" data-i="${i}"><span class="n">${i+1}</span><span>${h(s.nome)}${edit&&s.armadilha?'<span class="arm-m" title="Tem armadilha (só você vê)" aria-label="tem armadilha">▲</span>':''}${edit&&s.perigo?'<span class="per-m" title="Tem perigo (só você vê)" aria-label="tem perigo">◆</span>':''}${grupoAqui(d,i)?'<span class="grp-m" title="O grupo está aqui">G</span>':''}${edit&&d.nevoa===true&&!reveladaJog(d,i)?'<span class="muted small" style="margin-left:6px">(escondida)</span>':''}</span>${s.tipo?`<span class="chip t-${h(s.tipo)}">${h(TIPOS[s.tipo]||s.tipo)}</span>`:'<span></span>'}</button>`).join('')}</div></div>
     ${edit ? armCorrHtml(d) + perCorrHtml(d) : ''}
@@ -6710,8 +6663,6 @@ document.addEventListener('click', e=>{
     d.salas.forEach((x,i)=>{ if (sec.has(i)) return; x.revelada = a==='revelar-todas' || grupoAqui(d,i); });
     if (d.mapa.planta) d.mapa.corrRev = a==='revelar-todas' ? [...corredoresPlanta(d.mapa).ids] : [];
     mudouVisao(); }
-  else if (a==='fundo-tirar'){ if (!S.cur || !S.cur.mapa.fundo) return; delete S.cur.mapa.fundo; S.dirty = true; render(); }
-  else if (a==='fundo-ajustar'){ const fu = S.cur && S.cur.mapa.fundo; if (!fu) return; const m = S.cur.mapa; fu.x = 0; fu.y = 0; fu.w = m.w; fu.h = m.h; S.dirty = true; render(); }
   else if (a==='salvar') salvar();
   else if (a==='publicar'){ if (!S.cur) return; S.cur.publicada = !S.cur.publicada; if (!S.cur.publicada) S.cur.sessao = 0; S.dirty = true; salvar(); }
   else if (a==='sessao'){ const d = S.cur; if (!d) return;
@@ -6750,13 +6701,6 @@ document.addEventListener('input', e=>{
 document.addEventListener('change', e=>{
   const t = e.target; if (!M.ativo() && !(M.abaEv() && t.dataset.imgMon)) return; if (t.closest && t.closest('.mas-ficha')) return;
   if (t.dataset.imgMon){ const f = t.files && t.files[0]; const en = t.dataset.imgMon; t.value = ''; imgDoArquivo(en, f); return; }
-  if (t.dataset.fundoArq){ const f = t.files && t.files[0]; t.value = ''; fundoDoArquivo(f); return; }
-  if (t.dataset.fundo && S.cur && S.cur.mapa.fundo){ const fu = S.cur.mapa.fundo, k = t.dataset.fundo;
-    if (k==='jog') fu.jog = t.checked;
-    else if (k==='op') fu.op = +t.value;
-    else { const v = parseFloat(String(t.value).replace(',', '.')); if (!isFinite(v)) return;
-      if (k==='w'){ if (v<=0) return; const r = fu.h/fu.w; fu.w = v; fu.h = Math.round(v*r*100)/100; } else fu[k] = v; }
-    S.dirty = true; render(); return; }
   if (t.dataset.tok){ TOK.mudou(t, mapaAtual()); return; }
   if (t.dataset.luz){ if (LUZ) LUZ.mudou(t, mapaAtual()); return; }
   if (t.dataset.actChange==='tst-alvo'){ const k = t.dataset.k; (S.tst[k] = S.tst[k] || {alvo:'cada'}).alvo = t.value; return; }
