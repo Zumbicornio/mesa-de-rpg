@@ -4715,11 +4715,11 @@ const PROPRIOS = ['Baphomet','Yeenoghu'];
 const NOMES_MONSTRO = ['Vhaerun','Ssalith','Krovax','Zhenna','Orrimax','Thal’Zur','Ixarra','Mordrekh'];
 function chefeInfo(en){
   const m = MON_BY_EN[en]; if (!m) return null;
-  const o = SRD[en], st = STATS[en];
+  const f = monstro(en, {semMestre:true});
   let cat = CAT_DE[en] || 'monstro';
-  const tp = o ? o.tipo : HB_MON[en] && HB_MON[en].ficha ? String(HB_MON[en].ficha.tipo||'') : '';
+  const tp = f.oficial ? f.oficial.tipo : f.hb ? f.tipo : '';
   if (tp){ const p = CAT_PALAVRA.find(([w])=>tp.includes(w)); if (p) cat = p[1]; }
-  const intel = o ? o.atr[3] : st ? st.atr[3] : null;
+  const intel = f.atr ? f.atr[3] : null;
   let tipo;
   if (['fera','gosma','planta'].includes(cat) || FERAS_EXTRA.has(en) || (intel!=null && intel<=5)) tipo = 'fera';
   else if (cat==='humanoide' || (cat==='morto' && (intel==null || intel>=8))) tipo = 'pessoa';
@@ -5973,14 +5973,8 @@ function elem(d, k){
   if (t==='s' && sl) return {o:sl, flag:'portaAchada', nome:'Porta secreta', det:TDC.det[tierOf(paramsAndar(d).nivel)-1], lugar:'Sala '+(n+1)};
   return null;
 }
-/* bônus de iniciativa do monstro: ficha do SRD (ini), Homebrew (ficha.ini) ou Destreza do resumo */
-function monIni(en){
-  const num = v => { const m = /([+\-−]?\d+)/.exec(String(v==null?'':v)); return m ? +m[1].replace('−','-') : null; };
-  const o = SRD[en]; if (o && num(o.ini)!=null) return num(o.ini);
-  const hb = HB_MON[en]; if (hb && hb.ficha && num(hb.ficha.ini)!=null) return num(hb.ficha.ini);
-  const st = STATS[en]; if (st && st.atr && st.atr[1]) return Math.floor((st.atr[1]-10)/2);
-  return 0;
-}
+/* bônus de iniciativa do monstro (modelo único: SRD, Homebrew ou Destreza do resumo) */
+const monIni = en => monstro(en, {semMestre:true}).ini;
 function cmbBtn(d, i){
   if (!d.id) return '<span class="muted small">Salve a masmorra para rolar iniciativa.</span>';
   const ja = M.cmbAtivo(d.id);
@@ -6165,10 +6159,15 @@ function itemPopView(){
       ${isMestre()?`<span class="row"><button class="btn sm" data-act="mon-edit">Editar texto</button>${custom!=null?`<button class="btn sm danger" data-act="mon-reset">${S.popResetArm?'Confirmar: voltar ao resumo':'Voltar ao resumo'}</button>`:''}</span>`:''}</div>`}
   </div></div>`;
 }
-/* junta o resumo embutido (STATS) com o que o mestre salvou em monstros/{slug}.
-   Campo salvo (mesmo vazio/null) vence o embutido; docs antigos só têm "texto". */
-/* junta a ficha oficial (SRD 5.2.1), o resumo em português (STATS) e o que o mestre salvou em monstros/{slug}.
-   Números: mestre > SRD > STATS. Campo salvo (mesmo vazio/null) vence; docs antigos só têm "texto". */
+/* ===== MODELO ÚNICO DE MONSTRO =====
+   Fontes: ficha oficial (SRD 5.2.1, dados-srd.js), resumo em português (STATS, dados-regras.js), Homebrew (HB_MON; o
+   Homebrew também entra em STATS) e o que o mestre salvou em monstros/{slug}. Toda a Mesa lê monstro por aqui:
+   monstro(en) = com as edições do mestre; monstro(en, {semMestre:true}) = só os dados de base (geração de masmorras).
+   Números: mestre > SRD > STATS/Homebrew. Campo salvo (mesmo vazio/null) vence; docs antigos só têm "texto".
+   Campos: ca, pv, pvN (número), desl, atr[6] | null, ini (número), tipo, info [[rótulo, texto]], texto, pag,
+   oficial (objeto do SRD), hb (doc do Homebrew), fonte ('srd' | 'homebrew' | 'resumo' | null), editada, textoMeu, resumoPt. */
+const iniNum = v => { const m = /([+\-−]?\d+)/.exec(String(v==null?'':v)); return m ? +m[1].replace('−','-') : null; };
+function monstro(en, op){ return monFicha(en, op && op.semMestre ? null : S.monTxt[monSlug(en)]); }
 function monFicha(en, cu){
   const o = SRD[en] || null, s = STATS[en], c = cu && typeof cu==='object' ? cu : null;
   const b = o || s;
@@ -6177,9 +6176,18 @@ function monFicha(en, cu){
   let atr = has('atr') ? c.atr : (b ? b.atr : null);
   atr = Array.isArray(atr) && atr.length===6 && atr.every(v=>Number.isFinite(Number(v)) && String(v).trim()!=='') ? atr.map(Number) : null;
   const meu = has('texto') && typeof c.texto==='string';
+  const hb = HB_MON[en] || null, hf = hb && hb.ficha || null;
+  const pv = has('pv') ? txt(c.pv) : (b ? b.pv : '');
+  const iniB = iniNum(o && o.ini) ?? iniNum(hf && hf.ini);
+  const atrB = s && Array.isArray(s.atr) ? s.atr : null;
   return {
     ca: has('ca') ? (c.ca==null || c.ca==='' ? null : txt(c.ca)) : (b ? String(b.ca) : null),
-    pv: has('pv') ? txt(c.pv) : (b ? b.pv : ''),
+    pv,
+    pvN: [pv, o && o.pv, s && s.pv, hf && hf.pv].map(v => parseInt(String(v||''), 10)).find(n => n > 0) || 0,
+    tipo: String((o && o.tipo) || (hf && hf.tipo) || ''),
+    ini: iniB != null ? iniB : atrB && atrB[1] ? Math.floor((atrB[1]-10)/2) : 0,
+    info: o ? (o.info || []) : hf ? (hf.info || []).filter(x => Array.isArray(x) && x[0] && x[1]) : [],
+    hb, fonte: o ? 'srd' : hb ? 'homebrew' : s ? 'resumo' : null,
     desl: has('desl') ? txt(c.desl) : (b ? b.desl : ''),
     atr, pag: has('pag') ? txt(c.pag) : '',
     texto: meu ? c.texto : (s && !o ? s.linhas.join('\n') : ''),
@@ -6343,8 +6351,8 @@ async function fichaJogMudar(en, v){
 /* tira do texto da ficha (o do mestre, o do Homebrew/resumo ou o do SRD) só a seção de traços e as linhas de informação */
 const MON_ACAO = /Acerto:|^(Multiataque|Ataque Múltiplo)\b|\(Recarga|Salvaguarda de (For|Des|Con|Int|Sab|Car)/i;
 function fichaJogDados(en){
-  const m = MON_BY_EN[en], st = monFicha(en, S.monTxt[monSlug(en)]), o = st.oficial, hbm = HB_MON[en] || null;
-  const info = (o ? o.info : hbm && hbm.ficha ? hbm.ficha.info : null) || [];
+  const m = MON_BY_EN[en], st = monstro(en), o = st.oficial;
+  const info = st.info;
   const r = {nome: m ? m.pt : en, resist:[], imun:[], sentidos:[], tracos:[]}, txt = {resist:[], imun:[], sentidos:[]};
   const poe = (k, v, alvo) => { const c = semAcento(k).trim(); v = String(v||'').trim(); if (!v) return false;
     const q = /^resist/.test(c) ? 'resist' : /^imun/.test(c) ? 'imun' : /^sentid/.test(c) ? 'sentidos' : ''; if (!q) return false; alvo[q].push(v); return true; };
@@ -6382,7 +6390,7 @@ function popView(){
   if (typeof S.pop==='string' && S.pop.startsWith('jog:')) return jogPopView();
   if (isItemPop()) return itemPopView();
   const m = MON_BY_EN[S.pop]; if (!m) return '';
-  const slug = monSlug(m.en), st = monFicha(m.en, S.monTxt[slug]), o = st.oficial, hbm = HB_MON[m.en] || null;
+  const slug = monSlug(m.en), st = monstro(m.en), o = st.oficial, hbm = st.hb;
   const NOMES_ATR = ['FOR','DES','CON','INT','SAB','CAR'];
   const temFicha = st.ca!=null || st.pv || st.desl || st.atr;
   let corpo;
@@ -6398,7 +6406,7 @@ function popView(){
     <p id="mf-err" class="dirty" role="alert" style="margin:0"></p>
     <div class="row"><button class="btn pri" data-act="mon-save">Salvar ficha</button><button class="btn" data-act="mon-cancel">Cancelar</button></div>`;
   else {
-    const info = o ? o.info : hbm ? (hbm.ficha.info||[]).filter(x=>Array.isArray(x) && x[0] && x[1]) : [];
+    const info = st.info;
     const meuOuPt = st.texto.trim() ? statLinesHtml(st.texto.split('\n').filter(x=>x.trim())) : '';
     let texto;
     if (meuOuPt && o) texto = `${meuOuPt}
@@ -6859,10 +6867,8 @@ const hb = {
     return n; }
 };
 /* tokens no mapa (arquivo mesa-tokens.js) */
-function tokTipo(en){ const o = SRD[en], hm = HB_MON[en]; return String((o && o.tipo) || (hm && hm.ficha && hm.ficha.tipo) || ''); }
-function tokPv(en){ const cu = S.monTxt[monSlug(en)], hm = HB_MON[en];
-  for (const v of [cu && cu.pv, SRD[en] && SRD[en].pv, STATS[en] && STATS[en].pv, hm && hm.ficha && hm.ficha.pv]){ const n = parseInt(String(v||''), 10); if (n>0) return n; }
-  return 0; }
+const tokTipo = en => monstro(en).tipo;
+const tokPv = en => monstro(en).pvN;
 /* iluminação com a névoa por salas ligada: salas e corredores (planta compacta) que o grupo enxerga são revelados
    sozinhos pelo mestre que está com a masmorra aberta */
 function luzRevelar(d, vis){
@@ -6892,7 +6898,7 @@ const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
 }) : {start(){}, papel(){}, desenhar(){}, ligar(){}, selecao:()=>'', controles:()=>'', botaoEnc:()=>'', acao(){}, mudou(){}, engoliu:()=>false, limparSel:()=>false, alvo:()=>null};
 const ctx = () => { if (!M.ativo()) return null; const d = mapaAtual(); if (!d || !d.id) return null; const g = d.grupoEm;
   return {mid:d.id, sala: g && (g.andar||0)===(d.andar||0) && d.salas[g.sala] ? palavras(d).S+' '+(g.sala+1) : ''}; };
-return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, itens:ITENS,
+return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, itens:ITENS, monstro,
   /* aba Loja: descrição de um item mágico (pelo nome ou pela chave, ex.: Arma +1) e itens do Homebrew */
   loja: {desc: k => ITEM_DESC[k] || ITEM_DESC[itemKey(k)] || null, hb: () => HB_ITEM},
   /* imagem de um item do Homebrew (para a ficha): src ou '' */
