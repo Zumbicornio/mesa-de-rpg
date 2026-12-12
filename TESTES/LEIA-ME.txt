@@ -12,7 +12,7 @@ no fim. Nada fica dentro do projeto, nem o banco de verdade é tocado.
 
 Se o Chrome estiver em outro lugar, defina a variável CHROME com o caminho do chrome.exe.
 
-Casos (pasta casos/):
+Casos (pasta casos/), também 03-aprovacao-lote, 04-item-id, 05-monstros e 06-ponta-a-ponta:
   01-fichas-e-rolagens.js  rolagem de perícia, histórico e limpar, iniciativa e desempate,
                            arma do Homebrew vira ataque, PV sem aprovação, magia com aprovação
                            (aprovar e recusar), brecha dos extras fechada, ficha sem a arma no Homebrew
