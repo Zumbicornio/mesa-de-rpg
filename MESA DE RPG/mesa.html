@@ -1893,7 +1893,8 @@ const SEM_APROVACAO = (type, p) => type==='moedas' || (type==='item' && p.acao==
 function comExtras(c){
   const ex=S.estado[c.ownerId]?.chars?.[c.id]?.extras; if (!ex || typeof ex!=='object') return c;
   const feitos=c.extrasAplicados||{};
-  const L=Object.entries(ex).filter(([id,x])=>x && x.type && !feitos[id]).sort((a,b)=>String(a[1].at).localeCompare(String(b[1].at)));
+  /* só os tipos que dispensam o mestre: o jogador grava o próprio estado, então qualquer outro tipo ali é ignorado */
+  const L=Object.entries(ex).filter(([id,x])=>x && x.type && !feitos[id] && SEM_APROVACAO(x.type, x.payload||{})).sort((a,b)=>String(a[1].at).localeCompare(String(b[1].at)));
   let n=c;
   for (const [id,x] of L){
     try { const m=applyChange(n, x.type, x.payload||{});
