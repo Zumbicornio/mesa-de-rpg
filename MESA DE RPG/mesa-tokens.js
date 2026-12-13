@@ -140,6 +140,8 @@ function desenhar(){
   const {cv, d, m, cssW, cssH, c} = G, dpr = window.devicePixelRatio || 1;
   if (cv.width !== Math.round(cssW*dpr) || cv.height !== Math.round(cssH*dpr)){ cv.width = Math.round(cssW*dpr); cv.height = Math.round(cssH*dpr); }
   cv.style.width = cssW+'px'; cv.style.height = cssH+'px';
+  /* token selecionado: o dedo no mapa não rola a página (o arraste funciona mesmo onde o navegador só manda pointer events) */
+  G.mapa.style.touchAction = T.sel ? 'none' : '';
   const x = cv.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0); x.clearRect(0,0,cssW,cssH);
   const toks = lista(d), dr = T.drag && T.drag.moveu ? T.drag : null;
   if (X.luz) X.luz.pintar(x, c, cssW, cssH, d, toks, dr); /* iluminação: escuro e luz por baixo dos tokens */
@@ -363,9 +365,12 @@ function ligar(mapa){
   if (!mapa || mapa===ligado) return; ligado = mapa;
   /* mouse e caneta: pointer events. Toque: touch events (mais confiáveis dentro do app do Claude no celular) */
   mapa.addEventListener('pointerdown', ev=>{
-    if (ev.pointerType==='touch' || (ev.button && ev.button!==0)) return;
+    if (ev.button && ev.button!==0) return;
+    const toque = ev.pointerType==='touch';
+    if (toque && T.drag) return;
     const G = geometria(); if (!G) return;
-    if (pegar(G, ev.clientX, ev.clientY, 'p'+ev.pointerId, 0)){ try { mapa.setPointerCapture(ev.pointerId); } catch {} }
+    /* toque: pega aqui também; se os touch events chegarem, o touchstart assume o arraste (id 'toque') */
+    if (pegar(G, ev.clientX, ev.clientY, 'p'+ev.pointerId, toque ? 14 : 0)){ try { mapa.setPointerCapture(ev.pointerId); } catch {} }
   });
   mapa.addEventListener('pointermove', ev=>{
     if (T.drag || ev.pointerType!=='mouse') return;
@@ -376,7 +381,8 @@ function ligar(mapa){
   /* tocar num token não rola a página nem dá zoom: o dedo fica com o token até soltar.
      Os ouvintes ficam no próprio canvas: continuam valendo mesmo se a página for redesenhada no meio do toque */
   mapa.addEventListener('touchstart', ev=>{
-    if (ev.touches.length!==1){ if (T.drag && T.drag.id==='toque') soltar('toque', true); return; }
+    if (ev.touches.length!==1){ if (T.drag && (T.drag.id==='toque' || T.drag.id.startsWith('p'))) soltar(T.drag.id, true); return; }
+    if (T.drag && T.drag.id.startsWith('p')){ T.drag.id = 'toque'; ev.preventDefault(); return; }
     const G = geometria(); if (!G) return;
     const tc = ev.touches[0];
     if (pegar(G, tc.clientX, tc.clientY, 'toque', 14)) ev.preventDefault();
