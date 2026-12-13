@@ -2433,13 +2433,13 @@ function render(force){
   const selStart = focusId && 'selectionStart' in a ? a.selectionStart : null;
   renderChrome();
   let html = S.notice ? `<div class="notice">${S.notice}</div>` : '';
-  if (S.mode!=='carregando') html += cmbAlerta() + concAlerta() + semCuraAlerta() + sessaoAlerta() + (S.isMaster ? BACKUP.alerta() : '') + EF.modal() + rolEscolhaHtml();
+  if (S.mode!=='carregando') html += cmbAlerta() + concAlerta() + tempoBarra() + semCuraAlerta() + sessaoAlerta() + (S.isMaster ? BACKUP.alerta() : '') + EF.modal() + rolEscolhaHtml();
   html += S.mode==='carregando' ? `<div class="empty">Carregando…</div>` : viewAba();
   const sc = window.scrollY;
   $('#app').innerHTML = html;
   if (MESA_API.ativo() && S.mode!=='carregando') MAS.depois();
   if (!efMigrou && S.isMaster) setTimeout(efMigrar);
-  if (S.isMaster && S.mode!=='carregando') setTimeout(efConcVigia);
+  if (S.isMaster && S.mode!=='carregando'){ setTimeout(efConcVigia); setTimeout(efDescVigia); }
   if (S.aba==='mundo' && S.mode!=='carregando') MUNDO.depois();
   window.scrollTo(0, sc);
   if (focusId){ const el=document.getElementById(focusId); if (el){ el.focus(); if (selStart!=null && el.setSelectionRange) try{ el.setSelectionRange(selStart,selStart); }catch{} } }
@@ -3373,6 +3373,23 @@ function efConcVigia(){
   S.chars.forEach(c=>{ if (!EF.concDe(c.id, true).length || pvAtual(c)>0) return;
     const r = EF.encerrarConc(c.id, c.nome+' caiu a 0 PV'); if (r.n) toast(`🧠 ${c.nome} caiu a 0 PV. Concentração terminou: ${r.txt}.`); });
 }
+/* mestre: descansos feitos pelos jogadores (estado.descPend) tiram os efeitos "até descanso" e a Exaustão */
+const DESC_FEITO = new Set();
+function efDescVigia(){
+  if (!S.isMaster || !EF.pronto()) return;
+  S.chars.forEach(c=>{ const p = est(c).descPend; if (!p || !p.tipo) return; const k = c.id+':'+p.at; if (DESC_FEITO.has(k)) return; DESC_FEITO.add(k);
+    const r = EF.descanso(p.tipo==='longo' ? 'longo' : 'curto', {tipo:'pj', id:c.id, nome:c.nome});
+    if (r.acabou.length || r.ex) toast(`${c.nome} fez descanso ${p.tipo}: ${[r.acabou.length ? 'terminou '+r.acabou.map(x=>EF.nomeEf(x)).join(', ') : '', r.ex ? 'Exaustão '+r.ex+' → '+r.exDepois : ''].filter(Boolean).join('; ')}.`);
+    changeEstado(c, e=>{ delete e.descPend; }); });
+}
+/* mestre: passar o tempo fora de combate (aparece quando há efeitos com minutos/horas ou rodadas fora de combate) */
+function tempoBarra(){
+  if (!S.isMaster) return ''; const l = EF.comTempo(true); if (!l.length) return '';
+  const resta = ef => ef.dur.tipo==='rodadas' ? (ef.dur.resta??ef.dur.n)+' rod.' : EF.minTxt(ef.dur.resta??ef.dur.n);
+  return `<div class="mas-ficha" data-ficha=""><div class="cmb-alerta tempo-barra"><span><b>⏳ Tempo</b> <span class="small">${l.map(ef=>`${h(ef.ico||'✨')} ${h(EF.nomeEf(ef))} (${h(ef.alvo.nome)}) · ${h(resta(ef))}`).join(' · ')}</span></span>
+    <span class="row" style="gap:6px"><button class="btn sm" data-act="tempo" data-min="1">+1 min</button><button class="btn sm" data-act="tempo" data-min="10">+10 min</button><button class="btn sm" data-act="tempo" data-min="60">+1 hora</button>
+    <input id="tempo-min" type="number" min="1" max="99999" placeholder="min" style="width:70px" aria-label="Minutos a passar"><button class="btn sm" data-act="tempo" data-min="">Passar</button></span></div></div>`;
+}
 /* linha da concentração no quadro de condições de quem conjura */
 function concLinha(c){
   const l = EF.concDe(c.id); if (!l.length) return '';
@@ -3946,8 +3963,12 @@ document.addEventListener('click', async e=>{
   else if (a==='rest'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const longo=t.dataset.tipo==='longo';
     const rs=classRes(c);
     const semCura = condDe(c).l.includes('semcura'), exEf = condDe(c).efs.find(x=>x.k==='exaustao');
-    if (longo && exEf){ if (S.isMaster) EF.mudarExaustao('pj', c.id, c.nome, -1); else setTimeout(()=>toast('Descanso longo: peça ao mestre para tirar 1 nível de Exaustão de '+c.nome+'.'), 4200); }
-    await changeEstado(c,e=>{ e.pacto=0; e.recursos ||= {}; rs.forEach(r=>{ const g=+e.recursos[r.k]||0; e.recursos[r.k] = (longo||r.curto==='todos') ? 0 : r.curto==='um' ? Math.max(0,g-1) : g; }); if(longo){ if(+e.exaustao>0) e.exaustao=Math.max(0, Math.floor(+e.exaustao)-1); if(c.especie==='humano') e.inspiracao=true; if(!semCura) e.dano=0; e.temp=0; e.espacos=[0,0,0,0,0,0,0,0,0]; e.itemUsos ||= {}; Object.keys(e.itemUsos).forEach(k=>{ e.itemUsos[k]=0; }); } });
+    /* efeitos "até descanso" e Exaustão (Fase 6): o mestre tira na hora; o descanso do jogador fica anotado e a Mesa do mestre tira */
+    const tira = condDe(c).efs.filter(x=>EFX.terminaNoDescanso(x, longo?'longo':'curto')), pend = !S.isMaster && (tira.length || (longo && exEf));
+    if (S.isMaster){ const r = EF.descanso(longo?'longo':'curto', {tipo:'pj', id:c.id, nome:c.nome});
+      if (r.acabou.length || r.ex) setTimeout(()=>toast(`Descanso ${longo?'longo':'curto'} de ${c.nome}: ${[r.acabou.length ? 'terminou '+r.acabou.map(x=>EF.nomeEf(x)).join(', ') : '', r.ex ? 'Exaustão '+r.ex+' → '+r.exDepois : ''].filter(Boolean).join('; ')}.`), 4200); }
+    else if (pend) setTimeout(()=>toast(`Descanso anotado. ${[tira.length ? tira.map(x=>EF.nomeEf(x)).join(', ') : '', longo && exEf ? '1 nível de Exaustão' : ''].filter(Boolean).join(' e ')} sai assim que a Mesa do mestre estiver aberta.`), 4200);
+    await changeEstado(c,e=>{ if (pend) e.descPend = {tipo:longo?'longo':'curto', at:Date.now()}; e.pacto=0; e.recursos ||= {}; rs.forEach(r=>{ const g=+e.recursos[r.k]||0; e.recursos[r.k] = (longo||r.curto==='todos') ? 0 : r.curto==='um' ? Math.max(0,g-1) : g; }); if(longo){ if(+e.exaustao>0) e.exaustao=Math.max(0, Math.floor(+e.exaustao)-1); if(c.especie==='humano') e.inspiracao=true; if(!semCura) e.dano=0; e.temp=0; e.espacos=[0,0,0,0,0,0,0,0,0]; e.itemUsos ||= {}; Object.keys(e.itemUsos).forEach(k=>{ e.itemUsos[k]=0; }); } });
     const rc=rs.filter(r=>r.curto!=='nada');
     if (longo && condDe(c).l.includes('semcura')) setTimeout(()=>toast('Descanso longo feito, mas os PV não voltaram: '+c.nome+' está com Sem cura.'), 3900);
     toast(longo?`Descanso longo: PV, espaços de magia${rs.length?' e recursos da classe':''} restaurados${c.especie==='humano'?'; ganhou Inspiração Heroica (Engenhoso)':''}.`:`Descanso curto feito${rc.length?` (${rc.map(r=>r.curto==='todos'?r.nome+': todos':r.nome+': +1').join(', ')})`:''}. Gaste dados de vida curando pelo campo de PV.`); }
@@ -3980,6 +4001,7 @@ document.addEventListener('click', async e=>{
   else if (a==='atk'){ const c=S.chars.find(x=>x.id===S.charId); if(c) rolPedir(c, {atk:t.dataset.id, forma:t.dataset.modo||''}); }
   else if (a==='rol'){ const c=S.chars.find(x=>x.id===S.charId); if(c) rolPedir(c, {k:t.dataset.k}); }
   else if (a==='rolesc'){ const E_=S.rolEsc; S.rolEsc=null; const c=E_ && S.chars.find(x=>x.id===E_.charId); if (c) rolExec(c, E_.alvo, {...E_.op, modo:t.dataset.m||''}); else render(true); }
+  else if (a==='tempo'){ if (!S.isMaster) return; const m = t.dataset.min ? +t.dataset.min : Math.floor(+($('#tempo-min')?.value)||0); const r = EF.passarTempo(m); if (r.erro) toast(r.erro); }
   else if (a==='rolesc-x'){ S.rolEsc=null; render(true); }
   else if (a==='rol-modo'){ S.rolModo=t.dataset.m||''; render(true); }
   else if (a==='rol-limpar'){ S.rolLimp=true; render(true); }

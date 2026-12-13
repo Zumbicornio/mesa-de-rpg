@@ -179,12 +179,23 @@ function foraDeCombate(ef){
   return {ef};
 }
 
+/* ===== Fase 6: tempo fora de combate e descansos =====
+   minutos_horas: dur.resta = minutos que faltam (começa em n). Rodadas fora de combate: 1 minuto = 10 rodadas. */
+function tempoPasso(ef, min){
+  const d = ef.dur || {}, m = Math.max(0, Math.floor(+min||0)); if (!m) return {ef};
+  if (d.tipo==='minutos_horas'){ const resta = (d.resta==null ? d.n : d.resta) - m; return resta<=0 ? {ef, acabou:true} : {ef:{...ef, dur:{...d, resta}}, mudou:true}; }
+  if (d.tipo==='rodadas'){ const resta = (d.resta==null ? d.n : d.resta) - m*10; return resta<=0 ? {ef, acabou:true} : {ef:{...ef, dur:{...d, resta}}, mudou:true}; }
+  return {ef};
+}
+/* o descanso encerra este efeito? curto: só os "até um descanso curto (ou longo)"; longo: todos os "até descanso" */
+const terminaNoDescanso = (ef, tipo) => !!ef && ef.dur && ef.dur.tipo==='ate_descanso' && (tipo==='longo' || ef.dur.descanso==='curto');
+
 /* ===== Fase 4: concentração — CD = 10 ou metade do dano sofrido (o maior), no máximo 30 ===== */
 function cdConc(dano){ const d = Math.max(0, Math.floor(+dano||0)); return Math.min(30, Math.max(10, Math.floor(d/2))); }
 /* a condição deixa a criatura Incapacitada (ela mesma ou por inclusão)? */
 const incapacita = k => k==='incapacitado' || incluidas(k).includes('incapacitado');
 
-return {ATRIBUICAO, CATALOGO, COND, OFICIAIS, DURACOES, ATRS, TURNO, cdConc, incapacita, incluidas, normDur, novoEfeito, nivelExaustao, ativo, encerrar, passo, foraDeCombate};
+return {ATRIBUICAO, CATALOGO, COND, OFICIAIS, DURACOES, ATRS, TURNO, cdConc, incapacita, tempoPasso, terminaNoDescanso, incluidas, normDur, novoEfeito, nivelExaustao, ativo, encerrar, passo, foraDeCombate};
 })();
 
 /* ===== Fase 2: aplicação e remoção pelo mestre (banco, janela de aplicar, detalhe) =====
@@ -339,6 +350,30 @@ function mudarExaustao(tipo, id, nome, dlt){
   const r = E.nivelExaustao(velho, Math.min(6, n)); if (r.ef){ gravar(r.ef); evento('condicao_aplicada', r.ef); M.render(); }
 }
 
+/* ---------- Fase 6: passar o tempo (mestre) e descansos ----------
+   rodadas só andam com o tempo quando não estão presas a um combate ativo */
+const foraDeCombateAtivo = ef => !(ef.cmb && M.efFila && M.efFila(ef.cmb.mid));
+function comTempo(todosMest){ return (todosMest ? Object.values(U.mest).filter(E.ativo) : lista()).filter(ef=>ef.dur && (ef.dur.tipo==='minutos_horas' || (ef.dur.tipo==='rodadas' && foraDeCombateAtivo(ef)))).sort(ordem); }
+const minTxt = m => m>=60 && m%60===0 ? (m/60)+(m===60?' hora':' horas') : m>=60 ? Math.floor(m/60)+' h '+(m%60)+' min' : m+' min';
+function passarTempo(min){
+  if (!mestre()) return {erro:'Só o mestre passa o tempo.'};
+  const m = Math.floor(+min||0); if (m<1) return {erro:'Informe quantos minutos passar (1 ou mais).'};
+  const acabou = [];
+  comTempo(true).forEach(ef=>{ const r = E.tempoPasso(ef, m);
+    if (r.acabou){ remover(ef.id, 'passaram '+minTxt(m)+': o tempo acabou', {render:false}); acabou.push(ef); } else if (r.mudou) gravar(r.ef); });
+  M.toast('⏳ Passaram '+minTxt(m)+'.'+(acabou.length ? ' Termina agora: '+juntar(acabou)+'.' : ''));
+  M.render(); return {acabou};
+}
+/* descanso de um personagem: encerra os "até descanso" dele; o longo tira 1 nível de Exaustão */
+function descanso(tipo, alvo){
+  if (!mestre()) return {erro:'Só o mestre tira os efeitos do descanso.'};
+  const l = doAlvoTodos('pj', alvo.id).filter(ef=>E.terminaNoDescanso(ef, tipo));
+  l.forEach(ef=>remover(ef.id, 'descanso '+tipo, {render:false}));
+  let ex = 0; const exEf = doAlvoTodos('pj', alvo.id).find(x=>x.k==='exaustao');
+  if (tipo==='longo' && exEf){ ex = exEf.nivel||1; mudarExaustao('pj', alvo.id, alvo.nome, -1); }
+  M.render(); return {acabou:l, ex, exDepois:ex ? ex-1 : 0};
+}
+
 /* ---------- Fase 4: concentração ----------
    Uma concentração = os efeitos com o mesmo conc.id (mesma aplicação, vários alvos). Cada personagem mantém só uma. */
 function concDe(charId, todosMest){ return (todosMest ? Object.values(U.mest).filter(E.ativo) : lista()).filter(ef=>ef.conc && ef.conc.charId===charId).sort(ordem); }
@@ -437,7 +472,7 @@ function durTxt(d){
     case 'ate_fim_turno': return 'Até o fim do próximo turno'+ref;
     case 'ate_resistencia': return 'Até passar numa resistência de '+d.atr+' CD '+d.cd+' (no fim do turno)';
     case 'ate_descanso': return 'Até um descanso '+(d.descanso==='curto'?'curto ou longo':'longo');
-    case 'minutos_horas': return d.n>=60 && d.n%60===0 ? (d.n/60)+(d.n===60?' hora':' horas') : d.n+' min';
+    case 'minutos_horas': return minTxt(d.n)+(d.resta!=null && d.resta!==d.n ? ', faltam '+minTxt(d.resta) : '');
     default: return 'Até o mestre tirar';
   }
 }
@@ -577,6 +612,6 @@ document.addEventListener('keydown', e=>{ if (e.key==='Escape' && (U.form || U.d
 })();
 
 return {start, lista, doAlvo, doAlvoTodos, resumo, icones, chips, aplicar, remover, removerOrigem, mudarExaustao, abrir, modal, durTxt,
-  turno, fimCombate, resistPend, resDecidir, resBotoes, nomeEf, concDe, concTxt, encerrarConc,
+  turno, fimCombate, resistPend, resDecidir, resBotoes, nomeEf, concDe, concTxt, encerrarConc, comTempo, passarTempo, descanso, minTxt,
   pronto: () => U.prontoM, aberto: () => !!(U.form || U.det), _U: U};
 };
