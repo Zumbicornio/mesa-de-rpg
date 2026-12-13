@@ -20,7 +20,7 @@ const COLECOES = [
   ['aventuras', 'Aventuras'], ['capitulos', 'Capítulos das aventuras'], ['homebrew', 'Homebrew e eventos editados'], ['referencias', 'Referências'],
   ['mundos', 'Mapas do mundo'], ['mundosPub', 'Mapas visíveis'], ['lojas', 'Lojas'], ['lojasPub', 'Lojas visíveis'],
   ['sessoes', 'Sessões'], ['eventos', 'Eventos da sessão (jogadores)'], ['eventosArq', 'Eventos arquivados'], ['eventosMestre', 'Eventos só do mestre'],
-  ['diarios', 'Diários'], ['diariosMestre', 'Diários só do mestre']
+  ['diarios', 'Diários'], ['diariosMestre', 'Diários só do mestre'], ['efeitos', 'Condições e efeitos visíveis'], ['efeitosMestre', 'Condições e efeitos (mestre)']
 ];
 const NOMES = Object.fromEntries(COLECOES);
 const S = {db:null, ultimo:null, leuUltimo:false, trab:null, msg:'', erro:'', arq:null, sel:{}, confirma:''};

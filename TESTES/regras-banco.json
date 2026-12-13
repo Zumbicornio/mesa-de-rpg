@@ -39,7 +39,9 @@
         {"path": "eventosArq", "read": "view", "write": "admin"},
         {"path": "eventosMestre", "read": "admin", "write": "admin"},
         {"path": "diarios", "read": "view", "write": "admin"},
-        {"path": "diariosMestre", "read": "admin", "write": "admin"}
+        {"path": "diariosMestre", "read": "admin", "write": "admin"},
+        {"path": "efeitos", "read": "view", "write": "admin"},
+        {"path": "efeitosMestre", "read": "admin", "write": "admin"}
       ]
     },
     "downloads": {},
@@ -58,6 +60,7 @@
     "rolagensOcultas": "rolagens que o mestre faz escondido",
     "lojas": "lojas com itens escondidos (cópia: lojasPub)",
     "eventosMestre": "anotações e segredos da sessão",
-    "diariosMestre": "fatos só do mestre e retomada"
+    "diariosMestre": "fatos só do mestre e retomada",
+    "efeitosMestre": "condições e efeitos escondidos dos monstros (cópia: efeitos)"
   }
 }

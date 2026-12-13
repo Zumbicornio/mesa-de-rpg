@@ -2433,11 +2433,12 @@ function render(force){
   const selStart = focusId && 'selectionStart' in a ? a.selectionStart : null;
   renderChrome();
   let html = S.notice ? `<div class="notice">${S.notice}</div>` : '';
-  if (S.mode!=='carregando') html += cmbAlerta() + semCuraAlerta() + sessaoAlerta() + (S.isMaster ? BACKUP.alerta() : '');
+  if (S.mode!=='carregando') html += cmbAlerta() + semCuraAlerta() + sessaoAlerta() + (S.isMaster ? BACKUP.alerta() : '') + EF.modal();
   html += S.mode==='carregando' ? `<div class="empty">Carregando…</div>` : viewAba();
   const sc = window.scrollY;
   $('#app').innerHTML = html;
   if (MESA_API.ativo() && S.mode!=='carregando') MAS.depois();
+  if (!efMigrou && S.isMaster) setTimeout(efMigrar);
   if (S.aba==='mundo' && S.mode!=='carregando') MUNDO.depois();
   window.scrollTo(0, sc);
   if (focusId){ const el=document.getElementById(focusId); if (el){ el.focus(); if (selStart!=null && el.setSelectionRange) try{ el.setSelectionRange(selStart,selStart); }catch{} } }
@@ -3029,11 +3030,11 @@ function iniPj(doc, mid, charId){
 }
 function cmbOrdem(doc, mid){
   const L = [...rolArr(doc.pjs).map(p=>{ const i=iniPj(doc, mid, p.charId); return {id:'pj:'+p.charId, pj:true, charId:p.charId, nome:p.nome, total:i?i.total:null, nat:i?i.nat:null, bonus:i?i.bonus:(p.bonus||0)}; }),
-    ...rolArr(doc.mons).filter(m=>!m.fora).map(m=>({id:m.id, mon:true, nome:m.nome, qtd:m.qtd||1, total:m.total, nat:m.nat, bonus:m.bonus||0}))];
+    ...rolArr(doc.mons).filter(m=>!m.fora && (m.qtd==null || m.qtd>0)).map(m=>({id:m.id, mon:true, nome:m.nome, qtd:m.qtd||1, total:m.total, nat:m.nat, bonus:m.bonus||0, tok:m.tok||'', de:m.de||''}))];
   const des = rolArr(doc.desemp), di = id => { const k=des.indexOf(id); return k<0 ? 999 : k; };
   const rb = doc.regraBonus!==false;
   const com = L.filter(x=>x.total!=null).sort((a,b)=>b.total-a.total || (rb ? b.bonus-a.bonus : 0) || di(a.id)-di(b.id) || a.nome.localeCompare(b.nome));
-  const emp = []; for (let i=1;i<com.length;i++){ const a=com[i-1], b=com[i]; if (a.total===b.total && (!rb || a.bonus===b.bonus)) emp.push([a,b]); }
+  const emp = []; for (let i=1;i<com.length;i++){ const a=com[i-1], b=com[i]; if (a.total===b.total && (!rb || a.bonus===b.bonus) && !efIrmaos(a, b)) emp.push([a,b]); }
   return {com, sem:L.filter(x=>x.total==null), emp};
 }
 /* monstros: em grupo (um valor por tipo) ou um por um; a rolagem entra no histórico (oculta se a iniciativa dos monstros estiver escondida) */
@@ -3062,14 +3063,85 @@ function cmbProximo(mid){
 function cmbTrocar(mid, a, b){
   cmbMexer(mid, doc=>{ const {com} = cmbOrdem(doc, mid); const des = com.map(x=>x.id); const i=des.indexOf(a), j=des.indexOf(b); if (i<0||j<0) return false; des[i]=b; des[j]=a; doc.desemp = des; });
 }
+/* ===== condições e efeitos na fila (mesa-efeitos.js) =====
+   Monstro da fila: entrada {id:'m:…', nome, qtd, tok?, de?}. tok liga a entrada ao token do mapa (mesmo nome); de = grupo de onde a
+   entrada foi separada quando o mestre aplicou um efeito em um só monstro de um grupo (fica logo ao lado, sem aviso de empate). */
+const normNm = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const efIrmaos = (a, b) => !!((a.de && (a.de===b.id || a.de===b.de)) || (b.de && b.de===a.id));
+function efTokMons(mid){ try { return (MAS.tok.monstros && MAS.tok.monstros(mid)) || []; } catch { return []; } }
+/* tokens livres (sem entrada da fila ligada) cujo nome é o do grupo ou "grupo N" */
+function efTokDoGrupo(mid, doc, nome){ const usados = new Set(rolArr(doc && doc.mons).map(m=>m.tok).filter(Boolean)), n = normNm(nome);
+  return efTokMons(mid).filter(t=>!usados.has(t.id) && (normNm(t.nome)===n || normNm(t.nome).startsWith(n+' '))); }
+function efCandidatos(o){
+  const mid = o.mid||'', doc = cmbDoc(mid), alvos = [], ja = new Set();
+  if (doc){ const {com, sem} = cmbOrdem(doc, mid);
+    [...com, ...sem].forEach(x=>{ if (x.pj){ alvos.push({tipo:'pj', id:x.charId, nome:x.nome}); ja.add(x.charId); return; }
+      const a = {tipo:'mon', id:x.tok||x.id, nome:x.nome, mid, cmb:x.id, qtd:x.qtd||1}; ja.add(a.id); if (x.tok) ja.add(x.tok);
+      if (a.qtd>1){ const ts = efTokDoGrupo(mid, doc, x.nome); const usados = new Set(rolArr(doc.mons).map(m=>normNm(m.nome)));
+        a.opcoes = ts.length ? ts.map(t=>({v:'tok:'+t.id, nome:t.nome})) : Array.from({length:a.qtd + usados.size}, (_, k)=>({v:'n:'+(k+1), nome:x.nome+' '+(k+1)})).filter(o=>!usados.has(normNm(o.nome))).slice(0, a.qtd); a.qual = a.opcoes[0].v; }
+      alvos.push(a); }); }
+  else {
+    elegiveis().forEach(c=>{ alvos.push({tipo:'pj', id:c.id, nome:c.nome}); ja.add(c.id); });
+    const f = S.chars.find(c=>c.id===o.foco); if (f && !ja.has(f.id)){ alvos.unshift({tipo:'pj', id:f.id, nome:f.nome}); ja.add(f.id); }
+    if (mid) efTokMons(mid).forEach(t=>{ if (!ja.has(t.id)){ alvos.push({tipo:'mon', id:t.id, nome:t.nome, mid}); ja.add(t.id); } });
+  }
+  alvos.forEach(a=>{ a.on = !!o.foco && (a.id===o.foco || a.cmb===o.foco); });
+  const origens = alvos.filter(a=>!(a.qtd>1)).map(a=>({id:a.tipo==='pj' ? 'pj:'+a.id : (a.cmb||a.id), nome:a.nome, charId:a.tipo==='pj' ? a.id : ''}));
+  return {alvos, origens};
+}
+/* liga um token a uma entrada da fila: a de mesmo nome, ou separa-o do grupo "Goblin" se ele for "Goblin 2" */
+function efLigarTok(mid, tokId, nome){
+  const doc = cmbDoc(mid); if (!doc || rolArr(doc.mons).some(m=>m.tok===tokId)) return;
+  const n = normNm(nome), vivos = rolArr(doc.mons).filter(m=>!m.fora && (m.qtd||1)>0 && !m.tok);
+  const um = vivos.find(m=>(m.qtd||1)===1 && normNm(m.nome)===n);
+  if (um){ cmbMexer(mid, d=>{ d.mons = rolArr(d.mons).map(m=>m.id===um.id ? {...m, tok:tokId} : m); }); return; }
+  const g = vivos.find(m=>(m.qtd||1)>1 && (normNm(m.nome)===n || n.startsWith(normNm(m.nome)+' ')));
+  if (g) efSeparar(mid, g, nome, tokId);
+}
+function efSeparar(mid, m, nome, tok){
+  const novo = {id:'m:'+rolId(), nome, bonus:m.bonus, total:m.total, nat:m.nat, qtd:1, fora:false, de:m.id, ...(tok ? {tok} : {})};
+  cmbMexer(mid, d=>{ d.mons = rolArr(d.mons).flatMap(y=>y.id===m.id ? [{...y, qtd:(y.qtd||1)-1}, novo] : [y]); });
+  return novo;
+}
+/* alvo final de um efeito escolhido na janela de aplicar */
+function efResolver(a, qual){
+  if (a.tipo==='pj') return {tipo:'pj', id:a.id, nome:a.nome};
+  const mid = a.mid||'', doc = cmbDoc(mid);
+  if (!a.cmb){ if (doc) efLigarTok(mid, a.id, a.nome); return {tipo:'mon', id:a.id, nome:a.nome, mid}; }
+  const m = doc && rolArr(doc.mons).find(y=>y.id===a.cmb);
+  if (!m) return {tipo:'mon', id:a.id, nome:a.nome, mid};
+  if ((m.qtd||1)>1){
+    let tok = '', nome = m.nome+' (afetado)';
+    if (qual && qual.startsWith('tok:')){ tok = qual.slice(4); nome = (efTokMons(mid).find(t=>t.id===tok)||{}).nome || nome; }
+    else if (qual && qual.startsWith('n:')){ nome = m.nome+' '+qual.slice(2); const t = efTokDoGrupo(mid, doc, m.nome).find(t=>normNm(t.nome)===normNm(nome)); if (t) tok = t.id; }
+    const novo = efSeparar(mid, m, nome, tok);
+    return {tipo:'mon', id:tok || novo.id, nome, mid};
+  }
+  if (!m.tok){ const ts = efTokMons(mid).filter(t=>normNm(t.nome)===normNm(m.nome) && !rolArr(doc.mons).some(y=>y.tok===t.id));
+    if (ts.length===1){ cmbMexer(mid, d=>{ d.mons = rolArr(d.mons).map(y=>y.id===m.id ? {...y, tok:ts[0].id} : y); }); return {tipo:'mon', id:ts[0].id, nome:m.nome, mid}; } }
+  return {tipo:'mon', id:m.tok||m.id, nome:m.nome, mid};
+}
+/* converte as condições marcadas no jeito antigo (e.cond / e.exaustao) em efeitos, uma vez, quando o mestre abre a Mesa */
+let efMigrou = false;
+function efMigrar(){
+  if (efMigrou || !S.isMaster || !EF.pronto() || S.mode==='carregando' || !S.chars.length) return;
+  efMigrou = true;
+  S.chars.forEach(c=>{ const e = est(c), ks = Object.keys(e.cond||{}).filter(k=>e.cond[k] && COND[k]), ex = Math.max(0, Math.min(6, Math.floor(+e.exaustao||0)));
+    if (!ks.length && !ex) return;
+    const alvo = [{tipo:'pj', id:c.id, nome:c.nome}];
+    ks.forEach(k=>EF.aplicar({tipo:'condicao', k, visivel:true}, alvo, {quieto:true}));
+    if (ex && !EF.doAlvoTodos('pj', c.id).some(x=>x.k==='exaustao')) EF.aplicar({tipo:'condicao', k:'exaustao', nivel:ex, visivel:true}, alvo, {quieto:true});
+    changeEstado(c, e=>{ e.cond = Object.fromEntries(Object.keys(e.cond||{}).map(k=>[k, false])); e.exaustao = 0; }); });
+}
 /* barra do combate: no topo da coluna ao lado do mapa, para todos */
 function cmbBarra(d, grupo){
   const mid = d && d.id, doc = cmbDoc(mid); if (!doc) return '';
   const M_ = S.isMaster, {com, sem, emp} = cmbOrdem(doc, mid), vez = com.find(x=>x.id===doc.vez);
   const chip = x => { const on = x.id===doc.vez, val = x.mon && doc.ocultar && !M_ ? '' : `<b class="num">${x.total}</b>`;
-    return `<div class="cmb-chip${on?' on':''}${x.pj?' pj':''}"><span class="cmb-ico">${h((x.nome||'?').charAt(0).toUpperCase())}</span><span class="cmb-nm">${h(x.nome)}${x.qtd>1?` <span class="muted">×${x.qtd}</span>`:''}</span>${val}
+    const efs = x.pj ? EF.doAlvo('pj', x.charId) : EF.doAlvo('mon', x.tok||x.id);
+    return `<div class="cmb-chip${on?' on':''}${x.pj?' pj':''}${efs.length?' com-ef':''}"><span class="cmb-ico">${h((x.nome||'?').charAt(0).toUpperCase())}</span><span class="cmb-nm">${h(x.nome)}${x.qtd>1?` <span class="muted">×${x.qtd}</span>`:''}</span>${efs.length?`<span class="cmb-efs">${EF.chips(efs, {so:true})}</span>`:''}${val}${M_ ? `<button type="button" class="cmb-add-ef" data-efa="abrir" data-mid="${h(mid)}" data-foco="${h(x.pj ? x.charId : x.id)}" title="Aplicar condição ou efeito em ${h(x.nome)}" aria-label="Aplicar condição ou efeito em ${h(x.nome)}">+🩹</button>` : ''}
       ${M_ ? `<button class="cmb-x" data-act="cmb-tirar" data-mid="${h(mid)}" data-id="${h(x.id)}" title="${x.mon?'Derrotado: sai da fila':'Tirar do combate'}" aria-label="Tirar ${h(x.nome)} da fila">✕</button>` : ''}</div>`; };
-  const pend = sem.map(x=>`<div class="cmb-chip pend"><span class="cmb-ico">⏳</span><span class="cmb-nm">${h(x.nome)}</span>${M_ ? `<button class="btn sm" data-act="cmb-rolar-por" data-mid="${h(mid)}" data-id="${h(x.charId)}">Rolar por ${h(x.nome)}</button><button class="cmb-x" data-act="cmb-tirar" data-mid="${h(mid)}" data-id="${h(x.id)}" aria-label="Tirar ${h(x.nome)} do combate">✕</button>` : ''}</div>`).join('');
+  const pend = sem.map(x=>`<div class="cmb-chip pend"><span class="cmb-ico">⏳</span><span class="cmb-nm">${h(x.nome)}</span>${(efs=>efs.length?`<span class="cmb-efs">${EF.chips(efs, {so:true})}</span>`:'')(EF.doAlvo('pj', x.charId))}${M_ ? `<button class="btn sm" data-act="cmb-rolar-por" data-mid="${h(mid)}" data-id="${h(x.charId)}">Rolar por ${h(x.nome)}</button><button class="cmb-x" data-act="cmb-tirar" data-mid="${h(mid)}" data-id="${h(x.id)}" aria-label="Tirar ${h(x.nome)} do combate">✕</button>` : ''}</div>`).join('');
   const quem = rolArr(doc.pjs).map(p=>{ const ok = com.some(x=>x.charId===p.charId); return `${ok?'✅':'⏳'} ${h(p.nome)}`; }).join(' · ');
   const fora = new Set(rolArr(doc.pjs).map(p=>p.charId)), add = (grupo||[]).filter(c=>!fora.has(c.id));
   const ctl = !M_ ? '' : `
@@ -3173,7 +3245,15 @@ const EFX = window.MESA_EFEITOS;
 const CONDICOES = EFX.CATALOGO.filter(x=>!x.niveis);
 const COND = Object.fromEntries(CONDICOES.map(x=>[x.k, x]));
 const EXAUST_TXT = EFX.COND.exaustao.txt;
-function condDe(c){ const e = est(c); return {l:Object.keys(e.cond||{}).filter(k=>e.cond[k] && COND[k]), ex:Math.max(0, Math.min(6, Math.floor(+e.exaustao||0)))}; }
+/* condições de um personagem: efeitos ativos (mesa-efeitos.js) + as marcadas no jeito antigo (e.cond / e.exaustao) até o mestre abrir a Mesa e convertê-las.
+   l = aplicadas + incluídas (é o que vale nas rolagens), base = só as aplicadas, inc = as que vêm junto, ex = nível de Exaustão, efs = efeitos ativos */
+function condDe(c){
+  const efs = EF.doAlvo('pj', c.id), r = EF.resumo(efs), e = est(c);
+  const velhas = Object.keys(e.cond||{}).filter(k=>e.cond[k] && COND[k] && !r.l.includes(k)), base = [...r.l, ...velhas];
+  const inc = [...r.inc]; velhas.forEach(k=>EFX.incluidas(k).forEach(x=>{ if (!base.includes(x) && !inc.includes(x)) inc.push(x); }));
+  const ex = Math.max(r.ex, Math.max(0, Math.min(6, Math.floor(+e.exaustao||0))));
+  return {l:[...base, ...inc.filter(k=>!base.includes(k))], base, inc, ex, efs, velhas, exVelha:Math.floor(+e.exaustao||0), livres:r.livres};
+}
 /* o que as condições mudam numa rolagem: tipo atk | teste | ini | res (com ab) */
 function condMods(c, tipo, ab){
   const {l, ex} = condDe(c), modos = [], fontes = []; let falha = '';
@@ -3190,32 +3270,34 @@ function condAplicar(r, cm){
   if (cm.fontes.length) r.cond = cm.fontes;
   return r;
 }
-/* quadro de condições (ficha, mini aba Ficha): chips das ativas com o resumo; quem pode editar abre a lista */
+/* quadro de condições (ficha, mini aba Ficha): chips dos efeitos ativos (tocar abre o detalhe); só o mestre aplica e remove */
 function condBox(c){
-  const {l, ex} = condDe(c), pode = isMine(c), aberto = S.condAberto===c.id;
-  const chips = l.map(k=>{ const x = COND[k], pode = isMine(c) && (!x.mestre || S.isMaster); return `<button type="button" class="cond-chip" ${pode?`data-act="cond-tog" data-id="${h(c.id)}" data-k="${k}" title="Tirar ${h(x.nome)}"`:'disabled'}>${x.ico} ${h(x.nome)}${pode?' <span aria-hidden="true">✕</span>':''}</button>`; }).join('')
-    + (ex ? `<span class="cond-chip ex">😩 Exaustão ${ex}</span>` : '');
-  const resumo = [...l.map(k=>`<div><b>${COND[k].ico} ${h(COND[k].nome)}.</b> ${h(COND[k].txt)}</div>`), ...(ex ? [`<div><b>😩 Exaustão ${ex}.</b> ${h(EXAUST_TXT)}${ex>=6?' <b class="n1">Nível 6: o personagem morre.</b>':''}</div>`] : [])].join('');
-  const lista = aberto && pode ? `<div class="cond-lista">${CONDICOES.filter(x=>!x.mestre || S.isMaster).map(x=>{ const on = l.includes(x.k); return `<button type="button" class="btn sm${on?' pri':''}" data-act="cond-tog" data-id="${h(c.id)}" data-k="${x.k}" aria-pressed="${on}" title="${h(x.txt)}">${x.ico} ${h(x.nome)}</button>`; }).join('')}
-      <span class="row" style="gap:4px;align-items:center"><span class="small">😩 Exaustão</span><button type="button" class="btn sm" data-act="cond-ex" data-id="${h(c.id)}" data-d="-1" ${ex?'':'disabled'} aria-label="Menos um nível de exaustão">−</button><b class="num">${ex}</b><button type="button" class="btn sm" data-act="cond-ex" data-id="${h(c.id)}" data-d="1" ${ex>=6?'disabled':''} aria-label="Mais um nível de exaustão">+</button></span></div>` : '';
-  if (!l.length && !ex && !pode) return '';
-  return `<div class="panel"><div class="row between"><h3 style="margin:0">Condições</h3>${pode?`<button type="button" class="btn sm" data-act="cond-abrir" data-id="${h(c.id)}">${aberto?'Fechar lista':'Marcar condição'}</button>`:''}</div>
+  const r = condDe(c), M_ = S.isMaster;
+  const velhas = r.velhas.map(k=>{ const x = COND[k]; return `<button type="button" class="cond-chip" ${M_?`data-act="cond-tog" data-id="${h(c.id)}" data-k="${k}" title="Tirar ${h(x.nome)}"`:'disabled'}>${x.ico} ${h(x.nome)}${M_?' <span aria-hidden="true">✕</span>':''}</button>`; }).join('')
+    + (r.exVelha && !r.efs.some(e=>e.k==='exaustao') ? `<span class="cond-chip ex">😩 Exaustão ${r.exVelha}</span>` : '');
+  const inc = r.inc.map(k=>`<span class="ef-chip inc" title="Vem junto com outra condição">${COND[k].ico} ${h(COND[k].nome)}</span>`).join('');
+  const chips = EF.chips(r.efs) + velhas + inc;
+  const resumo = [...r.efs.map(ef=>{ const x = ef.k && EFX.COND[ef.k]; const txt = ef.k==='exaustao' ? EXAUST_TXT+(ef.nivel>=6?' <b class="n1">Nível 6: o personagem morre.</b>':'') : h(x ? x.txt : (ef.lembrete||ef.desc||''));
+      return `<div><b>${h(ef.ico||'✨')} ${h(ef.nome)}${ef.k==='exaustao'?' '+ef.nivel:''}.</b> ${txt} <span class="muted">· ${h(EF.durTxt(ef.dur))}</span></div>`; }),
+    ...r.velhas.map(k=>`<div><b>${COND[k].ico} ${h(COND[k].nome)}.</b> ${h(COND[k].txt)}</div>`),
+    ...r.inc.map(k=>`<div><b>${COND[k].ico} ${h(COND[k].nome)}</b> <span class="muted">(vem junto)</span>. ${h(COND[k].txt)}</div>`)].join('');
+  if (!chips && !M_) return '';
+  return `<div class="panel"><div class="row between"><h3 style="margin:0">Condições e efeitos</h3>${M_?`<button type="button" class="btn sm" data-efa="abrir" data-foco="${h(c.id)}">Aplicar condição ou efeito</button>`:''}</div>
     ${chips ? `<div class="row" style="gap:6px;margin-top:8px">${chips}</div>` : `<div class="small muted" style="margin-top:6px">Nenhuma condição.</div>`}
-    ${lista}${resumo ? `<div class="cond-resumo small">${resumo}</div><details class="small muted" style="margin-top:4px"><summary>Fonte: SRD 5.2.1 (CC BY 4.0)</summary>${h(EFX.ATRIBUICAO)}</details>` : ''}
-    ${l.length||ex ? '<div class="small muted" style="margin-top:6px">Vantagem, desvantagem, falha automática e a penalidade da exaustão entram sozinhas nas rolagens da ficha.</div>' : ''}</div>`;
+    ${resumo ? `<div class="cond-resumo small">${resumo}</div><details class="small muted" style="margin-top:4px"><summary>Fonte: SRD 5.2.1 (CC BY 4.0)</summary>${h(EFX.ATRIBUICAO)}</details>` : ''}
+    ${r.l.length||r.ex ? '<div class="small muted" style="margin-top:6px">Vantagem, desvantagem, falha automática e a penalidade da exaustão entram sozinhas nas rolagens da ficha.</div>' : ''}
+    ${!M_ ? '<div class="small muted" style="margin-top:4px">Só o mestre aplica e tira condições.</div>' : ''}</div>`;
 }
 /* alerta do jogador quando o mestre marca Sem cura num personagem dele; fechar guarda no aparelho até a próxima marcação */
 function semCuraVisto(){ try { return JSON.parse(localStorage.getItem('mesa-semcura-visto')||'{}') || {}; } catch { return {}; } }
 function semCuraAlerta(){
   if (S.isMaster) return '';
   const visto = semCuraVisto();
-  const l = S.chars.filter(c=>c.ownerId===S.myId).filter(c=>{ const e = est(c); return e.cond && e.cond.semcura && (+e.semcuraAt||1) > (+visto[c.id]||0); });
+  const l = S.chars.filter(c=>c.ownerId===S.myId).filter(c=>{ const e = est(c), ef = condDe(c).efs.find(x=>x.k==='semcura'); const at = ef ? ef.criadoEm : e.cond && e.cond.semcura ? (+e.semcuraAt||1) : 0; return at && at > (+visto[c.id]||0); });
   return l.length ? `<div class="mas-ficha" data-ficha="">${l.map(c=>`<div class="cmb-alerta semcura-alerta" role="alert"><span>🩸 <b>O mestre marcou Sem cura em ${h(c.nome)}.</b> Ele não recupera pontos de vida até o mestre tirar a condição.</span><button class="btn sm" data-act="semcura-ok" data-id="${h(c.id)}">Entendi</button></div>`).join('')}</div>` : '';
 }
-async function condTog(c, k){ if (!COND[k] || !isMine(c)) return;
-  if (COND[k].mestre && !S.isMaster){ toast('Só o mestre pode marcar ou tirar '+COND[k].nome+'.'); return; }
-  if (k==='semcura'){ const on = condDe(c).l.includes(k); await changeEstado(c, e=>{ e.cond = {...(e.cond||{}), semcura:!on}; if (!on) e.semcuraAt = Date.now(); }); return; } const on = condDe(c).l.includes(k); await changeEstado(c, e=>{ e.cond = {...(e.cond||{}), [k]:!on}; }); }
-async function condEx(c, dlt){ if (!isMine(c)) return; await changeEstado(c, e=>{ e.exaustao = Math.max(0, Math.min(6, (Math.floor(+e.exaustao||0)) + dlt)); }); }
+/* condições marcadas no jeito antigo (antes da conversão em efeitos): só o mestre tira */
+async function condTog(c, k){ if (!COND[k] || !S.isMaster) { toast('Só o mestre aplica e tira condições.'); return; } await changeEstado(c, e=>{ e.cond = {...(e.cond||{}), [k]:false}; }); }
 /* dano, cura e PV temporários (usado na ficha e no painel do grupo nas masmorras) */
 function aplicarPv(c, modo, n){
   if (modo==='cura' && condDe(c).l.includes('semcura')){ toast(c.nome+' está com Sem cura: não recupera PV (só o mestre tira essa condição).'); return Promise.resolve(); }
@@ -3770,7 +3852,9 @@ document.addEventListener('click', async e=>{
     await changeEstado(c,e=>{ e.inspiracao=!e.inspiracao; tem=e.inspiracao; }); toast(tem?'Inspiração Heroica marcada.':'Inspiração Heroica gasta.'); }
   else if (a==='rest'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const longo=t.dataset.tipo==='longo';
     const rs=classRes(c);
-    await changeEstado(c,e=>{ e.pacto=0; e.recursos ||= {}; rs.forEach(r=>{ const g=+e.recursos[r.k]||0; e.recursos[r.k] = (longo||r.curto==='todos') ? 0 : r.curto==='um' ? Math.max(0,g-1) : g; }); if(longo){ if(+e.exaustao>0) e.exaustao=Math.max(0, Math.floor(+e.exaustao)-1); if(c.especie==='humano') e.inspiracao=true; if(!(e.cond&&e.cond.semcura)) e.dano=0; e.temp=0; e.espacos=[0,0,0,0,0,0,0,0,0]; e.itemUsos ||= {}; Object.keys(e.itemUsos).forEach(k=>{ e.itemUsos[k]=0; }); } });
+    const semCura = condDe(c).l.includes('semcura'), exEf = condDe(c).efs.find(x=>x.k==='exaustao');
+    if (longo && exEf){ if (S.isMaster) EF.mudarExaustao('pj', c.id, c.nome, -1); else setTimeout(()=>toast('Descanso longo: peça ao mestre para tirar 1 nível de Exaustão de '+c.nome+'.'), 4200); }
+    await changeEstado(c,e=>{ e.pacto=0; e.recursos ||= {}; rs.forEach(r=>{ const g=+e.recursos[r.k]||0; e.recursos[r.k] = (longo||r.curto==='todos') ? 0 : r.curto==='um' ? Math.max(0,g-1) : g; }); if(longo){ if(+e.exaustao>0) e.exaustao=Math.max(0, Math.floor(+e.exaustao)-1); if(c.especie==='humano') e.inspiracao=true; if(!semCura) e.dano=0; e.temp=0; e.espacos=[0,0,0,0,0,0,0,0,0]; e.itemUsos ||= {}; Object.keys(e.itemUsos).forEach(k=>{ e.itemUsos[k]=0; }); } });
     const rc=rs.filter(r=>r.curto!=='nada');
     if (longo && condDe(c).l.includes('semcura')) setTimeout(()=>toast('Descanso longo feito, mas os PV não voltaram: '+c.nome+' está com Sem cura.'), 3900);
     toast(longo?`Descanso longo: PV, espaços de magia${rs.length?' e recursos da classe':''} restaurados${c.especie==='humano'?'; ganhou Inspiração Heroica (Engenhoso)':''}.`:`Descanso curto feito${rc.length?` (${rc.map(r=>r.curto==='todos'?r.nome+': todos':r.nome+': +1').join(', ')})`:''}. Gaste dados de vida curando pelo campo de PV.`); }
@@ -3805,10 +3889,8 @@ document.addEventListener('click', async e=>{
   else if (a==='rol-modo'){ S.rolModo=t.dataset.m||''; render(true); }
   else if (a==='rol-limpar'){ S.rolLimp=true; render(true); }
   else if (a==='rol-esconder'){ if (S.isMaster) rolEsconder(t.dataset.esc, t.dataset.mid||''); }
-  else if (a==='semcura-ok'){ const c=S.chars.find(x=>x.id===t.dataset.id); if (c){ const v = semCuraVisto(); v[c.id] = +est(c).semcuraAt||1; try { localStorage.setItem('mesa-semcura-visto', JSON.stringify(v)); } catch {} render(true); } }
-  else if (a==='cond-abrir'){ S.condAberto = S.condAberto===t.dataset.id ? null : t.dataset.id; render(true); }
+  else if (a==='semcura-ok'){ const c=S.chars.find(x=>x.id===t.dataset.id); if (c){ const v = semCuraVisto(); v[c.id] = Date.now(); try { localStorage.setItem('mesa-semcura-visto', JSON.stringify(v)); } catch {} render(true); } }
   else if (a==='cond-tog'){ const c=S.chars.find(x=>x.id===t.dataset.id); if (c) condTog(c, t.dataset.k); }
-  else if (a==='cond-ex'){ const c=S.chars.find(x=>x.id===t.dataset.id); if (c) condEx(c, +t.dataset.d||0); }
   else if (a==='rol-qtd'){ S.rolQtd = Math.max(1, Math.min(20, (S.rolQtd||1) + (+t.dataset.d||0))); render(true); }
   else if (a==='rol-livre'){ rolLivre(+t.dataset.f); }
   else if (a==='cmb-ini' || a==='cmb-pedido' || a==='cmb-rolar-por'){ const c=S.chars.find(x=>x.id===t.dataset.id), mid=t.dataset.mid; if (!c) return;
@@ -3917,7 +3999,7 @@ function infoGrupo(c, extra){
   const d=derive(c), e=est(c), pv=pvAtual(c,d);
   const cd = condDe(c);
   return {id:c.id, nome:c.nome, nivel:c.nivel, classe:d.cls.nome, ca:d.ac, pv, max:d.max, temp:e.temp||0, cor:hpColor(d.max?pv/d.max:0), extra, oculta,
-    cond:cd.l.map(k=>({k, ico:COND[k].ico, nome:COND[k].nome})), ex:cd.ex};
+    cond:[...cd.efs.filter(x=>x.k!=='exaustao').map(x=>({k:x.k||x.id, ico:x.ico||'✨', nome:x.nome})), ...cd.velhas.map(k=>({k, ico:COND[k].ico, nome:COND[k].nome}))], ex:cd.ex};
 }
 /* fora = fichas que o mestre tirou do grupo desta masmorra (params.fora), mesmo sendo da campanha */
 function grupoFichas(camp, extras, fora){
@@ -3979,6 +4061,10 @@ const MESA_API = {
     if (f.elements.nome) f.elements.nome.value=nome; if (f.elements.circ) f.elements.circ.value=String(circ);
     f.scrollIntoView({behavior:'smooth',block:'center'}); toast('Confira e envie: '+nome); }, irAba: k => { entrarAba(k); render(true); window.scrollTo(0,0); }
 };
+/* condições e efeitos (mesa-efeitos.js): o mestre aplica na ficha, na fila de iniciativa e nos tokens */
+Object.assign(MESA_API, {efCandidatos: o => efCandidatos(o||{}), efResolver: (a, q) => efResolver(a, q),
+  efDoMon: id => EF.doAlvo('mon', id), efChips: (efs, op) => EF.chips(efs, op), efAbrir: o => EF.abrir(o||{})});
+const EF = window.MESA_EFEITOS_UI(MESA_API);
 /* gerador de masmorras: código no arquivo mesa-masmorras.js */
 const MAS = window.MESA_MAS(MESA_API);
 
@@ -4068,7 +4154,7 @@ async function init(){
     S.notice='<b>Modo demonstração.</b> O banco compartilhado não está disponível nesta visualização, então os dados ficam só nesta aba. Use "Ver como" para testar o fluxo de jogador e mestre.';
     store=makeLocalStore();
   }
-  rolStart(S.mode==='db' ? db : null); cmbStart(S.mode==='db' ? db : null);
+  rolStart(S.mode==='db' ? db : null); cmbStart(S.mode==='db' ? db : null); EF.start(S.mode==='db' ? db : null);
   MAS.start(S.mode==='db' ? db : null);
   AV.start(S.mode==='db' ? db : null);
   HB.start(S.mode==='db' ? db : null);

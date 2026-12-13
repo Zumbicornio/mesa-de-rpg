@@ -108,7 +108,7 @@ function lista(d, todosAndares){
     const tam = Math.max(1, Math.min(4, +t.tam||1));
     if (oc && (t.andar||0)===(d.andar||0)){ let esc = false; for (let j=0;j<tam && !esc;j++) for (let i=0;i<tam;i++) if (oc.has((t.y+j)*w + t.x+i)){ esc = true; break; } if (esc) return; }
     out.push({tid:'mon:'+k, mon:true, mid:k, nome:t.nome, en:t.en||'', rot:t.n ? String(t.n) : (t.nome||'?').charAt(0).toUpperCase(), x:t.x, y:t.y, andar:t.andar||0, tam,
-      cond:Array.isArray(t.cond)?t.cond:[], ex:+t.ex||0, conds:[...(Array.isArray(t.cond)?t.cond:[]).map(k=>(condIco()[k]||'')).filter(Boolean), ...(+t.ex ? ['😩'] : [])],
+      cond:Array.isArray(t.cond)?t.cond:[], ex:+t.ex||0, conds:[...(Array.isArray(t.cond)?t.cond:[]).map(k=>(condIco()[k]||'')).filter(Boolean), ...(+t.ex ? ['😩'] : []), ...(M.efDoMon ? M.efDoMon(k).map(e=>e.ico||'✨') : [])],
       cor:'#8e2b22', img:t.en ? X.img(t.en) : '', ico:t.en && X.ico ? X.ico(t.en) : null, pv:t.pv, max:t.max||0, vis:mestre ? !!t.vis : true, caido:!!t.caido || (t.max>0 && t.pv<=0), sala:t.sala});
     { const u = out[out.length-1]; if (!u.img && u.ico) u.cor = u.ico.cor; else u.ico = null; }
   });
@@ -463,9 +463,9 @@ function painel(d, edit){
         <select class="btn sm" data-tok="tam" aria-label="Tamanho">${[1,2,3,4].map(n=>`<option value="${n}" ${n===t.tam?'selected':''}>${TAM_NOME[n]}</option>`).join('')}</select>
         ${t.en && X.temFicha(t.en) ? `<button class="btn sm" data-act="mon" data-en="${h(t.en)}">Ficha</button>` : ''}
         <button class="btn sm danger" data-act="tok-del">Tirar do mapa</button>
-        <span class="row" style="gap:4px;flex-basis:100%">${(t.cond||[]).map(k=>{ const x = (M.condLista()||[]).find(y=>y.k===k); return x ? `<button class="cond-chip" data-act="tok-cond-x" data-k="${k}" title="${h(x.txt)}">${x.ico} ${h(x.nome)} ✕</button>` : ''; }).join('')}
-          <select class="btn sm" data-tok="cond" aria-label="Pôr condição no monstro"><option value="">+ Condição…</option>${(M.condLista()||[]).filter(x=>!(t.cond||[]).includes(x.k)).map(x=>`<option value="${x.k}">${x.ico} ${h(x.nome)}</option>`).join('')}</select>
-          <span class="small">😩 Exaustão</span><button class="btn sm" data-act="tok-ex" data-d="-1" ${t.ex?'':'disabled'} aria-label="Menos exaustão">−</button><b class="num">${t.ex||0}</b><button class="btn sm" data-act="tok-ex" data-d="1" ${(t.ex||0)>=6?'disabled':''} aria-label="Mais exaustão">+</button></span>` : `${caido ? '<span class="chip t-chefe">Caído</span>' : ''}${t.en && X.fichaJog && X.fichaJog(t.en) ? `<button class="btn sm" data-act="jog-ver" data-en="${h(t.en)}">Ficha</button>` : ''}${(t.cond||[]).map(k=>{ const x = (M.condLista()||[]).find(y=>y.k===k); return x ? `<span class="cond-chip" title="${h(x.txt)}">${x.ico} ${h(x.nome)}</span>` : ''; }).join('')}`}
+        <span class="row" style="gap:4px;flex-basis:100%">${M.efChips ? M.efChips(M.efDoMon(t.mid)) : ''}${(t.cond||[]).map(k=>{ const x = (M.condLista()||[]).find(y=>y.k===k); return x ? `<button class="cond-chip" data-act="tok-cond-x" data-k="${k}" title="Tirar ${h(x.nome)} (marcada antes das condições com duração)">${x.ico} ${h(x.nome)} ✕</button>` : ''; }).join('')}
+          ${t.ex ? `<button class="cond-chip ex" data-act="tok-ex" data-d="-1" title="Tirar 1 nível (marcada antes das condições com duração)">😩 Exaustão ${t.ex} −</button>` : ''}
+          <button class="btn sm" data-efa="abrir" data-mid="${h(d.id)}" data-foco="${h(t.mid)}">🩹 Condição ou efeito</button></span>` : `${caido ? '<span class="chip t-chefe">Caído</span>' : ''}${t.en && X.fichaJog && X.fichaJog(t.en) ? `<button class="btn sm" data-act="jog-ver" data-en="${h(t.en)}">Ficha</button>` : ''}${(t.cond||[]).map(k=>{ const x = (M.condLista()||[]).find(y=>y.k===k); return x ? `<span class="cond-chip" title="${h(x.txt)}">${x.ico} ${h(x.nome)}</span>` : ''; }).join('')}${M.efChips ? M.efChips(M.efDoMon(t.mid)) : ''}`}
       <button class="btn sm" data-act="tok-sel-x" aria-label="Fechar">✕</button></div>`;
   }
   const monAndar = toks.filter(x=>x.mon), escondidos = monAndar.filter(x=>!x.vis).length;
@@ -580,6 +580,8 @@ function papel(){
 return {
   start, papel, desenhar, ligar, selecao, controles, botaoEnc, acao, mudou, mostrarAuto,
   lista: () => lista(X.mapa()), /* usado nos testes */
+  /* monstros de uma masmorra (todos os andares), para ligar condições da fila de iniciativa aos tokens */
+  monstros: id => Object.entries(((X.mestre() ? T.mest[id] : T.pub[id]) || {}).mon || {}).map(([k, m])=>({id:k, nome:m.nome||'', vis:!!m.vis})),
   tamMapa: () => { const d = X.mapa(); return d && d.mapa ? {w:d.mapa.w, h:d.mapa.h} : null; }, /* usado nos testes */
   alvo: () => alvo(X.mapa()),
   engoliu: () => Date.now() < T.engolir, tocou,
