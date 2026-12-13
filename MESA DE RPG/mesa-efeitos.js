@@ -149,7 +149,37 @@ function nivelExaustao(ef, n){
 const ativo = ef => !!ef && !ef.fimEm;
 function encerrar(ef, motivo){ return {...ef, fimEm:Date.now(), fimMotivo:txtLim(motivo, 80) || 'removido'}; }
 
-return {ATRIBUICAO, CATALOGO, COND, OFICIAIS, DURACOES, ATRS, incluidas, normDur, novoEfeito, nivelExaustao, ativo, encerrar};
+/* ===== Fase 3: durações que andam com a fila de iniciativa =====
+   Eventos da fila: {tipo:'inicio'|'fim', quem:<id da fila>} (turno de alguém começa/termina) e {tipo:'rodada', rodada} (nova rodada).
+   rq = id na fila da criatura de referência (resistência: do próprio alvo); null = ela não está na fila e a contagem segue pelas rodadas.
+   Campos guardados em ef.dur: resta (rodadas que faltam), pulaFim (aplicado no turno da referência: o fim deste turno não conta),
+   porRodada (a referência saiu da fila). ef.resPend = {rodada, at}: lembrete de resistência pendente até o mestre decidir. */
+const TURNO = ['rodadas', 'ate_inicio_turno', 'ate_fim_turno', 'ate_resistencia'];
+function passo(ef, ev, rq){
+  const d = ef.dur || {}, fora = !rq;
+  const comeca = fora ? ev.tipo==='rodada' : ev.tipo==='inicio' && ev.quem===rq;
+  const termina = fora ? ev.tipo==='rodada' : ev.tipo==='fim' && ev.quem===rq;
+  const com = o => ({...ef, dur:{...d, ...o}});
+  if (d.tipo==='rodadas' && comeca){
+    const resta = (d.resta==null ? d.n : d.resta) - 1;
+    return resta <= 0 ? {ef, acabou:true} : {ef:com({resta}), mudou:true};
+  }
+  if (d.tipo==='ate_inicio_turno' && comeca) return {ef, acabou:true};
+  if (d.tipo==='ate_fim_turno' && termina) return d.pulaFim ? {ef:com({pulaFim:false}), mudou:true} : {ef, acabou:true};
+  if (d.tipo==='ate_resistencia' && !fora && termina) return {ef:{...ef, resPend:{rodada:ev.rodada||0, at:Date.now()}}, mudou:true, resist:true};
+  return {ef};
+}
+/* fim do combate: rodadas que faltam viram minutos (arredondando para cima); "até o turno" acaba junto com o combate */
+function foraDeCombate(ef){
+  const d = ef.dur || {}, limpo = {...ef}; delete limpo.cmb; delete limpo.resPend;
+  if (d.tipo==='rodadas'){ const resta = d.resta==null ? d.n : d.resta, min = Math.max(1, Math.ceil(resta/10));
+    return {ef:{...limpo, dur:{tipo:'minutos_horas', n:min}}, txt:`${ef.nome}: ${resta} ${resta===1?'rodada':'rodadas'} → ${min} min`}; }
+  if (d.tipo==='ate_inicio_turno' || d.tipo==='ate_fim_turno') return {acabou:true};
+  if (d.tipo==='ate_resistencia') return {ef:{...limpo, dur:{tipo:d.tipo, atr:d.atr, cd:d.cd}}};
+  return {ef};
+}
+
+return {ATRIBUICAO, CATALOGO, COND, OFICIAIS, DURACOES, ATRS, TURNO, incluidas, normDur, novoEfeito, nivelExaustao, ativo, encerrar, passo, foraDeCombate};
 })();
 
 /* ===== Fase 2: aplicação e remoção pelo mestre (banco, janela de aplicar, detalhe) =====
@@ -199,7 +229,15 @@ function start(db){
   const err = () => {};
   /* jogador não lê efeitosMestre: a leitura falha em silêncio e ele fica só com a cópia pública */
   U.store.onMest(m=>{ U.mest = m; U.prontoM = true; M.render(); }, err);
-  U.store.onPub(m=>{ U.pub = m; U.prontoP = true; M.render(); }, err);
+  U.store.onPub(m=>{ if (U.prontoP && !mestre()) avisarFim(U.pub, m); U.pub = m; U.prontoP = true; M.render(); }, err);
+}
+/* jogador: avisa quando some um efeito do próprio personagem ("Bênção termina agora") */
+function avisarFim(velho, novo){
+  const eu = M.myId(); if (!eu) return;
+  const l = Object.values(velho).filter(ef=>!novo[ef.id] && E.ativo(ef) && ef.alvo.tipo==='pj' && donoDe(ef.alvo.id)===eu);
+  if (!l.length) return;
+  U.ultimoAviso = l.map(ef=>'⏳ '+nomeEf(ef)+' termina agora ('+ef.alvo.nome+').').join(' ');
+  M.toast(U.ultimoAviso);
 }
 
 /* ---------- leitura ---------- */
@@ -257,6 +295,7 @@ function aplicar(p, alvos, op){
     }
     if (p.tipo==='condicao' && ja.some(x=>x.k===p.k)){ avisos.push(a.nome+' já está '+E.COND[p.k].nome+'.'); return; }
     const r = E.novoEfeito({...p, alvo:a, grupo}); if (r.erro){ avisos.push(a.nome+': '+r.erro); return; }
+    r.ef = ancorar(r.ef);
     gravar(r.ef); efs.push(r.ef); if (!op.quieto) evento('condicao_aplicada', r.ef);
   });
   M.render();
@@ -268,7 +307,7 @@ function remover(id, motivo, op){
   delete U.mest[id]; delete U.pub[id];
   if (U.store) U.store.del(id).catch(falhou);
   if (!(op && op.quieto)) evento('condicao_removida', ef, {motivo:motivo||'mestre removeu'});
-  M.render(); return {ok:true, ef};
+  if (!(op && op.render===false)) M.render(); return {ok:true, ef};
 }
 /* todos os efeitos de uma mesma origem (ex.: tudo que o Clérigo causou) */
 function removerOrigem(origemId, motivo){
@@ -286,12 +325,81 @@ function mudarExaustao(tipo, id, nome, dlt){
   const r = E.nivelExaustao(velho, Math.min(6, n)); if (r.ef){ gravar(r.ef); evento('condicao_aplicada', r.ef); M.render(); }
 }
 
+/* ---------- Fase 3: durações na fila de iniciativa ----------
+   M.efFila(mid) -> {rodada, vez, idDe(alvo), idRef(ref)} (ids da fila de quem já tem iniciativa; null = fora da fila)
+   M.efAncora(ef) -> {mid, rodada, vez} do combate ativo em que o alvo está, ou null */
+function refQ(ef, F){ const d = ef.dur || {}; return d.tipo!=='ate_resistencia' && d.ref && d.ref.id ? F.idRef(d.ref) : F.idDe(ef.alvo); }
+function ancorar(ef){
+  if (!E.TURNO.includes(ef.dur.tipo) || !M.efAncora) return ef;
+  const a = M.efAncora(ef); if (!a) return ef;
+  const out = {...ef, cmb:{mid:a.mid, rodada:a.rodada||1, vez:a.vez||''}};
+  const F = M.efFila(a.mid), rq = F && refQ(ef, F);
+  if (ef.dur.tipo==='ate_fim_turno' && a.vez && rq && a.vez===rq) out.dur = {...ef.dur, pulaFim:true};
+  return out;
+}
+/* a fila andou (só o mestre chama): evs em ordem, ex.: [{tipo:'fim',quem}, {tipo:'rodada',rodada}, {tipo:'inicio',quem}] */
+function turno(mid, evs){
+  if (!mestre() || !M.efFila) return null;
+  const F = M.efFila(mid); if (!F) return null;
+  const acabou = [], resist = [], avisos = [];
+  Object.values(U.mest).filter(E.ativo).filter(ef=>E.TURNO.includes(ef.dur && ef.dur.tipo)).forEach(ef0=>{
+    if (ef0.cmb ? ef0.cmb.mid!==mid : !(F.idDe(ef0.alvo) || (ef0.dur.ref && F.idRef(ef0.dur.ref)))) return;
+    let ef = ef0.cmb ? ef0 : {...ef0, cmb:{mid, rodada:F.rodada||1, vez:''}};
+    const rq = refQ(ef, F);
+    if (!rq && !ef.dur.porRodada && ef.dur.tipo!=='ate_resistencia'){
+      ef = {...ef, dur:{...ef.dur, porRodada:true}};
+      const quem = ef.dur.ref && ef.dur.ref.nome || ef.alvo.nome || '?';
+      avisos.push(`${nomeEf(ef)} em ${ef.alvo.nome}: ${quem} não está na fila, a duração passa a contar pelas rodadas.`);
+    }
+    let fim = false;
+    for (const ev of evs){ const r = E.passo(ef, ev, ef.dur.porRodada ? null : rq); ef = r.ef; if (r.acabou){ fim = true; break; } if (r.resist) resist.push(ef); }
+    if (fim){ remover(ef.id, 'terminou a duração', {render:false}); acabou.push(ef); }
+    else if (ef!==ef0) gravar(ef);
+  });
+  const msg = [];
+  if (acabou.length) msg.push('⏳ Termina agora: '+juntar(acabou)+'.');
+  resist.forEach(ef=>msg.push(`🎲 Fim do turno de ${ef.alvo.nome}: resistência de ${ef.dur.atr} CD ${ef.dur.cd} contra ${nomeEf(ef)}.`));
+  msg.push(...avisos);
+  if (msg.length) M.toast(msg.join(' '));
+  M.render();
+  return {acabou, resist, avisos};
+}
+/* "Bênção (Aldric, Lyra), Amedrontado (Goblin 2)" */
+function juntar(efs){ const g = new Map(); efs.forEach(ef=>{ const k = nomeEf(ef); g.set(k, [...(g.get(k)||[]), ef.alvo.nome]); }); return [...g].map(([k, l])=>k+' ('+l.join(', ')+')').join(', '); }
+/* fim do combate: converte o que estava ligado a esta fila */
+function fimCombate(mid){
+  if (!mestre()) return null;
+  const F = M.efFila ? M.efFila(mid) : null, conv = [], acabou = [];
+  Object.values(U.mest).filter(E.ativo).forEach(ef=>{
+    if (!(ef.cmb ? ef.cmb.mid===mid : E.TURNO.includes(ef.dur && ef.dur.tipo) && F && F.idDe(ef.alvo))) return;
+    const r = E.foraDeCombate(ef);
+    if (r.acabou){ remover(ef.id, 'o combate terminou', {render:false}); acabou.push(ef); return; }
+    gravar(r.ef); if (r.txt) conv.push(r.txt + ' (' + ef.alvo.nome + ')');
+  });
+  const msg = [];
+  if (conv.length) msg.push('Combate encerrado. Fora de combate agora: '+conv.join('; ')+'.');
+  if (acabou.length) msg.push('Terminaram com o combate: '+juntar(acabou)+'.');
+  if (msg.length) M.toast(msg.join(' '));
+  M.render();
+  return {conv, acabou};
+}
+/* resistências pendentes que quem olha pode ver (jogador: só dos próprios personagens) */
+function resistPend(mid){ return lista().filter(ef=>ef.resPend && ef.dur && ef.dur.tipo==='ate_resistencia' && (!mid || !ef.cmb || ef.cmb.mid===mid)); }
+function resDecidir(id, passou){
+  if (!mestre()) return;
+  const ef = U.mest[id]; if (!ef) return;
+  if (passou) remover(id, 'passou na resistência');
+  else { const x = {...ef}; delete x.resPend; gravar(x); M.render(); }
+}
+
+const resBotoes = ef => `<div class="row" style="gap:6px"><button type="button" class="btn sm pri" data-efa="res-ok" data-id="${h(ef.id)}">Passou: tirar ${h(nomeEf(ef))}</button><button type="button" class="btn sm" data-efa="res-nao" data-id="${h(ef.id)}">Falhou: continua</button></div>`;
+
 /* ---------- textos ---------- */
 function durTxt(d){
   if (!d) return 'Até o mestre tirar';
   const ref = d.ref && d.ref.nome ? ' (turno de '+d.ref.nome+')' : '';
   switch (d.tipo){
-    case 'rodadas': return d.n+(d.n===1?' rodada':' rodadas')+ref;
+    case 'rodadas': return d.n+(d.n===1?' rodada':' rodadas')+(d.resta!=null && d.resta!==d.n ? ', faltam '+d.resta : '')+(d.porRodada ? ' (contando pelas rodadas)' : ref);
     case 'ate_inicio_turno': return 'Até o início do próximo turno'+ref;
     case 'ate_fim_turno': return 'Até o fim do próximo turno'+ref;
     case 'ate_resistencia': return 'Até passar numa resistência de '+d.atr+' CD '+d.cd+' (no fim do turno)';
@@ -384,6 +492,7 @@ function detHtml(){
     ${ef.lembrete ? `<div class="small"><b>Lembrete:</b> ${h(ef.lembrete)}</div>` : ''}
     ${inc.length ? `<div class="small"><b>Inclui:</b> ${inc.map(k=>E.COND[k].ico+' '+h(E.COND[k].nome)).join(', ')}</div>` : ''}
     ${c && c.contra ? `<div class="small muted">Ataques contra: ${h(c.contra)}</div>` : ''}
+    ${ef.resPend ? `<div class="small" role="status">🎲 Resistência de ${h(ef.dur.atr)} CD ${h(ef.dur.cd)} pendente (fim do turno de ${h(ef.alvo.nome)}).</div>${m ? resBotoes(ef) : ''}` : ''}
     ${m ? `<div class="row" style="gap:8px">${ef.k==='exaustao' ? `<button type="button" class="btn sm" data-efa="ex" data-id="${h(ef.id)}" data-d="-1">− 1 nível</button><button type="button" class="btn sm" data-efa="ex" data-id="${h(ef.id)}" data-d="1" ${ef.nivel>=6?'disabled':''}>+ 1 nível</button>` : ''}
       <button type="button" class="btn sm" data-efa="remover" data-id="${h(ef.id)}">Remover</button>
       ${mesmaOrigem>1 ? `<button type="button" class="btn sm" data-efa="remover-origem" data-id="${h(ef.origem.id)}">Remover tudo de ${h(ef.origem.nome)} (${mesmaOrigem})</button>` : ''}</div>` : ''}
@@ -405,6 +514,7 @@ document.addEventListener('click', e=>{
   else if (a==='det'){ U.det = t.dataset.id; U.form = null; M.render(); }
   else if (a==='remover'){ const r = remover(t.dataset.id); if (r.erro) M.toast(r.erro); U.det = null; M.render(); }
   else if (a==='remover-origem'){ const r = removerOrigem(t.dataset.id); if (r.erro) M.toast(r.erro); else M.toast(r.n+' efeitos removidos.'); U.det = null; M.render(); }
+  else if (a==='res-ok' || a==='res-nao'){ resDecidir(t.dataset.id, a==='res-ok'); }
   else if (a==='ex'){ const ef = U.mest[t.dataset.id]; if (ef) mudarExaustao(ef.alvo.tipo, ef.alvo.id, ef.alvo.nome, +t.dataset.d||0); }
 }, true);
 document.addEventListener('change', e=>{ if (e.target.closest('.ef-modal') && e.target.hasAttribute('data-ef-re')){ lerForm(); M.render(); } }, true);
@@ -427,5 +537,6 @@ document.addEventListener('keydown', e=>{ if (e.key==='Escape' && (U.form || U.d
 })();
 
 return {start, lista, doAlvo, doAlvoTodos, resumo, icones, chips, aplicar, remover, removerOrigem, mudarExaustao, abrir, modal, durTxt,
+  turno, fimCombate, resistPend, resDecidir, resBotoes, nomeEf,
   pronto: () => U.prontoM, aberto: () => !!(U.form || U.det), _U: U};
 };

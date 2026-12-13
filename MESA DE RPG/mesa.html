@@ -3056,10 +3056,41 @@ function cmbIniciar(mid, pjs, mons, op){
 }
 function cmbMexer(mid, fn){ const d0 = cmbDoc(mid); if (!d0) return; const doc = clone(d0); if (fn(doc)!==false) cmbSalvar(mid, doc); }
 function cmbProximo(mid){
+  const d0 = cmbDoc(mid), v0 = d0 && d0.vez, r0 = d0 && (d0.rodada||1);
   cmbMexer(mid, doc=>{ const {com} = cmbOrdem(doc, mid); if (!com.length) return false;
     const k = com.findIndex(x=>x.id===doc.vez);
     if (k<0) doc.vez = com[0].id; else if (k+1>=com.length){ doc.vez = com[0].id; doc.rodada = (doc.rodada||1)+1; } else doc.vez = com[k+1].id; });
+  cmbAndou(mid, v0, r0, true);
 }
+/* a fila andou: avisa as durações dos efeitos (fim do turno de quem estava, nova rodada, início do turno de quem vem) */
+function cmbAndou(mid, v0, r0, fimDeV0){
+  const d = cmbDoc(mid); if (!d || !S.isMaster) return;
+  const evs = [], r = d.rodada||1;
+  if (d.vez!==v0 || r!==r0){
+    if (v0 && fimDeV0) evs.push({tipo:'fim', quem:v0, rodada:r0});
+    if (r!==r0) evs.push({tipo:'rodada', rodada:r});
+    if (d.vez) evs.push({tipo:'inicio', quem:d.vez, rodada:r});
+  }
+  try { EF.turno(mid, evs); } catch(e){ falhou('durações dos efeitos', e); }
+}
+/* ids da fila (só quem já tem iniciativa) para as durações dos efeitos; null = fora da fila */
+function efFila(mid){
+  const doc = cmbDoc(mid); if (!doc) return null;
+  const {com} = cmbOrdem(doc, mid), ids = new Set(com.map(x=>x.id));
+  const idDe = a => { if (!a) return null; if (a.tipo==='pj') return ids.has('pj:'+a.id) ? 'pj:'+a.id : null;
+    if (a.mid && a.mid!==mid) return null; const x = com.find(y=>y.mon && (y.tok===a.id || y.id===a.id)); return x ? x.id : null; };
+  const idRef = r => { if (!r || !r.id) return null; if (ids.has(r.id)) return r.id; const x = com.find(y=>y.mon && y.tok===r.id); return x ? x.id : null; };
+  return {rodada:doc.rodada||1, vez:doc.vez||'', idDe, idRef};
+}
+/* combate ativo em que o alvo de um efeito está */
+function efAncora(ef){
+  const a = ef.alvo || {};
+  const mid = a.tipo==='pj' ? Object.keys(CMB.docs).find(m=>{ const d = cmbDoc(m); return d && rolArr(d.pjs).some(p=>p.charId===a.id); }) || '' : cmbDoc(a.mid) ? a.mid : '';
+  const d = cmbDoc(mid); return d ? {mid, rodada:d.rodada||1, vez:d.vez||''} : null;
+}
+/* resistência pendente: chave do pedido (a rolagem do jogador leva essa marca) e rolagem feita, se houver */
+const efResChave = ef => 'ef:'+ef.id+':'+((ef.resPend||{}).at||0);
+const efResRolou = ef => rolFeed().find(r=>r.pedido===efResChave(ef));
 function cmbTrocar(mid, a, b){
   cmbMexer(mid, doc=>{ const {com} = cmbOrdem(doc, mid); const des = com.map(x=>x.id); const i=des.indexOf(a), j=des.indexOf(b); if (i<0||j<0) return false; des[i]=b; des[j]=a; doc.desemp = des; });
 }
@@ -3144,7 +3175,9 @@ function cmbBarra(d, grupo){
   const pend = sem.map(x=>`<div class="cmb-chip pend"><span class="cmb-ico">⏳</span><span class="cmb-nm">${h(x.nome)}</span>${(efs=>efs.length?`<span class="cmb-efs">${EF.chips(efs, {so:true})}</span>`:'')(EF.doAlvo('pj', x.charId))}${M_ ? `<button class="btn sm" data-act="cmb-rolar-por" data-mid="${h(mid)}" data-id="${h(x.charId)}">Rolar por ${h(x.nome)}</button><button class="cmb-x" data-act="cmb-tirar" data-mid="${h(mid)}" data-id="${h(x.id)}" aria-label="Tirar ${h(x.nome)} do combate">✕</button>` : ''}</div>`).join('');
   const quem = rolArr(doc.pjs).map(p=>{ const ok = com.some(x=>x.charId===p.charId); return `${ok?'✅':'⏳'} ${h(p.nome)}`; }).join(' · ');
   const fora = new Set(rolArr(doc.pjs).map(p=>p.charId)), add = (grupo||[]).filter(c=>!fora.has(c.id));
+  const res = M_ ? EF.resistPend(mid) : [];
   const ctl = !M_ ? '' : `
+    ${res.map(ef=>{ const r = efResRolou(ef); return `<div class="cmb-emp cmb-res">🎲 <b>${h(ef.alvo.nome)}</b>: resistência de ${h(ef.dur.atr)} CD ${h(ef.dur.cd)} contra ${h(ef.ico||'')} ${h(EF.nomeEf(ef))}${r ? ` · rolou <b>${r.total}</b> ${r.total>=ef.dur.cd?'✅':'❌'}` : ef.alvo.tipo==='pj' ? ' · esperando o jogador' : ''} ${EF.resBotoes(ef)}</div>`; }).join('')}
     ${emp.length ? emp.map(([a,b])=>`<div class="cmb-emp">⚖️ Empate: <b>${h(a.nome)}</b> × <b>${h(b.nome)}</b> (${a.total}) <button class="btn sm" data-act="cmb-trocar" data-mid="${h(mid)}" data-a="${h(a.id)}" data-b="${h(b.id)}">Trocar a ordem</button></div>`).join('') : ''}
     <div class="row" style="gap:6px">
       <button class="btn sm pri" data-act="cmb-prox" data-mid="${h(mid)}" ${com.length?'':'disabled'}>${doc.vez ? 'Próximo turno' : 'Começar a 1ª rodada'}</button>
@@ -3179,6 +3212,8 @@ function cmbAlerta(){
       if (rolFeed().some(r=>r.pedido===pd.id && r.charId===id)) return;
       out.push(`<div class="cmb-alerta" role="alert"><b>🎲 O mestre pede: ${h(pd.rot)}</b><button class="btn pri" data-act="cmb-pedido" data-mid="${h(mid)}" data-id="${h(c.id)}">Rolar com ${h(c.nome)}</button></div>`); });
   });
+  EF.resistPend().forEach(ef=>{ const c = minhas.find(x=>x.id===ef.alvo.id); if (ef.alvo.tipo!=='pj' || !c || efResRolou(ef)) return;
+    out.push(`<div class="cmb-alerta ef-res" role="alert"><b>🎲 Fim do turno de ${h(c.nome)}: role resistência de ${h(AB_NOME[ef.dur.atr]||ef.dur.atr)} (CD ${h(ef.dur.cd)}) para tentar sair de ${h(EF.nomeEf(ef))}</b><button class="btn pri" data-act="ef-res-rolar" data-id="${h(c.id)}" data-atr="${h(ef.dur.atr)}" data-cd="${h(ef.dur.cd)}" data-mid="${h((ef.cmb||{}).mid||'')}" data-chave="${h(efResChave(ef))}">Rolar resistência</button></div>`); });
   return out.length ? `<div class="mas-ficha" data-ficha="">${out.join('')}</div>` : '';
 }
 function cmbPedir(mid, p){ const doc = clone(CMB.docs[mid] || {ativo:false}); doc.pedido = {...p, id:rolId(), at:Date.now()}; cmbSalvar(mid, doc);
@@ -3897,11 +3932,13 @@ document.addEventListener('click', async e=>{
     if (a==='cmb-pedido'){ const pd=(CMB.docs[mid]||{}).pedido; if (pd) rolarFicha(c, pd.chave, {cd:pd.cd, oculta:pd.oculta, local:pd.local, sala:pd.sala, mid, pedido:pd.id}); }
     else rolarFicha(c, 'ini', {mid}); }
   else if (a==='cmb-prox'){ if (S.isMaster) cmbProximo(t.dataset.mid); }
-  else if (a==='cmb-fim'){ if (S.isMaster) cmbMexer(t.dataset.mid, doc=>{ doc.ativo=false; }); }
+  else if (a==='cmb-fim'){ if (S.isMaster){ try { EF.fimCombate(t.dataset.mid); } catch(e){ falhou('efeitos no fim do combate', e); } cmbMexer(t.dataset.mid, doc=>{ doc.ativo=false; }); } }
+  else if (a==='ef-res-rolar'){ const c=S.chars.find(x=>x.id===t.dataset.id); if (c) rolarFicha(c, 'res:'+t.dataset.atr, {cd:+t.dataset.cd||undefined, mid:t.dataset.mid||'', pedido:t.dataset.chave}); }
   else if (a==='cmb-trocar'){ if (S.isMaster) cmbTrocar(t.dataset.mid, t.dataset.a, t.dataset.b); }
-  else if (a==='cmb-tirar'){ const mid=t.dataset.mid, id=t.dataset.id; if (S.isMaster) cmbMexer(mid, doc=>{
+  else if (a==='cmb-tirar'){ const mid=t.dataset.mid, id=t.dataset.id, d0=cmbDoc(mid), v0=d0&&d0.vez, r0=d0&&(d0.rodada||1); if (S.isMaster){ cmbMexer(mid, doc=>{
       if (doc.vez===id){ const {com}=cmbOrdem(doc, mid), k=com.findIndex(x=>x.id===id); const nx=com[k+1]||com[0]; doc.vez = nx && nx.id!==id ? nx.id : null; if (!com[k+1]) doc.rodada=(doc.rodada||1)+1; }
-      if (id.startsWith('pj:')) doc.pjs = rolArr(doc.pjs).filter(p=>'pj:'+p.charId!==id); else doc.mons = rolArr(doc.mons).map(m=>m.id===id ? {...m, fora:true} : m); }); }
+      if (id.startsWith('pj:')) doc.pjs = rolArr(doc.pjs).filter(p=>'pj:'+p.charId!==id); else doc.mons = rolArr(doc.mons).map(m=>m.id===id ? {...m, fora:true} : m); });
+      cmbAndou(mid, v0, r0, false); } }
   else if (a==='cmb-add-mon'){ const mid=t.dataset.mid, nm=($('#cmb-nome')?.value||'').trim().slice(0,40), b=Math.max(-10,Math.min(20,Math.round(+($('#cmb-bonus')?.value)||0)));
     if (!nm){ toast('Escreva o nome do participante.'); return; } if (S.isMaster) cmbMexer(mid, doc=>{ doc.mons = [...rolArr(doc.mons), ...cmbRolarMons(mid, [{nome:nm, bonus:b}], doc.ocultar)]; }); }
   else if (a==='rol-limpar-nao'){ S.rolLimp=false; render(true); }
@@ -4062,7 +4099,7 @@ const MESA_API = {
     f.scrollIntoView({behavior:'smooth',block:'center'}); toast('Confira e envie: '+nome); }, irAba: k => { entrarAba(k); render(true); window.scrollTo(0,0); }
 };
 /* condições e efeitos (mesa-efeitos.js): o mestre aplica na ficha, na fila de iniciativa e nos tokens */
-Object.assign(MESA_API, {efCandidatos: o => efCandidatos(o||{}), efResolver: (a, q) => efResolver(a, q),
+Object.assign(MESA_API, {efFila: mid => efFila(mid), efAncora: ef => efAncora(ef), efCandidatos: o => efCandidatos(o||{}), efResolver: (a, q) => efResolver(a, q),
   efDoMon: id => EF.doAlvo('mon', id), efChips: (efs, op) => EF.chips(efs, op), efAbrir: o => EF.abrir(o||{})});
 const EF = window.MESA_EFEITOS_UI(MESA_API);
 /* gerador de masmorras: código no arquivo mesa-masmorras.js */
