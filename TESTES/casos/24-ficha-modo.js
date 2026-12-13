@@ -23,7 +23,7 @@ novoRascunho(); await abrirCriar();
 ok('1a. ao abrir "Criar personagem" aparece a pergunta', /Como você quer criar seu personagem\?/.test($q('#app').textContent) && !!$q('[data-guia="modo"][data-m="guiado"]') && !!$q('[data-guia="modo"][data-m="sozinho"]'));
 ok('1b. a ficha completa só aparece depois da escolha', !$q('form[data-form="criar"]'));
 await clicar('.guia-modal [data-m="guiado"]');
-ok('1c. "Quero ajuda" abre o passo a passo na 1ª etapa', S.draft.modo === 'guiado' && $q('form.guia')?.dataset.guiaPasso === 'classe' && /Etapa 1 de/.test($q('form.guia').textContent));
+ok('1c. "Quero ajuda" abre o passo a passo na 1ª etapa', S.draft.modo === 'guiado' && $q('form.guia')?.dataset.guiaPasso === 'estilo' && /Etapa 1 de/.test($q('form.guia').textContent));
 novoRascunho(); await abrirCriar(); await clicar('.guia-modal [data-m="sozinho"]');
 ok('1d. "Faço sozinho" abre a ficha completa', S.draft.modo === 'sozinho' && !!$q('form[data-form="criar"]:not(.guia) [data-f="metodo"]') && !!$q('[data-guia="modo"][data-m="guiado"]'));
 
@@ -35,11 +35,11 @@ ok('2a. "Quero ajuda daqui em diante" abre o guiado', S.draft.modo === 'guiado' 
 ok('2b. abre na etapa que ainda falta (Espécie, depois de classe e antecedente)', $q('form.guia')?.dataset.guiaPasso === 'especie', $q('form.guia')?.dataset.guiaPasso);
 ok('2c. mantém o que já foi preenchido', S.draft.classe === 'mago' && S.draft.antecedente === 'sabio' && S.draft.nome === 'Elara');
 await clicar('[data-guia="volta"]'); await clicar('[data-guia="volta"]');
-ok('2d. voltando, a classe escolhida continua marcada', $q('form.guia [data-f="classe"]')?.value === 'mago');
+ok('2d. voltando, a classe escolhida continua marcada', !!$q('form.guia [data-guia="classe"][data-k="mago"].on'));
 
 /* 3. guiado → sozinho, sem perder nada */
 await clicar('[data-guia="prox"]'); await clicar('[data-guia="prox"]');
-await mudar('especie', 'anao');
+await clicar('[data-guia="especie"][data-k="anao"]');
 await clicar('[data-guia="prox"]');
 ok('3a. no guiado os atributos usam só o conjunto padrão', !$q('form.guia [data-f="metodo"]') && !!$q('form.guia [data-f="padrao.FOR"]'));
 await mudar('padrao.INT', '15');

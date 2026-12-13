@@ -554,6 +554,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-luz.js"></script>
 <script src="mesa-tokens.js"></script>
 <script src="mesa-efeitos.js"></script>
+<script src="dados-guia.js"></script>
 <script src="mesa-ficha-guiada.js"></script>
 <script>
 /* ============ DADOS DE REGRAS (mecânicas do D&D 5.5 / SRD 5.2) ============ */
@@ -1674,7 +1675,26 @@ function newDraft(){
   return {nome:'', especie:'humano', classe:'guerreiro', antecedente:'soldado', bonusModo:'2-1', b2:'', b1:'',
     customAbs:['','',''], customSkills:['',''], customTalento:'', metodo:'padrao', padrao:z(''), compra:z(8), manual:z(10),
     classSkills:[], extraSkill:'', armadura:'nenhuma', escudo:false, arma1:'', arma2:'', ouro:0, alinhamento:'', historia:'', retrato:'', campanha:'',
-    nivel:1, hpModo:'media', hpRolls:{}, subclasse:'', melhorias:{}, linhagem:'', ordem:''};
+    nivel:1, hpModo:'media', hpRolls:{}, subclasse:'', melhorias:{}, linhagem:'', ordem:'',
+    magias:[], itens:[], equipDe:'', aparencia:'', personalidade:''};
+}
+/* magias de uma classe num círculo (listas de classe do SRD, dados-magias.js) */
+const MAGIA_CLS = window.MESA_MAGIAS_CLASSES || {};
+function magiasDaClasse(classe, circ){ return SPELL_DB.filter(x=>x[2]===circ && (MAGIA_CLS[x[1]]||'').split(',').includes(classe)).map(x=>({nome:x[0], en:x[1], circ:x[2], txt:x[8]})); }
+const magiaDaClasse = (nome, classe) => { const s=SPELLS[ruleKey(nome)]; return !!s && (MAGIA_CLS[s.en]||'').split(',').includes(classe); };
+/* muda um campo do rascunho e acerta o que depende dele: o que continua valendo fica, o resto sai (o guiado avisa) */
+function draftSet(f, val){
+  const d=S.draft; if (!d) return; const antes=clone(d);
+  setPath(d,f,val); (d.tocou ||= {})[String(f).split('.')[0]]=true;
+  if (f==='classe'){ const cl=CLASSES[val]; d.classSkills=(d.classSkills||[]).filter(k=>cl && (cl.skills||[]).includes(k)).slice(0, cl?cl.n:0); d.subclasse=''; d.subclasseOutra='';
+    if (!ORDENS[val]?.ops[d.ordem]) d.ordem=''; d.magias=(d.magias||[]).filter(m=>magiaDaClasse(m.nome, val)); }
+  if (f==='especie'){ if (!(SPECIES[val]?.extraSkill||[]).includes(d.extraSkill)) d.extraSkill=''; d.linhagem=''; }
+  if (f==='antecedente'){ const bg=BACKGROUNDS[val]||{}, abs=bg.custom ? (d.customAbs||[]) : (bg.abs||[]);
+    if (!abs.includes(d.b2)) d.b2=''; if (!abs.includes(d.b1)) d.b1='';
+    const bs=bg.custom ? (d.customSkills||[]) : (bg.skills||[]); d.classSkills=(d.classSkills||[]).filter(k=>!bs.includes(k)); }
+  if (f==='metodo' && val==='padrao') AB.forEach(a=>d.padrao[a]='');
+  if (d.modo==='guiado') try { GUIA.aoMudar(f, antes, d); } catch(e){ console.warn('guia', e); }
+  rascSalvar();
 }
 function draftCompute(d){
   const cls=CLASSES[d.classe], sp=SPECIES[d.especie], bg=BACKGROUNDS[d.antecedente];
@@ -1748,11 +1768,12 @@ function baseCharacter(d, r, ownerId){
     id:newId(), ownerId, nome:String(d.nome).trim().slice(0,60), especie:d.especie, linhagem:LINHAGENS[d.especie]?.ops[d.linhagem] ? d.linhagem : '', classe:d.classe, ordem:ORDENS[d.classe]?.ops[d.ordem] ? d.ordem : '', subclasse:'',
     antecedente:d.antecedente, antecedenteNome: r.bg.nome, nivel:1, atributos:r.final, pericias:[...r.skills], talentos:r.talentos,
     pvBase:r.cls.dado, armadura:d.armadura, escudo:!!d.escudo, caBonus:0,
-    armas:[d.arma1,d.arma2].filter(k=>WEAPONS[k]).map(k=>newWeapon(k)), magias:[],
-    inventario:[], moedas:{pl:0,po:Math.floor(+d.ouro||0),pe:0,pp:0,pc:0},
+    armas:[d.arma1,d.arma2].filter(k=>WEAPONS[k]).map(k=>newWeapon(k)),
+    magias:(Array.isArray(d.magias)?d.magias:[]).filter(m=>m && magiaDaClasse(m.nome, d.classe)).map(m=>({id:newId(), nome:SPELLS[ruleKey(m.nome)].nome, circ:+SPELLS[ruleKey(m.nome)].circ, prep:true, extra:false, obs:''})),
+    inventario:(Array.isArray(d.itens)?d.itens:[]).filter(x=>Array.isArray(x) && String(x[0]||'').trim()).slice(0,30).map(x=>({nome:String(x[0]).trim().slice(0,80), qtd:Math.max(1, Math.min(999, Math.floor(+x[1]||1))), obs:''})), moedas:{pl:0,po:Math.floor(+d.ouro||0),pe:0,pp:0,pc:0},
     retrato: imgOk(d.retrato) ? d.retrato : '',
     status: {tipo:'ativo', campanha:String(d.campanha||'').trim().replace(/\s+/g,' ').slice(0,60)},
-    alinhamento:String(d.alinhamento||'').slice(0,40), notas:String(d.historia||'').slice(0,4000), criadoEm:nowIso(), log:[]
+    alinhamento:String(d.alinhamento||'').slice(0,40), notas:[String(d.historia||'').trim(), d.aparencia ? 'Aparência: '+String(d.aparencia).trim().slice(0,200) : '', d.personalidade ? 'Personalidade: '+String(d.personalidade).trim().slice(0,200) : ''].filter(Boolean).join('\n\n').slice(0,4000), criadoEm:nowIso(), log:[]
   };
   return c;
 }
@@ -2527,7 +2548,7 @@ function weaponOptions(classe,sel,c){
   return (hbs.length?`<optgroup label="Homebrew">${hbs.map(([k,w])=>opt('hb:'+k,`${w.nome} (${w.dado} ${w.dano}${w.hbBonus?`, +${w.hbBonus}`:''})${weaponProf(classe,w,c)?'':' · sem proficiência'}`,sel)).join('')}</optgroup>`:'')
     + grp('s',0,'Simples corpo a corpo')+grp('s',1,'Simples à distância')+grp('m',0,'Marciais corpo a corpo')+grp('m',1,'Marciais à distância');
 }
-function levelPanel(d, r){
+function levelPanel(d, r, op){
   const lv=r.nivel, cls=r.cls, media=cls.dado/2+1;
   const asis=[]; for(let l=2;l<=lv;l++) if(isAsiLevel(cls,l)) asis.push(l);
   const abOpts = sel => opt('','—',sel)+AB.map(a=>opt(a,AB_NOME[a],sel)).join('');
@@ -2538,7 +2559,7 @@ function levelPanel(d, r){
     ${lv===1?'<div class="small muted">Para começar acima do nível 1, escolha o nível: a ficha aplica cada subida de nível com as mesmas regras do pedido "Subir de nível".</div>':''}
     ${lv>1 && d.hpModo==='rolado'?`<div class="f"><label>Valor rolado em cada nível (1 a ${cls.dado})</label><div class="cols6">${Array.from({length:lv-1},(_,i)=>i+2).map(l=>`<div><div class="small muted">Nível ${l}</div><input type="number" min="1" max="${cls.dado}" data-f="hpRolls.${l}" data-live value="${h((d.hpRolls||{})[l]??'')}" aria-label="PV rolado no nível ${l}"></div>`).join('')}</div></div>`:''}
     ${lv>=3?`<div class="f"><label>Subclasse (nível 3)</label><select data-f="subclasse">${subOpts(d.classe,d.subclasse)}</select>${d.subclasse==='__outra'?`<input data-f="subclasseOutra" data-live maxlength="60" value="${h(d.subclasseOutra||'')}" placeholder="Nome da subclasse combinada com o mestre" style="margin-top:6px">`:''}<div class="small muted">Subclasses do Livro do Jogador 2024 para ${h(cls.nome)}.</div></div>`:''}
-    ${estiloNivel(d.classe)&&lv>=estiloNivel(d.classe)?`<div class="f"><label>Estilo de Luta (nível ${estiloNivel(d.classe)})</label><select data-f="estilo">${estiloOptions({classe:d.classe, talentos:r.talentos.filter(t=>!ehEstilo(t))}, d.estilo||'')}</select></div>`:''}
+    ${!(op&&op.semEstilo)&&estiloNivel(d.classe)&&lv>=estiloNivel(d.classe)?`<div class="f"><label>Estilo de Luta (nível ${estiloNivel(d.classe)})</label><select data-f="estilo">${estiloOptions({classe:d.classe, talentos:r.talentos.filter(t=>!ehEstilo(t))}, d.estilo||'')}</select></div>`:''}
     ${asis.map(l=>{ const m=(d.melhorias||{})[l]||{}; const modo=m.modo||'2';
       return `<div class="f"><label>Nível ${l}: ${l===19?'Dádiva épica ou Melhoria de Atributo':'Melhoria de Atributo ou talento'}</label>
       <div class="cols3"><select data-f="melhorias.${l}.modo" aria-label="Tipo de melhoria no nível ${l}">${opt('2','+2 em um atributo',modo)}${opt('11','+1 em dois atributos',modo)}${opt('talento','Talento',modo)}</select>
@@ -2570,6 +2591,10 @@ function criarPartes(d){
   // pré-visualização
   const prev = {nivel:1, linhagem:d.linhagem, ordem:d.ordem, armas:[d.arma1,d.arma2].filter(k=>WEAPONS[k]).map(k=>({...WEAPONS[k],id:k,base:k,bonus:0})), especie:d.especie, classe:d.classe, atributos:Object.fromEntries(AB.map(a=>[a,r.final[a]||10])), pericias:[...r.skills], talentos:r.talentos, pvBase:cls.dado, armadura:d.armadura, escudo:d.escudo, caBonus:0};
   const pd=derive(r.sim||prev);
+  if ((d.magias||[]).length){ const lim=pd.magia||{truques:0, preparadas:0}, tr=d.magias.filter(m=>+m.circ===0).length, pr=d.magias.filter(m=>+m.circ>0).length;
+    if (tr>lim.truques) r.errors.push(`Truques: ${tr} escolhidos, o limite é ${lim.truques}.`);
+    if (pr>lim.preparadas) r.errors.push(`Magias preparadas: ${pr} escolhidas, o limite é ${lim.preparadas}.`);
+    const fora=d.magias.filter(m=>!magiaDaClasse(m.nome, d.classe)); if (fora.length) r.errors.push('Magias fora da lista de '+cls.nome+': '+fora.map(m=>m.nome).join(', ')+'.'); }
   const P = {r, cls, sp, bg, pd};
   P.imagem = `<div class="row" style="align-items:flex-start;gap:14px;margin-bottom:12px;flex-wrap:nowrap">
           ${portrait(d.retrato, d.nome, 'md')}
@@ -2620,6 +2645,7 @@ function criarPartes(d){
       ${pd.magia?`<div class="small muted" style="margin-bottom:6px">Conjuração (${AB_NOME[pd.magia.ab]}): CD ${pd.magia.cd}, ataque ${sg(pd.magia.atk)}, ${pd.magia.truques} truques e ${pd.magia.preparadas} magias preparadas no nível ${r.nivel}. As magias são adicionadas depois, com aprovação do mestre.</div>`:''}
       <div class="small muted" style="margin-bottom:12px">Talentos: ${r.talentos.map(h).join('; ')||'—'}</div>
       ${r.errors.length?`<div style="margin-bottom:12px">${r.errors.map(e=>`<div class="err">• ${h(e)}</div>`).join('')}</div>`:`<div class="ok-t" style="margin-bottom:12px">Ficha válida pelas regras.</div>`}`;
+  P.estilo = estiloNivel(d.classe)===1 ? `<div class="f" style="margin-top:8px"><label>Estilo de Luta (nível 1)</label><select data-f="estilo">${estiloOptions({classe:d.classe, talentos:r.talentos.filter(t=>!ehEstilo(t))}, d.estilo||'')}</select><div class="small muted" style="margin-top:4px">Um jeito preferido de lutar, que dá uma vantagem pequena e constante.</div></div>` : '';
   P.enviar = `<button class="btn pri" style="width:100%" ${r.errors.length?'disabled':''}>${S.isMaster?'Criar personagem':'Enviar ao mestre para aprovação'}</button>`;
   return P;
 }
@@ -2643,7 +2669,7 @@ function viewCreate(){
       <div class="panel"><h3>Atributos</h3>${P.metodo}${P.atribVal}</div>
       <div class="panel"><h3>Perícias</h3>${P.pericias}</div>
       ${levelPanel(d, r)}
-      <div class="panel"><h3>Equipamento inicial</h3>${P.equip}${P.historia}</div>
+      <div class="panel"><h3>Equipamento inicial</h3>${P.equip}${(d.itens||[]).length?`<div class="small muted" style="margin-bottom:8px">Outros itens: ${d.itens.map(x=>h((x[1]>1?x[1]+' × ':'')+x[0])).join(', ')}</div>`:''}${(d.magias||[]).length?`<div class="small muted" style="margin-bottom:8px">Magias escolhidas: ${d.magias.map(m=>h(m.nome)).join(', ')}</div>`:''}${P.historia}</div>
     </div>
     <div class="side panel">${P.previa}${P.enviar}
       <button type="button" class="btn" style="width:100%;margin-top:8px" data-act="reset-draft">Limpar formulário</button>
@@ -4095,11 +4121,7 @@ document.addEventListener('change', async e=>{
   if (el.dataset.skill){ const k=el.dataset.skill; const s=new Set(S.draft.classSkills); el.checked?s.add(k):s.delete(k); S.draft.classSkills=[...s]; (S.draft.tocou ||= {}).classSkills=true; rascSalvar(); render(true); return; }
   const f=el.dataset.f; if(!f) return;
   const val = el.type==='checkbox' ? el.checked : el.value;
-  setPath(S.draft,f,val); (S.draft.tocou ||= {})[f.split('.')[0]]=true; rascSalvar();
-  if (f==='classe'){ S.draft.classSkills=[]; S.draft.subclasse=''; S.draft.subclasseOutra=''; S.draft.ordem=''; }
-  if (f==='especie'){ S.draft.extraSkill=''; S.draft.linhagem=''; }
-  if (f==='antecedente'){ S.draft.b2=''; S.draft.b1=''; }
-  if (f==='metodo' && val==='padrao') AB.forEach(a=>S.draft.padrao[a]='');
+  draftSet(f, val);
   if (!el.hasAttribute('data-live')) render(true);
 });
 document.addEventListener('input', async e=>{
@@ -4210,7 +4232,9 @@ const MESA_API = {
 Object.assign(MESA_API, {efFila: mid => efFila(mid), efAncora: ef => efAncora(ef), efCandidatos: o => efCandidatos(o||{}), efResolver: (a, q) => efResolver(a, q),
   efDoMon: id => EF.doAlvo('mon', id), efChips: (efs, op) => EF.chips(efs, op), efAbrir: o => EF.abrir(o||{})});
 const EF = window.MESA_EFEITOS_UI(MESA_API);
-const GUIA = window.MESA_GUIA({draft:()=>S.draft, render:()=>render(true), salvar:()=>rascSalvar(), levelPanel:(d, r)=>levelPanel(d, r), isMestre:()=>S.isMaster});
+const GUIA = window.MESA_GUIA({draft:()=>S.draft, render:()=>render(true), salvar:()=>rascSalvar(), levelPanel:(d, r, op)=>levelPanel(d, r, op), isMestre:()=>S.isMaster,
+  set:(f, v)=>draftSet(f, v), toast:m=>toast(m), partes:d=>criarPartes(d),
+  dados:()=>({CLASSES, SPECIES, BACKGROUNDS, ORDENS, LINHAGENS, SKILL_NOME, AB_NOME, magiasDaClasse})});
 /* gerador de masmorras: código no arquivo mesa-masmorras.js */
 const MAS = window.MESA_MAS(MESA_API);
 
