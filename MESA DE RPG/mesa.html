@@ -2576,7 +2576,7 @@ function criarPartes(d){
     if (d.metodo==='padrao') ctl=`<select data-f="padrao.${a}">${opt('','—',d.padrao[a])}${STD_ARRAY.map(v=>opt(v,v,d.padrao[a])).join('')}</select>`;
     else if (d.metodo==='compra') ctl=`<div class="pb-ctl"><button type="button" class="btn sm" data-act="pb" data-ab="${a}" data-d="-1" ${d.compra[a]<=8?'disabled':''}>−</button><b>${d.compra[a]}</b><button type="button" class="btn sm" data-act="pb" data-ab="${a}" data-d="1" ${d.compra[a]>=15?'disabled':''}>+</button></div>`;
     else ctl=`<input type="number" min="3" max="18" value="${h(d.manual[a])}" data-f="manual.${a}">`;
-    return `<div class="abcell"><div class="t">${a}</div>${ctl}<div class="small muted" style="margin-top:4px">${r.bonus[a]?`+${r.bonus[a]} antecedente`:'&nbsp;'}</div><div class="fin">${r.final[a]||'—'}</div><div class="small">${r.final[a]?sg(mod(r.final[a])):''}</div></div>`;
+    return `<div class="abcell"><div class="t">${a} ${GUIA.qb('atributo:'+a, AB_NOME[a])}</div>${ctl}<div class="small muted" style="margin-top:4px">${r.bonus[a]?`+${r.bonus[a]} antecedente`:'&nbsp;'}</div><div class="fin">${r.final[a]||'—'}</div><div class="small">${r.final[a]?sg(mod(r.final[a])):''}</div></div>`;
   }).join('');
   const bgAbsSel = bg.custom ? `<div class="cols3">${[0,1,2].map(i=>`<select data-f="customAbs.${i}">${opt('','Atributo…',d.customAbs[i])}${AB.map(a=>opt(a,AB_NOME[a],d.customAbs[i])).join('')}</select>`).join('')}</div>
       <div class="cols2" style="margin-top:8px">${[0,1].map(i=>`<select data-f="customSkills.${i}">${opt('','Perícia…',d.customSkills[i])}${SKILLS.map(s=>opt(s[0],s[1],d.customSkills[i])).join('')}</select>`).join('')}</div>
@@ -2598,38 +2598,38 @@ function criarPartes(d){
   const P = {r, cls, sp, bg, pd};
   P.imagem = `<div class="row" style="align-items:flex-start;gap:14px;margin-bottom:12px;flex-wrap:nowrap">
           ${portrait(d.retrato, d.nome, 'md')}
-          <div><label>Imagem do personagem (opcional)</label>
+          <div><label>Imagem do personagem (opcional) ${GUIA.qb('campo:imagem','Imagem')}</label>
             <div class="small muted" style="margin-bottom:8px">Uma foto ou ilustração. Ela é reduzida automaticamente antes de ser salva.</div>
             <div class="img-actions" style="justify-content:flex-start;margin:0"><label class="btn sm" style="color:var(--text);margin:0">${d.retrato?'Trocar imagem':'Escolher imagem'}<input type="file" accept="image/*" data-img="draft"></label>
             ${d.retrato?`<button type="button" class="btn sm" data-act="img-clear-draft">Remover</button>`:''}</div>${AVISO_APP}</div>
         </div>`;
-  P.nome = `<div class="cols2"><div class="f"><label>Nome do personagem</label><div class="row" style="gap:6px;flex-wrap:nowrap"><input data-f="nome" data-live value="${h(d.nome)}" maxlength="60" placeholder="Ex.: Lyra Ventoalto" style="flex:1;min-width:0"><button type="button" class="btn sm" data-act="nome-rand" title="Sugere um nome e sobrenome de acordo com a espécie escolhida">🎲 Sugerir nome</button></div></div>
-        <div class="f"><label>Alinhamento (opcional)</label><input data-f="alinhamento" data-live value="${h(d.alinhamento)}" maxlength="40"></div></div>`;
+  P.nome = `<div class="cols2"><div class="f"><label>Nome do personagem ${GUIA.qb('campo:nome','Nome')}</label><div class="row" style="gap:6px;flex-wrap:nowrap"><input data-f="nome" data-live value="${h(d.nome)}" maxlength="60" placeholder="Ex.: Lyra Ventoalto" style="flex:1;min-width:0"><button type="button" class="btn sm" data-act="nome-rand" title="Sugere um nome e sobrenome de acordo com a espécie escolhida">🎲 Sugerir nome</button></div></div>
+        <div class="f"><label>Alinhamento (opcional) ${GUIA.qb('campo:alinhamento','Alinhamento')}</label><input data-f="alinhamento" data-live value="${h(d.alinhamento)}" maxlength="40"></div></div>`;
   P.dono = `${S.isMaster?`<div class="f"><label>Dono da ficha</label>${ownerPicker('data-f="dono" data-owner-sel', d.dono||S.myId)}<div class="small muted" style="margin-top:4px">Só o dono e o mestre veem a ficha. O jogador aparece na lista depois de abrir o app uma vez.</div></div>`:''}`;
-  P.campanha = `<div class="f"><label>Campanha (opcional)</label><input data-f="campanha" data-live value="${h(d.campanha||'')}" maxlength="60" list="camp-list-criar" placeholder="Em qual campanha o personagem vai jogar"><datalist id="camp-list-criar">${campaigns(S.chars).map(n=>`<option value="${h(n)}">`).join('')}</datalist></div>`;
-  P.especie = `<div class="f"><label>Espécie</label><select data-f="especie">${Object.entries(SPECIES).map(([k,v])=>opt(k,v.nome,d.especie)).join('')}</select></div>`;
-  P.classe = `<div class="f"><label>Classe</label><select data-f="classe">${Object.entries(CLASSES).map(([k,v])=>opt(k,v.nome,d.classe)).join('')}</select></div>`;
-  P.antecedente = `<div class="f"><label>Antecedente</label><select data-f="antecedente">${Object.entries(BACKGROUNDS).map(([k,v])=>opt(k,v.nome,d.antecedente)).join('')}</select></div>`;
-  P.linhagem = `${LINHAGENS[d.especie]?`<div class="f" style="margin-top:8px"><label>${h(LINHAGENS[d.especie].rot)}</label><select data-f="linhagem"><option value="">Escolha…</option>${linOptions(d.especie,d.linhagem)}</select>${LINHAGENS[d.especie].ops[d.linhagem]?`<div class="small muted" style="margin-top:4px">${h(LINHAGENS[d.especie].ops[d.linhagem].txt)}</div>`:''}</div>`:''}`;
-  P.ordem = `${ORDENS[d.classe]?`<div class="f" style="margin-top:8px"><label>${h(ORDENS[d.classe].rot)} (${h(cls.nome)}, nível 1)</label><select data-f="ordem"><option value="">Escolha…</option>${ordemOptions(d.classe,d.ordem)}</select>${ORDENS[d.classe].ops[d.ordem]?`<div class="small muted" style="margin-top:4px">${h(ORDENS[d.classe].ops[d.ordem].txt)}</div>`:''}</div>`:''}`;
+  P.campanha = `<div class="f"><label>Campanha (opcional) ${GUIA.qb('campo:campanha','Campanha')}</label><input data-f="campanha" data-live value="${h(d.campanha||'')}" maxlength="60" list="camp-list-criar" placeholder="Em qual campanha o personagem vai jogar"><datalist id="camp-list-criar">${campaigns(S.chars).map(n=>`<option value="${h(n)}">`).join('')}</datalist></div>`;
+  P.especie = `<div class="f"><label>Espécie ${GUIA.qb('etapa:especie','Espécie')}</label><select data-f="especie">${Object.entries(SPECIES).map(([k,v])=>opt(k,v.nome,d.especie)).join('')}</select></div>`;
+  P.classe = `<div class="f"><label>Classe ${GUIA.qb('etapa:classe','Classe')}</label><select data-f="classe">${Object.entries(CLASSES).map(([k,v])=>opt(k,v.nome,d.classe)).join('')}</select></div>`;
+  P.antecedente = `<div class="f"><label>Antecedente ${GUIA.qb('etapa:origem','Antecedente')}</label><select data-f="antecedente">${Object.entries(BACKGROUNDS).map(([k,v])=>opt(k,v.nome,d.antecedente)).join('')}</select></div>`;
+  P.linhagem = `${LINHAGENS[d.especie]?`<div class="f" style="margin-top:8px"><label>${h(LINHAGENS[d.especie].rot)} ${GUIA.qb('campo:linhagem','Linhagem')}</label><select data-f="linhagem"><option value="">Escolha…</option>${linOptions(d.especie,d.linhagem)}</select>${LINHAGENS[d.especie].ops[d.linhagem]?`<div class="small muted" style="margin-top:4px">${h(LINHAGENS[d.especie].ops[d.linhagem].txt)}</div>`:''}</div>`:''}`;
+  P.ordem = `${ORDENS[d.classe]?`<div class="f" style="margin-top:8px"><label>${h(ORDENS[d.classe].rot)} (${h(cls.nome)}, nível 1) ${GUIA.qb('campo:ordem','Ordem')}</label><select data-f="ordem"><option value="">Escolha…</option>${ordemOptions(d.classe,d.ordem)}</select>${ORDENS[d.classe].ops[d.ordem]?`<div class="small muted" style="margin-top:4px">${h(ORDENS[d.classe].ops[d.ordem].txt)}</div>`:''}</div>`:''}`;
   P.tracos = `<div class="small muted">${h(sp.nome)}: ${sp.tracos.map(h).join(' · ')}</div>`;
   P.antPainel = `${bgAbsSel}
-        <div class="f" style="margin-top:10px"><label>Aumento de atributos do antecedente</label>
+        <div class="f" style="margin-top:10px"><label>Aumento de atributos do antecedente ${GUIA.qb('campo:bonus','Aumentos do antecedente')}</label>
           <select data-f="bonusModo">${opt('2-1','+2 em um e +1 em outro',d.bonusModo)}${opt('1-1-1','+1 nos três',d.bonusModo)}</select></div>
         ${bonusCtl}`;
-  P.metodo = `<div class="f"><label>Método</label><select data-f="metodo">${opt('padrao','Conjunto padrão (15, 14, 13, 12, 10, 8)',d.metodo)}${opt('compra','Compra de pontos (27 pontos)',d.metodo)}${opt('manual','Rolados na mesa (digitar valores)',d.metodo)}</select></div>`;
+  P.metodo = `<div class="f"><label>Método ${GUIA.qb('campo:metodo','Método dos atributos')}</label><select data-f="metodo">${opt('padrao','Conjunto padrão (15, 14, 13, 12, 10, 8)',d.metodo)}${opt('compra','Compra de pontos (27 pontos)',d.metodo)}${opt('manual','Rolados na mesa (digitar valores)',d.metodo)}</select></div>`;
   P.atribVal = `${d.metodo==='compra'?`<div class="small ${r.spent>27?'err':'muted'}" style="margin-bottom:8px">Pontos gastos: ${r.spent}/27</div>`:''}
         <div class="cols6">${abilityInputs}</div>`;
   P.pericias = `<div class="small muted" style="margin-bottom:8px">${h(cls.nome)}: escolha ${cls.n} (${chosenCls.length}/${cls.n})</div>
         <div class="skills-pick">${clsSkills}</div>
         <div style="margin-top:12px">${extra}</div>`;
   P.equip = `<div class="cols3">
-          <div class="f"><label>Armadura</label><select data-f="armadura">${Object.entries(ARMORS).map(([k,v])=>opt(k,v.nome,d.armadura)).join('')}</select></div>
+          <div class="f"><label>Armadura ${GUIA.qb('campo:armadura','Armadura')}</label><select data-f="armadura">${Object.entries(ARMORS).map(([k,v])=>opt(k,v.nome,d.armadura)).join('')}</select></div>
           <div class="f"><label>&nbsp;</label><label style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" data-f="escudo" ${d.escudo?'checked':''}> Escudo (+2 CA)</label></div>
-          <div class="f"><label>Ouro inicial (PO)</label><input type="number" min="0" data-f="ouro" value="${h(d.ouro)}"></div>
+          <div class="f"><label>Ouro inicial (PO) ${GUIA.qb('campo:ouro','Ouro')}</label><input type="number" min="0" data-f="ouro" value="${h(d.ouro)}"></div>
         </div>
-        <div class="cols2">${['arma1','arma2'].map((k,i)=>`<div class="f"><label>Arma ${i?'secundária':'principal'}</label><select data-f="${k}">${opt('','Nenhuma',d[k])}${weaponOptions(d.classe,d[k],{classe:d.classe,ordem:d.ordem,talentos:r.talentos})}</select></div>`).join('')}</div>`;
-  P.historia = `<div class="f"><label>História e anotações</label><textarea data-f="historia" data-live maxlength="4000">${h(d.historia)}</textarea></div>`;
+        <div class="cols2">${['arma1','arma2'].map((k,i)=>`<div class="f"><label>Arma ${i?'secundária':'principal'} ${GUIA.qb('campo:arma','Armas')}</label><select data-f="${k}">${opt('','Nenhuma',d[k])}${weaponOptions(d.classe,d[k],{classe:d.classe,ordem:d.ordem,talentos:r.talentos})}</select></div>`).join('')}</div>`;
+  P.historia = `<div class="f"><label>História e anotações ${GUIA.qb('campo:historia','História')}</label><textarea data-f="historia" data-live maxlength="4000">${h(d.historia)}</textarea></div>`;
   P.previa = `<h3>Pré-visualização · nível ${r.nivel}</h3>
       <div class="stats" style="grid-template-columns:repeat(3,1fr)">
         <div class="stat"><div class="v">${pd.max}</div><div class="l">PV máx.</div></div>
@@ -2645,14 +2645,14 @@ function criarPartes(d){
       ${pd.magia?`<div class="small muted" style="margin-bottom:6px">Conjuração (${AB_NOME[pd.magia.ab]}): CD ${pd.magia.cd}, ataque ${sg(pd.magia.atk)}, ${pd.magia.truques} truques e ${pd.magia.preparadas} magias preparadas no nível ${r.nivel}. As magias são adicionadas depois, com aprovação do mestre.</div>`:''}
       <div class="small muted" style="margin-bottom:12px">Talentos: ${r.talentos.map(h).join('; ')||'—'}</div>
       ${r.errors.length?`<div style="margin-bottom:12px">${r.errors.map(e=>`<div class="err">• ${h(e)}</div>`).join('')}</div>`:`<div class="ok-t" style="margin-bottom:12px">Ficha válida pelas regras.</div>`}`;
-  P.estilo = estiloNivel(d.classe)===1 ? `<div class="f" style="margin-top:8px"><label>Estilo de Luta (nível 1)</label><select data-f="estilo">${estiloOptions({classe:d.classe, talentos:r.talentos.filter(t=>!ehEstilo(t))}, d.estilo||'')}</select><div class="small muted" style="margin-top:4px">Um jeito preferido de lutar, que dá uma vantagem pequena e constante.</div></div>` : '';
+  P.estilo = estiloNivel(d.classe)===1 ? `<div class="f" style="margin-top:8px"><label>Estilo de Luta (nível 1) ${GUIA.qb('campo:estilo','Estilo de Luta')}</label><select data-f="estilo">${estiloOptions({classe:d.classe, talentos:r.talentos.filter(t=>!ehEstilo(t))}, d.estilo||'')}</select><div class="small muted" style="margin-top:4px">Um jeito preferido de lutar, que dá uma vantagem pequena e constante.</div></div>` : '';
   P.enviar = `<button class="btn pri" style="width:100%" ${r.errors.length?'disabled':''}>${S.isMaster?'Criar personagem':'Enviar ao mestre para aprovação'}</button>`;
   return P;
 }
 function viewCreate(){
   const d=S.draft;
   if (!d.modo) return GUIA.popup();
-  if (d.modo==='guiado') return GUIA.view(d, criarPartes(d));
+  if (d.modo==='guiado') return GUIA.view(d, criarPartes(d)) + GUIA.modalExpl();
   const P=criarPartes(d), r=P.r;
   return `<form data-form="criar" class="create">
     <div class="stack">
@@ -2666,15 +2666,15 @@ function viewCreate(){
         ${P.linhagem}${P.ordem}${P.tracos}
       </div>
       <div class="panel"><h3>Antecedente</h3>${P.antPainel}</div>
-      <div class="panel"><h3>Atributos</h3>${P.metodo}${P.atribVal}</div>
-      <div class="panel"><h3>Perícias</h3>${P.pericias}</div>
+      <div class="panel"><h3>Atributos ${GUIA.qb('etapa:atributos','Atributos')}</h3>${P.metodo}${P.atribVal}</div>
+      <div class="panel"><h3>Perícias ${GUIA.qb('campo:pericias','Perícias')}</h3>${P.pericias}</div>
       ${levelPanel(d, r)}
-      <div class="panel"><h3>Equipamento inicial</h3>${P.equip}${(d.itens||[]).length?`<div class="small muted" style="margin-bottom:8px">Outros itens: ${d.itens.map(x=>h((x[1]>1?x[1]+' × ':'')+x[0])).join(', ')}</div>`:''}${(d.magias||[]).length?`<div class="small muted" style="margin-bottom:8px">Magias escolhidas: ${d.magias.map(m=>h(m.nome)).join(', ')}</div>`:''}${P.historia}</div>
+      <div class="panel"><h3>Equipamento inicial ${GUIA.qb('etapa:equip','Equipamento')}</h3>${P.equip}${(d.itens||[]).length?`<div class="small muted" style="margin-bottom:8px">Outros itens: ${d.itens.map(x=>h((x[1]>1?x[1]+' × ':'')+x[0])).join(', ')}</div>`:''}${(d.magias||[]).length?`<div class="small muted" style="margin-bottom:8px">Magias escolhidas: ${d.magias.map(m=>h(m.nome)).join(', ')}</div>`:''}${P.historia}</div>
     </div>
     <div class="side panel">${P.previa}${P.enviar}
       <button type="button" class="btn" style="width:100%;margin-top:8px" data-act="reset-draft">Limpar formulário</button>
     </div>
-  </form>`;
+  </form>` + GUIA.modalExpl();
 }
 
 /* opções da lista de itens (com filtro da busca) */
@@ -4234,7 +4234,11 @@ Object.assign(MESA_API, {efFila: mid => efFila(mid), efAncora: ef => efAncora(ef
 const EF = window.MESA_EFEITOS_UI(MESA_API);
 const GUIA = window.MESA_GUIA({draft:()=>S.draft, render:()=>render(true), salvar:()=>rascSalvar(), levelPanel:(d, r, op)=>levelPanel(d, r, op), isMestre:()=>S.isMaster,
   set:(f, v)=>draftSet(f, v), toast:m=>toast(m), partes:d=>criarPartes(d),
-  dados:()=>({CLASSES, SPECIES, BACKGROUNDS, ORDENS, LINHAGENS, SKILL_NOME, AB_NOME, magiasDaClasse})});
+  dados:()=>({CLASSES, SPECIES, BACKGROUNDS, ORDENS, LINHAGENS, SKILL_NOME, AB_NOME, magiasDaClasse,
+    magia:n=>{ const s=SPELLS[ruleKey(n)]; return s ? {nome:s.nome, en:s.en, circ:s.circ, txt:s.txt} : null; },
+    descCadastrada:(tipo, k)=>{ if (tipo==='classe' && CLASSES[k] && String(k).startsWith('hb_')){ const c=CLASSES[k];
+      return [`Classe da mesa: ${c.nome}.`, c.dado ? `Dado de vida d${c.dado}.` : '', (c.saves||[]).length ? `Resistências: ${c.saves.map(a=>AB_NOME[a]).join(' e ')}.` : '', c.magia ? 'Conjura magias.' : 'Não conjura magias.', ...((c.feats||[]).slice(0,6).map(f=>`Nível ${f[0]}: ${f[1]}${f[2] ? ' — '+String(f[2]).slice(0,240) : ''}`))].filter(Boolean).join('\n'); }
+      return ''; }})});
 /* gerador de masmorras: código no arquivo mesa-masmorras.js */
 const MAS = window.MESA_MAS(MESA_API);
 

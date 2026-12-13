@@ -99,6 +99,86 @@ function aoMudar(f, antes, d){
   if (av.length) guia(d).avisos = [...(guia(d).avisos || []), ...av];
 }
 
+/* ---------- Fase 3: "O que isso significa?" ----------
+   Explicações prontas (dados-guia.js, EXPLICA) não chamam a IA. Conteúdo da mesa sem texto pronto: a IA explica a partir da
+   descrição cadastrada (resultado guardado no aparelho); se a IA falhar ou não existir, aparece a descrição cadastrada.
+   A IA nunca escolhe nem diz qual opção é a melhor. */
+const X = {aberto:null, cache:{}, ia:null, chamadas:0};
+try { X.cache = JSON.parse(localStorage.getItem('mesa-explica') || '{}') || {}; } catch { X.cache = {}; }
+const qb = (chave, rot) => `<button type="button" class="guia-qb" data-guia="expl" data-k="${h(chave)}" aria-label="O que isso significa: ${h(rot)}?" title="O que isso significa?">?</button>`;
+const CAMPO_NOME = {nome:'Nome', imagem:'Imagem', alinhamento:'Alinhamento', campanha:'Campanha', metodo:'Método dos atributos', bonus:'Aumentos do antecedente', pericias:'Perícias', nivel:'Nível inicial', armadura:'Armadura', escudo:'Escudo', ouro:'Ouro', arma:'Armas', historia:'História', linhagem:'Linhagem', ordem:'Ordem da classe', estilo:'Estilo de Luta', magias:'Magias', itens:'Itens'};
+function infoDe(chave){
+  const i = chave.indexOf(':'), tipo = chave.slice(0, i), k = chave.slice(i + 1), D = M.dados(), E = G().EXPLICA || {};
+  const titulo = tipo === 'etapa' ? ((PASSOS.find(p => p.k === k) || {}).nome || k) : tipo === 'classe' ? (D.CLASSES[k] || {}).nome : tipo === 'especie' ? (D.SPECIES[k] || {}).nome
+    : tipo === 'antecedente' ? (D.BACKGROUNDS[k] || {}).nome : tipo === 'atributo' ? D.AB_NOME[k] : tipo === 'campo' ? (CAMPO_NOME[k] || k) : k;
+  const p = E[chave];
+  if (p) return {chave, tipo, k, titulo:titulo || k, txt:p[0], ex:p[1] || '', ag:p[2] || '', fonte:'pronta'};
+  if (tipo === 'magia'){ const s = D.magia(k); if (s) return {chave, tipo, k, titulo:s.nome, txt:G().fraseMagia(s.en, s.txt), desc:s.txt, fonte:'pronta'}; }
+  const desc = M.dados().descCadastrada(tipo, k) || '';
+  return {chave, tipo, k, titulo:titulo || k, desc, fonte:'ia'};
+}
+async function iaPadrao(prompt){
+  if (!window.claude || typeof window.claude.use !== 'function') throw new Error('sem IA');
+  const s = await window.claude.use('sample'); if (typeof s !== 'function') throw new Error('sem IA');
+  const r = await s(prompt, {modelTier:'default', cache:false});
+  return String((r && r.text) || '');
+}
+const TIPO_NOME = {classe:'a classe', especie:'a espécie', antecedente:'o antecedente', talento:'o talento', subclasse:'a subclasse'};
+function promptIa(x){
+  return `Você ajuda quem nunca jogou D&D 5.5 a montar a ficha. Explique em português simples o que é ${TIPO_NOME[x.tipo] || 'a opção'} "${x.titulo}", usando só a descrição cadastrada abaixo (conteúdo desta mesa).
+Regras: no máximo 3 frases; dê um exemplo curto de situação de jogo; não diga que é a melhor opção e não recomende escolher; pode dizer que tipo de jogador costuma gostar.
+Responda exatamente em três linhas:
+Explicação: ...
+Exemplo: ...
+Para quem: ...
+
+Descrição cadastrada:
+"""
+${String(x.desc || '').slice(0, 4000)}
+"""`;
+}
+function lerIa(t){
+  const pega = rot => { const m = new RegExp('^\\s*' + rot + '\\s*:\\s*(.+)$', 'im').exec(t); return m ? m[1].trim() : ''; };
+  const txt = pega('Explica(?:ç|c)(?:ã|a)o'), ex = pega('Exemplo'), ag = pega('Para quem');
+  return txt ? {txt, ex, ag} : {txt:String(t || '').trim().slice(0, 600), ex:'', ag:''};
+}
+function abrirExpl(chave){
+  const x = infoDe(chave); X.aberto = x;
+  if (x.fonte === 'ia'){
+    const ck = chave + '|' + String(x.desc || '').length;
+    if (X.cache[ck]){ Object.assign(x, X.cache[ck]); x.fonte = 'ia'; }
+    else if (!x.desc){ x.falhou = true; }
+    else {
+      x.carregando = true; X.chamadas++;
+      Promise.resolve().then(() => (X.ia || iaPadrao)(promptIa(x))).then(t => {
+        const r = lerIa(t); if (!r.txt) throw new Error('vazio');
+        X.cache[ck] = r; try { localStorage.setItem('mesa-explica', JSON.stringify(X.cache)); } catch {}
+        if (X.aberto === x){ Object.assign(x, r); x.carregando = false; M.render(); }
+      }).catch(() => { if (X.aberto === x){ x.carregando = false; x.falhou = true; M.render(); } });
+    }
+  }
+  M.render();
+}
+/* escolha atual de um campo (Espécie, Classe, Antecedente): mostra junto */
+function escolhaDe(chave){
+  const d = M.draft(); if (!d) return null;
+  const m = {'etapa:classe':'classe:' + d.classe, 'etapa:especie':'especie:' + d.especie, 'etapa:origem':'antecedente:' + d.antecedente}[chave];
+  return m ? infoDe(m) : null;
+}
+function modalExpl(){
+  const x = X.aberto; if (!x) return '';
+  const esc = escolhaDe(x.chave), linha = y => `${y.txt ? `<p>${h(y.txt)}</p>` : ''}${y.ex ? `<p class="small"><b>Exemplo:</b> ${h(y.ex)}</p>` : ''}${y.ag ? `<p class="small"><b>Para quem:</b> ${h(y.ag)}</p>` : ''}`;
+  const corpo = x.carregando ? `<p class="small muted" role="status">Preparando a explicação…</p>${x.desc ? `<p class="small">${h(x.desc)}</p>` : ''}`
+    : x.falhou ? `<p class="small muted" role="status">Não deu para gerar a explicação agora. Esta é a descrição cadastrada:</p><p>${h(x.desc || 'Sem descrição cadastrada. Pergunte ao mestre.')}</p>`
+    : linha(x) + (x.desc && x.tipo === 'magia' ? `<details class="small"><summary>Resumo completo</summary>${h(x.desc)}</details>` : '');
+  return `<div class="ef-modal guia-expl" role="dialog" aria-modal="true" aria-labelledby="guia-expl-t"><div class="panel ef-form">
+    <div class="row between"><h3 id="guia-expl-t" style="margin:0">${h(x.titulo)}</h3><button type="button" class="btn sm" data-guia="expl-x" aria-label="Fechar">✕</button></div>
+    ${corpo}
+    ${esc && esc.chave !== x.chave ? `<div class="guia-det"><b>Sua escolha: ${h(esc.titulo)}</b>${esc.fonte === 'pronta' ? linha(esc) : ''}</div>` : ''}
+    ${x.fonte === 'ia' && !x.falhou && !x.carregando ? '<p class="small muted">Explicação gerada pela IA a partir do conteúdo cadastrado pelo mestre.</p>' : ''}
+  </div></div>`;
+}
+
 /* ---------- janela de escolha do modo ---------- */
 function popup(){
   return `<div class="ef-modal guia-modal" role="dialog" aria-modal="true" aria-labelledby="guia-pergunta"><div class="panel ef-form">
@@ -111,7 +191,7 @@ function popup(){
 }
 
 /* ---------- partes das etapas ---------- */
-const cartao = (on, attrs, titulo, txt, extra) => `<button type="button" class="guia-op guia-card${on ? ' on' : ''}" aria-pressed="${on}" ${attrs}><b>${titulo}</b>${txt ? `<span>${txt}</span>` : ''}${extra || ''}</button>`;
+const cartao = (on, attrs, titulo, txt, extra, chave, rot) => `<div class="guia-cw"><button type="button" class="guia-op guia-card${on ? ' on' : ''}" aria-pressed="${on}" ${attrs}><b>${titulo}</b>${txt ? `<span>${txt}</span>` : ''}${extra || ''}</button>${chave ? qb(chave, rot || '') : ''}</div>`;
 function passoEstilo(d){
   const E = G().ESTILO, g = guia(d), D = M.dados();
   const sug = g.estilo ? sugerir(g.estilo, g.simples) : [];
@@ -119,14 +199,14 @@ function passoEstilo(d){
     <div class="guia-q"><b>${h(E.pergunta)}</b><div class="guia-grade">${E.ops.map(o => cartao(g.estilo === o.k, `data-guia="estilo" data-k="${o.k}"`, h(o.t), h(o.d))).join('')}</div></div>
     <div class="guia-q"><b>${h(E.pergunta2)}</b><div class="guia-grade">${E.ops2.map(o => cartao(g.simples === o.k, `data-guia="simples" data-k="${o.k}"`, h(o.t), h(o.d))).join('')}</div></div>
     ${sug.length ? `<div class="guia-sug" role="status"><b>Classes que combinam com isso:</b>
-      <div class="guia-grade">${sug.map(k => cartao(d.classe === k && (d.tocou || {}).classe, `data-guia="classe" data-k="${k}" data-ir="1"`, '⭐ ' + h(D.CLASSES[k].nome), h(G().CLASSES[k].frase))).join('')}</div></div>` : ''}
+      <div class="guia-grade">${sug.map(k => cartao(d.classe === k && (d.tocou || {}).classe, `data-guia="classe" data-k="${k}" data-ir="1"`, '⭐ ' + h(D.CLASSES[k].nome), h(G().CLASSES[k].frase), '', 'classe:' + k, D.CLASSES[k].nome)).join('')}</div></div>` : ''}
     <div style="margin-top:8px"><button type="button" class="btn sm" data-guia="ir" data-k="classe">Ver todas as classes</button></div>`;
 }
 function passoClasse(d, P){
   const D = M.dados(), C = G().CLASSES, g = guia(d), sug = g.estilo ? sugerir(g.estilo, g.simples) : [];
   const ks = Object.keys(D.CLASSES), cl = D.CLASSES[d.classe] || {}, x = C[d.classe];
   const lista = ks.map(k => { const c = D.CLASSES[k], gx = C[k], mesa = k.startsWith('hb_');
-    return cartao(d.classe === k, `data-guia="classe" data-k="${k}"`, (sug.includes(k) ? '⭐ ' : '') + h(c.nome) + (mesa ? ' <span class="guia-tag">conteúdo da mesa</span>' : ''), h(gx ? gx.frase : (c.desc || ''))); }).join('');
+    return cartao(d.classe === k, `data-guia="classe" data-k="${k}"`, (sug.includes(k) ? '⭐ ' : '') + h(c.nome) + (mesa ? ' <span class="guia-tag">conteúdo da mesa</span>' : ''), h(gx ? gx.frase : (c.desc || '')), '', 'classe:' + k, c.nome); }).join('');
   const det = x ? `<div class="guia-det"><h4>${h(cl.nome)}</h4><p>${h(x.frase)}</p>
       <div class="small"><b>Pontos fortes:</b> ${x.fortes.map(h).join(' · ')}</div>
       <div class="small"><b>Para iniciantes:</b> ${h(G().DIFS[x.dif] || '')} · <b>Dado de vida:</b> d${cl.dado} · <b>Atributo principal:</b> ${h(D.AB_NOME[x.atr[0]])}</div></div>` : '';
@@ -136,7 +216,7 @@ function passoClasse(d, P){
 }
 function passoOrigem(d, P){
   const D = M.dados(), A = G().ANTECEDENTES, bg = D.BACKGROUNDS[d.antecedente] || {};
-  const card = k => { const b = D.BACKGROUNDS[k], a = A[k] || {}; return cartao(d.antecedente === k, `data-guia="antecedente" data-k="${k}"`, h(b.nome) + (a.srd || b.custom ? '' : ' <span class="guia-tag">conteúdo da mesa</span>'), h(a.frase || (b.custom ? 'Um antecedente de outro livro, combinado com o mestre.' : ''))); };
+  const card = k => { const b = D.BACKGROUNDS[k], a = A[k] || {}; return cartao(d.antecedente === k, `data-guia="antecedente" data-k="${k}"`, h(b.nome) + (a.srd || b.custom ? '' : ' <span class="guia-tag">conteúdo da mesa</span>'), h(a.frase || (b.custom ? 'Um antecedente de outro livro, combinado com o mestre.' : '')), '', 'antecedente:' + k, b.nome); };
   const srd = Object.keys(D.BACKGROUNDS).filter(k => (A[k] || {}).srd), outros = Object.keys(D.BACKGROUNDS).filter(k => !(A[k] || {}).srd);
   const det = !bg.custom && bg.abs ? `<div class="guia-det"><h4>${h(bg.nome)}</h4>
       <div class="small"><b>Aumentos possíveis:</b> ${bg.abs.map(a => D.AB_NOME[a]).join(', ')} · <b>Perícias:</b> ${bg.skills.map(s => D.SKILL_NOME[s]).join(', ')}</div>
@@ -151,7 +231,7 @@ function passoOrigem(d, P){
 function passoEspecie(d, P){
   const D = M.dados(), Es = G().ESPECIES;
   return `<p class="small">A espécie é o povo do personagem e dá algumas características especiais.</p>
-    <div class="guia-grade">${Object.keys(D.SPECIES).map(k => cartao(d.especie === k, `data-guia="especie" data-k="${k}"`, h(D.SPECIES[k].nome), h(Es[k] || ''))).join('')}</div>
+    <div class="guia-grade">${Object.keys(D.SPECIES).map(k => cartao(d.especie === k, `data-guia="especie" data-k="${k}"`, h(D.SPECIES[k].nome), h(Es[k] || ''), '', 'especie:' + k, D.SPECIES[k].nome)).join('')}</div>
     <div class="guia-det">${P.tracos}${P.linhagem}</div>`;
 }
 function passoAtributos(d, P){
@@ -172,7 +252,7 @@ function passoEquip(d, P){
     const sel = new Set((d.magias || []).map(m => m.nome)), cont = c => (d.magias || []).filter(m => m.circ === c).length;
     const bloco = (circ, n, tit) => { if (!n) return ''; const l = magiasDe(d.classe, circ), cheio = cont(circ) >= n;
       return `<div class="guia-q"><b>${tit} (${cont(circ)}/${n})</b><div class="guia-mag">${l.map(s => { const on = sel.has(s.nome);
-        return `<label class="${!on && cheio ? 'dis' : ''}"><input type="checkbox" data-guia-magia="${h(s.nome)}" data-circ="${circ}" ${on ? 'checked' : ''} ${!on && cheio ? 'disabled' : ''}> <b>${h(s.nome)}</b> <span class="small muted">${h(s.frase)}</span></label>`; }).join('')}</div></div>`; };
+        return `<label class="${!on && cheio ? 'dis' : ''}"><input type="checkbox" data-guia-magia="${h(s.nome)}" data-circ="${circ}" ${on ? 'checked' : ''} ${!on && cheio ? 'disabled' : ''}> <b>${h(s.nome)}</b> <span class="small muted">${h(s.frase)}</span> ${qb('magia:' + s.nome, s.nome)}</label>`; }).join('')}</div></div>`; };
     mag = `<h4 style="margin-top:14px">Magias</h4><p class="small">${h((D.CLASSES[d.classe] || {}).nome)} começa com ${lim.truques ? lim.truques + ' truques (magias simples que dá para usar sempre) e ' : ''}${lim.preparadas} magias de 1º círculo preparadas.</p>
       ${bloco(0, lim.truques, 'Truques')}${bloco(1, lim.preparadas, 'Magias de 1º círculo')}`;
   }
@@ -222,7 +302,7 @@ function view(d, P){
       <div class="panel">
         <div class="guia-prog" role="progressbar" aria-valuemin="1" aria-valuemax="${PASSOS.length}" aria-valuenow="${i + 1}" aria-label="Etapa ${i + 1} de ${PASSOS.length}: ${h(p.nome)}"><span style="width:${pct}%"></span></div>
         <div class="small muted" style="margin:6px 0">Etapa ${i + 1} de ${PASSOS.length}</div>
-        <h3>${h(p.nome)}</h3>
+        <h3>${h(p.nome)} ${qb('etapa:' + p.k, p.nome)}</h3>
         ${av.length ? `<div class="notice guia-avisos" role="alert">${av.map(x => `<div>⚠ ${h(x)}</div>`).join('')}</div>` : ''}
         ${corpo(p.k, d, P)}
         <div class="row guia-nav" style="gap:8px;margin-top:14px">
@@ -244,6 +324,8 @@ document.addEventListener('click', e => {
   if (a === 'prox') return irPara(passo() + 1);
   if (a === 'volta') return irPara(passo() - 1);
   if (a === 'ir') return irPara(idx(t.dataset.k));
+  if (a === 'expl') return abrirExpl(t.dataset.k);
+  if (a === 'expl-x'){ X.aberto = null; return M.render(); }
   if (a === 'padrao'){ d.metodo = 'padrao'; Object.keys(d.padrao || {}).forEach(k => { d.padrao[k] = ''; }); }
   else if (a === 'estilo'){ guia(d).estilo = t.dataset.k; (d.tocou ||= {}).estilo = true; }
   else if (a === 'simples'){ guia(d).simples = +t.dataset.k; }
@@ -254,6 +336,7 @@ document.addEventListener('click', e => {
   else if (a === 'item-x'){ (d.itens || []).splice(+t.dataset.i, 1); (d.tocou ||= {}).itens = true; }
   M.salvar(); M.render();
 }, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && X.aberto){ X.aberto = null; M.render(); } });
 document.addEventListener('change', e => {
   const el = e.target; if (!el.matches || !el.matches('[data-guia-magia]')) return;
   const d = M.draft(); if (!d) return;
@@ -281,6 +364,10 @@ document.addEventListener('change', e => {
 .guia-mag{display:flex;flex-direction:column;gap:6px;margin-top:6px}.guia-mag label.dis{opacity:.5}
 .guia-itens{margin:4px 0;padding-left:18px}.guia-itens li{margin:2px 0}
 .guia-barra{padding:6px 2px;gap:8px}
+.guia-cw{position:relative;display:flex}.guia-cw>.guia-card{flex:1;padding-right:36px}.guia-cw>.guia-qb{position:absolute;top:8px;right:8px}
+.guia-qb{width:22px;height:22px;border-radius:50%;border:1px solid var(--line2,#777);background:none;color:var(--gold,#d4a94a);font:inherit;font-size:12px;font-weight:bold;line-height:20px;padding:0;cursor:pointer;vertical-align:middle;margin-left:4px}
+.guia-qb:hover,.guia-qb:focus-visible{border-color:var(--gold,#d4a94a)}
+.guia-expl .ef-form{width:min(480px,100%)}.guia-expl p{margin:0}
 .create.guia{grid-template-columns:1fr}
 .guia-prog{height:6px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
 .guia-prog span{display:block;height:100%;background:var(--gold,#d4a94a)}
@@ -288,5 +375,6 @@ document.addEventListener('change', e => {
   document.head.appendChild(c);
 })();
 
-return {PASSOS, etapaDe, popup, view, mudarModo, irPara, sugerir, sugAtributos, sugAumentos, recomendado, aoMudar, magiasDe};
+return {qb, modalExpl, abrirExpl, infoDe, iaTeste:fn => { X.ia = fn; }, explStats:() => ({chamadas:X.chamadas}), explLimpar:() => { X.cache = {}; X.aberto = null; X.chamadas = 0; try { localStorage.removeItem('mesa-explica'); } catch {} },
+  PASSOS, etapaDe, popup, view, mudarModo, irPara, sugerir, sugAtributos, sugAumentos, recomendado, aoMudar, magiasDe};
 };
