@@ -2660,6 +2660,7 @@ function ladoMesa(d, edit){
   return M.cmbBarra(d, edit ? grupoTst(d) : []) + bar + corpo;
 }
 function viewMesa(d, edit){
+  focoInicial(d);
   const toolbar = edit ? `<div class="toolbar">
       <input class="nm" id="nome-masmorra" data-nome value="${h(d.nome)}" aria-label="Nome da masmorra">
       <div class="row">
@@ -2756,6 +2757,26 @@ function botoesZoom(){
   const a = TOK.alvo(), rot = !a ? '' : a.tipo==='meu' ? 'Focar no meu token' : a.tipo==='sel' ? 'Focar no token' : 'Focar no grupo';
   return `<span class="row" style="gap:6px;flex-wrap:wrap">${rot ? `<button class="btn sm pri" data-act="foco">${rot}</button>` : ''}<button class="btn sm" data-act="zoom">${S.zoom?'Ajustar à tela':'Ampliar mapa'}</button></span>`;
 }
+/* jogador abre cada masmorra já focado (2x) no próprio token, a não ser que tenha escolhido "Ver mapa inteiro" neste aparelho.
+   O mestre abre com o mapa inteiro. (Pedido do usuário em 2026-12-13) */
+const FOCO_PREF = 'mesa-foco-jog';
+function focoInicial(d){
+  if (isMestre() || !d || !d.id) return;
+  const k = d.id + '|' + (d.andar||0); if (S.focoIni===k) return; S.focoIni = k;
+  let pref = ''; try { pref = localStorage.getItem(FOCO_PREF) || ''; } catch {}
+  if (pref==='0') return;
+  S.foco = S.foco || 2; S.zoom = false; S.focoCentrar = true;
+}
+/* jogador no foco: quando o token dele muda de lugar (arrastou, setas, ou o mestre moveu), o mapa desliza até deixá-lo no centro */
+function seguirToken(t){
+  if (!S.foco || isMestre() || !t) return;
+  const cv = document.getElementById('mapa'), d = mapaAtual(); if (!cv || !d || !d.mapa) return;
+  const wrap = cv.parentElement, c = parseFloat(cv.style.width)/d.mapa.w;
+  const l = Math.max(0, Math.min(wrap.scrollWidth - wrap.clientWidth, (t.x + t.tam/2)*c - wrap.clientWidth/2));
+  const tp = Math.max(0, Math.min(wrap.scrollHeight - wrap.clientHeight, (t.y + t.tam/2)*c - wrap.clientHeight/2));
+  S.mapRol = {k:chaveRol(d), l, t:tp}; S.focoAnim = Date.now() + 800; /* se a tela for redesenhada no meio do deslize, volta já no destino */
+  if (wrap.scrollTo) wrap.scrollTo({left:l, top:tp, behavior:'smooth'}); else { wrap.scrollLeft = l; wrap.scrollTop = tp; }
+}
 function centrarFoco(wrap, cv, d){
   const a = TOK.alvo(); if (!a || !d.mapa) return;
   const c = parseFloat(cv.style.width)/d.mapa.w, t = a.t;
@@ -2770,7 +2791,7 @@ function depois(){ const d = mapaAtual(), cv = document.getElementById('mapa'); 
   const wrap = cv.parentElement, k = chaveRol(d);
   if (S.foco && (S.focoCentrar || !S.mapRol || S.mapRol.k!==k)){ S.focoCentrar = false; centrarFoco(wrap, cv, d); }
   else if (S.mapRol && S.mapRol.k===k){ wrap.scrollLeft = S.mapRol.l; wrap.scrollTop = S.mapRol.t; }
-  wrap.addEventListener('scroll', ()=>{ S.mapRol = {k, l:wrap.scrollLeft, t:wrap.scrollTop}; }, {passive:true});
+  wrap.addEventListener('scroll', ()=>{ if (S.focoAnim && Date.now() < S.focoAnim) return; S.mapRol = {k, l:wrap.scrollLeft, t:wrap.scrollTop}; }, {passive:true});
   cv.addEventListener('click', e=>{ if (TOK.engoliu()) return; if (TOK.tocou(e)) return; /* token tem prioridade sobre a sala */ const tinha = TOK.limparSel(); mapClick(e,d); if (tinha) render(); }); } }
 /* diário: sala revelada pela primeira vez (pelo mestre, à mão ou pela luz) vira evento sala_visitada.
    Ao abrir a masmorra, as já reveladas viram a base (não geram evento). */
@@ -2861,10 +2882,10 @@ document.addEventListener('click', e=>{
   else if (a==='mini-aba'){ const k = t.dataset.k; if (isMestre() && S.cur) S.miniM = k; else { S.mini = k; try { localStorage.setItem('mesa-mini', k); } catch {} } render(); }
   else if (a==='mini-ficha'){ S.miniFicha = t.dataset.id; render(); }
   else if (a==='zoom'){ S.zoom = !S.zoom; S.foco = 0; render(); }
-  else if (a==='foco'){ S.foco = 2; S.zoom = false; S.focoCentrar = true; render(); }
+  else if (a==='foco'){ S.foco = 2; S.zoom = false; S.focoCentrar = true; if (!isMestre()) try { localStorage.setItem(FOCO_PREF, '1'); } catch {} render(); }
   else if (a==='foco-nivel'){ S.foco = S.foco===2 ? 3 : 2; S.focoCentrar = true; render(); }
   else if (a==='foco-centrar'){ const cv = document.getElementById('mapa'), d = mapaAtual(); if (cv && d) centrarFoco(cv.parentElement, cv, d); }
-  else if (a==='foco-sair'){ S.foco = 0; render(); }
+  else if (a==='foco-sair'){ S.foco = 0; if (!isMestre()) try { localStorage.setItem(FOCO_PREF, '0'); } catch {} render(); }
   else if (a==='tst'){ if (S.cur) testar(S.cur, t.dataset.k, t.dataset.t); }
   else if (a==='tst-dano'){ danoTeste(t.dataset.k, t.dataset.id); }
   else if (a==='tst-pedir'){ if (S.cur) pedir(S.cur, t.dataset.k); }
@@ -2970,7 +2991,7 @@ function start(db){
   store.onPublicas(m=>{ Object.values(m).forEach(prepar); S.publicas = m; if (S.openPub && !m[S.openPub]) S.openPub = null; render(); }, err('as masmorras visíveis'));
   S.loaded = true; papel(); TOK.start(db);
 }
-function reset(){ S.sel = null; S.openPub = null; S.pop = null; S.popEdit = false; }
+function reset(){ S.sel = null; S.openPub = null; S.pop = null; S.popEdit = false; S.foco = 0; S.focoIni = null; /* troca de papel: mestre não abre no foco */ }
 const autores = () => Object.values(S.lista).map(d=>d.autor).filter(x=>typeof x==='string');
 /* ===== homebrew (aba Homebrew): monstros e itens do mestre entram nas listas da Mesa =====
    Coleção "homebrew": monstro {tipo, pt, en, cr, soChefe, temas[], ficha{tipo,ca,pv,desl,ini,atr,info,linhas}, fonte{nome,pagina,link}}
@@ -3110,7 +3131,7 @@ const LUZ = window.MESA_LUZ ? window.MESA_LUZ(M, {
   revelar: (d, vis) => luzRevelar(d, vis), mostrarAuto: d => TOK.mostrarAuto && TOK.mostrarAuto(d)
 }) : null;
 const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
-  mapa: () => mapaAtual(), mestre: () => isMestre(), ocultas: d => celulasOcultas(d), render: () => render(), ativo: () => M.ativo(),
+  mapa: () => mapaAtual(), mestre: () => isMestre(), seguir: t => seguirToken(t), ocultas: d => celulasOcultas(d), render: () => render(), ativo: () => M.ativo(),
   img: en => { const x = imgDe(en); return x && (isMestre() || x.jogadores) ? imgSrc(x) : ''; },
   tamanho: en => { const t = tokTipo(en); return /imens|colossal|gargantuan/i.test(t) ? 4 : /enorme|huge/i.test(t) ? 3 : /grande|large/i.test(t) ? 2 : 1; },
   pv: en => tokPv(en), temFicha: en => !!MON_BY_EN[en], fichaJog: en => !!MON_BY_EN[en] && fichaJog(en), ico: en => icoDe(en), obstaculos: d => obstaculos(d), luz: LUZ,

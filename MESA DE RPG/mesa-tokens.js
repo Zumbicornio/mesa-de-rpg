@@ -144,6 +144,9 @@ function desenhar(){
   G.mapa.style.touchAction = T.sel ? 'none' : '';
   const x = cv.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0); x.clearRect(0,0,cssW,cssH);
   const toks = lista(d), dr = T.drag && T.drag.moveu ? T.drag : null;
+  /* jogador: o token dele mudou de lugar (e não está sendo arrastado) -> o mapa no foco acompanha */
+  if (!X.mestre() && X.seguir && !T.drag){ const meu = toks.find(t=>t.pj && t.dono && t.dono===M.myId()), k = (d.id||'') + '|' + (d.andar||0);
+    if (meu){ const p = meu.x + ',' + meu.y; if (T.ultMeu && T.ultMeu.k===k && T.ultMeu.p!==p) X.seguir(meu); T.ultMeu = {k, p}; } }
   if (X.luz) X.luz.pintar(x, c, cssW, cssH, d, toks, dr); /* iluminação: escuro e luz por baixo dos tokens */
   if (X.mestre() && d.id && T.mestPronto && !(T.mest[d.id] && T.mest[d.id].auto && T.mest[d.id].auto[d.andar||0])) setTimeout(()=>autoMonstros(X.mapa()));
   /* arrastando: quadrado de destino (verde = pode, vermelho = não) e régua desde a posição de origem */
