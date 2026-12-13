@@ -2771,7 +2771,7 @@ function depois(){ const d = mapaAtual(), cv = document.getElementById('mapa'); 
   if (S.foco && (S.focoCentrar || !S.mapRol || S.mapRol.k!==k)){ S.focoCentrar = false; centrarFoco(wrap, cv, d); }
   else if (S.mapRol && S.mapRol.k===k){ wrap.scrollLeft = S.mapRol.l; wrap.scrollTop = S.mapRol.t; }
   wrap.addEventListener('scroll', ()=>{ S.mapRol = {k, l:wrap.scrollLeft, t:wrap.scrollTop}; }, {passive:true});
-  cv.addEventListener('click', e=>{ if (TOK.engoliu()) return; const tinha = TOK.limparSel(); mapClick(e,d); if (tinha) render(); }); } }
+  cv.addEventListener('click', e=>{ if (TOK.engoliu()) return; if (TOK.tocou(e)) return; /* token tem prioridade sobre a sala */ const tinha = TOK.limparSel(); mapClick(e,d); if (tinha) render(); }); } }
 /* diário: sala revelada pela primeira vez (pelo mestre, à mão ou pela luz) vira evento sala_visitada.
    Ao abrir a masmorra, as já reveladas viram a base (não geram evento). */
 const VISTAS = {};
@@ -3117,7 +3117,7 @@ const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
   /* mestre movendo os objetos da sala aberta (botão Mover no mapa) */
   objEdit: () => S.tab==='gerar' && S.cur && isMestre() && S.objEdit!=null && S.objEdit===S.sel ? S.objEdit : null,
   objetos: (d, i) => (d.salas[i] && d.salas[i].obj) || [], objCabe: (d, i, k, nx, ny) => objCabe(d, i, k, nx, ny), objMover: (d, i, k, nx, ny) => objMover(d, i, k, nx, ny)
-}) : {start(){}, papel(){}, desenhar(){}, ligar(){}, selecao:()=>'', controles:()=>'', botaoEnc:()=>'', acao(){}, mudou(){}, engoliu:()=>false, limparSel:()=>false, alvo:()=>null};
+}) : {start(){}, papel(){}, desenhar(){}, ligar(){}, selecao:()=>'', controles:()=>'', botaoEnc:()=>'', acao(){}, mudou(){}, engoliu:()=>false, tocou:()=>false, limparSel:()=>false, alvo:()=>null};
 const ctx = () => { if (!M.ativo()) return null; const d = mapaAtual(); if (!d || !d.id) return null; const g = d.grupoEm;
   return {mid:d.id, sala: g && (g.andar||0)===(d.andar||0) && d.salas[g.sala] ? palavras(d).S+' '+(g.sala+1) : ''}; };
 return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, itens:ITENS, monstro,

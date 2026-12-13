@@ -306,6 +306,15 @@ function acertou(G, px, py, folgaPx){
     if (d2 <= r*r && d2 < md - 1e-9){ md = d2; melhor = t; } });
   return melhor;
 }
+/* clique ou toque no mapa: o token tem prioridade sobre a sala. Havendo token no ponto (no toque, com 14 px de folga), ele é
+   selecionado (ou perde a seleção) e a sala não abre. Vale também onde o aparelho só manda o clique, sem os eventos de arrastar. */
+function tocou(ev){
+  const G = geometria(); if (!G) return false;
+  const toque = ev.pointerType==='touch' || !!(window.matchMedia && matchMedia('(pointer:coarse)').matches);
+  const {px, py} = noPonto(G, ev), t = acertou(G, px, py, toque ? 14 : 0);
+  if (!t) return false;
+  T.sel = T.sel===t.tid ? null : t.tid; T.msg = ''; T.pend = null; X.render(); return true;
+}
 /* mestre arrastando um objeto da sala (modo Mover no mapa) */
 function pegarObj(G, cx, cy, id, px, py){
   const i = X.objEdit ? X.objEdit() : null; if (i==null) return null;
@@ -558,7 +567,7 @@ return {
   lista: () => lista(X.mapa()), /* usado nos testes */
   tamMapa: () => { const d = X.mapa(); return d && d.mapa ? {w:d.mapa.w, h:d.mapa.h} : null; }, /* usado nos testes */
   alvo: () => alvo(X.mapa()),
-  engoliu: () => Date.now() < T.engolir,
+  engoliu: () => Date.now() < T.engolir, tocou,
   limparSel: () => { const tinha = !!T.sel; T.sel = null; return tinha; }
 };
 };
