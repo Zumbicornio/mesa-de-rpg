@@ -8,7 +8,7 @@ const E = window.MESA_EFEITOS;
 
 ok('0a. CD: dano 8 → 10', E.cdConc(8) === 10);
 ok('0b. CD: dano 30 → 15', E.cdConc(30) === 15);
-ok('0c. CD: limite 30', E.cdConc(100) === 30 && E.cdConc(61) === 30);
+ok('0c. CD: limite 30 (59 → 29, 60 → 30, 61 e 500 → 30)', E.cdConc(59) === 29 && E.cdConc(60) === 30 && E.cdConc(61) === 30 && E.cdConc(500) === 30);
 ok('0d. Atordoado, Paralisado, Petrificado e Inconsciente incapacitam', ['incapacitado','atordoado','paralisado','petrificado','inconsciente'].every(E.incapacita) && !E.incapacita('cego'));
 
 await verComo('Mestre');
@@ -64,6 +64,12 @@ EF.aplicar({tipo:'efeito', nome:'Bênção', ico:'🙏', origem:{id:'pj:' + a.id
 await aplicarPv(a, 'dano', 30); await w(400);
 ok('4a. dano de 30 gera lembrete com CD 15', (est(a).concPend || {}).cd === 15);
 ok('4b. a 0 PV a concentração termina sozinha', ativos('Bênção').length === 0, 'PV ' + pvAtual(a));
+await aplicarPv(a, 'cura', 999); await changeEstado(a, e => { delete e.concPend; }); await w(200);
+EF.aplicar({tipo:'efeito', nome:'Bênção', ico:'🙏', origem:{id:'pj:' + a.id, nome:a.nome}, conc:{charId:a.id, nome:a.nome}}, alvo3); await w(200);
+await aplicarPv(a, 'temp', 60); await w(100); /* sobrevive ao golpe: os PV temporários absorvem, mas o dano sofrido é 60 */
+await aplicarPv(a, 'dano', 60); await w(300);
+ok('4d. com 60 PV temporários ele segue de pé e concentrado', pvAtual(a) > 0 && ativos('Bênção').length === 3);
+ok('4c. dano de 60 na ficha gera lembrete com CD 30 (o máximo)', (est(a).concPend || {}).cd === 30 && /Constituição CD 30/.test(toastTxt()), toastTxt());
 await aplicarPv(a, 'cura', 999); await changeEstado(a, e => { delete e.concPend; }); await w(200);
 
 /* 5. Incapacitado encerra a concentração e os efeitos ligados */
