@@ -2433,12 +2433,13 @@ function render(force){
   const selStart = focusId && 'selectionStart' in a ? a.selectionStart : null;
   renderChrome();
   let html = S.notice ? `<div class="notice">${S.notice}</div>` : '';
-  if (S.mode!=='carregando') html += cmbAlerta() + semCuraAlerta() + sessaoAlerta() + (S.isMaster ? BACKUP.alerta() : '') + EF.modal();
+  if (S.mode!=='carregando') html += cmbAlerta() + concAlerta() + semCuraAlerta() + sessaoAlerta() + (S.isMaster ? BACKUP.alerta() : '') + EF.modal();
   html += S.mode==='carregando' ? `<div class="empty">Carregando…</div>` : viewAba();
   const sc = window.scrollY;
   $('#app').innerHTML = html;
   if (MESA_API.ativo() && S.mode!=='carregando') MAS.depois();
   if (!efMigrou && S.isMaster) setTimeout(efMigrar);
+  if (S.isMaster && S.mode!=='carregando') setTimeout(efConcVigia);
   if (S.aba==='mundo' && S.mode!=='carregando') MUNDO.depois();
   window.scrollTo(0, sc);
   if (focusId){ const el=document.getElementById(focusId); if (el){ el.focus(); if (selStart!=null && el.setSelectionRange) try{ el.setSelectionRange(selStart,selStart); }catch{} } }
@@ -3169,8 +3170,8 @@ function cmbBarra(d, grupo){
   const mid = d && d.id, doc = cmbDoc(mid); if (!doc) return '';
   const M_ = S.isMaster, {com, sem, emp} = cmbOrdem(doc, mid), vez = com.find(x=>x.id===doc.vez);
   const chip = x => { const on = x.id===doc.vez, val = x.mon && doc.ocultar && !M_ ? '' : `<b class="num">${x.total}</b>`;
-    const efs = x.pj ? EF.doAlvo('pj', x.charId) : EF.doAlvo('mon', x.tok||x.id);
-    return `<div class="cmb-chip${on?' on':''}${x.pj?' pj':''}${efs.length?' com-ef':''}"><span class="cmb-ico">${h((x.nome||'?').charAt(0).toUpperCase())}</span><span class="cmb-nm">${h(x.nome)}${x.qtd>1?` <span class="muted">×${x.qtd}</span>`:''}</span>${efs.length?`<span class="cmb-efs">${EF.chips(efs, {so:true})}</span>`:''}${val}${M_ ? `<button type="button" class="cmb-add-ef" data-efa="abrir" data-mid="${h(mid)}" data-foco="${h(x.pj ? x.charId : x.id)}" title="Aplicar condição ou efeito em ${h(x.nome)}" aria-label="Aplicar condição ou efeito em ${h(x.nome)}">+🩹</button>` : ''}
+    const efs = x.pj ? EF.doAlvo('pj', x.charId) : EF.doAlvo('mon', x.tok||x.id), cc = x.pj ? EF.concDe(x.charId) : [];
+    return `<div class="cmb-chip${on?' on':''}${x.pj?' pj':''}${efs.length?' com-ef':''}"><span class="cmb-ico">${h((x.nome||'?').charAt(0).toUpperCase())}</span><span class="cmb-nm">${h(x.nome)}${x.qtd>1?` <span class="muted">×${x.qtd}</span>`:''}</span>${efs.length?`<span class="cmb-efs">${EF.chips(efs, {so:true})}</span>`:''}${cc.length?`<span class="cmb-conc" title="Concentrando em ${h(EF.concTxt(cc))}" aria-label="Concentrando em ${h(EF.concTxt(cc))}">🧠</span>`:''}${val}${M_ ? `<button type="button" class="cmb-add-ef" data-efa="abrir" data-mid="${h(mid)}" data-foco="${h(x.pj ? x.charId : x.id)}" title="Aplicar condição ou efeito em ${h(x.nome)}" aria-label="Aplicar condição ou efeito em ${h(x.nome)}">+🩹</button>` : ''}
       ${M_ ? `<button class="cmb-x" data-act="cmb-tirar" data-mid="${h(mid)}" data-id="${h(x.id)}" title="${x.mon?'Derrotado: sai da fila':'Tirar do combate'}" aria-label="Tirar ${h(x.nome)} da fila">✕</button>` : ''}</div>`; };
   const pend = sem.map(x=>`<div class="cmb-chip pend"><span class="cmb-ico">⏳</span><span class="cmb-nm">${h(x.nome)}</span>${(efs=>efs.length?`<span class="cmb-efs">${EF.chips(efs, {so:true})}</span>`:'')(EF.doAlvo('pj', x.charId))}${M_ ? `<button class="btn sm" data-act="cmb-rolar-por" data-mid="${h(mid)}" data-id="${h(x.charId)}">Rolar por ${h(x.nome)}</button><button class="cmb-x" data-act="cmb-tirar" data-mid="${h(mid)}" data-id="${h(x.id)}" aria-label="Tirar ${h(x.nome)} do combate">✕</button>` : ''}</div>`).join('');
   const quem = rolArr(doc.pjs).map(p=>{ const ok = com.some(x=>x.charId===p.charId); return `${ok?'✅':'⏳'} ${h(p.nome)}`; }).join(' · ');
@@ -3316,12 +3317,36 @@ function condBox(c){
       return `<div><b>${h(ef.ico||'✨')} ${h(ef.nome)}${ef.k==='exaustao'?' '+ef.nivel:''}.</b> ${txt} <span class="muted">· ${h(EF.durTxt(ef.dur))}</span></div>`; }),
     ...r.velhas.map(k=>`<div><b>${COND[k].ico} ${h(COND[k].nome)}.</b> ${h(COND[k].txt)}</div>`),
     ...r.inc.map(k=>`<div><b>${COND[k].ico} ${h(COND[k].nome)}</b> <span class="muted">(vem junto)</span>. ${h(COND[k].txt)}</div>`)].join('');
-  if (!chips && !M_) return '';
-  return `<div class="panel"><div class="row between"><h3 style="margin:0">Condições e efeitos</h3>${M_?`<button type="button" class="btn sm" data-efa="abrir" data-foco="${h(c.id)}">Aplicar condição ou efeito</button>`:''}</div>
+  const conc = concLinha(c);
+  if (!chips && !conc && !M_) return '';
+  return `<div class="panel"><div class="row between"><h3 style="margin:0">Condições e efeitos</h3>${M_?`<button type="button" class="btn sm" data-efa="abrir" data-foco="${h(c.id)}">Aplicar condição ou efeito</button>`:''}</div>${conc}
     ${chips ? `<div class="row" style="gap:6px;margin-top:8px">${chips}</div>` : `<div class="small muted" style="margin-top:6px">Nenhuma condição.</div>`}
     ${resumo ? `<div class="cond-resumo small">${resumo}</div><details class="small muted" style="margin-top:4px"><summary>Fonte: SRD 5.2.1 (CC BY 4.0)</summary>${h(EFX.ATRIBUICAO)}</details>` : ''}
     ${r.l.length||r.ex ? '<div class="small muted" style="margin-top:6px">Vantagem, desvantagem, falha automática e a penalidade da exaustão entram sozinhas nas rolagens da ficha.</div>' : ''}
     ${!M_ ? '<div class="small muted" style="margin-top:4px">Só o mestre aplica e tira condições.</div>' : ''}</div>`;
+}
+/* ===== concentração (Fase 4): lembrete do teste de Constituição depois de dano; 0 PV encerra =====
+   estado.concPend = {cd, dano, at} (o dono ou o mestre grava ao aplicar o dano); o jogador rola, o mestre decide (manteve/perdeu). */
+const concChave = (c, p) => 'conc:'+c.id+':'+(p.at||0);
+function concAlerta(){
+  const out = [];
+  S.chars.forEach(c=>{ const p = est(c).concPend; if (!p || !p.cd) return; const l = EF.concDe(c.id); if (!l.length) return;
+    const rol = rolFeed().find(r=>r.pedido===concChave(c, p)), txt = `🧠 ${h(c.nome)} sofreu ${h(p.dano)} de dano: resistência de Constituição CD ${h(p.cd)} para manter ${h(EF.concTxt(l))}`;
+    if (S.isMaster) out.push(`<div class="cmb-alerta conc-alerta" role="alert"><b>${txt}${rol ? ` · rolou ${rol.total} ${rol.total>=p.cd?'✅':'❌'}` : c.ownerId!==S.myId ? ' · esperando o jogador' : ''}</b><span class="row" style="gap:6px"><button class="btn sm" data-act="conc-rolar" data-id="${h(c.id)}">Rolar por ${h(c.nome)}</button><button class="btn sm pri" data-act="conc-ok" data-id="${h(c.id)}">Manteve</button><button class="btn sm" data-act="conc-perdeu" data-id="${h(c.id)}">Perdeu: encerrar</button></span></div>`);
+    else if (c.ownerId===S.myId && !rol) out.push(`<div class="cmb-alerta conc-alerta" role="alert"><b>${txt}</b><button class="btn pri" data-act="conc-rolar" data-id="${h(c.id)}">Rolar Constituição</button></div>`);
+  });
+  return out.length ? `<div class="mas-ficha" data-ficha="">${out.join('')}</div>` : '';
+}
+/* mestre: quem caiu a 0 PV perde a concentração (vale também para dano lançado pelo jogador) */
+function efConcVigia(){
+  if (!S.isMaster || !EF.pronto()) return;
+  S.chars.forEach(c=>{ if (!EF.concDe(c.id, true).length || pvAtual(c)>0) return;
+    const r = EF.encerrarConc(c.id, c.nome+' caiu a 0 PV'); if (r.n) toast(`🧠 ${c.nome} caiu a 0 PV. Concentração terminou: ${r.txt}.`); });
+}
+/* linha da concentração no quadro de condições de quem conjura */
+function concLinha(c){
+  const l = EF.concDe(c.id); if (!l.length) return '';
+  return `<div class="row conc-linha" style="gap:6px;margin-top:8px;align-items:center"><span class="ef-chip" title="Mantendo concentração">🧠 Concentrando em ${h(EF.concTxt(l))}</span>${S.isMaster ? `<button type="button" class="btn sm" data-efa="conc-fim" data-id="${h(c.id)}">Encerrar concentração</button>` : ''}</div>`;
 }
 /* alerta do jogador quando o mestre marca Sem cura num personagem dele; fechar guarda no aparelho até a próxima marcação */
 function semCuraVisto(){ try { return JSON.parse(localStorage.getItem('mesa-semcura-visto')||'{}') || {}; } catch { return {}; } }
@@ -3336,8 +3361,11 @@ async function condTog(c, k){ if (!COND[k] || !S.isMaster) { toast('Só o mestre
 /* dano, cura e PV temporários (usado na ficha e no painel do grupo nas masmorras) */
 function aplicarPv(c, modo, n){
   if (modo==='cura' && condDe(c).l.includes('semcura')){ toast(c.nome+' está com Sem cura: não recupera PV (só o mestre tira essa condição).'); return Promise.resolve(); }
-  return changeEstado(c,(e,d)=>{ if(modo==='dano'){ const t2=Math.min(e.temp,n); e.temp-=t2; const resto=n-t2; if(d.max-e.dano<=0 && resto>0) e.morte.f=Math.min(3,e.morte.f+1); e.dano+=resto; } else if(modo==='cura') e.dano-=n; else e.temp=Math.max(e.temp,n); })
-    .then(()=>{ if (isMine(c)) publicarEvento('mudanca_ficha', {charId:c.id, charNome:c.nome, dados:{campo:'pv', modo, n},
+  const conc = modo==='dano' && n>0 ? EF.concDe(c.id) : [];
+  return changeEstado(c,(e,d)=>{ if(modo==='dano'){ const t2=Math.min(e.temp,n); e.temp-=t2; const resto=n-t2; if(d.max-e.dano<=0 && resto>0) e.morte.f=Math.min(3,e.morte.f+1); e.dano+=resto;
+      if (conc.length) e.concPend = {cd:EFX.cdConc(n), dano:n, at:Date.now()}; } else if(modo==='cura') e.dano-=n; else e.temp=Math.max(e.temp,n); })
+    .then(()=>{ if (conc.length) toast(`🧠 ${c.nome} sofreu ${n} de dano: teste de resistência de Constituição CD ${EFX.cdConc(n)} para manter ${EF.concTxt(conc)}.`);
+      if (isMine(c)) efConcVigia(); if (isMine(c)) publicarEvento('mudanca_ficha', {charId:c.id, charNome:c.nome, dados:{campo:'pv', modo, n},
       texto:`${c.nome}: ${modo==='dano'?'sofreu '+n+' de dano':modo==='cura'?'recuperou '+n+' PV':'ganhou '+n+' PV temporários'}`}); });
 }
 async function changeEstado(c, fn){
@@ -3933,6 +3961,10 @@ document.addEventListener('click', async e=>{
     else rolarFicha(c, 'ini', {mid}); }
   else if (a==='cmb-prox'){ if (S.isMaster) cmbProximo(t.dataset.mid); }
   else if (a==='cmb-fim'){ if (S.isMaster){ try { EF.fimCombate(t.dataset.mid); } catch(e){ falhou('efeitos no fim do combate', e); } cmbMexer(t.dataset.mid, doc=>{ doc.ativo=false; }); } }
+  else if (a==='conc-rolar'){ const c=S.chars.find(x=>x.id===t.dataset.id), p=c && est(c).concPend; if (c && p) rolarFicha(c, 'res:CON', {cd:p.cd, pedido:concChave(c, p)}); }
+  else if (a==='conc-ok' || a==='conc-perdeu'){ const c=S.chars.find(x=>x.id===t.dataset.id); if (!c || !S.isMaster) return;
+    if (a==='conc-perdeu'){ const r = EF.encerrarConc(c.id, 'falhou no teste de Constituição'); if (r.n) toast(`🧠 Concentração de ${c.nome} terminou: ${r.txt}.`); }
+    changeEstado(c, e=>{ delete e.concPend; }); }
   else if (a==='ef-res-rolar'){ const c=S.chars.find(x=>x.id===t.dataset.id); if (c) rolarFicha(c, 'res:'+t.dataset.atr, {cd:+t.dataset.cd||undefined, mid:t.dataset.mid||'', pedido:t.dataset.chave}); }
   else if (a==='cmb-trocar'){ if (S.isMaster) cmbTrocar(t.dataset.mid, t.dataset.a, t.dataset.b); }
   else if (a==='cmb-tirar'){ const mid=t.dataset.mid, id=t.dataset.id, d0=cmbDoc(mid), v0=d0&&d0.vez, r0=d0&&(d0.rodada||1); if (S.isMaster){ cmbMexer(mid, doc=>{
@@ -4036,7 +4068,8 @@ function infoGrupo(c, extra){
   const d=derive(c), e=est(c), pv=pvAtual(c,d);
   const cd = condDe(c);
   return {id:c.id, nome:c.nome, nivel:c.nivel, classe:d.cls.nome, ca:d.ac, pv, max:d.max, temp:e.temp||0, cor:hpColor(d.max?pv/d.max:0), extra, oculta,
-    cond:[...cd.efs.filter(x=>x.k!=='exaustao').map(x=>({k:x.k||x.id, ico:x.ico||'✨', nome:x.nome})), ...cd.velhas.map(k=>({k, ico:COND[k].ico, nome:COND[k].nome}))], ex:cd.ex};
+    cond:[...cd.efs.filter(x=>x.k!=='exaustao').map(x=>({k:x.k||x.id, ico:x.ico||'✨', nome:x.nome})), ...cd.velhas.map(k=>({k, ico:COND[k].ico, nome:COND[k].nome}))], ex:cd.ex,
+    conc:(l=>l.length ? EF.concTxt(l) : '')(EF.concDe(c.id))};
 }
 /* fora = fichas que o mestre tirou do grupo desta masmorra (params.fora), mesmo sendo da campanha */
 function grupoFichas(camp, extras, fora){

@@ -101,7 +101,7 @@ function lista(d, todosAndares){
     const pos = p || pad[k]; if (!pos) return;
     const f = fichas.get(g.id);
     out.push({tid:'pj:'+g.id, pj:true, cid:g.id, nome:g.nome, rot:(g.nome||'?').trim().charAt(0).toUpperCase(), x:pos.x, y:pos.y, andar:pos.andar||0, tam:1,
-      conds:[...(g.cond||[]).map(x=>x.ico), ...(g.ex ? ['😩'] : [])], cor:corDe(g.id), img:f && typeof f.retrato==='string' && f.retrato.startsWith('data:image/') ? f.retrato : '', pv:g.pv, max:g.max, segredo:!!g.segredo, dono:f && f.ownerId, padrao:!p});
+      conds:[...(g.cond||[]).map(x=>x.ico), ...(g.ex ? ['😩'] : []), ...(g.conc ? ['🧠'] : [])], conc:g.conc||'', cor:corDe(g.id), img:f && typeof f.retrato==='string' && f.retrato.startsWith('data:image/') ? f.retrato : '', pv:g.pv, max:g.max, segredo:!!g.segredo, dono:f && f.ownerId, padrao:!p});
   });
   const oc = mestre ? null : X.ocultas(d), w = d.mapa.w;
   Object.entries(doc && doc.mon || {}).forEach(([k, t])=>{
@@ -450,6 +450,7 @@ function painel(d, edit){
     sel = `<div class="tok-sel"><span class="tok-dot" style="background:${t.cor}"></span><b>${h(t.nome)}</b>${t.segredo ? '' : `<span class="muted small num">PV ${t.pv}/${t.max}</span>`}
       ${t.padrao ? '<span class="muted small">(na sala do grupo)</span>' : ''}
       ${t.conds && t.conds.length ? `<span class="small">${t.conds.join(' ')}</span>` : ''}
+      ${t.conc ? `<span class="small tok-conc">🧠 Concentrando em ${h(t.conc)}</span>` : ''}
       ${(mestre || meu) && !t.segredo ? `<button class="btn sm" data-act="abrir-ficha" data-id="${h(t.cid)}">Abrir ficha</button>` : ''}
       <button class="btn sm" data-act="tok-sel-x" aria-label="Fechar">✕</button></div>`;
   } else if (t && t.mon){

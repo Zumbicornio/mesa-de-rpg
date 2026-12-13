@@ -132,7 +132,7 @@ function novoEfeito(o){
     Object.assign(ef, {tipo:'efeito', k:'', nome, ico:txtLim(o.ico, 8) || '✨', desc:txtLim(o.desc, 400), lembrete:txtLim(o.lembrete, 200)});
   } else return {erro:'Escolha uma condição ou um efeito livre.'};
   if (o.origem && (o.origem.id || o.origem.nome)) ef.origem = {id:txtLim(o.origem.id, 80), nome:txtLim(o.origem.nome, 60)};
-  if (o.conc && o.conc.charId) ef.conc = {charId:txtLim(o.conc.charId, 80), nome:txtLim(o.conc.nome, 60)};
+  if (o.conc && o.conc.charId) ef.conc = {charId:txtLim(o.conc.charId, 80), nome:txtLim(o.conc.nome, 60), id:txtLim(o.conc.id, 40)};
   const d = normDur(o.dur); if (d.erro) return {erro:d.erro};
   ef.dur = d.dur;
   return {ef};
@@ -179,7 +179,12 @@ function foraDeCombate(ef){
   return {ef};
 }
 
-return {ATRIBUICAO, CATALOGO, COND, OFICIAIS, DURACOES, ATRS, TURNO, incluidas, normDur, novoEfeito, nivelExaustao, ativo, encerrar, passo, foraDeCombate};
+/* ===== Fase 4: concentração — CD = 10 ou metade do dano sofrido (o maior), no máximo 30 ===== */
+function cdConc(dano){ const d = Math.max(0, Math.floor(+dano||0)); return Math.min(30, Math.max(10, Math.floor(d/2))); }
+/* a condição deixa a criatura Incapacitada (ela mesma ou por inclusão)? */
+const incapacita = k => k==='incapacitado' || incluidas(k).includes('incapacitado');
+
+return {ATRIBUICAO, CATALOGO, COND, OFICIAIS, DURACOES, ATRS, TURNO, cdConc, incapacita, incluidas, normDur, novoEfeito, nivelExaustao, ativo, encerrar, passo, foraDeCombate};
 })();
 
 /* ===== Fase 2: aplicação e remoção pelo mestre (banco, janela de aplicar, detalhe) =====
@@ -221,7 +226,7 @@ function makeStore(db){
     async del(id){ delete mem.mest[id]; delete mem.pub[id]; persist(); fire(); }
   };
 }
-const pubDe = ef => ef.visivel || ef.alvo.tipo==='pj' ? clone(ef) : null;
+const pubDe = ef => ef.visivel || ef.alvo.tipo==='pj' || ef.conc ? clone(ef) : null;
 function falhou(e){ M.toast('Não foi possível salvar a condição ('+((e && (e.code||e.message))||'erro')+').'); }
 
 function start(db){
@@ -248,7 +253,7 @@ function todos(){ return Object.values(mestre() && U.prontoM ? U.mest : U.pub).f
 function lista(){
   if (mestre()) return todos();
   const eu = M.myId();
-  return todos().filter(ef=>ef.visivel || (ef.alvo.tipo==='pj' && eu && donoDe(ef.alvo.id)===eu));
+  return todos().filter(ef=>ef.visivel || (eu && ((ef.alvo.tipo==='pj' && donoDe(ef.alvo.id)===eu) || (ef.conc && donoDe(ef.conc.charId)===eu))));
 }
 const mesmoAlvo = (ef, tipo, id) => (tipo==='pj' ? ef.alvo.tipo==='pj' : ef.alvo.tipo!=='pj') && ef.alvo.id===id;
 const ordem = (a, b) => (a.criadoEm||0) - (b.criadoEm||0);
@@ -284,6 +289,12 @@ function aplicar(p, alvos, op){
   const teste = E.novoEfeito({...p, alvo:alvos[0]}); if (teste.erro) return {erro:teste.erro};
   const grupo = alvos.length>1 ? 'g'+Date.now().toString(36)+Math.random().toString(36).slice(2,5) : '';
   const efs = [], avisos = [];
+  if (p.conc && p.conc.charId){
+    const velhos = concDe(p.conc.charId, true);
+    if (velhos.length && !op.trocarConc) return {confirmar:concAviso(p.conc, velhos, p), velhos};
+    if (velhos.length) encerrarConc(p.conc.charId, 'começou outra concentração ('+(p.nome || (E.COND[p.k]||{}).nome || '?')+')');
+    p = {...p, conc:{...p.conc, id:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}};
+  }
   alvos.forEach(a=>{
     const ja = doAlvoTodos(a.tipo, a.id);
     if (p.tipo==='condicao' && E.COND[p.k] && E.COND[p.k].niveis){
@@ -298,6 +309,9 @@ function aplicar(p, alvos, op){
     r.ef = ancorar(r.ef);
     gravar(r.ef); efs.push(r.ef); if (!op.quieto) evento('condicao_aplicada', r.ef);
   });
+  /* quem mantém concentração e ficou Incapacitado (ou pior) perde a concentração */
+  if (p.tipo==='condicao' && E.incapacita(p.k)) efs.forEach(ef=>{ if (ef.alvo.tipo==='pj' && concDe(ef.alvo.id, true).length){
+    const r = encerrarConc(ef.alvo.id, ef.alvo.nome+' ficou '+ef.nome); avisos.push(`Concentração de ${ef.alvo.nome} terminou (${r.txt}).`); } });
   M.render();
   return {efs, avisos};
 }
@@ -323,6 +337,25 @@ function mudarExaustao(tipo, id, nome, dlt){
   if (n<=0){ if (velho) remover(velho.id, 'nível de Exaustão chegou a 0'); return; }
   if (!velho){ aplicar({tipo:'condicao', k:'exaustao', nivel:Math.min(6,n), visivel:true}, [{tipo, id, nome}]); return; }
   const r = E.nivelExaustao(velho, Math.min(6, n)); if (r.ef){ gravar(r.ef); evento('condicao_aplicada', r.ef); M.render(); }
+}
+
+/* ---------- Fase 4: concentração ----------
+   Uma concentração = os efeitos com o mesmo conc.id (mesma aplicação, vários alvos). Cada personagem mantém só uma. */
+function concDe(charId, todosMest){ return (todosMest ? Object.values(U.mest).filter(E.ativo) : lista()).filter(ef=>ef.conc && ef.conc.charId===charId).sort(ordem); }
+/* "Bênção (Aldric, Lyra, Ogro)" */
+function concTxt(efs){ return juntar(efs); }
+function concAviso(conc, velhos, p){
+  const novo = p.nome || (E.COND[p.k]||{}).nome || 'o efeito novo';
+  return `${conc.nome||'Esse personagem'} já mantém concentração em ${concTxt(velhos)}. Aplicar ${novo} com concentração encerra a anterior em todos os alvos.`;
+}
+/* termina a concentração de um personagem: todos os efeitos ligados a ela saem, em todos os alvos */
+function encerrarConc(charId, motivo){
+  if (!mestre()) return {erro:'Só o mestre encerra a concentração.'};
+  const l = concDe(charId, true); if (!l.length) return {n:0, txt:''};
+  const txt = concTxt(l), quem = l[0].conc.nome || '?';
+  l.forEach(ef=>remover(ef.id, 'concentração de '+quem+' terminou'+(motivo ? ': '+motivo : ''), {render:false}));
+  U.ultimaConc = `Concentração de ${quem} terminou: ${txt}.`;
+  M.render(); return {n:l.length, txt};
 }
 
 /* ---------- Fase 3: durações na fila de iniciativa ----------
@@ -456,12 +489,13 @@ function formHtml(){
     <div class="row" style="gap:8px;align-items:end"><label class="f">Duração${sel('durTipo', Object.entries(E.DURACOES), d).replace('<select name="durTipo"', '<select name="durTipo" data-ef-re')}</label>${durCampos}${refCampo}</div>
     <label class="small"><input type="checkbox" name="visivel" ${v.visivel?'checked':''}> Visível para os jogadores <span class="muted">(o jogador sempre vê o que está no próprio personagem)</span></label>
     ${U.msg ? `<div class="small n1" role="alert">${h(U.msg)}</div>` : ''}
+    ${F.confirma ? `<div class="cmb-emp" role="alert">🧠 ${h(F.confirma)}<div class="row" style="gap:6px;margin-top:6px"><button type="button" class="btn sm pri" data-efa="aplicar-conc">Encerrar a anterior e aplicar</button><button type="button" class="btn sm" data-efa="conc-nao">Voltar</button></div></div>` : ''}
     <div class="row" style="gap:8px"><button type="button" class="btn pri" data-efa="aplicar">Aplicar</button><button type="button" class="btn" data-efa="fechar">Cancelar</button></div>
   </form></div>`;
 }
 /* monta o pedido a partir da janela e aplica */
-function enviar(){
-  lerForm(); const F = U.form, v = F.v;
+function enviar(trocar){
+  lerForm(); const F = U.form, v = F.v; F.confirma = '';
   const orig = F.origens.find(o=>o.id===v.origem) || null;
   const marcados = F.alvos.filter(a=>a.on);
   if (!marcados.length){ U.msg = 'Marque pelo menos um alvo.'; M.render(); return; }
@@ -472,9 +506,11 @@ function enviar(){
   const p = {tipo:v.tipo, k:v.k, nivel:v.nivel, nome:v.nome, ico:v.ico, lembrete:v.lembrete, desc:v.desc, visivel:v.visivel, dur,
     origem:orig ? {id:orig.id, nome:orig.nome} : null, conc:v.conc && orig && orig.charId ? {charId:orig.charId, nome:orig.nome} : null};
   const t = E.novoEfeito({...p, alvo:{tipo:'pj', id:'x'}}); if (t.erro){ U.msg = t.erro; M.render(); return; }
+  if (p.conc && !trocar){ const velhos = concDe(p.conc.charId, true);
+    if (velhos.length){ U.msg = ''; U.form.confirma = concAviso(p.conc, velhos, p); M.render(); return; } }
   const alvos = marcados.map(a=>M.efResolver ? M.efResolver(a, a.qual) : {tipo:a.tipo, id:a.id, nome:a.nome, mid:a.mid});
-  const r = aplicar(p, alvos);
-  if (r.erro){ U.msg = r.erro; M.render(); return; }
+  const r = aplicar(p, alvos, {trocarConc:!!trocar});
+  if (r.erro || r.confirmar){ U.msg = r.erro || r.confirmar; M.render(); return; }
   U.form = null; M.render();
   M.toast((r.efs.length ? nomeEf(r.efs[0])+' aplicado em '+r.efs.length+(r.efs.length===1?' alvo':' alvos')+'.' : 'Nada novo aplicado.')+(r.avisos.length ? ' '+r.avisos.join(' ') : ''));
 }
@@ -495,6 +531,7 @@ function detHtml(){
     ${ef.resPend ? `<div class="small" role="status">🎲 Resistência de ${h(ef.dur.atr)} CD ${h(ef.dur.cd)} pendente (fim do turno de ${h(ef.alvo.nome)}).</div>${m ? resBotoes(ef) : ''}` : ''}
     ${m ? `<div class="row" style="gap:8px">${ef.k==='exaustao' ? `<button type="button" class="btn sm" data-efa="ex" data-id="${h(ef.id)}" data-d="-1">− 1 nível</button><button type="button" class="btn sm" data-efa="ex" data-id="${h(ef.id)}" data-d="1" ${ef.nivel>=6?'disabled':''}>+ 1 nível</button>` : ''}
       <button type="button" class="btn sm" data-efa="remover" data-id="${h(ef.id)}">Remover</button>
+      ${ef.conc ? `<button type="button" class="btn sm" data-efa="conc-fim" data-id="${h(ef.conc.charId)}">Encerrar concentração de ${h(ef.conc.nome)}</button>` : ''}
       ${mesmaOrigem>1 ? `<button type="button" class="btn sm" data-efa="remover-origem" data-id="${h(ef.origem.id)}">Remover tudo de ${h(ef.origem.nome)} (${mesmaOrigem})</button>` : ''}</div>` : ''}
   </div></div>`;
 }
@@ -511,6 +548,9 @@ document.addEventListener('click', e=>{
   if (a==='abrir') abrir({mid:t.dataset.mid||'', foco:t.dataset.foco||''});
   else if (a==='fechar'){ U.form = null; U.det = null; M.render(); }
   else if (a==='aplicar') enviar();
+  else if (a==='aplicar-conc') enviar(true);
+  else if (a==='conc-nao'){ if (U.form) U.form.confirma = ''; M.render(); }
+  else if (a==='conc-fim'){ const r = encerrarConc(t.dataset.id, 'o mestre encerrou'); if (r.erro) M.toast(r.erro); else if (r.n) M.toast(U.ultimaConc); U.det = null; M.render(); }
   else if (a==='det'){ U.det = t.dataset.id; U.form = null; M.render(); }
   else if (a==='remover'){ const r = remover(t.dataset.id); if (r.erro) M.toast(r.erro); U.det = null; M.render(); }
   else if (a==='remover-origem'){ const r = removerOrigem(t.dataset.id); if (r.erro) M.toast(r.erro); else M.toast(r.n+' efeitos removidos.'); U.det = null; M.render(); }
@@ -537,6 +577,6 @@ document.addEventListener('keydown', e=>{ if (e.key==='Escape' && (U.form || U.d
 })();
 
 return {start, lista, doAlvo, doAlvoTodos, resumo, icones, chips, aplicar, remover, removerOrigem, mudarExaustao, abrir, modal, durTxt,
-  turno, fimCombate, resistPend, resDecidir, resBotoes, nomeEf,
+  turno, fimCombate, resistPend, resDecidir, resBotoes, nomeEf, concDe, concTxt, encerrarConc,
   pronto: () => U.prontoM, aberto: () => !!(U.form || U.det), _U: U};
 };

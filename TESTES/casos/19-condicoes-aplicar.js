@@ -53,9 +53,9 @@ const exs = EF.doAlvo('pj', a.id).filter(e => e.k === 'exaustao');
 ok('4. Exaustão aplicada duas vezes vira nível 2 (um efeito só)', exs.length === 1 && exs[0].nivel === 2, JSON.stringify(exs.map(e => e.nivel)));
 
 /* 5. Inconsciente mostra Incapacitado e Caído */
-EF.aplicar({tipo:'condicao', k:'inconsciente'}, [alvosPj[1]]); await w(300);
-const box = condBox(b);
-ok('5. Inconsciente mostra também Incapacitado e Caído', /Inconsciente/.test(box) && /Incapacitado/.test(box) && /Caído/.test(box) && condDe(b).l.includes('caido'));
+EF.aplicar({tipo:'condicao', k:'inconsciente'}, [alvosPj[0]]); await w(300); /* em a: b mantém a Bênção e Incapacitado encerraria a concentração (Fase 4) */
+const box = condBox(a);
+ok('5. Inconsciente mostra também Incapacitado e Caído', /Inconsciente/.test(box) && /Incapacitado/.test(box) && /Caído/.test(box) && condDe(a).l.includes('caido'));
 
 /* 6. jogador: só vê; tentativa de aplicar é recusada; não vê o escondido do monstro */
 await verComo('Jogador');
