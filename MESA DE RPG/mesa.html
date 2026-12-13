@@ -553,6 +553,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-backup.js"></script>
 <script src="mesa-luz.js"></script>
 <script src="mesa-tokens.js"></script>
+<script src="mesa-efeitos.js"></script>
 <script>
 /* ============ DADOS DE REGRAS (mecânicas do D&D 5.5 / SRD 5.2) ============ */
 const AB = ['FOR','DES','CON','INT','SAB','CAR'];
@@ -3167,25 +3168,11 @@ function doAttack(c, id, forma){
    Personagem: estado e.cond {chave:true/false} (o update mescla: desmarcar grava false) e e.exaustao (0-6).
    Monstro: no token (tokens/<masmorra>.mon[id].cond [chaves], .ex).
    Efeitos automáticos nas rolagens da ficha: atk/teste/ini = vantagem ou desvantagem; res = {ATR:modo}; falha = resistências que falham sozinhas. */
-const CONDICOES = [
-  {k:'agarrado', nome:'Agarrado', ico:'✊', txt:'Deslocamento 0. Desvantagem nos ataques contra qualquer alvo que não seja quem o agarra. Quem agarra pode arrastá-lo (gasta deslocamento extra).'},
-  {k:'amedrontado', nome:'Amedrontado', ico:'😱', atk:'desv', teste:'desv', ini:'desv', txt:'Desvantagem em testes de atributo e jogadas de ataque enquanto a fonte do medo estiver à vista. Não pode se aproximar dela por vontade própria.'},
-  {k:'atordoado', nome:'Atordoado', ico:'💫', falha:['FOR','DES'], txt:'Incapacitado. Falha automática nas resistências de Força e Destreza. Ataques contra a criatura têm vantagem.'},
-  {k:'caido', nome:'Caído', ico:'🛌', atk:'desv', txt:'Só rasteja, ou gasta metade do deslocamento para se levantar. Desvantagem nos próprios ataques. Ataques contra a criatura têm vantagem a até 1,5 m e desvantagem de mais longe.'},
-  {k:'cego', nome:'Cego', ico:'🙈', atk:'desv', txt:'Não enxerga e falha em testes que dependem da visão. Desvantagem nos próprios ataques; ataques contra a criatura têm vantagem.'},
-  {k:'enfeiticado', nome:'Enfeitiçado', ico:'💞', txt:'Não pode atacar quem o enfeitiçou nem mirá-lo com efeitos nocivos. Quem enfeitiçou tem vantagem nos testes de interação social com a criatura.'},
-  {k:'envenenado', nome:'Envenenado', ico:'🤢', atk:'desv', teste:'desv', ini:'desv', txt:'Desvantagem em jogadas de ataque e testes de atributo.'},
-  {k:'impedido', nome:'Impedido', ico:'🕸️', atk:'desv', res:{DES:'desv'}, txt:'Deslocamento 0. Desvantagem nos próprios ataques e nas resistências de Destreza. Ataques contra a criatura têm vantagem.'},
-  {k:'incapacitado', nome:'Incapacitado', ico:'🚫', ini:'desv', txt:'Não faz ações, ações bônus nem reações, não fala e perde a Concentração. Se rolar Iniciativa assim, tem desvantagem.'},
-  {k:'inconsciente', nome:'Inconsciente', ico:'💤', falha:['FOR','DES'], txt:'Incapacitado e Caído, larga o que segura e não percebe o que acontece em volta. Deslocamento 0. Falha automática nas resistências de Força e Destreza. Ataques contra a criatura têm vantagem, e um acerto a até 1,5 m é crítico.'},
-  {k:'invisivel', nome:'Invisível', ico:'👻', atk:'vant', ini:'vant', txt:'Não pode ser vista sem magia ou sentido especial. Vantagem na Iniciativa e nos próprios ataques; ataques contra a criatura têm desvantagem (se quem ataca não a perceber).'},
-  {k:'paralisado', nome:'Paralisado', ico:'⚡', falha:['FOR','DES'], txt:'Incapacitado e com deslocamento 0. Falha automática nas resistências de Força e Destreza. Ataques contra a criatura têm vantagem, e um acerto a até 1,5 m é crítico.'},
-  {k:'petrificado', nome:'Petrificado', ico:'🗿', falha:['FOR','DES'], txt:'Vira pedra (ou outra substância inanimada): Incapacitado, deslocamento 0, não envelhece. Falha automática nas resistências de Força e Destreza; ataques contra a criatura têm vantagem. Resistência a todo dano e imune a veneno.'},
-  {k:'surdo', nome:'Surdo', ico:'🔇', txt:'Não ouve e falha em testes que dependem da audição.'},
-  {k:'semcura', nome:'Sem cura', ico:'🩸', mestre:true, txt:'Regra da mesa: não recupera pontos de vida (cura, magia, poção nem descanso). PV temporários continuam valendo. Só o mestre marca e tira.'}
-];
+/* catálogo em mesa-efeitos.js (Fase 1 da spec de condições); a Exaustão fica fora da lista porque tem níveis (e.exaustao / token .ex) */
+const EFX = window.MESA_EFEITOS;
+const CONDICOES = EFX.CATALOGO.filter(x=>!x.niveis);
 const COND = Object.fromEntries(CONDICOES.map(x=>[x.k, x]));
-const EXAUST_TXT = 'Cada nível: −2 em todos os Testes de D20 (ataques, testes de atributo e resistências) e −1,5 m de deslocamento. No nível 6 a criatura morre. Um descanso longo tira 1 nível.';
+const EXAUST_TXT = EFX.COND.exaustao.txt;
 function condDe(c){ const e = est(c); return {l:Object.keys(e.cond||{}).filter(k=>e.cond[k] && COND[k]), ex:Math.max(0, Math.min(6, Math.floor(+e.exaustao||0)))}; }
 /* o que as condições mudam numa rolagem: tipo atk | teste | ini | res (com ab) */
 function condMods(c, tipo, ab){
@@ -3214,7 +3201,7 @@ function condBox(c){
   if (!l.length && !ex && !pode) return '';
   return `<div class="panel"><div class="row between"><h3 style="margin:0">Condições</h3>${pode?`<button type="button" class="btn sm" data-act="cond-abrir" data-id="${h(c.id)}">${aberto?'Fechar lista':'Marcar condição'}</button>`:''}</div>
     ${chips ? `<div class="row" style="gap:6px;margin-top:8px">${chips}</div>` : `<div class="small muted" style="margin-top:6px">Nenhuma condição.</div>`}
-    ${lista}${resumo ? `<div class="cond-resumo small">${resumo}</div>` : ''}
+    ${lista}${resumo ? `<div class="cond-resumo small">${resumo}</div><details class="small muted" style="margin-top:4px"><summary>Fonte: SRD 5.2.1 (CC BY 4.0)</summary>${h(EFX.ATRIBUICAO)}</details>` : ''}
     ${l.length||ex ? '<div class="small muted" style="margin-top:6px">Vantagem, desvantagem, falha automática e a penalidade da exaustão entram sozinhas nas rolagens da ficha.</div>' : ''}</div>`;
 }
 /* alerta do jogador quando o mestre marca Sem cura num personagem dele; fechar guarda no aparelho até a próxima marcação */
