@@ -47,6 +47,25 @@ ok('5b. o quadro mostra a sessão em andamento', /Sessão em andamento/.test(app
 /* avisos repetidos ficam fora do Início */
 ok('6a. a faixa "Sessão de hoje" não se repete no Início', !app().querySelector('.cmb-alerta'));
 
+/* "Não precisa de diário" */
+await DIARIO.encerrar(); await irInicio();
+ok('8a. sessão encerrada sem diário aparece em Precisa de você', /Sessão encerrada sem diário/.test(app().innerText));
+const sid = DIARIO.sessoes()[0].id;
+await clicar('[data-ini="dispensar"]', 600);
+ok('8b. "Não precisa de diário" tira o aviso', !/sem diário/.test(app().innerText) && DIARIO.sessoes()[0].semDiario === true && !DIARIO.semDiario().length);
+ok('8c. nada é apagado: a sessão e os eventos continuam', !!DIARIO.sessoes().find(s => s.id === sid));
+entrarAba('diario'); render(true); await w(300);
+ok('8d. no Diário a sessão aparece como dispensada', /não precisa de diário/.test(app().innerText));
+await clicar('[data-act="dr-dispensar"][data-v="0"]', 600);
+ok('8e. Desfazer volta o aviso', DIARIO.semDiario().length === 1 && DIARIO.sessoes()[0].semDiario === false);
+await clicar('[data-act="dr-dispensar"][data-v="1"]', 600);
+ok('8f. o botão também existe no Diário', !DIARIO.semDiario().length);
+await DIARIO.dispensar(sid, false);
+await DIARIO.iniciar('Segunda'); await w(100); await DIARIO.encerrar(); await irInicio();
+ok('8g. com duas, aparece "Nenhuma precisa (2)"', DIARIO.semDiario().length === 2 && /Nenhuma precisa \(2\)/.test(app().innerText));
+await clicar('[data-ini="dispensar-todas"]', 800);
+ok('8h. "Nenhuma precisa" marca todas', !DIARIO.semDiario().length && !/sem diário/.test(app().innerText));
+
 /* jogador não tem Início */
 await verComo('Jogador');
 ok('7a. o jogador não tem a aba Início', !abas().some(a => a[0] === 'inicio') && S.aba !== 'inicio', S.aba);

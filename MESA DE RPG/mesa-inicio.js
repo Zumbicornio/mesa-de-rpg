@@ -44,9 +44,10 @@ function pendencias(){
   if (novas) out.push(['📝', plural(novas, 'ficha nova esperando aprovação', 'fichas novas esperando aprovação'), `<button class="btn sm pri" data-ini="ir" data-aba="fichas" data-tab="aprovacoes">Ver ${novas === 1 ? 'a ficha' : 'as fichas'}</button>`]);
   if (outros) out.push(['📬', plural(outros, 'pedido dos jogadores', 'pedidos dos jogadores') + (lote ? ' para a revisão do fim da sessão' : ' esperando aprovação'),
     `<button class="btn sm${lote ? '' : ' pri'}" data-ini="ir" data-aba="fichas" data-tab="aprovacoes">${lote ? 'Revisão da sessão' : 'Aprovar'}</button>`]);
-  const D = M.diario(), semDiario = seguro(() => D.sessoes().filter(s => s.fim && !D.diarios().some(d => d.sid === s.id)), []);
+  const semDiario = seguro(() => M.diario().semDiario(), []);
   if (semDiario.length){ const s = semDiario[0];
-    out.push(['🖋️', (semDiario.length > 1 ? plural(semDiario.length, 'sessão encerrada', 'sessões encerradas') + ' sem diário. A mais recente: ' : 'Sessão encerrada sem diário: ') + h(s.nome), '<button class="btn sm" data-act="aba" data-aba="diario">Escrever o diário</button>']); }
+    out.push(['🖋️', (semDiario.length > 1 ? plural(semDiario.length, 'sessão encerrada', 'sessões encerradas') + ' sem diário. A mais recente: ' : 'Sessão encerrada sem diário: ') + h(s.nome),
+      `<span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="aba" data-aba="diario">Escrever o diário</button><button class="btn sm" data-ini="dispensar" data-sid="${h(s.id)}">Não precisa de diário</button>${semDiario.length > 1 ? `<button class="btn sm" data-ini="dispensar-todas">Nenhuma precisa (${semDiario.length})</button>` : ''}</span>`]); }
   const b = M.backup();
   if (b && b.leu){
     const d = b.ultimo ? Math.floor((Date.now() - b.ultimo) / DIA) : -1;
@@ -106,6 +107,12 @@ document.addEventListener('click', e => {
   const t = e.target.closest && e.target.closest('[data-ini]'); if (!t) return;
   const a = t.dataset.ini;
   if (a === 'ir') M.ir(t.dataset.aba, t.dataset.tab || '');
+  else if (a === 'dispensar' || a === 'dispensar-todas'){
+    const D = M.diario(), L = a === 'dispensar' ? [t.dataset.sid] : seguro(() => D.semDiario().map(s => s.id), []);
+    t.disabled = true;
+    L.reduce((p, sid) => p.then(() => D.dispensar(sid, true)), Promise.resolve())
+      .then(() => M.toast((L.length > 1 ? plural(L.length, 'sessão marcada', 'sessões marcadas') : 'Sessão marcada') + ' como “não precisa de diário”. Para desfazer, abra a sessão no Diário.'),
+        err => M.toast('Não foi possível marcar a sessão (' + ((err && err.code) || 'erro') + ').')).finally(() => M.render()); }
   else if (a === 'iniciar'){ t.disabled = true;
     Promise.resolve(seguro(() => M.diario().iniciar(''), null)).then(s => { if (s) M.toast('Sessão iniciada: ' + s.nome + '.'); }, err => M.toast('Não foi possível iniciar a sessão (' + ((err && err.code) || 'erro') + ').')).finally(() => M.render()); }
 });

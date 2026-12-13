@@ -163,6 +163,14 @@ async function encerrar(){
   await (S.dbAdm || S.db).doc('sessoes/' + s.id).set(s);
   M.toast('Sessão encerrada: ' + s.nome + '.'); render(); return s;
 }
+/* "Não precisa de diário": marca a sessão encerrada (s.semDiario); nada é apagado e valor false desfaz.
+   semDiario() = sessões encerradas que ainda pedem diário (sem diário público nem só do mestre, e não dispensadas) */
+async function dispensar(sid, valor){
+  const s = S.sessoes[sid]; if (!s || !s.fim) return null;
+  const n = {...s, semDiario:!!valor}; S.sessoes[sid] = n;
+  await (S.dbAdm || S.db).doc('sessoes/' + sid).set(limpo(n)); render(); return n;
+}
+const semDiario = () => sessoesLista().filter(s => s.fim && !s.semDiario && !S.diarios[s.id] && !S.diariosM[s.id]);
 
 /* ---------- "limpar histórico" das rolagens: só esconde ---------- */
 const marcas = () => S.marcas;
@@ -464,12 +472,13 @@ function view(){
         <span class="row" style="gap:6px"><button class="btn sm" data-dra="abrir">🖋️ Anotar</button><button class="btn sm" data-act="dr-encerrar">Encerrar sessão</button></span></div>`
     : `<div class="row" style="justify-content:space-between;gap:8px"><span class="muted">Nenhuma sessão aberta. Se algo acontecer na mesa (uma rolagem, um item), uma sessão se abre sozinha.</span>
         <span class="row" style="gap:6px"><input id="dr-nome" maxlength="80" placeholder="Nome (opcional)" style="width:170px" aria-label="Nome da sessão"><button class="btn sm pri" data-act="dr-iniciar">Iniciar sessão</button><button class="btn sm" data-dra="abrir" title="Abre uma sessão sozinha">🖋️ Anotar</button></span></div>`;
-  const sel = L.length ? `<select class="btn sm" data-drf="ver" aria-label="Sessão">${L.map(s => `<option value="${h(s.id)}"${s.id === ver ? ' selected' : ''}>${h(s.nome)}${s.fim ? (S.diarios[s.id] ? ' · com diário' : '') : ' (aberta)'}</option>`).join('')}</select>` : '';
+  const sel = L.length ? `<select class="btn sm" data-drf="ver" aria-label="Sessão">${L.map(s => `<option value="${h(s.id)}"${s.id === ver ? ' selected' : ''}>${h(s.nome)}${s.fim ? (S.diarios[s.id] ? ' · com diário' : s.semDiario ? ' · não precisa de diário' : '') : ' (aberta)'}</option>`).join('')}</select>` : '';
   const selT = `<select class="btn sm" data-drf="tipo" aria-label="Tipo de evento"><option value="">Todos os tipos</option>${tipos.map(t => `<option value="${t}"${t === S.tipo ? ' selected' : ''}>${h(TIPOS[t])}</option>`).join('')}</select>`;
   const sv = S.sessoes[ver], dv = S.diarios[ver] || null, mv = S.diariosM[ver] || null;
   const diarioP = !ver || (S.rasc && S.rasc.sid === ver) ? '' : (dv || mv)
     ? `<div class="panel"><div class="row" style="justify-content:space-between;gap:8px"><h3 style="margin:0">Diário · ${h(sv ? sv.nome : '')}</h3><button class="btn sm" data-act="dr-editar" data-sid="${h(ver)}">Editar diário</button></div>${diarioHtml(dv, mv, true)}</div>`
-    : sv && sv.fim ? `<div class="panel"><div class="row" style="justify-content:space-between;gap:8px"><span class="muted">Esta sessão ainda não tem diário.</span><button class="btn sm pri" data-act="dr-gerar" data-sid="${h(ver)}">${S.ia ? 'Escrever o diário com a IA' : 'Escrever o diário'}</button></div></div>` : '';
+    : sv && sv.fim && sv.semDiario ? `<div class="panel"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="muted">Esta sessão foi marcada como “não precisa de diário”.</span><span class="row" style="gap:6px"><button class="btn sm" data-act="dr-dispensar" data-v="0" data-sid="${h(ver)}">Desfazer</button><button class="btn sm" data-act="dr-gerar" data-sid="${h(ver)}">Escrever mesmo assim</button></span></div></div>`
+    : sv && sv.fim ? `<div class="panel"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="muted">Esta sessão ainda não tem diário.</span><span class="row" style="gap:6px"><button class="btn sm" data-act="dr-dispensar" data-v="1" data-sid="${h(ver)}">Não precisa de diário</button><button class="btn sm pri" data-act="dr-gerar" data-sid="${h(ver)}">${S.ia ? 'Escrever o diário com a IA' : 'Escrever o diário'}</button></span></div></div>` : '';
   return `<div class="stack dr" style="max-width:860px">
     <div class="panel"><h3>Sessão</h3>${ses}${retomadaHtml(a)}</div>
     ${S.rasc ? rascHtml() : ''}${diarioP}
@@ -490,6 +499,7 @@ document.addEventListener('click', e => {
   if (a === 'dr-iniciar'){ const n = document.getElementById('dr-nome'); iniciar(n ? n.value : '').catch(err => M.toast('Não foi possível iniciar ' + erroDe(err) + '.')); }
   else if (a === 'dr-encerrar') encerrarEGerar().catch(err => M.toast('Não foi possível encerrar ' + erroDe(err) + '.'));
   else if (a === 'dr-gerar') gerarRascunho(t.dataset.sid);
+  else if (a === 'dr-dispensar') dispensar(t.dataset.sid, t.dataset.v === '1').catch(err => M.toast('Não foi possível marcar a sessão ' + erroDe(err) + '.'));
   else if (a === 'dr-editar') editarDiario(t.dataset.sid);
   else if (a === 'dr-descartar'){ S.rasc = null; guardarRasc(); render(); }
   else if (a === 'dr-fato-add' && S.rasc){ S.rasc.fatos.push({id:novoId('f'), texto:'', tipo:'outro', personagensTxt:'', npcsTxt:'', soMestre:false, origem:'mestre', fontes:[]}); guardarRasc(); render();
@@ -663,6 +673,6 @@ function start(db){
     Promise.resolve(window.claude.use('sample')).then(x => { S.ia = typeof x === 'function' ? x : null; if (M.abaDiario()) render(); }, () => {});
   papel();
 }
-return {view, start, papel, sync, prepararRetomada, retomada:retomadaDe, salvarRetomada, lembrancas, lembrancaHtml, gerarRascunho, salvarDiario, editarDiario, encerrarEGerar, fatos, diarios:diariosLista, temDiario, lerDiario, rascunho:() => S.rasc, TIPOS_F, anotar, editarNota, apagarNota, NOTA_MAX, publicar, eventosDe, lerSessao, sessaoAtiva, sessoes:sessoesLista, iniciar, encerrar, marcas, esconder, TIPOS,
+return {view, start, papel, sync, dispensar, semDiario, prepararRetomada, retomada:retomadaDe, salvarRetomada, lembrancas, lembrancaHtml, gerarRascunho, salvarDiario, editarDiario, encerrarEGerar, fatos, diarios:diariosLista, temDiario, lerDiario, rascunho:() => S.rasc, TIPOS_F, anotar, editarNota, apagarNota, NOTA_MAX, publicar, eventosDe, lerSessao, sessaoAtiva, sessoes:sessoesLista, iniciar, encerrar, marcas, esconder, TIPOS,
   teste:{db:() => S.db, ia:fn => { S.ia = fn; }, prompt:() => S.ultimoPrompt}};
 };
