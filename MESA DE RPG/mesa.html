@@ -2433,7 +2433,7 @@ function render(force){
   const selStart = focusId && 'selectionStart' in a ? a.selectionStart : null;
   renderChrome();
   let html = S.notice ? `<div class="notice">${S.notice}</div>` : '';
-  if (S.mode!=='carregando') html += cmbAlerta() + concAlerta() + semCuraAlerta() + sessaoAlerta() + (S.isMaster ? BACKUP.alerta() : '') + EF.modal();
+  if (S.mode!=='carregando') html += cmbAlerta() + concAlerta() + semCuraAlerta() + sessaoAlerta() + (S.isMaster ? BACKUP.alerta() : '') + EF.modal() + rolEscolhaHtml();
   html += S.mode==='carregando' ? `<div class="empty">Carregando…</div>` : viewAba();
   const sc = window.scrollY;
   $('#app').innerHTML = html;
@@ -2905,7 +2905,7 @@ function evRolagem(r){
   publicarEvento('rolagem', {charId:r.charId||'', charNome:r.nome||'', segredo:seg, texto:`${r.nome||'Alguém'} rolou ${r.rot||r.tipo||'dados'}${num}${r.oculta?' (oculta)':''}`,
     dados:semNum ? {rolagem:r.id, rot:r.rot||'', tipo:r.tipo||'', oculta:true, mid:r.mid||'', pedido:r.pedido||'', teste:EV_TESTE.id}
       : {rolagem:r.id, rot:r.rot||'', tipo:r.tipo||'', dados:r.dados||[], modo:r.modo||'', nat:r.nat??null, bonus:r.bonus??null, total:r.total??null, cd:r.cd??null, ok:r.ok??null,
-         oculta:!!r.oculta, mid:r.mid||'', sala:r.sala||'', local:r.local||'', pedido:r.pedido||'', teste:EV_TESTE.id, extra:r.extra||'', texto:r.texto||''}});
+         oculta:!!r.oculta, mid:r.mid||'', sala:r.sala||'', local:r.local||'', pedido:r.pedido||'', teste:EV_TESTE.id, extra:r.extra||'', texto:r.texto||'', ...(r.lem ? {lembretes:r.lem, sugerido:r.sug||'', escolha:r.escolha||'', avisoFalha:r.avisoFalha||''} : {})}});
 }
 /* mudança de ficha aplicada (pelo mestre, sem aprovação ou aprovada): item, subida de nível ou outra mudança */
 function evMudanca(c, type, p, o){
@@ -3236,46 +3236,76 @@ function rolLinha(r, hist){
   const atk = r.tipo==='ataque';
   const tag = r.nat===20 ? ` · <span class="n20">${atk?'CRÍTICO':'20 natural'}</span>` : r.nat===1 ? ` · <span class="n1">${atk?'falha automática':'1 natural'}</span>` : '';
   const cd = r.cd!=null ? ` vs CD ${r.cd} ${r.ok?'<span class="n20">✅ sucesso</span>':'<span class="n1">❌ falha</span>'}` : '';
-  return `<div>${r.oculta?'🔒 ':''}${quem}<b>${h(r.rot)}</b> <span class="muted">· d20${r.modo?` (${r.modo==='vant'?'vantagem':'desvantagem'})`:''} [${ds}] ${sg(r.bonus)} =</span> <span class="t">${r.total}</span>${cd}${tag}${r.auto?` · <span class="n1">falha automática (${h(r.auto)})</span>`:''}${r.cond?` <span class="muted small">· ${h(r.cond.join(', '))}</span>`:''}${r.extra?` <span class="muted">→</span> ${h(r.extra)}`:''}${r.local?` <span class="muted small">· ${h(r.local)}</span>`:''}${hora}</div>`;
+  return `<div>${r.oculta?'🔒 ':''}${quem}<b>${h(r.rot)}</b> <span class="muted">· d20${r.modo?` (${r.modo==='vant'?'vantagem':'desvantagem'})`:''} [${ds}] ${sg(r.bonus)} =</span> <span class="t">${r.total}</span>${cd}${tag}${r.auto?` · <span class="n1">falha automática (${h(r.auto)})</span>`:''}${r.cond?` <span class="muted small">· ${h(r.cond.join(', '))}</span>`:''}${r.lem?` <span class="muted small rol-lemh">· ${r.escolha!==r.sug?`escolheu ${r.escolha==='vant'?'vantagem':r.escolha==='desv'?'desvantagem':'normal'} (sugerida: ${r.sug==='vant'?'vantagem':r.sug==='desv'?'desvantagem':'normal'}) · `:''}lembretes: ${h(r.lem.join('; '))}${r.avisoFalha?' · ⚠ '+h(r.avisoFalha):''}</span>`:''}${r.extra?` <span class="muted">→</span> ${h(r.extra)}`:''}${r.local?` <span class="muted small">· ${h(r.local)}</span>`:''}${hora}</div>`;
 }
 function rolBox(c){
   const rs = rolFeed().filter(r=>r.charId===c.id && !rolEscondida(r)).slice(0,5), m = S.rolModo||'';
   return `<div class="panel"><h3>Rolagens</h3><div class="rol-modo" role="group" aria-label="Próxima rolagem"><span class="lbl">Próxima rolagem:</span>${[['','Normal'],['vant','Vantagem'],['desv','Desvantagem']].map(([k,l])=>`<button class="btn sm${m===k?' pri':''}" data-act="rol-modo" data-m="${k}" aria-pressed="${m===k}">${l}</button>`).join('')}</div>
     ${rs.length ? `<div class="rol-lista" aria-live="polite">${rs.map(rolLinha).join('')}</div>` : `<div class="small muted">Toque no bônus sublinhado de uma perícia, atributo, resistência ou da iniciativa, ou em Rolar nos ataques.</div>`}
-    <div class="small muted" style="margin-top:6px">Vantagem e desvantagem valem só para a próxima rolagem (as da própria ficha entram sozinhas). ${ROL.db ? 'Toda a mesa vê as rolagens no histórico da masmorra.' : 'Na demonstração as rolagens ficam só nesta aba.'}</div></div>`;
+    <div class="small muted" style="margin-top:6px">Vantagem e desvantagem valem só para a próxima rolagem (as da própria ficha entram sozinhas; com condições ou efeitos, a Mesa pergunta como rolar). ${ROL.db ? 'Toda a mesa vê as rolagens no histórico da masmorra.' : 'Na demonstração as rolagens ficam só nesta aba.'}</div></div>`;
 }
-/* perícia (per:chave), atributo (atr:FOR), resistência (res:FOR) e iniciativa (ini) */
-function rolarFicha(c, k, op){
-  op = op || {}; c = efetiva(c);
-  const d=derive(c), [t,x]=String(k).split(':'); let o;
-  if (t==='per'){ const s=d.skills.find(y=>y.k===x); if (!s) return; o={rot:s.n, tipo:'pericia', bonus:s.v, modo:modoJunto(S.rolModo, s.vant?'vant':'', s.desv?'desv':'')}; }
-  else if (t==='atr' && AB.includes(x)) o={rot:'Teste de '+AB_NOME[x], tipo:'atributo', bonus:d.m[x]+(d.ief.teste||0), modo:S.rolModo};
-  else if (t==='res' && AB.includes(x)){ const s=d.saves.find(y=>y.a===x); o={rot:'Resistência de '+AB_NOME[x], tipo:'resistencia', bonus:s.v, modo:S.rolModo}; }
-  else if (t==='ini') o={rot:'Iniciativa', tipo:'iniciativa', bonus:d.init, modo:modoJunto(S.rolModo, d.initVant?'vant':'')};
-  else return null;
-  const cm = condMods(c, t==='per'||t==='atr' ? 'teste' : t==='res' ? 'res' : 'ini', x);
-  o.modo = modoJunto(o.modo, ...cm.modos);
-  const r = condAplicar(testeD20({c, ...o, cd:op.cd, oculta:op.oculta}), cm);
+/* o que vai ser rolado: perícia (per:chave), atributo (atr:FOR), resistência (res:FOR), iniciativa (ini) ou ataque ({atk, forma}).
+   fm = vantagem/desvantagem que vêm da própria ficha (traços, armadura...); tc/ab = tipo e atributo para os lembretes das condições */
+function rolAlvo(c, alvo){
+  c = efetiva(c); const d = derive(c);
+  if (alvo.atk){
+    if (alvo.atk==='_magia') return d.magia ? {c, d, o:{rot:'Ataque com magia', tipo:'ataque', bonus:d.magia.atk}, fm:[], tc:'atk'} : null;
+    const a = d.ataques.find(x=>x.id===alvo.atk); if (!a) return null; const m = (a.modos||[]).find(x=>x.k===alvo.forma);
+    return {c, d, a, m, o:{rot:a.nome+(m?` (${m.rot})`:''), tipo:'ataque', bonus:a.atk}, fm:[], tc:'atk'};
+  }
+  const [t,x] = String(alvo.k).split(':');
+  if (t==='per'){ const s=d.skills.find(y=>y.k===x); if (!s) return null; return {c, d, o:{rot:s.n, tipo:'pericia', bonus:s.v}, fm:[s.vant?'vant':'', s.desv?'desv':''].filter(Boolean), tc:'teste', ab:x}; }
+  if (t==='atr' && AB.includes(x)) return {c, d, o:{rot:'Teste de '+AB_NOME[x], tipo:'atributo', bonus:d.m[x]+(d.ief.teste||0)}, fm:[], tc:'teste', ab:x};
+  if (t==='res' && AB.includes(x)){ const s=d.saves.find(y=>y.a===x); return {c, d, o:{rot:'Resistência de '+AB_NOME[x], tipo:'resistencia', bonus:s.v}, fm:[], tc:'res', ab:x}; }
+  if (t==='ini') return {c, d, o:{rot:'Iniciativa', tipo:'iniciativa', bonus:d.init}, fm:d.initVant?['vant']:[], tc:'ini'};
+  return null;
+}
+/* rola de fato. op.modo (escolhido na janela) manda; sem ele vale a próxima rolagem marcada + a ficha (como antes).
+   Condições e efeitos não mudam nada: só viram lembretes guardados na rolagem (Fase 5 da spec de condições). */
+function rolExec(c, alvo, op){
+  op = op || {}; const A = rolAlvo(c, alvo); if (!A) return null;
+  const lem = rolLembretes(A.c, A.tc, A.ab, A.fm);
+  const modo = op.modo!=null ? op.modo : modoJunto(S.rolModo, ...A.fm);
+  const r = testeD20({c:A.c, ...A.o, modo, cd:op.cd, oculta:op.oculta});
+  if (!lem.vazio){ r.lem = lem.textos; r.sug = lem.sug; r.escolha = modo; if (lem.falha) r.avisoFalha = lem.falha; }
+  if (A.a){ const crit=r.nat===20, dado=A.m?A.m.dado:A.a.dado, mod=A.m?A.m.mod:A.a.mod, x=rollExpr(dado,crit,A.m?!!A.m.gwf:!!A.a.gwf), dano=Math.max(1,x.total+mod);
+    r.extra = `dano ${x.dados.length?`${dado}${crit?' ×2':''} [${x.dados.join(', ')}]`:dado}${mod?sg(mod):''} = ${dano} ${A.a.dano}`; }
   if (op.local) r.local = op.local; if (op.sala) r.sala = op.sala; if (op.mid) r.mid = op.mid; if (op.pedido) r.pedido = op.pedido;
   registrarRolagem(r, op.quieto); return r;
 }
-function doAttack(c, id, forma){
+/* rolagem sem janela (testes, pedidos do mestre pelo módulo das masmorras) */
+function rolarFicha(c, k, op){ return rolExec(c, {k}, op); }
+function doAttack(c, id, forma, op){
   c = efetiva(c); const d=derive(c);
   if (id==='_intercept'){ const r=rollExpr('1d10'); registrarRolagem({charId:c.id, nome:c.nome, tipo:'dano', texto:`Interceptação: 1d10 (${r.total}) ${sg(d.P)} = dano reduzido em ${r.total+d.P}`, at:Date.now()}); return; }
-  const cm = condMods(c, 'atk'), modo = modoJunto(S.rolModo, ...cm.modos);
-  if (id==='_magia'){ registrarRolagem(condAplicar(testeD20({c, rot:'Ataque com magia', tipo:'ataque', bonus:d.magia.atk, modo}), cm)); return; }
-  const a=d.ataques.find(x=>x.id===id); if(!a) return;
-  const m=(a.modos||[]).find(x=>x.k===forma);
-  const r=condAplicar(testeD20({c, rot:a.nome+(m?` (${m.rot})`:''), tipo:'ataque', bonus:a.atk, modo}), cm);
-  const crit=r.nat===20, dado=m?m.dado:a.dado, mod=m?m.mod:a.mod, x=rollExpr(dado,crit,m?!!m.gwf:!!a.gwf), dano=Math.max(1,x.total+mod);
-  r.extra = `dano ${x.dados.length?`${dado}${crit?' ×2':''} [${x.dados.join(', ')}]`:dado}${mod?sg(mod):''} = ${dano} ${a.dano}`;
-  registrarRolagem(r);
+  return rolExec(c, {atk:id, forma}, op);
+}
+/* rolagem pela tela: se há condições ou efeitos que importam, abre a janela de escolha (Normal / Vantagem / Desvantagem, a sugerida em destaque) */
+function rolPedir(c, alvo, op){
+  if (alvo.atk==='_intercept') return doAttack(c, '_intercept');
+  const A = rolAlvo(c, alvo); if (!A) return null;
+  const lem = rolLembretes(A.c, A.tc, A.ab, A.fm);
+  if (lem.vazio) return rolExec(c, alvo, op);
+  S.rolEsc = {charId:c.id, alvo, op:op||{}}; render(true); return null;
+}
+function rolEscolhaHtml(){
+  const E_ = S.rolEsc; if (!E_) return '';
+  const c = S.chars.find(x=>x.id===E_.charId), A = c && rolAlvo(c, E_.alvo); if (!A){ S.rolEsc = null; return ''; }
+  const lem = rolLembretes(A.c, A.tc, A.ab, A.fm), nm = {'':'Normal', vant:'Vantagem', desv:'Desvantagem'};
+  const bt = ['', 'vant', 'desv'].map(m=>`<button type="button" class="btn${m===lem.sug?' pri rol-sug':''}" data-act="rolesc" data-m="${m}" aria-describedby="rolesc-lem"${m===lem.sug?' aria-label="'+nm[m]+' (sugerida)"':''}>${nm[m]}${m===lem.sug?' <span class="small">· sugerida</span>':''}</button>`).join('');
+  return `<div class="ef-modal rol-esc" role="dialog" aria-modal="true" aria-label="Escolher como rolar"><div class="panel ef-form">
+    <div class="row between"><h3 style="margin:0">🎲 ${h(A.c.nome)} · ${h(A.o.rot)}</h3><button type="button" class="btn sm" data-act="rolesc-x" aria-label="Cancelar">✕</button></div>
+    ${lem.falha ? `<div class="cmb-alerta rol-falha" role="alert"><b>⚠ ${h(lem.falha)}</b> <span class="small">Você ainda pode rolar.</span></div>` : ''}
+    <div id="rolesc-lem" class="small rol-lem">${lem.textos.map(t=>`<div>• ${h(t)}</div>`).join('')}${lem.anulam ? '<div><b>Vantagem e desvantagem se anulam: a sugestão é rolar Normal.</b></div>' : ''}</div>
+    <div class="small muted">Nada é somado nem aplicado sozinho: escolha como rolar e some os bônus lembrados você mesmo.</div>
+    <div class="row" style="gap:8px">${bt}</div>
+  </div></div>`;
 }
 
 /* ===== condições (D&D 5.5, resumo próprio) =====
    Personagem: estado e.cond {chave:true/false} (o update mescla: desmarcar grava false) e e.exaustao (0-6).
    Monstro: no token (tokens/<masmorra>.mon[id].cond [chaves], .ex).
-   Efeitos automáticos nas rolagens da ficha: atk/teste/ini = vantagem ou desvantagem; res = {ATR:modo}; falha = resistências que falham sozinhas. */
+   Nas rolagens da ficha viram só lembretes e sugestão (rolLembretes): atk/teste/ini = vantagem ou desvantagem; res = {ATR:modo}; falha = aviso de falha automática. */
 /* catálogo em mesa-efeitos.js (Fase 1 da spec de condições); a Exaustão fica fora da lista porque tem níveis (e.exaustao / token .ex) */
 const EFX = window.MESA_EFEITOS;
 const CONDICOES = EFX.CATALOGO.filter(x=>!x.niveis);
@@ -3290,21 +3320,21 @@ function condDe(c){
   const ex = Math.max(r.ex, Math.max(0, Math.min(6, Math.floor(+e.exaustao||0))));
   return {l:[...base, ...inc.filter(k=>!base.includes(k))], base, inc, ex, efs, velhas, exVelha:Math.floor(+e.exaustao||0), livres:r.livres};
 }
-/* o que as condições mudam numa rolagem: tipo atk | teste | ini | res (com ab) */
-function condMods(c, tipo, ab){
-  const {l, ex} = condDe(c), modos = [], fontes = []; let falha = '';
+/* lembretes das condições e efeitos de quem rola, para o tipo de rolagem: atk | teste | ini | res (ab = atributo).
+   sug = opção sugerida (ficha + condições; as duas juntas se anulam e a sugestão é Normal). Nada é aplicado. */
+function rolLembretes(c, tipo, ab, fm){
+  const {l, ex, livres} = condDe(c), fontes = [], textos = []; let falha = '';
+  const nmM = m => m==='vant' ? 'vantagem' : 'desvantagem';
   l.forEach(k=>{ const x = COND[k]; let m = '';
     if (tipo==='atk') m = x.atk||''; else if (tipo==='teste') m = x.teste||''; else if (tipo==='ini') m = x.ini||x.teste||''; else if (tipo==='res') m = (x.res||{})[ab]||'';
-    if (m){ modos.push(m); fontes.push(x.nome); }
-    if (tipo==='res' && x.falha && x.falha.includes(ab) && !falha) falha = x.nome; });
-  if (ex) fontes.push('Exaustão '+ex);
-  return {modos, pen:2*ex, fontes, falha};
-}
-function condAplicar(r, cm){
-  if (cm.pen){ r.bonus -= cm.pen; r.total -= cm.pen; if (r.cd!=null) r.ok = r.total>=r.cd; }
-  if (cm.falha){ r.auto = cm.falha; if (r.cd!=null) r.ok = false; }
-  if (cm.fontes.length) r.cond = cm.fontes;
-  return r;
+    if (m){ fontes.push(m); textos.push(`${x.ico} ${x.nome}: ${nmM(m)}`); }
+    if (tipo==='res' && x.falha && x.falha.includes(ab) && !falha) falha = `${x.nome}: falha automática em resistência de ${AB_NOME[ab]}.`; });
+  if (ex) textos.push(`😩 Exaustão ${ex}: −${2*ex} no d20 (subtraia do resultado)`);
+  livres.forEach(ef=>{ if (ef.lembrete) textos.push(`${ef.ico||'✨'} ${ef.nome}: ${ef.lembrete}`); });
+  const vazio = !textos.length && !falha;
+  const fichaM = (fm||[]).filter(Boolean); if (!vazio) fichaM.forEach(m=>textos.push(`📜 Pela ficha: ${nmM(m)}`));
+  const todos = [...fontes, ...fichaM], anulam = todos.includes('vant') && todos.includes('desv');
+  return {textos, falha, pen:2*ex, sug:modoJunto(...todos), anulam, vazio};
 }
 /* quadro de condições (ficha, mini aba Ficha): chips dos efeitos ativos (tocar abre o detalhe); só o mestre aplica e remove */
 function condBox(c){
@@ -3322,7 +3352,7 @@ function condBox(c){
   return `<div class="panel"><div class="row between"><h3 style="margin:0">Condições e efeitos</h3>${M_?`<button type="button" class="btn sm" data-efa="abrir" data-foco="${h(c.id)}">Aplicar condição ou efeito</button>`:''}</div>${conc}
     ${chips ? `<div class="row" style="gap:6px;margin-top:8px">${chips}</div>` : `<div class="small muted" style="margin-top:6px">Nenhuma condição.</div>`}
     ${resumo ? `<div class="cond-resumo small">${resumo}</div><details class="small muted" style="margin-top:4px"><summary>Fonte: SRD 5.2.1 (CC BY 4.0)</summary>${h(EFX.ATRIBUICAO)}</details>` : ''}
-    ${r.l.length||r.ex ? '<div class="small muted" style="margin-top:6px">Vantagem, desvantagem, falha automática e a penalidade da exaustão entram sozinhas nas rolagens da ficha.</div>' : ''}
+    ${r.l.length||r.ex||r.livres.length ? '<div class="small muted" style="margin-top:6px">Ao rolar pela ficha, a Mesa lembra vantagem, desvantagem, falha automática, a penalidade da Exaustão e os bônus dos efeitos, e sugere como rolar. Quem rola escolhe; nada entra sozinho.</div>' : ''}
     ${!M_ ? '<div class="small muted" style="margin-top:4px">Só o mestre aplica e tira condições.</div>' : ''}</div>`;
 }
 /* ===== concentração (Fase 4): lembrete do teste de Constituição depois de dano; 0 PV encerra =====
@@ -3947,8 +3977,10 @@ document.addEventListener('click', async e=>{
     if (dd==='metade') toast('Metade das munições gastas recuperada.'); }
   else if (a==='ds'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const k=t.dataset.k, n=+t.dataset.n;
     await changeEstado(c,e=>{ e.morte[k] = e.morte[k]===n ? n-1 : n; }); }
-  else if (a==='atk'){ const c=S.chars.find(x=>x.id===S.charId); if(c) doAttack(c,t.dataset.id,t.dataset.modo||''); }
-  else if (a==='rol'){ const c=S.chars.find(x=>x.id===S.charId); if(c) rolarFicha(c,t.dataset.k); }
+  else if (a==='atk'){ const c=S.chars.find(x=>x.id===S.charId); if(c) rolPedir(c, {atk:t.dataset.id, forma:t.dataset.modo||''}); }
+  else if (a==='rol'){ const c=S.chars.find(x=>x.id===S.charId); if(c) rolPedir(c, {k:t.dataset.k}); }
+  else if (a==='rolesc'){ const E_=S.rolEsc; S.rolEsc=null; const c=E_ && S.chars.find(x=>x.id===E_.charId); if (c) rolExec(c, E_.alvo, {...E_.op, modo:t.dataset.m||''}); else render(true); }
+  else if (a==='rolesc-x'){ S.rolEsc=null; render(true); }
   else if (a==='rol-modo'){ S.rolModo=t.dataset.m||''; render(true); }
   else if (a==='rol-limpar'){ S.rolLimp=true; render(true); }
   else if (a==='rol-esconder'){ if (S.isMaster) rolEsconder(t.dataset.esc, t.dataset.mid||''); }
@@ -3957,15 +3989,15 @@ document.addEventListener('click', async e=>{
   else if (a==='rol-qtd'){ S.rolQtd = Math.max(1, Math.min(20, (S.rolQtd||1) + (+t.dataset.d||0))); render(true); }
   else if (a==='rol-livre'){ rolLivre(+t.dataset.f); }
   else if (a==='cmb-ini' || a==='cmb-pedido' || a==='cmb-rolar-por'){ const c=S.chars.find(x=>x.id===t.dataset.id), mid=t.dataset.mid; if (!c) return;
-    if (a==='cmb-pedido'){ const pd=(CMB.docs[mid]||{}).pedido; if (pd) rolarFicha(c, pd.chave, {cd:pd.cd, oculta:pd.oculta, local:pd.local, sala:pd.sala, mid, pedido:pd.id}); }
-    else rolarFicha(c, 'ini', {mid}); }
+    if (a==='cmb-pedido'){ const pd=(CMB.docs[mid]||{}).pedido; if (pd) rolPedir(c, {k:pd.chave}, {cd:pd.cd, oculta:pd.oculta, local:pd.local, sala:pd.sala, mid, pedido:pd.id}); }
+    else rolPedir(c, {k:'ini'}, {mid}); }
   else if (a==='cmb-prox'){ if (S.isMaster) cmbProximo(t.dataset.mid); }
   else if (a==='cmb-fim'){ if (S.isMaster){ try { EF.fimCombate(t.dataset.mid); } catch(e){ falhou('efeitos no fim do combate', e); } cmbMexer(t.dataset.mid, doc=>{ doc.ativo=false; }); } }
-  else if (a==='conc-rolar'){ const c=S.chars.find(x=>x.id===t.dataset.id), p=c && est(c).concPend; if (c && p) rolarFicha(c, 'res:CON', {cd:p.cd, pedido:concChave(c, p)}); }
+  else if (a==='conc-rolar'){ const c=S.chars.find(x=>x.id===t.dataset.id), p=c && est(c).concPend; if (c && p) rolPedir(c, {k:'res:CON'}, {cd:p.cd, pedido:concChave(c, p)}); }
   else if (a==='conc-ok' || a==='conc-perdeu'){ const c=S.chars.find(x=>x.id===t.dataset.id); if (!c || !S.isMaster) return;
     if (a==='conc-perdeu'){ const r = EF.encerrarConc(c.id, 'falhou no teste de Constituição'); if (r.n) toast(`🧠 Concentração de ${c.nome} terminou: ${r.txt}.`); }
     changeEstado(c, e=>{ delete e.concPend; }); }
-  else if (a==='ef-res-rolar'){ const c=S.chars.find(x=>x.id===t.dataset.id); if (c) rolarFicha(c, 'res:'+t.dataset.atr, {cd:+t.dataset.cd||undefined, mid:t.dataset.mid||'', pedido:t.dataset.chave}); }
+  else if (a==='ef-res-rolar'){ const c=S.chars.find(x=>x.id===t.dataset.id); if (c) rolPedir(c, {k:'res:'+t.dataset.atr}, {cd:+t.dataset.cd||undefined, mid:t.dataset.mid||'', pedido:t.dataset.chave}); }
   else if (a==='cmb-trocar'){ if (S.isMaster) cmbTrocar(t.dataset.mid, t.dataset.a, t.dataset.b); }
   else if (a==='cmb-tirar'){ const mid=t.dataset.mid, id=t.dataset.id, d0=cmbDoc(mid), v0=d0&&d0.vez, r0=d0&&(d0.rodada||1); if (S.isMaster){ cmbMexer(mid, doc=>{
       if (doc.vez===id){ const {com}=cmbOrdem(doc, mid), k=com.findIndex(x=>x.id===id); const nx=com[k+1]||com[0]; doc.vez = nx && nx.id!==id ? nx.id : null; if (!com[k+1]) doc.rodada=(doc.rodada||1)+1; }
