@@ -594,7 +594,7 @@ const CLASSES = new Proxy({
 const NOMES = {"humano":[["Aldric","Bianca","Caio","Dália","Elias","Fiona","Gaspar","Helena","Iago","Joana","Lucas","Marina","Nicolau","Olívia","Rafael","Selene","Tomás","Vera","Lorena","Bruno","Clara","Davi","Isadora","Mateus"],["Ventoalto","Pedrafria","Montebranco","Valeverde","Ferreira","Corvalho","Lunardi","Brasaforte","Rocha","Quintela","Tavares","Marvento","Solano","Albuquerque","Andrade","Torrenegra","Vilaboa","Monteclaro"]],"anao":[["Thorin","Brunna","Dagran","Helga","Korrin","Vistra","Balder","Eldra","Gimrik","Torbera","Rurik","Dagny","Harbek","Ilde","Brottor","Amber"],["Martelo-de-Ferro","Barbacinza","Forjafunda","Pedraviva","Escudo-de-Bronze","Machadorrubro","Veiadeouro","Rocha-Antiga","Bigorna-Firme","Picofundo"]],"elfo":[["Aelar","Lyra","Thamior","Sariel","Faelan","Naivara","Erevan","Shava","Varis","Ilyana","Quarion","Elandra","Riardon","Sylvaris","Galinndan","Mialee"],["Folhaprata","Luaserena","Brisaclara","Estrelamar","Ventoalto","Galhodourado","Orvalhoazul","Sombraverde","Riodaurora","Canção-da-Noite"]],"halfling":[["Pipo","Rosie","Merric","Lidda","Cade","Seraphina","Wendel","Trym","Calla","Milo","Bree","Osborn","Kithri","Perrin"],["Bolotafeliz","Pé-Leve","Colinaverde","Folhadechá","Tortamorna","Bom-Barril","Moitalta","Mel-do-Vale","Fumacinha","Riachinho"]],"gnomo":[["Fizzwick","Nim","Boddy","Ellyjobell","Zook","Orla","Tink","Wrenn","Gimble","Carlin","Sindri","Bimpnottin","Frug","Lilli"],["Engrenagem","Faíscadoce","Rodaveloz","Pedregulho","Cobrebrilho","Molatorta","Lâmpadaviva","Parafuso-Rubro","Bolhafina","Relojoeiro"]],"draconato":[["Arjhan","Sora","Kriv","Biri","Medrash","Daar","Torinn","Nala","Ghesh","Perra","Rhogar","Kava","Balasar","Mishann"],["Kerrhylon","Clethtinthiallor","Daardendrian","Myastan","Yarjerit","Prexijandilin","Turnuroth","Fenkenkabradon","Norixius","Ophinshtalajiir"]],"golias":[["Aukan","Thalai","Gauthak","Orilo","Keothi","Nalla","Pethani","Vaunea","Maveith","Ilikan","Eglath","Kuori"],["Pico-do-Trovão","Mão-de-Pedra","Passo-Firme","Olho-de-Gelo","Ombro-de-Montanha","Caçador-de-Ventos","Voz-do-Cume","Salta-Abismos"]],"orc":[["Grushk","Shautha","Dench","Baggi","Krusk","Ovak","Holg","Emen","Thokk","Yevelda","Mhurren","Sutha","Feng","Kansif"],["Dente-Partido","Punho-Rubro","Lâminanegra","Uivo-da-Noite","Osso-Duro","Sangue-de-Ferro","Cicatriz-Longa","Rugido-Alto"]],"tiefling":[["Akmenos","Damaia","Barakas","Kallista","Mordai","Nemeia","Skamos","Orianna","Leucis","Rieta","Ekemon","Makaria"],["Cinzarrubra","Brasa-Eterna","Sombrafunda","Espinho-Negro","Chamaviva","Lua-de-Sangue","Penumbra","Ferrão-Escarlate"]]};
 const sorteia = a => a[Math.floor(Math.random()*a.length)];
 const nomeAleatorio = esp => { const n=NOMES[esp]||NOMES.humano; return sorteia(n[0])+' '+sorteia(n[1]); };
-const SPECIES = {
+const SPECIES = new Proxy({
   anao:{nome:'Anão',desl:30,pvExtra:1,tracos:['Visão no escuro (36 m)','Resiliência anã: resistência a veneno','Robustez anã: +1 PV por nível','Conhecimento das pedras']},
   draconato:{nome:'Draconato',desl:30,tracos:['Ancestralidade dracônica','Arma de sopro','Resistência a dano do ancestral','Visão no escuro (18 m)','Voo dracônico (nível 5)']},
   elfo:{nome:'Elfo',desl:30,extraSkill:['intuicao','percepcao','sobrevivencia'],tracos:['Visão no escuro (18 m)','Ancestralidade feérica','Linhagem élfica','Sentidos aguçados (+1 perícia)','Transe']},
@@ -604,9 +604,9 @@ const SPECIES = {
   humano:{nome:'Humano',desl:30,extraSkill:ALL_SKILLS,tracos:['Engenhoso: Inspiração heroica a cada descanso longo','Habilidoso (+1 perícia)','Versátil (talento de origem)']},
   orc:{nome:'Orc',desl:30,tracos:['Surto de adrenalina','Visão no escuro (36 m)','Resistência implacável']},
   tiefling:{nome:'Tiefling',desl:30,tracos:['Legado ínfero','Presença sobrenatural','Visão no escuro (18 m)']}
-};
+}, {get:(t,k) => k in t ? t[k] : (typeof k==='string' && k.startsWith('hb_') ? {nome:'Espécie que saiu do Homebrew', desl:30, tracos:[], hb:true, vazia:true} : undefined)});
 /* Os 16 antecedentes do Livro do Jogador 2024 (só 4 estão no SRD 5.2). A chave antiga de cada um foi mantida para não quebrar fichas já criadas. */
-const BACKGROUNDS = {
+const BACKGROUNDS = new Proxy({
   acolito:{nome:'Acólito',abs:['INT','SAB','CAR'],skills:['intuicao','religiao'],talento:'Iniciado em Magia (Clérigo)'},
   andarilho:{nome:'Andarilho',abs:['DES','SAB','CAR'],skills:['intuicao','furtividade'],talento:'Sortudo'},
   artesao:{nome:'Artesão',abs:['FOR','DES','INT'],skills:['investigacao','persuasao'],talento:'Fabricante'},
@@ -624,7 +624,7 @@ const BACKGROUNDS = {
   sabio:{nome:'Sábio',abs:['CON','INT','SAB'],skills:['arcanismo','historia'],talento:'Iniciado em Magia (Mago)'},
   soldado:{nome:'Soldado',abs:['FOR','DES','CON'],skills:['atletismo','intimidacao'],talento:'Atacante Selvagem'},
   custom:{nome:'Personalizado (de outro livro)',custom:true}
-};
+}, {get:(t,k) => k in t ? t[k] : (typeof k==='string' && k.startsWith('hb_') ? {nome:'Antecedente que saiu do Homebrew', abs:['FOR','DES','CON'], skills:[], talento:'', hb:true, vazia:true} : undefined)});
 const ARMORS = {
   nenhuma:{nome:'Sem armadura',base:10,dex:'full'},
   acolchoada:{nome:'Acolchoada (leve)',base:11,dex:'full'},
@@ -1313,6 +1313,8 @@ function estiloAplicar(c, nome){
    talento {nome, original, categoria, atributos[], reqAtr[], reqMin, reqMagia, reqOutro, repetivel, texto} → FEATS/FEAT_LIST.
    Nomes que já existem na Mesa ficam de fora. */
 let hbRegrasFeitas = [];
+/* "descrição simples" do conteúdo da mesa (modo guiado e botão "O que isso significa?"): 'tipo:chave' → texto */
+const HB_DESC = {};
 const hbClasseKey = id => 'hb_' + String(id||'').toLowerCase().replace(/[^a-z0-9]+/g,'_');
 const hbFeatsDe = L => (Array.isArray(L)?L:[]).map(f => Array.isArray(f) ? [parseInt(f[0],10), String(f[1]||'').trim(), String(f[2]||'').trim()] : null)
   .filter(f => f && f[0]>=1 && f[0]<=20 && f[1]).sort((a,b)=>a[0]-b[0]);
@@ -1321,9 +1323,11 @@ function aplicarHbRegras(docs){
     if (x.cls){ delete CLASSES[x.cls]; delete CLASS_ARMAS[x.cls]; delete TREINO_ARMADURA[x.cls]; delete PREP[x.cls]; delete SUB_RES[x.cls]; const i = ESTILO_CLASSES.indexOf(x.cls); if (i>=0) ESTILO_CLASSES.splice(i,1); }
     else if (x.sub){ const L = SUB_RES[x.sub.classe]; if (L){ const i = L.indexOf(x.sub.e); if (i>=0) L.splice(i,1); } delete SUB_FEATS[x.sub.e.n]; }
     else if (x.tal){ const i = FEAT_LIST.indexOf(x.tal); if (i>=0) FEAT_LIST.splice(i,1); Object.keys(FEATS).forEach(k => { if (FEATS[k]===x.tal) delete FEATS[k]; }); }
+    else if (x.ant) delete BACKGROUNDS[x.ant];
+    else if (x.esp) delete SPECIES[x.esp];
     x.rules.forEach(k => delete RULES[k]);
   });
-  hbRegrasFeitas = [];
+  hbRegrasFeitas = []; Object.keys(HB_DESC).forEach(k => delete HB_DESC[k]);
   const str = v => v==null ? '' : String(v).trim(), arr = v => Array.isArray(v) ? v : [];
   const por = t => (docs||[]).filter(x => x && x.tipo===t);
   const regra = (k, v, L) => { if (!RULES[k]){ RULES[k] = v; L.push(k); } };
@@ -1336,7 +1340,8 @@ function aplicarHbRegras(docs){
     const skills = arr(x.pericias).filter(s => SKILL_NOME[s]), feats = hbFeatsDe(x.caracteristicas);
     CLASSES[k] = {nome, dado:[6,8,10,12].includes(+x.dado) ? +x.dado : 8, saves:arr(x.saves).filter(a => AB.includes(a)).slice(0,2),
       n:Math.max(0, Math.min(8, parseInt(x.nPericias,10)||0)), skills:skills.length ? skills : ALL_SKILLS, magia:mg, hb:true, id:x.id, feats,
-      truques:tr.length===3 ? tr : mg && mg.tipo!=='meia' ? [2,3,4] : [0,0,0]};
+      truques:tr.length===3 ? tr : mg && mg.tipo!=='meia' ? [2,3,4] : [0,0,0], desc:str(x.descSimples)};
+    if (str(x.descSimples)) HB_DESC['classe:'+k] = str(x.descSimples);
     CLASS_ARMAS[k] = x.armas==='sm' ? 'sm' : 's';
     TREINO_ARMADURA[k] = str(x.armaduras) || 'Nenhuma';
     if (mg) PREP[k] = mg.tipo==='total' ? PREP_A : mg.tipo==='meia' ? PREP.paladino : PREP.bruxo;
@@ -1352,6 +1357,7 @@ function aplicarHbRegras(docs){
     if (L.some(e => ruleKey(e.n)===ruleKey(nome)) || SUB_FEATS[nome]) continue;
     const e = {n:nome, re:new RegExp('^(' + [nome, str(x.original)].map(ruleKey).filter(Boolean).map(esc).join('|') + ')$'), res:[], hb:true, id:x.id};
     L.push(e); const feats = SUB_FEATS[nome] = hbFeatsDe(x.caracteristicas);
+    if (str(x.descSimples)) HB_DESC['subclasse:'+nome] = str(x.descSimples);
     const rules = []; feats.forEach(([l,n,t]) => regra(ruleKey(n)+'|subclasse', ['Característica de subclasse · '+nome+' · nível '+l, t], rules));
     hbRegrasFeitas.push({sub:{classe:cl, e}, rules});
   }
@@ -1361,10 +1367,28 @@ function aplicarHbRegras(docs){
     const cat = FEAT_CAT[x.categoria] ? x.categoria : 'geral', abs = AB.filter(a => arr(x.atributos).includes(a)), ra = AB.filter(a => arr(x.reqAtr).includes(a));
     const req = {}; if (ra.length){ req.ab = ra; req.min = Math.max(1, Math.min(30, parseInt(x.reqMin,10)||13)); } if (x.reqMagia) req.mag = true;
     const f = F(nome, orig || nome, cat, abs.length===6 ? '*' : abs.join(','), req, str(x.texto), {rep:!!x.repetivel, pre:str(x.reqOutro)});
-    f.hb = true; f.id = x.id;
+    f.hb = true; f.id = x.id; if (str(x.descSimples)) HB_DESC['talento:'+f.nome] = str(x.descSimples);
     const pre = featPre(f), corpo = f.txt + (f.abs.length ? `\nAumento de atributo: +1 em ${f.abs.length===6?'um atributo à sua escolha':f.abs.map(a=>AB_NOME[a]).join(' ou ')} (máximo ${f.max}). A ficha aplica ao escolher o talento na subida de nível.` : '');
     const rules = []; [f.nome, f.en].forEach(n => regra(ruleKey(n)+'|talento', [`${FEAT_CAT[f.cat]} · Homebrew${pre?' · Pré-requisito: '+pre:''}`, corpo], rules));
     hbRegrasFeitas.push({tal:f, rules});
+  }
+  for (const x of por('antecedente')){
+    const nome = str(x.nome), k = hbClasseKey(x.id);
+    if (!nome || Object.values(BACKGROUNDS).some(b => ruleKey(b.nome)===ruleKey(nome))) continue;
+    const abs = AB.filter(a => arr(x.atributos).includes(a)), sk = arr(x.pericias).filter(s => SKILL_NOME[s]);
+    if (abs.length!==3 || sk.length!==2 || !str(x.talento)) continue;
+    BACKGROUNDS[k] = {nome, abs, skills:sk, talento:str(x.talento), hb:true, id:x.id, desc:str(x.descSimples), equipamento:str(x.equipamento)};
+    if (str(x.descSimples)) HB_DESC['antecedente:'+k] = str(x.descSimples);
+    hbRegrasFeitas.push({ant:k, id:x.id, rules:[]});
+  }
+  for (const x of por('especie')){
+    const nome = str(x.nome), k = hbClasseKey(x.id);
+    if (!nome || Object.values(SPECIES).some(s => ruleKey(s.nome)===ruleKey(nome))) continue;
+    const tracos = arr(x.tracos).filter(t => Array.isArray(t) && str(t[0])).map(t => [str(t[0]), str(t[1])]);
+    SPECIES[k] = {nome, desl:Math.max(5, Math.min(120, parseInt(x.desl,10)||30)), tracos:tracos.map(t => t[0]), hb:true, id:x.id, desc:str(x.descSimples), tamanho:str(x.tamanho)};
+    const rules = []; tracos.forEach(([n,t]) => { if (t) regra(ruleKey(n), ['Traço de espécie · '+nome+' (Homebrew)', t], rules); });
+    if (str(x.descSimples)) HB_DESC['especie:'+k] = str(x.descSimples);
+    hbRegrasFeitas.push({esp:k, id:x.id, rules});
   }
 }
 
@@ -2672,9 +2696,9 @@ function criarPartes(d){
         <div class="f"><label>Alinhamento (opcional) ${GUIA.qb('campo:alinhamento','Alinhamento')}</label><input data-f="alinhamento" data-live value="${h(d.alinhamento)}" maxlength="40"></div></div>`;
   P.dono = `${S.isMaster?`<div class="f"><label>Dono da ficha</label>${ownerPicker('data-f="dono" data-owner-sel', d.dono||S.myId)}<div class="small muted" style="margin-top:4px">Só o dono e o mestre veem a ficha. O jogador aparece na lista depois de abrir o app uma vez.</div></div>`:''}`;
   P.campanha = `<div class="f"><label>Campanha (opcional) ${GUIA.qb('campo:campanha','Campanha')}</label><input data-f="campanha" data-live value="${h(d.campanha||'')}" maxlength="60" list="camp-list-criar" placeholder="Em qual campanha o personagem vai jogar"><datalist id="camp-list-criar">${campaigns(S.chars).map(n=>`<option value="${h(n)}">`).join('')}</datalist></div>`;
-  P.especie = `<div class="f"><label>Espécie ${GUIA.qb('etapa:especie','Espécie')}</label><select data-f="especie">${Object.entries(SPECIES).map(([k,v])=>opt(k,v.nome,d.especie)).join('')}</select></div>`;
-  P.classe = `<div class="f"><label>Classe ${GUIA.qb('etapa:classe','Classe')}</label><select data-f="classe">${Object.entries(CLASSES).map(([k,v])=>opt(k,v.nome,d.classe)).join('')}</select></div>`;
-  P.antecedente = `<div class="f"><label>Antecedente ${GUIA.qb('etapa:origem','Antecedente')}</label><select data-f="antecedente">${Object.entries(BACKGROUNDS).map(([k,v])=>opt(k,v.nome,d.antecedente)).join('')}</select></div>`;
+  P.especie = `<div class="f"><label>Espécie ${GUIA.qb('etapa:especie','Espécie')}</label><select data-f="especie">${Object.entries(SPECIES).map(([k,v])=>opt(k,v.nome+(v.hb?' · conteúdo da mesa':''),d.especie)).join('')}</select></div>`;
+  P.classe = `<div class="f"><label>Classe ${GUIA.qb('etapa:classe','Classe')}</label><select data-f="classe">${Object.entries(CLASSES).map(([k,v])=>opt(k,v.nome+(v.hb?' · conteúdo da mesa':''),d.classe)).join('')}</select></div>`;
+  P.antecedente = `<div class="f"><label>Antecedente ${GUIA.qb('etapa:origem','Antecedente')}</label><select data-f="antecedente">${Object.entries(BACKGROUNDS).map(([k,v])=>opt(k,v.nome+(v.hb || (!v.custom && !((window.MESA_GUIA_DADOS||{}).ANTECEDENTES||{})[k]?.srd) ? ' · conteúdo da mesa' : ''),d.antecedente)).join('')}</select></div>`;
   P.linhagem = `${LINHAGENS[d.especie]?`<div class="f" style="margin-top:8px"><label>${h(LINHAGENS[d.especie].rot)} ${GUIA.qb('campo:linhagem','Linhagem')}</label><select data-f="linhagem"><option value="">Escolha…</option>${linOptions(d.especie,d.linhagem)}</select>${LINHAGENS[d.especie].ops[d.linhagem]?`<div class="small muted" style="margin-top:4px">${h(LINHAGENS[d.especie].ops[d.linhagem].txt)}</div>`:''}</div>`:''}`;
   P.ordem = `${ORDENS[d.classe]?`<div class="f" style="margin-top:8px"><label>${h(ORDENS[d.classe].rot)} (${h(cls.nome)}, nível 1) ${GUIA.qb('campo:ordem','Ordem')}</label><select data-f="ordem"><option value="">Escolha…</option>${ordemOptions(d.classe,d.ordem)}</select>${ORDENS[d.classe].ops[d.ordem]?`<div class="small muted" style="margin-top:4px">${h(ORDENS[d.classe].ops[d.ordem].txt)}</div>`:''}</div>`:''}`;
   P.tracos = `<div class="small muted">${h(sp.nome)}: ${sp.tracos.map(h).join(' · ')}</div>`;
@@ -3723,12 +3747,14 @@ const SRD_ORIGEM = ['alerta','iniciado em magia','atacante selvagem','habilidoso
 function conteudoMesa(p){
   const out=[], bg=BACKGROUNDS[p.antecedente]||{}, GD=window.MESA_GUIA_DADOS||{ANTECEDENTES:{}};
   if (String(p.classe||'').startsWith('hb_')) out.push('Classe '+((CLASSES[p.classe]||{}).nome||p.classe)+' (Homebrew)');
+  if (SPECIES[p.especie] && SPECIES[p.especie].hb) out.push('Espécie '+SPECIES[p.especie].nome+' (Homebrew)');
+  if (bg.hb) out.push('Antecedente '+bg.nome+' (Homebrew)'); else
   if (bg.custom) out.push('Antecedente personalizado'+(p.customTalento?' (talento de origem: '+p.customTalento+')':''));
-  else if (!(GD.ANTECEDENTES[p.antecedente]||{}).srd) out.push('Antecedente '+(bg.nome||p.antecedente));
+  else if (!(GD.ANTECEDENTES[p.antecedente]||{}).srd) out.push('Antecedente '+(bg.nome||p.antecedente)+' (Livro do Jogador)');
   const tal=String(bg.custom ? (p.customTalento||'') : (bg.talento||'')).replace(/\s*\(.*\)\s*$/,'');
-  if (tal && !SRD_ORIGEM.includes(ruleKey(tal).replace(/_/g,' ')) && !SRD_ORIGEM.some(x=>ruleKey(x)===ruleKey(tal))) out.push('Talento de origem '+tal);
+  if (tal && !SRD_ORIGEM.some(x=>ruleKey(x)===ruleKey(tal))) out.push('Talento de origem '+tal+((FEATS[ruleKey(tal)]||{}).hb?' (Homebrew)':''));
   const sub = p.subclasse==='__outra' ? (p.subclasseOutra||'') : (p.subclasse||'');
-  if (sub && !(SRD_SUB[p.classe] && SRD_SUB[p.classe].test(sub))) out.push('Subclasse '+sub);
+  if (sub && !(SRD_SUB[p.classe] && SRD_SUB[p.classe].test(sub))) out.push('Subclasse '+sub+((SUB_RES[p.classe]||[]).some(e=>e.hb && ruleKey(e.n)===ruleKey(sub))?' (Homebrew)':''));
   return out;
 }
 const quando = t => { try { return new Date(t).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}); } catch { return ''; } };
@@ -4349,7 +4375,11 @@ const GUIA = window.MESA_GUIA({draft:()=>S.draft, render:()=>render(true), salva
   set:(f, v)=>draftSet(f, v), toast:m=>toast(m), partes:d=>criarPartes(d),
   dados:()=>({CLASSES, SPECIES, BACKGROUNDS, ORDENS, LINHAGENS, SKILL_NOME, AB_NOME, magiasDaClasse,
     magia:n=>{ const s=SPELLS[ruleKey(n)]; return s ? {nome:s.nome, en:s.en, circ:s.circ, txt:s.txt} : null; },
-    descCadastrada:(tipo, k)=>{ if (tipo==='classe' && CLASSES[k] && String(k).startsWith('hb_')){ const c=CLASSES[k];
+    descSimples:(tipo, k)=>HB_DESC[tipo+':'+k]||'',
+    descCadastrada:(tipo, k)=>{
+      if (tipo==='antecedente' && BACKGROUNDS[k] && BACKGROUNDS[k].hb){ const b=BACKGROUNDS[k]; return `Antecedente da mesa: ${b.nome}. Aumentos: ${b.abs.map(a=>AB_NOME[a]).join(', ')}. Perícias: ${b.skills.map(s=>SKILL_NOME[s]).join(', ')}. Talento de origem: ${b.talento}.`; }
+      if (tipo==='especie' && SPECIES[k] && SPECIES[k].hb){ const e=SPECIES[k]; return [`Espécie da mesa: ${e.nome}.${e.tamanho?' Tamanho '+e.tamanho+'.':''} Deslocamento ${e.desl} pés.`, ...e.tracos.map(t=>{ const r=RULES[ruleKey(t)]; return t+(r?': '+String(r[1]).slice(0,240):''); })].join('\n'); }
+      if (tipo==='classe' && CLASSES[k] && String(k).startsWith('hb_')){ const c=CLASSES[k];
       return [`Classe da mesa: ${c.nome}.`, c.dado ? `Dado de vida d${c.dado}.` : '', (c.saves||[]).length ? `Resistências: ${c.saves.map(a=>AB_NOME[a]).join(' e ')}.` : '', c.magia ? 'Conjura magias.' : 'Não conjura magias.', ...((c.feats||[]).slice(0,6).map(f=>`Nível ${f[0]}: ${f[1]}${f[2] ? ' — '+String(f[2]).slice(0,240) : ''}`))].filter(Boolean).join('\n'); }
       return ''; }})});
 /* gerador de masmorras: código no arquivo mesa-masmorras.js */

@@ -113,6 +113,8 @@ function infoDe(chave){
     : tipo === 'antecedente' ? (D.BACKGROUNDS[k] || {}).nome : tipo === 'atributo' ? D.AB_NOME[k] : tipo === 'campo' ? (CAMPO_NOME[k] || k) : k;
   const p = E[chave];
   if (p) return {chave, tipo, k, titulo:titulo || k, txt:p[0], ex:p[1] || '', ag:p[2] || '', fonte:'pronta'};
+  const ds = D.descSimples ? D.descSimples(tipo, k) : '';
+  if (ds) return {chave, tipo, k, titulo:titulo || k, txt:ds, ex:'', ag:'', fonte:'mesa', desc:D.descCadastrada(tipo, k) || ''};
   if (tipo === 'magia'){ const s = D.magia(k); if (s) return {chave, tipo, k, titulo:s.nome, txt:G().fraseMagia(s.en, s.txt), desc:s.txt, fonte:'pronta'}; }
   const desc = M.dados().descCadastrada(tipo, k) || '';
   return {chave, tipo, k, titulo:titulo || k, desc, fonte:'ia'};
@@ -176,6 +178,7 @@ function modalExpl(){
     ${corpo}
     ${esc && esc.chave !== x.chave ? `<div class="guia-det"><b>Sua escolha: ${h(esc.titulo)}</b>${esc.fonte === 'pronta' ? linha(esc) : ''}</div>` : ''}
     ${x.fonte === 'ia' && !x.falhou && !x.carregando ? '<p class="small muted">Explicação gerada pela IA a partir do conteúdo cadastrado pelo mestre.</p>' : ''}
+    ${x.fonte === 'mesa' ? '<p class="small muted">Conteúdo da mesa: descrição escrita pelo mestre.</p>' : ''}
   </div></div>`;
 }
 
@@ -206,7 +209,7 @@ function passoClasse(d, P){
   const D = M.dados(), C = G().CLASSES, g = guia(d), sug = g.estilo ? sugerir(g.estilo, g.simples) : [];
   const ks = Object.keys(D.CLASSES), cl = D.CLASSES[d.classe] || {}, x = C[d.classe];
   const lista = ks.map(k => { const c = D.CLASSES[k], gx = C[k], mesa = k.startsWith('hb_');
-    return cartao(d.classe === k, `data-guia="classe" data-k="${k}"`, (sug.includes(k) ? '⭐ ' : '') + h(c.nome) + (mesa ? ' <span class="guia-tag">conteúdo da mesa</span>' : ''), h(gx ? gx.frase : (c.desc || '')), '', 'classe:' + k, c.nome); }).join('');
+    return cartao(d.classe === k, `data-guia="classe" data-k="${k}"`, (sug.includes(k) ? '⭐ ' : '') + h(c.nome) + (mesa ? ' <span class="guia-tag">conteúdo da mesa</span>' : ''), h(gx ? gx.frase : (c.desc || (mesa ? 'Classe cadastrada pelo mestre.' : ''))), '', 'classe:' + k, c.nome); }).join('');
   const det = x ? `<div class="guia-det"><h4>${h(cl.nome)}</h4><p>${h(x.frase)}</p>
       <div class="small"><b>Pontos fortes:</b> ${x.fortes.map(h).join(' · ')}</div>
       <div class="small"><b>Para iniciantes:</b> ${h(G().DIFS[x.dif] || '')} · <b>Dado de vida:</b> d${cl.dado} · <b>Atributo principal:</b> ${h(D.AB_NOME[x.atr[0]])}</div></div>` : '';
@@ -216,7 +219,7 @@ function passoClasse(d, P){
 }
 function passoOrigem(d, P){
   const D = M.dados(), A = G().ANTECEDENTES, bg = D.BACKGROUNDS[d.antecedente] || {};
-  const card = k => { const b = D.BACKGROUNDS[k], a = A[k] || {}; return cartao(d.antecedente === k, `data-guia="antecedente" data-k="${k}"`, h(b.nome) + (a.srd || b.custom ? '' : ' <span class="guia-tag">conteúdo da mesa</span>'), h(a.frase || (b.custom ? 'Um antecedente de outro livro, combinado com o mestre.' : '')), '', 'antecedente:' + k, b.nome); };
+  const card = k => { const b = D.BACKGROUNDS[k], a = A[k] || {}; return cartao(d.antecedente === k, `data-guia="antecedente" data-k="${k}"`, h(b.nome) + (a.srd || b.custom ? '' : ' <span class="guia-tag">conteúdo da mesa</span>'), h(a.frase || b.desc || (b.hb ? 'Antecedente cadastrado pelo mestre.' : b.custom ? 'Um antecedente de outro livro, combinado com o mestre.' : '')), '', 'antecedente:' + k, b.nome); };
   const srd = Object.keys(D.BACKGROUNDS).filter(k => (A[k] || {}).srd), outros = Object.keys(D.BACKGROUNDS).filter(k => !(A[k] || {}).srd);
   const det = !bg.custom && bg.abs ? `<div class="guia-det"><h4>${h(bg.nome)}</h4>
       <div class="small"><b>Aumentos possíveis:</b> ${bg.abs.map(a => D.AB_NOME[a]).join(', ')} · <b>Perícias:</b> ${bg.skills.map(s => D.SKILL_NOME[s]).join(', ')}</div>
@@ -231,7 +234,7 @@ function passoOrigem(d, P){
 function passoEspecie(d, P){
   const D = M.dados(), Es = G().ESPECIES;
   return `<p class="small">A espécie é o povo do personagem e dá algumas características especiais.</p>
-    <div class="guia-grade">${Object.keys(D.SPECIES).map(k => cartao(d.especie === k, `data-guia="especie" data-k="${k}"`, h(D.SPECIES[k].nome), h(Es[k] || ''), '', 'especie:' + k, D.SPECIES[k].nome)).join('')}</div>
+    <div class="guia-grade">${Object.keys(D.SPECIES).map(k => cartao(d.especie === k, `data-guia="especie" data-k="${k}"`, h(D.SPECIES[k].nome) + (D.SPECIES[k].hb ? ' <span class="guia-tag">conteúdo da mesa</span>' : ''), h(Es[k] || D.SPECIES[k].desc || (D.SPECIES[k].hb ? 'Espécie cadastrada pelo mestre.' : '')), '', 'especie:' + k, D.SPECIES[k].nome)).join('')}</div>
     <div class="guia-det">${P.tracos}${P.linhagem}</div>`;
 }
 function passoAtributos(d, P){

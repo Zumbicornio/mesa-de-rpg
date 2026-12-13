@@ -3010,6 +3010,8 @@ function hbConflito(tipo, nomes, ignorar){
   if (tipo==='perigo') return alvo.some(n => HB_PER.some(a => lim(a.nome)===n && a.id!==ignorar));
   if (tipo==='classe') return alvo.some(n => Object.values(CLASSES).some(c => ruleKey(c.nome)===ruleKey(n) && c.id!==ignorar));
   if (tipo==='talento') return alvo.some(n => { const f = FEATS[ruleKey(n)]; return f && f.id!==ignorar; });
+  if (tipo==='antecedente') return alvo.some(n => Object.entries(BACKGROUNDS).some(([k, b]) => k!=='custom' && ruleKey(b.nome)===ruleKey(n) && b.id!==ignorar));
+  if (tipo==='especie') return alvo.some(n => Object.values(SPECIES).some(s => ruleKey(s.nome)===ruleKey(n) && s.id!==ignorar));
   if (tipo==='subclasse') return alvo.some(n => Object.values(SUB_RES).some(L => L.some(e => ruleKey(e.n)===ruleKey(n) && e.id!==ignorar)));
   /* um monstro da lista que não tem ficha pode ganhar uma ficha homebrew com o mesmo nome */
   return alvo.some(n => MON.some(m => (lim(m.pt)===n || lim(m.en)===n) && !semFicha(m) && !(m.hb && HB_MON[m.en] && HB_MON[m.en].id===ignorar)));
@@ -3096,10 +3098,11 @@ const hb = {
   img: {pode:podeImg, de:en=>{ const x = imgDe(en); return x ? {src:imgSrc(x), jogadores:!!x.jogadores} : null; }, item:nome=>({item:nome}), recortar:recortarImg, salvar:salvarImg, remover:removerImg, jogadores:imgJogadores, mover:moverImg, erro:erroImg},
   temas: () => Object.fromEntries(Object.entries(TEMAS).map(([k,t])=>[k,{nome:t.nome, aberto:!!t.aberto}])),
   CRXP, RAR_NOME, conflito: hbConflito, fonteTxt,
-  ativo: id => hbRegrasFeitas.some(f => f.cls ? CLASSES[f.cls].id===id : f.sub ? f.sub.e.id===id : f.tal.id===id) || hbFeitos.some(f => f.arm ? f.arm===id : f.per ? f.per===id : f.m ? HB_MON[f.m.en] && HB_MON[f.m.en].id===id : HB_ITEM[f.nome] && HB_ITEM[f.nome].id===id),
+  ativo: id => hbRegrasFeitas.some(f => f.id ? f.id===id : f.cls ? CLASSES[f.cls].id===id : f.sub ? f.sub.e.id===id : f.tal.id===id) || hbFeitos.some(f => f.arm ? f.arm===id : f.per ? f.per===id : f.m ? HB_MON[f.m.en] && HB_MON[f.m.en].id===id : HB_ITEM[f.nome] && HB_ITEM[f.nome].id===id),
   aplicar(lista){ aplicarHb(lista); if (!S.popEdit) render(); },
   /* monstros ou itens que já estão em masmorras salvas (para avisar antes de excluir) */
   emUso(x){ const nome = x.tipo==='monstro' ? x.en : x.nome; let n = 0;
+    if (x.tipo==='antecedente' || x.tipo==='especie'){ const k = hbClasseKey(x.id); return (M.fichas()||[]).filter(c => x.tipo==='antecedente' ? c.antecedente===k : c.especie===k).length; }
     if (x.tipo==='classe' || x.tipo==='subclasse' || x.tipo==='talento'){ const k = hbClasseKey(x.id), nk = ruleKey(x.nome);
       return (M.fichas()||[]).filter(c => x.tipo==='classe' ? c.classe===k : x.tipo==='subclasse' ? c.classe===x.classe && ruleKey(c.subclasse)===nk : (c.talentos||[]).some(t => ruleKey(t)===nk)).length; }
     if (x.tipo==='armadilha' || x.tipo==='perigo'){ const k = x.tipo==='perigo' ? 'perigo' : 'armadilha', kc = x.tipo==='perigo' ? 'perCorr' : 'armCorr';

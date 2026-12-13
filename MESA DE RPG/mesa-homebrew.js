@@ -21,10 +21,13 @@ const mod = v => { const m = Math.floor((v - 10) / 2); return (m >= 0 ? '+' : '�
 const DEMO = 'mesa-homebrew-demo';
 
 const formVazio = () => ({tipo:'monstro', imgs:[], texto:'', link:'', fonte:'', soChefe:false, soSalas:false});
-const UM = {monstro:'um monstro', item:'um item mágico', armadilha:'uma armadilha', perigo:'um perigo (de ambiente ou de masmorra)', classe:'uma classe de personagem', subclasse:'uma subclasse de personagem', talento:'um talento de personagem'};
-const ORDEM = {monstro:0, item:1, armadilha:2, perigo:3, classe:4, subclasse:5, talento:6};
+const UM = {monstro:'um monstro', item:'um item mágico', armadilha:'uma armadilha', perigo:'um perigo (de ambiente ou de masmorra)', classe:'uma classe de personagem', subclasse:'uma subclasse de personagem', talento:'um talento de personagem', antecedente:'um antecedente de personagem', especie:'uma espécie de personagem'};
+const ORDEM = {monstro:0, item:1, armadilha:2, perigo:3, classe:4, subclasse:5, talento:6, antecedente:7, especie:8};
 /* classes, subclasses e talentos: vão para as fichas (aplicarHbRegras) */
-const REGRA_T = {classe:1, subclasse:1, talento:1};
+const REGRA_T = {classe:1, subclasse:1, talento:1, antecedente:1, especie:1};
+/* conteúdo de personagem com "descrição simples" (modo guiado da criação de ficha) */
+const DESC_T = {classe:1, subclasse:1, talento:1, antecedente:1, especie:1};
+const AVISO_PRIV = '<p class="notice hb-priv" role="note"><b>🔒 Conteúdo privado desta mesa.</b> O que você cadastra aqui só aparece nesta Mesa (para você e os seus jogadores). Não vai para outras mesas e não entra nas fichas exportadas. Não publique texto de livros fora desta mesa.</p>';
 const CLS_EN = {barbaro:'barbarian', bardo:'bard', bruxo:'warlock', clerigo:'cleric', druida:'druid', feiticeiro:'sorcerer', guerreiro:'fighter', ladino:'rogue', mago:'wizard', monge:'monk', paladino:'paladin', patrulheiro:'ranger'};
 const classesLista = () => Object.entries(CLASSES).map(([k, c]) => ({k, nome:c.nome, hb:!!c.hb}));
 const classeDe = v => { const n = norm(v).replace(/^classe\s+(d[eo]\s+)?/, ''); if (!n) return ''; const L = classesLista();
@@ -88,9 +91,13 @@ function prompt(f){
   const mon = f.tipo === 'monstro', arm = f.tipo === 'armadilha', per = f.tipo === 'perigo';
   const it = f.tipo === 'item', imgFmt = (mon || it) && f.imgs.length ? ', "imagem": {"print": 1, "caixa": [0.05, 0.1, 0.5, 0.6]}' : '';
   const fonteFmt = '"fonte": {"nome": "", "pagina": "", "certeza": "alta, media ou baixa", "como": "uma frase dizendo como identificou"}';
-  const cls = f.tipo === 'classe', scl = f.tipo === 'subclasse', tal = f.tipo === 'talento';
+  const cls = f.tipo === 'classe', scl = f.tipo === 'subclasse', tal = f.tipo === 'talento', ant = f.tipo === 'antecedente', esp = f.tipo === 'especie';
   const feitos = '"caracteristicas": [[nível de 1 a 20, "Nome da característica", "o que ela faz, completo"], ...]';
-  const formato = cls
+  const formato = ant
+    ? `{"nome": "nome em português", "original": "nome original, como está na fonte", "atributos": ["as três siglas de atributo que o antecedente pode aumentar (FOR DES CON INT SAB CAR)"], "pericias": ["as duas perícias, em português"], "talento": "nome do talento de origem em português", "equipamento": "o equipamento inicial, em uma linha", ${fonteFmt}}`
+    : esp
+    ? `{"nome": "nome em português", "original": "nome original, como está na fonte", "tamanho": "Pequeno, Médio ou Grande", "deslocamento": "deslocamento em pés, só o número", "tracos": [["Nome do traço", "o que ele faz, completo"], ...], ${fonteFmt}}`
+    : cls
     ? `{"nome": "nome em português", "original": "nome original, como está na fonte", "dado": dado de vida só o número (6, 8, 10 ou 12), "saves": ["os dois atributos de salvaguarda, em siglas FOR DES CON INT SAB CAR"], "pericias": ["perícias que a classe pode escolher, com os nomes oficiais em português"], "nPericias": quantas perícias escolhe, "armaduras": "treino com armaduras, ex.: Leves, médias e escudos (ou Nenhuma)", "armas": "simples ou marciais (marciais = simples e marciais)", "magia": {"tipo": "nenhuma, total, meia ou pacto", "atributo": "sigla do atributo de conjuração, ou vazio"}, "truques": [truques conhecidos no nível 1, no nível 4 e no nível 10], ${feitos}, ${fonteFmt}}`
     : scl
     ? `{"nome": "nome em português", "original": "nome original, como está na fonte", "classe": "nome da classe base em português, ex.: Mago", ${feitos}, ${fonteFmt}}`
@@ -103,7 +110,7 @@ function prompt(f){
     : mon
     ? `{"pt": "nome em português", "en": "nome original, como está na fonte", "cr": "Nível de Desafio só com o número: 0, 1/8, 1/4, 1/2, 1 a 30", "tipo": "Tamanho, tipo e tendência, ex.: Médio Morto-Vivo, Neutro e Mau", "ca": "16", "pv": "45 (6d10+12)", "desl": "9 m, voo 18 m", "ini": "+2 (12), ou vazio", "atr": [FOR, DES, CON, INT, SAB, CAR], "info": [["Salvaguardas", "..."], ["Perícias", "..."], ["Resistências", "..."], ["Imunidades", "..."], ["Sentidos", "..."], ["Idiomas", "..."]], "linhas": ["— Traços —", "Nome do traço. Texto.", "— Ações —", "Ataque Múltiplo. Texto.", "Nome do ataque. Corpo a corpo +5 (1,5 m). Acerto: 8 (1d10+3) Perfurante."], "temas": ["chaves dos temas"], "fonte": {"nome": "", "pagina": "", "certeza": "alta, media ou baixa", "como": "uma frase dizendo como identificou"}${imgFmt}}`
     : `{"nome": "nome em português", "original": "nome original, como está na fonte", "raridade": "comum, incomum, rara, muitorara, lendaria ou artefato", "categoria": "ex.: Arma (espada longa), Anel, Poção, Item Maravilhoso", "sint": "Exige sintonia (e por quem), ou vazio se não exige", "linhas": ["Nome da propriedade. Texto.", "..."], "usos": quantas vezes por dia o item pode ser usado (cargas que voltam ao amanhecer ou num descanso longo), só o número, 0 se não tiver, "arma": null se o item não for uma arma; se for, {"base": "chave da arma comum em que ela se baseia (${Object.keys(X.armas().lista).join(', ')}) ou custom se não houver", "bonus": bônus mágico no ataque e no dano (0, 1, 2 ou 3), "dado": "dado de dano, ex.: 1d8 (só para custom)", "dano": "tipo de dano em português (só para custom)", "categoria": "simples ou marcial (só para custom)", "distancia": true se for arma à distância, "propriedades": ["propriedades em português, ex.: acuidade, leve, versátil (só para custom)"], "versatil": "dado com duas mãos, se versátil (só para custom)", "alcance": "alcance em pés, ex.: 80/320 (só para custom)"}, "fonte": {"nome": "", "pagina": "", "certeza": "alta, media ou baixa", "como": "uma frase dizendo como identificou"}${imgFmt}}`;
-  const oQue = mon ? 'a ficha do monstro' : arm ? 'a descrição da armadilha' : per ? 'a descrição do perigo' : cls ? 'a descrição da classe' : scl ? 'a descrição da subclasse' : tal ? 'a descrição do talento' : 'a descrição do item', ser = mon ? 'a ficha de um monstro' : arm ? 'uma armadilha' : per ? 'um perigo' : cls ? 'uma classe' : scl ? 'uma subclasse' : tal ? 'um talento' : 'um item';
+  const oQue = ant ? 'a descrição do antecedente' : esp ? 'a descrição da espécie' : mon ? 'a ficha do monstro' : arm ? 'a descrição da armadilha' : per ? 'a descrição do perigo' : cls ? 'a descrição da classe' : scl ? 'a descrição da subclasse' : tal ? 'a descrição do talento' : 'a descrição do item', ser = mon ? 'a ficha de um monstro' : arm ? 'uma armadilha' : per ? 'um perigo' : cls ? 'uma classe' : scl ? 'uma subclasse' : tal ? 'um talento' : 'um item';
   const passo3 = cls ? 'Em "caracteristicas", ponha uma entrada para cada característica da tabela da classe, com o nível em que ela é ganha (inclua as que se repetem com nome diferente, mas não a escolha de subclasse nem as Melhorias de Atributo, que a Mesa já trata). Se a característica melhora em níveis mais altos, explique no próprio texto. Em "truques", use 0 se a classe não conhece truques.'
     : scl ? 'Em "caracteristicas", ponha uma entrada para cada característica da subclasse, com o nível em que ela é ganha. Se a característica melhora em níveis mais altos, explique no próprio texto.'
     : tal ? 'Em "categoria": origem (talentos de antecedente, nível 1), geral (pré-requisito nível 4), estilo (Estilo de Luta) ou epica (Dádiva Épica, nível 19). Em "atributos", só os que o próprio talento aumenta; se for qualquer um, ponha as seis siglas. Não repita o aumento de atributo nem o pré-requisito no "texto".' : '';
@@ -153,7 +160,11 @@ function revDe(r, f){
       armaduras:str(r.armaduras), armas:/marcia/i.test(str(r.armas)) ? 'sm' : 's', magia:tipo, magiaAb:ATR.includes(ab) ? ab : '',
       truques:tr.length === 3 && tr.some(Boolean) ? tr.join('/') : '', featsTxt:feitas(r.caracteristicas), fonte:fonteDe(r, f)};
   }
-  if (f.tipo === 'subclasse') return {tipo:'subclasse', nome:str(r.nome), original:str(r.original), classe:classeDe(r.classe), featsTxt:feitas(r.caracteristicas), fonte:fonteDe(r, f)};
+  if (f.tipo === 'subclasse') return {tipo:'subclasse', nome:str(r.nome), original:str(r.original), classe:classeDe(r.classe), featsTxt:feitas(r.caracteristicas), descSimples:'', fonte:fonteDe(r, f)};
+  if (f.tipo === 'antecedente') return {tipo:'antecedente', nome:str(r.nome), original:str(r.original), atributos:sigla(r.atributos).slice(0, 3), pericias:[...new Set(arr(r.pericias).map(periciaDe).filter(Boolean))].slice(0, 2),
+    talento:str(r.talento), equipamento:str(r.equipamento), descSimples:'', fonte:fonteDe(r, f)};
+  if (f.tipo === 'especie') return {tipo:'especie', nome:str(r.nome), original:str(r.original), tamanho:str(r.tamanho), desl:(str(r.deslocamento).match(/\d+/) || ['30'])[0],
+    tracosTxt:arr(r.tracos).filter(x => Array.isArray(x) && str(x[0])).map(x => str(x[0]) + '. ' + str(x[1])).join('\n'), descSimples:'', fonte:fonteDe(r, f)};
   if (f.tipo === 'talento'){
     const c = norm(r.categoria), p = r.prereq && typeof r.prereq === 'object' ? r.prereq : {};
     return {tipo:'talento', nome:str(r.nome), original:str(r.original), categoria:c.startsWith('orig') ? 'origem' : c.startsWith('est') ? 'estilo' : c.startsWith('ep') ? 'epica' : 'geral',
@@ -291,7 +302,7 @@ function montar(r){
     const ft = feitas(r.featsTxt, 'a classe'); if (ft.erro) return ft;
     if (X.conflito('classe', [nome], r.id)) return {erro:'Já existe uma classe chamada "' + h(nome) + '" na Mesa. Mude o nome.'};
     return {doc:{tipo:'classe', nome, original:str(r.original), dado:+r.dado, saves:r.saves, pericias:r.pericias, nPericias:+r.nPericias, armaduras:str(r.armaduras), armas:r.armas === 'sm' ? 'sm' : 's',
-      magia:r.magia ? {tipo:r.magia, ab:r.magiaAb} : null, truques:tr.length ? tr : null, caracteristicas:ft.fs, fonte}};
+      magia:r.magia ? {tipo:r.magia, ab:r.magiaAb} : null, truques:tr.length ? tr : null, caracteristicas:ft.fs, descSimples:str(r.descSimples), fonte}};
   }
   if (r.tipo === 'subclasse'){
     const nome = str(r.nome);
@@ -299,7 +310,25 @@ function montar(r){
     if (!r.classe || !CLASSES[r.classe] || CLASSES[r.classe] === HB_CLS_VAZIA) return {erro:'Escolha a classe da subclasse.'};
     const ft = feitas(r.featsTxt, 'a subclasse'); if (ft.erro) return ft;
     if (X.conflito('subclasse', [nome], r.id)) return {erro:'Já existe uma subclasse chamada "' + h(nome) + '" na Mesa. Mude o nome.'};
-    return {doc:{tipo:'subclasse', nome, original:str(r.original), classe:r.classe, caracteristicas:ft.fs, fonte}};
+    return {doc:{tipo:'subclasse', nome, original:str(r.original), classe:r.classe, caracteristicas:ft.fs, descSimples:str(r.descSimples), fonte}};
+  }
+  if (r.tipo === 'antecedente'){
+    const nome = str(r.nome);
+    if (!nome) return {erro:'Dê um nome ao antecedente.'};
+    if (r.atributos.length !== 3) return {erro:'Marque os três atributos que o antecedente pode aumentar.'};
+    if (r.pericias.length !== 2) return {erro:'Marque as duas perícias do antecedente.'};
+    if (!str(r.talento)) return {erro:'Escreva o talento de origem do antecedente.'};
+    if (X.conflito('antecedente', [nome], r.id)) return {erro:'Já existe um antecedente chamado "' + h(nome) + '" na Mesa. Mude o nome.'};
+    return {doc:{tipo:'antecedente', nome, original:str(r.original), atributos:r.atributos, pericias:r.pericias, talento:str(r.talento), equipamento:str(r.equipamento), descSimples:str(r.descSimples), fonte}};
+  }
+  if (r.tipo === 'especie'){
+    const nome = str(r.nome), desl = str(r.desl);
+    if (!nome) return {erro:'Dê um nome à espécie.'};
+    if (!(/^\d{1,3}$/.test(desl) && +desl >= 5 && +desl <= 120)) return {erro:'O deslocamento é um número em pés (ex.: 30).'};
+    const tracos = linhas(r.tracosTxt).map(l => { const i = l.indexOf('. '); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 2).trim()] : [l.replace(/\.$/, '').trim(), '']; }).filter(t => t[0]);
+    if (!tracos.length) return {erro:'Escreva pelo menos um traço da espécie, um por linha: "Nome. O que faz."'};
+    if (X.conflito('especie', [nome], r.id)) return {erro:'Já existe uma espécie chamada "' + h(nome) + '" na Mesa. Mude o nome.'};
+    return {doc:{tipo:'especie', nome, original:str(r.original), tamanho:str(r.tamanho), desl:+desl, tracos, descSimples:str(r.descSimples), fonte}};
   }
   if (r.tipo === 'talento'){
     const nome = str(r.nome), min = str(r.reqMin);
@@ -308,7 +337,7 @@ function montar(r){
     if (r.reqAtr.length && !(/^\d{1,2}$/.test(min) && +min >= 1 && +min <= 30)) return {erro:'O valor mínimo do atributo precisa ser um número de 1 a 30.'};
     if (X.conflito('talento', [nome, str(r.original)].filter(Boolean), r.id)) return {erro:'Já existe um talento chamado "' + h(nome) + '"' + (str(r.original) ? ' ou "' + h(r.original) + '"' : '') + ' na Mesa. Mude o nome.'};
     return {doc:{tipo:'talento', nome, original:str(r.original), categoria:r.categoria, atributos:r.atributos, reqAtr:r.reqAtr, reqMin:r.reqAtr.length ? +min : null, reqMagia:!!r.reqMagia, reqOutro:str(r.reqOutro),
-      repetivel:!!r.repetivel, texto:str(r.texto), fonte}};
+      repetivel:!!r.repetivel, texto:str(r.texto), descSimples:str(r.descSimples), fonte}};
   }
   if (r.tipo === 'armadilha'){
     const nome = str(r.nome), cd = str(r.cd);
@@ -361,9 +390,10 @@ function montar(r){
 }
 async function salvar(){
   const r = S.rev; if (!r || S.salvando) return;
+  if (!M.isMestre()){ S.erro = 'Só o mestre cadastra e edita o homebrew.'; render(); return; }
   const m = montar(r); if (m.erro){ S.erro = m.erro; render(); return; }
   const antigo = r.id && S.lista[r.id];
-  const id = r.id || ({item:'i-', armadilha:'a-', perigo:'p-', classe:'c-', subclasse:'s-', talento:'t-'}[r.tipo] || 'm-') + slug(nomeDe(m.doc)) + '-' + Math.random().toString(36).slice(2, 6);
+  const id = r.id || ({item:'i-', armadilha:'a-', perigo:'p-', classe:'c-', subclasse:'s-', talento:'t-', antecedente:'b-', especie:'e-'}[r.tipo] || 'm-') + slug(nomeDe(m.doc)) + '-' + Math.random().toString(36).slice(2, 6);
   const doc = {...m.doc, autor:(antigo && antigo.autor) || M.myId() || '', criado:(antigo && antigo.criado) || Date.now(), atualizado:Date.now()};
   /* item renomeado: o nome antigo fica guardado, para fichas, masmorras e lojas que usavam o nome antigo acharem o item */
   if (doc.tipo === 'item' && antigo && antigo.tipo === 'item'){
@@ -375,9 +405,9 @@ async function salvar(){
     await salvarDoc(id, doc);
     const avisoImg = doc.tipo === 'monstro' || doc.tipo === 'item' ? await gravarImg(r, antigo, doc) : '';
     const nome = nomeDe(doc), temasTxt = () => arr(doc.temas).map(t => (X.temas()[t] || {}).nome || t).join(', ');
-    const fem = doc.tipo === 'armadilha' || doc.tipo === 'classe' || doc.tipo === 'subclasse';
+    const fem = doc.tipo === 'armadilha' || doc.tipo === 'classe' || doc.tipo === 'subclasse' || doc.tipo === 'especie';
     S.msg = h(nome) + (antigo ? (fem ? ' foi atualizada.' : ' foi atualizado.') : ' entrou no catálogo.') + ' ' + (REGRA_T[doc.tipo]
-      ? (doc.tipo === 'classe' ? 'Ela já aparece na lista de classes ao criar uma ficha.' : doc.tipo === 'subclasse' ? 'Ela já aparece na escolha de subclasse (nível 3) de ' + h(classeNome(doc.classe)) + '.' : 'Ele já aparece na escolha de talentos das fichas' + (doc.categoria === 'origem' ? '' : ' (na subida de nível)') + '.')
+      ? (doc.tipo === 'antecedente' ? 'Ele já aparece na criação de ficha desta mesa, marcado como conteúdo da mesa.' : doc.tipo === 'especie' ? 'Ela já aparece na criação de ficha desta mesa, marcada como conteúdo da mesa.' : doc.tipo === 'classe' ? 'Ela já aparece na lista de classes ao criar uma ficha.' : doc.tipo === 'subclasse' ? 'Ela já aparece na escolha de subclasse (nível 3) de ' + h(classeNome(doc.classe)) + '.' : 'Ele já aparece na escolha de talentos das fichas' + (doc.categoria === 'origem' ? '' : ' (na subida de nível)') + '.')
         + (!antigo ? '' : doc.tipo === 'classe' ? ' As fichas desta classe já pegam a mudança.' : antigo.nome !== doc.nome ? ' Atenção: as fichas que usavam o nome antigo ("' + h(antigo.nome) + '") deixam de reconhecer ' + (doc.tipo === 'talento' ? 'o talento' : 'a subclasse') + '; troque o nome nelas.' : ' As fichas que usam este nome já pegam a mudança.')
       : doc.tipo === 'armadilha' || doc.tipo === 'perigo'
       ? (doc.tipo === 'perigo' ? 'Ele' : 'Ela') + ' já pode aparecer ' + (doc.soSalas ? 'nas salas' : 'nas salas e nos corredores') + ' das masmorras novas de ' + temasTxt() + (doc.tipo === 'perigo' && niveisTxt(doc) !== 'qualquer nível' ? ', para grupos de ' + niveisTxt(doc) : '') + '.'
@@ -387,6 +417,32 @@ async function salvar(){
     S.rev = null; S.form = formVazio(); S.pdfAviso = ''; S.tela = 'catalogo'; S.aberto = id;
   } catch (e){ S.erro = 'Não foi possível salvar (' + h((e && (e.code || e.message)) || 'erro') + ').'; }
   S.salvando = false; render(); window.scrollTo(0, 0);
+}
+/* "descrição simples" pedida à IA: vira rascunho (S.rev.descIa) até o mestre usar e salvar */
+function regrasTxt(r){
+  if (r.tipo === 'antecedente') return `Antecedente ${r.nome}. Aumenta: ${r.atributos.map(a => AB_NOME[a]).join(', ')}. Perícias: ${r.pericias.map(k => SKILL_NOME[k] || k).join(', ')}. Talento de origem: ${r.talento}.${r.equipamento ? ' Equipamento: ' + r.equipamento + '.' : ''}`;
+  if (r.tipo === 'especie') return `Espécie ${r.nome}. ${r.tamanho ? 'Tamanho ' + r.tamanho + '. ' : ''}Deslocamento ${r.desl} pés. Traços:\n${r.tracosTxt || ''}`;
+  if (r.tipo === 'talento') return `Talento ${r.nome} (${CAT_T[r.categoria] || ''}).\n${r.texto || ''}`;
+  if (r.tipo === 'subclasse') return `Subclasse ${r.nome} de ${classeNome(r.classe)}.\n${r.featsTxt || ''}`;
+  if (r.tipo === 'classe') return `Classe ${r.nome}. Dado de vida d${r.dado}. ${r.magia ? 'Conjura magias.' : 'Não conjura.'}\n${r.featsTxt || ''}`;
+  return '';
+}
+async function descIa(){
+  const r = S.rev; if (!r || !S.sample || S.descIa) return;
+  if (!str(r.nome)){ S.descErro = 'Escreva o nome antes de pedir o rascunho.'; render(); return; }
+  S.descIa = true; S.descErro = ''; render();
+  const p = `Escreva a "descrição simples" de ${UM[r.tipo] || 'um conteúdo'} de D&D 5.5 para quem nunca jogou, em português do Brasil.
+Use só as regras abaixo, que o mestre cadastrou. No máximo 2 frases: o que é e um exemplo curto de situação de jogo. Não diga que é a melhor opção e não recomende escolher.
+Responda só com o texto, sem aspas.
+
+Regras cadastradas:
+"""
+${regrasTxt(r).slice(0, 4000)}
+"""`;
+  try { const x = await S.sample(p, {modelTier:'default', cache:false}); const t = str(x && x.text).replace(/^["“]|["”]$/g, '').trim();
+    if (!t) throw {code:'empty_completion'}; if (S.rev === r) r.descIa = t.slice(0, 600); }
+  catch (e){ S.descErro = msgErro(e); if (e && e.code === 'not_granted') S.negado = true; }
+  S.descIa = false; render();
 }
 /* grava a imagem escolhida na revisão (depois do monstro ou item salvo); devolve um aviso se falhar */
 async function gravarImg(r, antigo, doc){
@@ -414,12 +470,15 @@ function editar(id){
     nPericias:str(x.nPericias) || '2', armaduras:x.armaduras || '', armas:x.armas === 'sm' ? 'sm' : 's', magia:x.magia ? x.magia.tipo : '', magiaAb:x.magia ? x.magia.ab : '',
     truques:arr(x.truques).length === 3 ? x.truques.join('/') : '', featsTxt:featTxt(x.caracteristicas), fonte:{...(x.fonte || {})}};
   else if (x.tipo === 'subclasse') S.rev = {id, tipo:'subclasse', nome:x.nome || '', original:x.original || '', classe:x.classe || '', featsTxt:featTxt(x.caracteristicas), fonte:{...(x.fonte || {})}};
+  else if (x.tipo === 'antecedente') S.rev = {id, tipo:'antecedente', nome:x.nome || '', original:x.original || '', atributos:arr(x.atributos).slice(), pericias:arr(x.pericias).slice(), talento:x.talento || '', equipamento:x.equipamento || '', fonte:{...(x.fonte || {})}};
+  else if (x.tipo === 'especie') S.rev = {id, tipo:'especie', nome:x.nome || '', original:x.original || '', tamanho:x.tamanho || '', desl:String(x.desl || 30), tracosTxt:arr(x.tracos).map(t => t[0] + (t[1] ? '. ' + t[1] : '')).join('\n'), fonte:{...(x.fonte || {})}};
   else if (x.tipo === 'talento') S.rev = {id, tipo:'talento', nome:x.nome || '', original:x.original || '', categoria:x.categoria || 'geral', atributos:arr(x.atributos).slice(), reqAtr:arr(x.reqAtr).slice(),
     reqMin:x.reqMin ? String(x.reqMin) : '13', reqMagia:!!x.reqMagia, reqOutro:x.reqOutro || '', repetivel:!!x.repetivel, texto:x.texto || '', fonte:{...(x.fonte || {})}};
   else if (x.tipo === 'perigo') S.rev = {id, tipo:'perigo', nome:x.nome || '', original:x.original || '', descricao:x.descricao || '', efeito:x.efeito || '', cd:str(x.cd), lidar:x.lidar || '', nivelMin:str(x.nivelMin), nivelMax:str(x.nivelMax), temas:arr(x.temas).slice(), soSalas:!!x.soSalas, fonte:{...(x.fonte || {})}};
   else S.rev = {id, tipo:'item', nome:x.nome || '', original:x.original || '', raridade:x.raridade || '', categoria:x.categoria || '', sint:x.sint || '', linhasTxt:arr(x.linhas).join('\n'), tesouro:x.tesouro !== false, usos:String(x.usos || 0), arma:armaRev(x.arma), fonte:{...(x.fonte || {})}};
   if (x.tipo === 'item'){ const a = X.img.de(imgK(x)); S.rev.img = {modo:a ? 'atual' : 'nenhuma', i:0, caixa:[0, 0, 1, 1], achou:false, jogadores:a ? !!a.jogadores : true, arquivo:null}; }
   S.rev.fonte = {nome:'', pagina:'', link:'', certeza:'', como:'', ...S.rev.fonte};
+  if (DESC_T[x.tipo]) S.rev.descSimples = x.descSimples || '';
   S.tela = 'revisar'; S.erro = ''; S.msg = ''; render(); window.scrollTo(0, 0);
 }
 function manual(){
@@ -441,9 +500,13 @@ function fichaHtml(x){
     <p><b>Perícias.</b> Escolha ${h(x.nPericias)} entre ${pr.length ? h(pr.join(', ')) : 'todas'}.</p>
     <p><b>Armaduras.</b> ${h(x.armaduras || 'Nenhuma')} · <b>Armas.</b> ${x.armas === 'sm' ? 'Simples e marciais' : 'Simples'}</p>
     <p><b>Magia.</b> ${x.magia ? h(MAGIA_T[x.magia.tipo]) + ', com ' + h(AB_NOME[x.magia.ab]) + (arr(x.truques).length === 3 ? ' · truques ' + x.truques.join('/') + ' (níveis 1, 4 e 10)' : '') : 'Não conjura.'}</p>
-    <h5>Características</h5>${featsHtml(x.caracteristicas)}</div>`;
+    ${x.descSimples ? `<p class="hb-desc"><b>Descrição simples.</b> ${h(x.descSimples)}</p>` : ''}<h5>Características</h5>${featsHtml(x.caracteristicas)}</div>`;
   }
-  if (x.tipo === 'subclasse') return `<div class="ficha">${orig}<p><b>Classe.</b> ${h(classeNome(x.classe))}</p><h5>Características</h5>${featsHtml(x.caracteristicas)}</div>`;
+  const ds = x.descSimples ? `<p class="hb-desc"><b>Descrição simples.</b> ${h(x.descSimples)}</p>` : '';
+  if (x.tipo === 'subclasse') return `<div class="ficha">${orig}${ds}<p><b>Classe.</b> ${h(classeNome(x.classe))}</p><h5>Características</h5>${featsHtml(x.caracteristicas)}</div>`;
+  if (x.tipo === 'antecedente') return `<div class="ficha">${orig}${ds}<p><b>Aumentos.</b> ${arr(x.atributos).map(a => AB_NOME[a] || a).join(', ')} · <b>Perícias.</b> ${arr(x.pericias).map(k => SKILL_NOME[k] || k).join(', ')}</p>
+    <p><b>Talento de origem.</b> ${h(x.talento)}</p>${x.equipamento ? `<p><b>Equipamento.</b> ${h(x.equipamento)}</p>` : ''}</div>`;
+  if (x.tipo === 'especie') return `<div class="ficha">${orig}${ds}<p>${x.tamanho ? '<b>Tamanho.</b> ' + h(x.tamanho) + ' · ' : ''}<b>Deslocamento.</b> ${h(x.desl)} pés</p>${arr(x.tracos).map(t => `<p><b>${h(t[0])}.</b> ${h(t[1])}</p>`).join('')}</div>`;
   if (x.tipo === 'talento'){
     const pre = [x.categoria === 'geral' ? 'nível 4+' : x.categoria === 'epica' ? 'nível 19+' : '', arr(x.reqAtr).length ? x.reqAtr.map(a => AB_NOME[a]).join(' ou ') + ' ' + x.reqMin + '+' : '', x.reqMagia ? 'conjuração ou Magia de Pacto' : '', x.reqOutro].filter(Boolean);
     return `<div class="ficha">${orig}<p class="muted small">${h(CAT_T[x.categoria] || '')}${x.repetivel ? ' · pode ser escolhido mais de uma vez' : ''}</p>
@@ -475,7 +538,8 @@ function catalogo(){
   const todos = Object.values(S.lista).sort((a, b) => ((ORDEM[a.tipo] ?? 9) - (ORDEM[b.tipo] ?? 9)) || String(nomeDe(a) || '').localeCompare(String(nomeDe(b) || ''), 'pt'));
   const nM = todos.filter(x => x.tipo === 'monstro').length, nI = todos.filter(x => x.tipo === 'item').length, nA = todos.filter(x => x.tipo === 'armadilha').length, nP = todos.filter(x => x.tipo === 'perigo').length;
   const nC = todos.filter(x => x.tipo === 'classe').length, nS = todos.filter(x => x.tipo === 'subclasse').length, nT = todos.filter(x => x.tipo === 'talento').length;
-  const FT = {monstros:'monstro', itens:'item', armadilhas:'armadilha', perigos:'perigo', classes:'classe', subclasses:'subclasse', talentos:'talento'};
+  const FT = {monstros:'monstro', itens:'item', armadilhas:'armadilha', perigos:'perigo', classes:'classe', subclasses:'subclasse', talentos:'talento', antecedentes:'antecedente', especies:'especie'};
+  const nB = todos.filter(x => x.tipo === 'antecedente').length, nE = todos.filter(x => x.tipo === 'especie').length;
   const lista = todos.filter(x => S.filtro === 'todos' || x.tipo === FT[S.filtro]);
   if (!S.carregou) return `<div class="panel muted">Carregando o catálogo…</div>`;
   if (!todos.length) return `<div class="panel empty"><h2>Nenhum homebrew ainda</h2><p>Mande prints de uma ficha de monstro, de um item mágico, de uma armadilha, de um perigo, de uma classe, de uma subclasse ou de um talento (de um livro, de um site ou criado por você). O Claude lê, traduz e anota de onde veio; você revisa e salva. Os monstros, as armadilhas e os perigos entram no sorteio das masmorras dos temas escolhidos, os itens nos tesouros, e as classes, subclasses e talentos nas fichas dos personagens.</p><button class="btn pri" data-act="hb-novo">Adicionar o primeiro</button></div>`;
@@ -486,12 +550,15 @@ function catalogo(){
     const linha2 = x.tipo === 'classe' ? `Classe · d${h(x.dado)}${x.magia ? ' · conjura com ' + h(AB_NOME[x.magia.ab]) : ''}${x.original && x.original !== x.nome ? ' · ' + h(x.original) : ''}`
       : x.tipo === 'subclasse' ? `Subclasse de ${h(classeNome(x.classe))}${x.original && x.original !== x.nome ? ' · ' + h(x.original) : ''}`
       : x.tipo === 'talento' ? `Talento · ${h(CAT_T[x.categoria] || '')}${x.original && x.original !== x.nome ? ' · ' + h(x.original) : ''}`
+      : x.tipo === 'antecedente' ? `Antecedente · talento ${h(x.talento || '')}${x.original && x.original !== x.nome ? ' · ' + h(x.original) : ''}`
+      : x.tipo === 'especie' ? `Espécie · ${h(x.desl)} pés${x.original && x.original !== x.nome ? ' · ' + h(x.original) : ''}`
       : mon ? `Monstro · ND ${h(x.cr)} · ${fmt(X.CRXP[x.cr])} XP${x.en && x.en !== x.pt ? ' · ' + h(x.en) : ''}`
       : ehArm || ehPer ? `${ehPer ? 'Perigo' : 'Armadilha'} · ${x.cd ? 'CD ' + h(x.cd) : 'CD pelo nível'}${x.original && x.original !== x.nome ? ' · ' + h(x.original) : ''}`
       : `Item mágico · ${h((RARS[x.raridade] || '').toLowerCase())}${x.categoria ? ' · ' + h(x.categoria) : ''}`;
     const chips = [];
     if (!ok) chips.push(`<span class="chip bad" title="Outro conteúdo da Mesa já usa este nome">${ehArm || ehPer ? 'Fora do sorteio: nome repetido ou campos faltando' : x.tipo === 'subclasse' && !(CLASSES[x.classe] && CLASSES[x.classe] !== HB_CLS_VAZIA) ? 'Fora das fichas: a classe dela não existe mais' : ehRegra ? 'Fora das fichas: nome repetido' : 'Fora das listas: nome repetido'}</span>`);
     if (ehRegra && ok) chips.push('<span class="chip">Nas fichas</span>');
+    if (DESC_T[x.tipo]) chips.push(x.descSimples ? '<span class="chip">Com descrição simples</span>' : '<span class="chip warn" title="O modo guiado usa a explicação da IA ou as regras cadastradas">Sem descrição simples</span>');
     if (mon && x.soChefe) chips.push('<span class="chip gold">Só chefe de masmorra</span>');
     if (ehPer) chips.push(`<span class="chip gold">${h(niveisTxt(x).replace(/^./, c => c.toUpperCase()))}</span>`);
     if (ehArm || ehPer) chips.push(x.soSalas ? '<span class="chip gold">Só nas salas</span>' : '<span class="chip">Salas e corredores</span>');
@@ -509,7 +576,7 @@ function catalogo(){
     </div>`;
   };
   const f = (k, l) => `<button class="btn sm${S.filtro === k ? ' pri' : ''}" data-act="hb-filtro" data-f="${k}" aria-pressed="${S.filtro === k}">${l}</button>`;
-  return `<div class="row between"><div class="row" style="gap:6px">${f('todos', 'Todos (' + todos.length + ')')}${f('monstros', 'Monstros (' + nM + ')')}${f('itens', 'Itens (' + nI + ')')}${f('armadilhas', 'Armadilhas (' + nA + ')')}${f('perigos', 'Perigos (' + nP + ')')}${f('classes', 'Classes (' + nC + ')')}${f('subclasses', 'Subclasses (' + nS + ')')}${f('talentos', 'Talentos (' + nT + ')')}</div>
+  return `<div class="row between"><div class="row" style="gap:6px">${f('todos', 'Todos (' + todos.length + ')')}${f('monstros', 'Monstros (' + nM + ')')}${f('itens', 'Itens (' + nI + ')')}${f('armadilhas', 'Armadilhas (' + nA + ')')}${f('perigos', 'Perigos (' + nP + ')')}${f('classes', 'Classes (' + nC + ')')}${f('subclasses', 'Subclasses (' + nS + ')')}${f('talentos', 'Talentos (' + nT + ')')}${f('antecedentes', 'Antecedentes (' + nB + ')')}${f('especies', 'Espécies (' + nE + ')')}</div>
       <div class="f" style="flex:1 1 200px;max-width:320px"><input id="hb-busca" data-hb-busca type="search" placeholder="Buscar por nome ou fonte" aria-label="Buscar no catálogo"></div></div>
     ${lista.length ? `<div class="cards" id="hb-cards">${lista.map(card).join('')}</div><p class="muted small" id="hb-nada" hidden>Nada encontrado.</p>` : '<p class="muted">Nada nesta categoria.</p>'}`;
 }
@@ -520,7 +587,9 @@ function novo(){
   const tipoBtn = (k, l) => `<button class="btn${f.tipo === k ? ' pri' : ''}" data-act="hb-tipo" data-t="${k}" aria-pressed="${f.tipo === k}">${l}</button>`;
   const ger = S.ger ? `<div class="row" aria-live="polite"><span class="st run">Lendo</span><span class="small muted" id="hb-chars">${S.ger.chars ? fmt(S.ger.chars) + ' caracteres recebidos' : 'o Claude está lendo a ficha…'}</span><button class="btn sm" data-act="hb-parar">Parar</button></div>` : '';
   return `<div class="stack">
-    <div class="panel"><h3>1. O que você vai adicionar</h3><div class="row">${tipoBtn('monstro', 'Monstro')}${tipoBtn('item', 'Item mágico')}${tipoBtn('armadilha', 'Armadilha')}${tipoBtn('perigo', 'Perigo')}${tipoBtn('classe', 'Classe')}${tipoBtn('subclasse', 'Subclasse')}${tipoBtn('talento', 'Talento')}</div>
+    <div class="panel"><h3>1. O que você vai adicionar</h3><div class="row">${tipoBtn('monstro', 'Monstro')}${tipoBtn('item', 'Item mágico')}${tipoBtn('armadilha', 'Armadilha')}${tipoBtn('perigo', 'Perigo')}${tipoBtn('classe', 'Classe')}${tipoBtn('subclasse', 'Subclasse')}${tipoBtn('talento', 'Talento')}${tipoBtn('antecedente', 'Antecedente')}${tipoBtn('especie', 'Espécie')}</div>
+      ${f.tipo === 'antecedente' ? '<p class="small muted" style="margin:8px 0 0">O antecedente entra na criação de ficha desta mesa (modo guiado e ficha completa), com os três atributos, as duas perícias e o talento de origem.</p>' : f.tipo === 'especie' ? '<p class="small muted" style="margin:8px 0 0">A espécie entra na criação de ficha desta mesa, com o deslocamento e os traços (os traços aparecem na ficha com o texto).</p>' : ''}
+      ${AVISO_PRIV}
       ${REGRA_T[f.tipo] ? `<p class="small muted" style="margin:8px 0 0">${f.tipo === 'classe' ? 'A classe entra na lista de classes da criação de ficha, com dado de vida, salvaguardas, perícias, treino e magia. As características aparecem na ficha conforme o nível.' : f.tipo === 'subclasse' ? 'A subclasse entra na escolha do nível 3 da classe dela. As características aparecem na ficha conforme o nível.' : 'O talento entra na escolha de talentos das fichas, com pré-requisito e aumento de atributo.'}</p>` : ''}
       ${mon ? `<label class="hb-check"><input type="checkbox" data-hbc="soChefe" ${f.soChefe ? 'checked' : ''}> <span><b>Só chefe de masmorra</b><br><span class="muted small">Ele nunca aparece como monstro comum: só pode ser sorteado para a sala do chefe.</span></span></label>` : ''}
       ${f.tipo === 'armadilha' || f.tipo === 'perigo' ? soSalasChk('soSalas', f.soSalas, f.tipo === 'perigo') : ''}</div>
@@ -614,7 +683,26 @@ function revisar(){
   const chk = (path, on, tit, txt) => `<label class="hb-check"><input type="checkbox" data-hbc="rev.${path}" ${on ? 'checked' : ''}> <span><b>${tit}</b>${txt ? `<br><span class="muted small">${txt}</span>` : ''}</span></label>`;
   const atrs = ATR.map(a => [a, AB_NOME[a]]);
   const featsHint = 'Uma por linha, começando pelo nível: "3 · Nome. O que faz." O nome vira um link na ficha, com o texto.';
-  const corpo = r.tipo === 'classe' ? `<div class="panel"><h3>Classe</h3><div class="form">
+  const descPainel = !DESC_T[r.tipo] ? '' : `<div class="panel hb-descp"><h3>Descrição simples</h3>
+    <p class="small muted" style="margin:0 0 6px">Uma ou duas frases em português simples para quem nunca jogou: o que é e um exemplo de situação de jogo. Aparece no modo guiado e no botão "O que isso significa?".</p>
+    <div class="form">${ta('descSimples', 'Descrição simples (opcional)', r.descSimples || '', 'Sem ela, a Mesa usa uma explicação da IA ou as regras cadastradas.')}</div>
+    ${r.descIa ? `<div class="hb-rasc" role="status"><b>Rascunho da IA (ainda não salvo)</b><p>${h(r.descIa)}</p><div class="row"><button class="btn sm pri" data-act="hb-desc-usar">Usar este rascunho</button><button class="btn sm" data-act="hb-desc-x">Descartar</button></div><p class="small muted" style="margin:4px 0 0">Revise o texto; ele só fica guardado quando você usar o rascunho e salvar.</p></div>`
+      : S.descIa ? '<p class="small muted" aria-live="polite">A IA está escrevendo o rascunho…</p>'
+      : `<button class="btn sm" data-act="hb-desc-ia" ${!S.sample || S.negado ? 'disabled' : ''}>Pedir um rascunho à IA</button>${!S.sample || S.negado ? ' <span class="small muted">A IA não está disponível nesta visualização.</span>' : ''}`}
+    ${S.descErro ? `<p class="notice bad" role="alert">${h(S.descErro)}</p>` : ''}</div>`;
+  const corpo = r.tipo === 'antecedente' ? `<div class="panel"><h3>Antecedente</h3><div class="form">
+      ${inp('nome', 'Nome em português *', r.nome, 'half')}${inp('original', 'Nome original', r.original, 'half')}
+      <div class="f wide"><span class="small muted">Atributos que ele pode aumentar * (três)</span>${togs('atributos', atrs, 3)}</div>
+      <div class="f wide"><span class="small muted">Perícias * (duas)</span>${togs('pericias', SKILLS.map(s => [s[0], s[1]]), 2)}</div>
+      ${inp('talento', 'Talento de origem *', r.talento, 'half')}${inp('equipamento', 'Equipamento inicial (opcional)', r.equipamento, 'half')}
+    </div></div>`
+    : r.tipo === 'especie' ? `<div class="panel"><h3>Espécie</h3><div class="form">
+      ${inp('nome', 'Nome em português *', r.nome, 'half')}${inp('original', 'Nome original', r.original, 'half')}
+      ${sel('tamanho', 'Tamanho', r.tamanho, [['', '—'], ['Pequeno', 'Pequeno'], ['Médio', 'Médio'], ['Grande', 'Grande']])}
+      <div class="f"><label for="hb-r-desl">Deslocamento (pés) *</label><input id="hb-r-desl" data-hbf="desl" inputmode="numeric" value="${h(r.desl)}"></div>
+      ${ta('tracosTxt', 'Traços *', r.tracosTxt || '', 'Um por linha: "Nome. O que faz." O nome vira um link na ficha, com o texto.')}
+    </div></div>`
+    : r.tipo === 'classe' ? `<div class="panel"><h3>Classe</h3><div class="form">
       ${inp('nome', 'Nome em português *', r.nome, 'half')}${inp('original', 'Nome original', r.original, 'half')}
       ${sel('dado', 'Dado de vida *', r.dado, [['', '—'], ['6', 'd6'], ['8', 'd8'], ['10', 'd10'], ['12', 'd12']])}
       ${sel('armas', 'Treino com armas', r.armas, [['s', 'Simples'], ['sm', 'Simples e marciais']])}
@@ -693,7 +781,8 @@ function revisar(){
     ${armaPainel(r)}`;
   return `<div class="stack">
     <p class="notice">${r.id ? 'Editando um homebrew do catálogo.' : 'Confira o que o Claude leu. Corrija o que precisar antes de salvar.'}</p>
-    ${corpo}${(mon || r.tipo === 'item') && r.img && X.img.pode() ? imgPainel(r) : ''}
+    ${AVISO_PRIV}
+    ${corpo}${descPainel}${(mon || r.tipo === 'item') && r.img && X.img.pode() ? imgPainel(r) : ''}
     <div class="panel"><h3>Fonte *</h3><div class="form">
       ${inp('fonte.nome', 'De onde veio (livro, site, autor)', fo.nome, 'half')}${inp('fonte.pagina', 'Página', fo.pagina)}${inp('fonte.link', 'Link', fo.link)}
     </div>${fo.como || cert ? `<p class="small muted" style="margin:10px 0 0">${cert} ${fo.como ? 'Como o Claude identificou: ' + h(fo.como) : ''}</p>` : ''}</div>
@@ -1010,6 +1099,9 @@ document.addEventListener('click', e => {
     if (i >= 0) L.splice(i, 1); else { if (max && L.length >= max) L.shift(); L.push(v); } render(); return; }
   if (a === 'tema'){ const k = t.dataset.t, L = S.rev.temas; const i = L.indexOf(k); if (i >= 0) L.splice(i, 1); else L.push(k); render(); return; }
   if (a === 'salvar'){ salvar(); return; }
+  if (a === 'desc-ia'){ descIa(); return; }
+  if (a === 'desc-usar' && S.rev){ S.rev.descSimples = S.rev.descIa || ''; S.rev.descIa = ''; render(); return; }
+  if (a === 'desc-x' && S.rev){ S.rev.descIa = ''; render(); return; }
   if (a === 'voltar'){ S.tela = 'novo'; S.erro = ''; render(); return; }
   if (a === 'descartar'){ const ed = S.rev && S.rev.id; S.rev = null; S.erro = ''; if (!ed) S.form = formVazio(); S.pdfAviso = ''; S.tela = ed ? 'catalogo' : 'novo'; render(); return; }
   if (a === 'ver'){ S.aberto = S.aberto === id ? null : id; render(); return; }
@@ -1093,5 +1185,5 @@ function start(db){
     }, () => {});
   }
 }
-return {view, start};
+return {view, start, iaTeste:fn => { S.sample = fn; }, _S:S};
 };
