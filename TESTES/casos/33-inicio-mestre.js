@@ -66,6 +66,31 @@ ok('8g. com duas, aparece "Nenhuma precisa (2)"', DIARIO.semDiario().length === 
 await clicar('[data-ini="dispensar-todas"]', 800);
 ok('8h. "Nenhuma precisa" marca todas', !DIARIO.semDiario().length && !/sem diário/.test(app().innerText));
 
+/* página recarregada: com sessão aberta volta à última aba; sem sessão fica no Início (simula a abertura com applyRole) */
+const reabrir = async () => { eraMestre = null; applyRole(); await w(300); };
+entrarAba('loja'); render(true);
+await DIARIO.iniciar('Recarga'); await w(100);
+await reabrir();
+ok('9a. com sessão aberta, recarregar volta à última aba', S.aba === 'loja', S.aba);
+await DIARIO.encerrar(); await w(100);
+await reabrir();
+ok('9b. sem sessão aberta, recarregar abre no Início', S.aba === 'inicio', S.aba);
+await DIARIO.iniciar('Recarga 2'); await w(100); render(true); await w(200);
+ok('9c. sessão que abre com o mestre já no Início não tira ele de lá', S.aba === 'inicio', S.aba);
+await DIARIO.encerrar(); await DIARIO.dispensar(DIARIO.sessoes()[0].id, true);
+entrarAba('masmorras'); render(true);
+await DIARIO.iniciar('Recarga 3'); await w(100);
+await reabrir();
+ok('9d. voltando para Masmorras também funciona', S.aba === 'masmorras', S.aba);
+await DIARIO.encerrar(); await DIARIO.dispensar(DIARIO.sessoes()[0].id, true);
+
+/* desempenho: 20 fichas no grupo (medido em 2026-12-13: ~1 ms) */
+const orig = S.chars.slice();
+S.chars = [...orig, ...Array.from({length:18}, (_, i) => ({...JSON.parse(JSON.stringify(orig[i % orig.length])), id:'med' + i, nome:'Medida ' + i}))];
+const t0 = performance.now(); for (let i = 0; i < 20; i++) INICIO.view(); const ms = (performance.now() - t0) / 20;
+S.chars = orig; entrarAba('inicio'); render(true);
+ok('10a. Início com 20 fichas monta rápido (< 25 ms)', ms < 25, ms.toFixed(2) + ' ms');
+
 /* jogador não tem Início */
 await verComo('Jogador');
 ok('7a. o jogador não tem a aba Início', !abas().some(a => a[0] === 'inicio') && S.aba !== 'inicio', S.aba);

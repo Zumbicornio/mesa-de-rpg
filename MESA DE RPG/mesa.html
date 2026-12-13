@@ -2527,7 +2527,7 @@ function normalizarAba(){
   const ok = SUBS[S.aba]; if (ok && !ok.includes(S.tab)) S.tab='personagens';
 }
 function entrarAba(k){
-  S.aba=k; lsSet('mesa-aba',k); S.tab='personagens'; S.delArm=null; S.cloneArm=null;
+  S.aba=k; lsSet('mesa-aba',k); S.tab='personagens'; S.delArm=null; S.cloneArm=null; inicioAuto=false;
   if (k==='minha'){ const mine=S.chars.filter(c=>c.ownerId===S.myId); if (mine.length===1){ S.charId=mine[0].id; S.tab='ficha'; } }
 }
 function subnav(){
@@ -2586,6 +2586,7 @@ function render(force){
   const a=document.activeElement;
   if (!force && a && a.closest && a.closest('#app') && /INPUT|TEXTAREA|SELECT/.test(a.tagName)){ S.deferred=true; renderChrome(); return; }
   S.deferred=false;
+  if (inicioAuto && S.mode!=='carregando') retomarAba();
   const focusId = a && a.id && a.closest && a.closest('#app') ? a.id : null;
   const selStart = focusId && 'selectionStart' in a ? a.selectionStart : null;
   renderChrome();
@@ -4491,10 +4492,24 @@ function subscribe(){
 /* Mestre = dono do app ou alguém que o dono pôs na lista de mestres (config/mestres). */
 let roleUnsubs=[];
 let eraMestre=null;
+/* o mestre abre no Início; se as sessões chegarem com uma sessão aberta e ele ainda não tiver mudado de aba,
+   volta para a última aba usada (página recarregada no meio do jogo). Só uma vez por abertura. */
+var inicioAuto=false;
+function retomarAba(){
+  if (!S.isMaster || S.aba!=='inicio'){ inicioAuto=false; return; }
+  let lidas=false, ativa=null;
+  try { lidas=DIARIO.sessoesLidas(); ativa=lidas && DIARIO.sessaoAtiva(); } catch(e){ inicioAuto=false; return; }
+  if (!lidas) return;
+  inicioAuto=false;
+  const k=lsGet('mesa-aba');
+  if (!ativa || !k || k==='inicio' || !abas().some(a=>a[0]===k)) return;
+  S.aba=k; S.tab='personagens';
+  if (k==='masmorras' && MAS.sessao()) MAS.entrarSessao();
+}
 function applyRole(){
   const pode = podeMestrar();
   /* ao virar (ou deixar de ser) mestre, volta para a visão do papel e para a aba que a pessoa usava */
-  if (pode!==eraMestre){ S.viewAs = pode ? 'mestre' : 'jogador'; eraMestre=pode; S.aba = pode ? 'inicio' : lsGet('mesa-aba')||''; } /* mestre sempre abre no Início */
+  if (pode!==eraMestre){ S.viewAs = pode ? 'mestre' : 'jogador'; eraMestre=pode; S.aba = pode ? 'inicio' : lsGet('mesa-aba')||''; inicioAuto=pode; } /* mestre sempre abre no Início */
   const m = pode && S.viewAs==='mestre';
   if (m!==S.isMaster){ S.isMaster=m; MAS.reset(); if (S.mode==='db') resubRoles(); }
   if (S.charsRaw) recalcChars();
