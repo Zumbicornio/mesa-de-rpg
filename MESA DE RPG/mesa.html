@@ -152,6 +152,7 @@ button.cond-chip{cursor:pointer}button.cond-chip:hover{border-color:var(--red)}.
 .log .e{padding:6px 0;border-bottom:1px solid var(--line);font-size:12px}
 .empty{text-align:center;padding:50px 20px;color:var(--muted)}
 .stack>*+*{margin-top:14px}
+.rol-atr{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}.rol-atr-l{display:flex;flex-wrap:wrap;gap:6px}.rol-atr-v{padding:3px 8px;border:1px solid var(--line);border-radius:8px;white-space:nowrap}
 .pb-ctl{display:flex;align-items:center;gap:6px;justify-content:center}
 .pb-ctl b{min-width:22px;text-align:center;font-size:16px}
 .abcell{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center}
@@ -1462,6 +1463,7 @@ function makeLocalStore(){
     async saveRegra(slug,r){ mem.regras[slug]=clone(r); emitG(); },
     async deleteRegra(slug){ delete mem.regras[slug]; emitG(); },
     async ensureEstado(){ if(!mem.est[S.myId]){ mem.est[S.myId]={chars:{}}; emitE(); } },
+    async setRolAtr(owner, r){ (mem.est[owner] ||= {chars:{}}).rolAtr=clone(r); emitE(); },
     async saveCharacter(c){ mem.chars[c.id]=clone(c); emitC(); },
     async deleteCharacter(id){ delete mem.chars[id]; emitC(); },
     async addRequest(item){ (mem.reqs[S.myId] ||= {items:{}}).items[item.id]=clone(item); emitR(); },
@@ -1491,6 +1493,7 @@ function makeDbStore(db){
         return ref.update({chars:{[charId]:e}}); });
     },
     ensureEstado(){ const p='estado/'+S.myId; return q(p, async ()=>{ const ref=db.doc(p); const snap=await ref.get(); if(!snap.exists) await ref.set({chars:{}}); }); },
+    setRolAtr(owner, r){ const p='estado/'+owner; r=clone(r); return q(p, async ()=>{ const ref=db.doc(p); const snap=await ref.get(); if (!snap.exists) return ref.set({chars:{}, rolAtr:r}); return ref.update({rolAtr:r}); }); },
     addRequest(item){
       const p='requests/'+S.myId; item=clone(item);
       return q(p, async ()=>{
@@ -1676,7 +1679,42 @@ function newDraft(){
     customAbs:['','',''], customSkills:['',''], customTalento:'', metodo:'padrao', padrao:z(''), compra:z(8), manual:z(10),
     classSkills:[], extraSkill:'', armadura:'nenhuma', escudo:false, arma1:'', arma2:'', ouro:0, alinhamento:'', historia:'', retrato:'', campanha:'',
     nivel:1, hpModo:'media', hpRolls:{}, subclasse:'', melhorias:{}, linhagem:'', ordem:'',
-    magias:[], itens:[], equipDe:'', aparencia:'', personalidade:''};
+    magias:[], itens:[], equipDe:'', aparencia:'', personalidade:'', rolagem:null, rolados:{}};
+}
+const pbSobra = d => 27 - AB.reduce((s,a)=>s+(PB_COST[d.compra[a]]||0),0);
+/* ===== atributos rolados no app (ficha guiada, Fase 4) =====
+   estado/<jogador>.rolAtr = {hist:[{id, at, vals:[{d:[4 dados], t}], status:'livre'|'usada'|'trocada', ficha?}], liberadas:n}.
+   O jogador rola uma vez por personagem novo; rolar de novo só com o mestre liberando (liberadas). O mestre rola sem trava.
+   Cada resultado também entra no histórico de rolagens (tipo 'atributos'), com data, hora e os dados. */
+const rolAtrDe = uid => { const r=((S.estado||{})[uid]||{}).rolAtr||{}; return {hist:Array.isArray(r.hist)?r.hist:[], liberadas:Math.max(0, +r.liberadas||0)}; };
+const rolAtrLivre = uid => rolAtrDe(uid).hist.filter(x=>x.status==='livre').slice(-1)[0] || null;
+const rolAtrPode = uid => S.isMaster || !rolAtrLivre(uid) || rolAtrDe(uid).liberadas>0;
+const d4x6 = () => { const b=new Uint32Array(4); crypto.getRandomValues(b); const d=[...b].map(x=>1+(x%6)); const m=Math.min(...d); return {d, t:d.reduce((a,x)=>a+x,0)-m}; };
+async function rolAtrRolar(){
+  const d=S.draft; if (!d) return;
+  if (!rolAtrPode(S.myId)){ toast('Você já rolou os atributos. Para rolar de novo, peça ao mestre para liberar.'); return; }
+  const conj={id:'ra'+rolId(), at:Date.now(), vals:Array.from({length:6}, d4x6)};
+  if (!S.isMaster){ const r=rolAtrDe(S.myId), livre=rolAtrLivre(S.myId);
+    const hist=r.hist.map(x=>x===livre ? {...x, status:'trocada'} : x); hist.push({...conj, status:'livre'});
+    try { await store.setRolAtr(S.myId, {hist:hist.slice(-20), liberadas:livre ? Math.max(0, r.liberadas-1) : r.liberadas}); }
+    catch(e){ toast('Não foi possível guardar a rolagem ('+(e.code||'erro')+'). Tente de novo.'); return; } }
+  d.metodo='rolagem'; d.rolagem=conj; d.rolados={}; (d.tocou ||= {}).rolagem=true;
+  conj.vals.forEach((v,i)=>{ const m=Math.min(...v.d), k=v.d.indexOf(m);
+    registrarRolagem({charId:null, nome:S.isMaster ? 'Mestre' : (nameOf(S.myId)||'Jogador'), rot:'Atributos '+(i+1)+'/6', tipo:'atributos', atrConj:conj.id, atrDados:v.d, atrTotal:v.t,
+      texto:`Atributos ${i+1}/6 (${d.nome||'personagem novo'}): 4d6 [${v.d.map((x,j)=>j===k?x+' descartado':x).join(', ')}] = ${v.t}`, at:conj.at+i}, true); });
+  rascSalvar(); render(true);
+}
+/* o mestre libera mais uma rolagem para o jogador */
+async function rolAtrLiberar(uid){
+  if (!S.isMaster) return; const r=rolAtrDe(uid);
+  try { await store.setRolAtr(uid, {hist:r.hist, liberadas:r.liberadas+1}); toast('Nova rolagem de atributos liberada para '+(nameOf(uid)||'o jogador')+'.'); }
+  catch(e){ toast('Não foi possível liberar ('+(e.code||'erro')+').'); }
+}
+/* ao enviar a ficha, o conjunto rolado fica marcado como usado */
+async function rolAtrUsar(d){
+  if (S.isMaster || d.metodo!=='rolagem' || !d.rolagem) return; const r=rolAtrDe(S.myId);
+  if (!r.hist.some(x=>x.id===d.rolagem.id)) return;
+  try { await store.setRolAtr(S.myId, {hist:r.hist.map(x=>x.id===d.rolagem.id ? {...x, status:'usada', ficha:String(d.nome||'').slice(0,60)} : x), liberadas:r.liberadas}); } catch {}
 }
 /* magias de uma classe num círculo (listas de classe do SRD, dados-magias.js) */
 const MAGIA_CLS = window.MESA_MAGIAS_CLASSES || {};
@@ -1693,21 +1731,31 @@ function draftSet(f, val){
     if (!abs.includes(d.b2)) d.b2=''; if (!abs.includes(d.b1)) d.b1='';
     const bs=bg.custom ? (d.customSkills||[]) : (bg.skills||[]); d.classSkills=(d.classSkills||[]).filter(k=>!bs.includes(k)); }
   if (f==='metodo' && val==='padrao') AB.forEach(a=>d.padrao[a]='');
+  if (f==='metodo' && val==='rolagem' && !d.rolagem && !S.isMaster){ const l=rolAtrLivre(S.myId); if (l){ d.rolagem={id:l.id, at:l.at, vals:clone(l.vals)}; d.rolados={}; } }
   if (d.modo==='guiado') try { GUIA.aoMudar(f, antes, d); } catch(e){ console.warn('guia', e); }
   rascSalvar();
 }
 function draftCompute(d){
   const cls=CLASSES[d.classe], sp=SPECIES[d.especie], bg=BACKGROUNDS[d.antecedente];
   const errors=[]; const base={};
-  AB.forEach(a=>{ base[a] = d.metodo==='padrao' ? (+d.padrao[a]||0) : d.metodo==='compra' ? +d.compra[a] : (+d.manual[a]||0); });
+  const rv = d.rolagem && Array.isArray(d.rolagem.vals) ? d.rolagem.vals : [], rd = d.rolados || {};
+  AB.forEach(a=>{ base[a] = d.metodo==='padrao' ? (+d.padrao[a]||0) : d.metodo==='compra' ? +d.compra[a] : d.metodo==='rolagem' ? (+((rv[rd[a]]||{}).t)||0) : (+d.manual[a]||0); });
   let spent=0;
   if (d.metodo==='padrao'){
     const used=AB.map(a=>d.padrao[a]).filter(v=>v!=='').map(Number);
     if (used.length<6) errors.push('Distribua todos os valores do conjunto padrão (15, 14, 13, 12, 10, 8).');
     else if ([...used].sort().join()!==[...STD_ARRAY].sort().join()) errors.push('Cada valor do conjunto padrão deve ser usado uma única vez.');
   }
-  if (d.metodo==='compra'){ spent=AB.reduce((s,a)=>s+PB_COST[d.compra[a]],0); if (spent>27) errors.push(`Compra de pontos: ${spent}/27 pontos gastos.`); }
-  if (d.metodo==='manual') AB.forEach(a=>{ if(!(base[a]>=3 && base[a]<=18)) errors.push(`${AB_NOME[a]}: o valor rolado deve ficar entre 3 e 18.`); });
+  if (d.metodo==='compra'){
+    if (AB.some(a=>!(Number.isInteger(+d.compra[a]) && +d.compra[a]>=8 && +d.compra[a]<=15))) errors.push('Compra de pontos: cada atributo vai de 8 a 15 antes dos aumentos.');
+    else { spent=AB.reduce((s,a)=>s+PB_COST[d.compra[a]],0); if (spent>27) errors.push(`Compra de pontos: ${spent}/27 pontos gastos.`); } }
+  if (d.metodo==='manual'){ AB.forEach(a=>{ if(!(base[a]>=3 && base[a]<=18)) errors.push(`${AB_NOME[a]}: o valor rolado deve ficar entre 3 e 18.`); });
+    if (!S.isMaster) errors.push('Digitar valores rolados fora do app é só para o mestre. Escolha outro método.'); }
+  if (d.metodo==='rolagem'){
+    if (rv.length!==6 || rv.some(v=>!v || !(v.t>=3 && v.t<=18))) errors.push('Role os atributos no app (4d6, descartando o menor).');
+    else { const usados=AB.map(a=>rd[a]).filter(v=>v!=='' && v!=null).map(Number);
+      if (usados.length<6) errors.push('Coloque cada um dos 6 resultados num atributo.');
+      else if (new Set(usados).size!==6 || usados.some(i=>!(i>=0 && i<6))) errors.push('Cada resultado rolado deve ser usado uma única vez.'); } }
   const bgAbs = bg.custom ? d.customAbs : bg.abs;
   if (bg.custom && (bgAbs.some(v=>!v) || new Set(bgAbs).size<3)) errors.push('Antecedente: escolha três atributos diferentes.');
   const bonus=Object.fromEntries(AB.map(a=>[a,0]));
@@ -2204,6 +2252,7 @@ async function submitCreate(){
       await store.saveCharacter(c); toast('Personagem criado.'); S.charId=c.id; S.tab='ficha';
     } else {
       await store.addRequest({id:newId(), charId:null, charNome:S.draft.nome, type:'criar', payload:clone(S.draft), motivo:'', by:S.myId, at:nowIso(), status:'pendente'});
+      await rolAtrUsar(S.draft);
       toast('Ficha enviada ao mestre para aprovação.'); S.tab='solicitacoes';
     }
     novoRascunho(); render(true);
@@ -2574,7 +2623,9 @@ function criarPartes(d){
   const abilityInputs = AB.map(a=>{
     let ctl='';
     if (d.metodo==='padrao') ctl=`<select data-f="padrao.${a}">${opt('','—',d.padrao[a])}${STD_ARRAY.map(v=>opt(v,v,d.padrao[a])).join('')}</select>`;
-    else if (d.metodo==='compra') ctl=`<div class="pb-ctl"><button type="button" class="btn sm" data-act="pb" data-ab="${a}" data-d="-1" ${d.compra[a]<=8?'disabled':''}>−</button><b>${d.compra[a]}</b><button type="button" class="btn sm" data-act="pb" data-ab="${a}" data-d="1" ${d.compra[a]>=15?'disabled':''}>+</button></div>`;
+    else if (d.metodo==='rolagem'){ const vs=(d.rolagem&&d.rolagem.vals)||[], usados=AB.filter(b=>b!==a).map(b=>(d.rolados||{})[b]).filter(v=>v!==''&&v!=null).map(String);
+      ctl = vs.length ? `<select data-f="rolados.${a}">${opt('','—',(d.rolados||{})[a]??'')}${vs.map((v,i)=>`<option value="${i}" ${String((d.rolados||{})[a])===String(i)?'selected':''} ${usados.includes(String(i))?'disabled':''}>${v.t}${usados.includes(String(i))?' (usado)':''}</option>`).join('')}</select>` : '<div class="small muted">role antes</div>'; }
+    else if (d.metodo==='compra') ctl=`<div class="pb-ctl"><button type="button" class="btn sm" data-act="pb" data-ab="${a}" data-d="-1" ${d.compra[a]<=8?'disabled':''}>−</button><b>${d.compra[a]}</b><button type="button" class="btn sm" data-act="pb" data-ab="${a}" data-d="1" ${d.compra[a]>=15 || pbSobra(d)<(PB_COST[d.compra[a]+1]-PB_COST[d.compra[a]]) ?'disabled':''}>+</button></div>`;
     else ctl=`<input type="number" min="3" max="18" value="${h(d.manual[a])}" data-f="manual.${a}">`;
     return `<div class="abcell"><div class="t">${a} ${GUIA.qb('atributo:'+a, AB_NOME[a])}</div>${ctl}<div class="small muted" style="margin-top:4px">${r.bonus[a]?`+${r.bonus[a]} antecedente`:'&nbsp;'}</div><div class="fin">${r.final[a]||'—'}</div><div class="small">${r.final[a]?sg(mod(r.final[a])):''}</div></div>`;
   }).join('');
@@ -2617,7 +2668,13 @@ function criarPartes(d){
         <div class="f" style="margin-top:10px"><label>Aumento de atributos do antecedente ${GUIA.qb('campo:bonus','Aumentos do antecedente')}</label>
           <select data-f="bonusModo">${opt('2-1','+2 em um e +1 em outro',d.bonusModo)}${opt('1-1-1','+1 nos três',d.bonusModo)}</select></div>
         ${bonusCtl}`;
-  P.metodo = `<div class="f"><label>Método ${GUIA.qb('campo:metodo','Método dos atributos')}</label><select data-f="metodo">${opt('padrao','Conjunto padrão (15, 14, 13, 12, 10, 8)',d.metodo)}${opt('compra','Compra de pontos (27 pontos)',d.metodo)}${opt('manual','Rolados na mesa (digitar valores)',d.metodo)}</select></div>`;
+  const rv=(d.rolagem&&d.rolagem.vals)||[], pode=rolAtrPode(S.myId), livre=!S.isMaster && rolAtrLivre(S.myId);
+  P.rolagem = d.metodo!=='rolagem' ? '' : `<div class="rol-atr">${rv.length ? `<div class="small"><b>Seus 6 resultados</b> (4d6, descartando o menor) · rolados em ${new Date(d.rolagem.at).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}:</div>
+      <div class="rol-atr-l">${rv.map((v,i)=>{ const k=v.d.indexOf(Math.min(...v.d)); return `<span class="rol-atr-v" title="${v.d.join(', ')}"><b>${v.t}</b> <span class="small muted">[${v.d.map((x,j)=>j===k?`<s>${x}</s>`:x).join(' ')}]</span></span>`; }).join('')}</div>
+      <div class="small muted">Coloque cada resultado num atributo abaixo. As rolagens ficam no histórico.</div>` : `<div class="small">Role 4d6 seis vezes, descartando o menor dado de cada vez. ${S.isMaster ? '' : 'Você rola uma vez; para rolar de novo, o mestre precisa liberar.'}</div>`}
+      ${(!rv.length || S.isMaster || rolAtrDe(S.myId).liberadas>0) ? `<button type="button" class="btn sm${rv.length?'':' pri'}" data-act="atr-rolar" ${pode?'':'disabled'}>${rv.length ? '🎲 Rolar de novo' : '🎲 Rolar os atributos'}</button>` : `<div class="small muted">Para rolar de novo, peça ao mestre para liberar.</div>`}
+      ${!S.isMaster && rolAtrDe(S.myId).liberadas>0 ? '<div class="small n20">O mestre liberou uma nova rolagem.</div>' : ''}</div>`;
+  P.metodo = `<div class="f"><label>Método ${GUIA.qb('campo:metodo','Método dos atributos')}</label><select data-f="metodo">${opt('padrao','Conjunto padrão (15, 14, 13, 12, 10, 8)',d.metodo)}${opt('compra','Compra de pontos (27 pontos)',d.metodo)}${opt('rolagem','Rolagem no app (4d6, descarta o menor)',d.metodo)}${S.isMaster||d.metodo==='manual'?opt('manual','Digitar valores rolados fora do app (só o mestre)',d.metodo):''}</select></div>${P.rolagem}`;
   P.atribVal = `${d.metodo==='compra'?`<div class="small ${r.spent>27?'err':'muted'}" style="margin-bottom:8px">Pontos gastos: ${r.spent}/27</div>`:''}
         <div class="cols6">${abilityInputs}</div>`;
   P.pericias = `<div class="small muted" style="margin-bottom:8px">${h(cls.nome)}: escolha ${cls.n} (${chosenCls.length}/${cls.n})</div>
@@ -2999,7 +3056,7 @@ function rolFeed(){
   Object.values(ROL.pub).forEach(x=>rolArr(x && x.lista).forEach(add));
   return [...m.values()].filter(r=>r.id).sort((a,b)=>(b.at||0)-(a.at||0));
 }
-const ROL_TIPOS = [['','Todos os tipos'],['livre','Dados livres'],['pericia','Perícias'],['atributo','Atributos'],['resistencia','Resistências'],['ataque','Ataques'],['iniciativa','Iniciativa']];
+const ROL_TIPOS = [['','Todos os tipos'],['livre','Dados livres'],['pericia','Perícias'],['atributo','Atributos'],['resistencia','Resistências'],['ataque','Ataques'],['iniciativa','Iniciativa'],['atributos','Atributos (criação)']];
 function rolEscopo(esc, mid){ const hoje = hojeStr(); return r => esc==='tudo' || !mid || (r.mid===mid && (esc==='mas' || r.sessao===hoje)); }
 function rolHist(d){
   const F = S.rolF, mid = d && d.id || '', esc = mid ? (F.esc || 'sessao') : 'tudo';
@@ -3667,7 +3724,7 @@ function reqCard(i, cAt, op){
         if(/^magia|nivel/.test(i.type)){ const w=spellWarnings(n); if(w.length) extra+=`<div class="err">Atenção, as regras indicam: ${w.map(h).join(' ')} Aprove só se houver um motivo (característica, item, decisão da mesa).</div>`; } }
       catch(e){ extra=`<div class="err">Não pode ser aplicada agora: ${h(e.message)}</div>`; } }
     return `<div class="req"><div class="row between"><div><b>${h(c?.nome||i.charNome||'Novo personagem')}</b> <span class="muted small">· ${h(nameOf(i.owner))} · ${fmtDate(i.at)}</span></div><span class="chip pendente">${h(ACTIONS[i.type]||{retrato:'Imagem',clonar:'Clonar ficha',estudo:'Estudar manual ou tomo'}[i.type]||'Criação de ficha')}</span></div>
-      <div style="margin-top:6px">${h(describe(i.type,i.payload,c))}${i.motivo?` <span class="muted">· ${h(i.motivo)}</span>`:''}</div>${extra}
+      <div style="margin-top:6px">${h(describe(i.type,i.payload,c))}${i.motivo?` <span class="muted">· ${h(i.motivo)}</span>`:''}</div>${extra}${i.type==='criar' && i.payload && i.payload.metodo==='rolagem' ? `<div class="row" style="margin-top:6px;gap:6px"><span class="small muted">Atributos rolados no app: ${((i.payload.rolagem||{}).vals||[]).map(v=>v.t).join(', ')}</span><button class="btn sm" data-act="atr-liberar" data-uid="${h(i.owner)}">Liberar nova rolagem</button></div>` : ''}
       <div class="row" style="margin-top:10px">${op.pacote ? '' : `<button class="btn sm ok" data-act="${op.lote?'lote-aprovar':'approve'}" data-v="um" data-owner="${h(i.owner)}" data-id="${h(i.id)}">Aprovar</button>`}
       <input class="rej-motivo" data-for="${h(i.id)}" placeholder="Motivo da rejeição (opcional)" style="flex:1;min-width:160px">
       <button class="btn sm danger" data-act="${op.lote||op.pacote?'lote-recusar':'reject'}" data-owner="${h(i.owner)}" data-id="${h(i.id)}">${op.lote||op.pacote?'Recusar':'Rejeitar'}</button></div></div>`; }
@@ -3957,6 +4014,8 @@ document.addEventListener('click', async e=>{
     MAS.reset(); entrarAba(abas()[0][0]); render(true); }
   else if (a==='pb'){ const ab=t.dataset.ab; S.draft.compra[ab]=Math.max(8,Math.min(15,S.draft.compra[ab]+(+t.dataset.d))); (S.draft.tocou ||= {}).compra=true; rascSalvar(); render(true); }
   else if (a==='reset-draft'){ novoRascunho(); render(true); }
+  else if (a==='atr-rolar'){ rolAtrRolar(); }
+  else if (a==='atr-liberar'){ rolAtrLiberar(t.dataset.uid); }
   else if (a==='lvl-roll'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return;
     if (lvlRollFor(c)){ toast('O dado de vida deste nível já foi rolado.'); return; }
     const form=t.closest('form'); const keep=form?Object.fromEntries(new FormData(form).entries()):{};

@@ -18,7 +18,7 @@ const PASSOS = [
   {k:'classe', nome:'Classe', campos:['classe', 'ordem']},
   {k:'origem', nome:'Antecedente', campos:['antecedente', 'bonusModo', 'b2', 'b1', 'customAbs', 'customSkills', 'customTalento']},
   {k:'especie', nome:'Espécie', campos:['especie', 'linhagem']},
-  {k:'atributos', nome:'Atributos', campos:['padrao', 'compra', 'manual', 'metodo']},
+  {k:'atributos', nome:'Atributos', campos:['padrao', 'compra', 'manual', 'metodo', 'rolados', 'rolagem']},
   {k:'pericias', nome:'Perícias', campos:['classSkills', 'extraSkill']},
   {k:'equip', nome:'Equipamento e magias', campos:['armadura', 'escudo', 'ouro', 'arma1', 'arma2', 'magias', 'itens']},
   {k:'detalhes', nome:'Detalhes e revisão', campos:['nome', 'alinhamento', 'campanha', 'historia', 'retrato', 'aparencia', 'personalidade']}
