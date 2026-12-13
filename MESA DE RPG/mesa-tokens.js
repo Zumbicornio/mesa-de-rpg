@@ -276,7 +276,7 @@ function mover(d, t, nx, ny){
 /* modo foco (mapa ampliado num quadro do tamanho normal): ao arrastar perto da borda do quadro, o mapa anda junto */
 function seguir(G, cx, cy){
   const w = G.mapa.parentElement; if (!w || !w.classList.contains('foco')) return;
-  const r = w.getBoundingClientRect(), m = 40, p = 14;
+  const r = w.getBoundingClientRect(), m = 40, p = 7; /* passo da rolagem por movimento (era 14; o usuário pediu metade em 2026-12-12) */
   if (cx < r.left + m) w.scrollLeft -= p; else if (cx > r.right - m) w.scrollLeft += p;
   if (cy < r.top + m) w.scrollTop -= p; else if (cy > r.bottom - m) w.scrollTop += p;
 }
