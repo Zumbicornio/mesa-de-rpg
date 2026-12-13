@@ -41,12 +41,17 @@
         {"path": "diarios", "read": "view", "write": "admin"},
         {"path": "diariosMestre", "read": "admin", "write": "admin"},
         {"path": "efeitos", "read": "view", "write": "admin"},
-        {"path": "efeitosMestre", "read": "admin", "write": "admin"}
+        {"path": "efeitosMestre", "read": "admin", "write": "admin"},
+        {"path": "backups", "read": "owner", "write": "owner"}
       ]
     },
     "downloads": {},
     "sample": {"images": true},
     "user": {"scopes": ["profile", "email"]}
+  },
+  "foraDoBackup": {
+    "LEIA": "Coleções com regra que o arquivo de backup NÃO leva, com o motivo.",
+    "backups": "são as próprias cópias automáticas (copiar a cópia dobraria o tamanho a cada dia)"
   },
   "segredos": {
     "LEIA": "Coleções que os jogadores NUNCA podem ler (read precisa ser admin ou owner). Cada uma tem uma cópia pública sem os segredos, quando existe.",
@@ -61,6 +66,7 @@
     "lojas": "lojas com itens escondidos (cópia: lojasPub)",
     "eventosMestre": "anotações e segredos da sessão",
     "diariosMestre": "fatos só do mestre e retomada",
-    "efeitosMestre": "condições e efeitos escondidos dos monstros (cópia: efeitos)"
+    "efeitosMestre": "condições e efeitos escondidos dos monstros (cópia: efeitos)",
+    "backups": "cópias automáticas da campanha inteira (segredos incluídos); só o dono"
   }
 }

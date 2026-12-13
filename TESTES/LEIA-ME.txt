@@ -19,6 +19,7 @@ e 10-retomada ("Na última sessão..." e lembranças de NPCs e lugares, IA SIMUL
 e 11-abas (passa por todas as abas como mestre e como jogador; mapa da masmorra e base de eventos carregados):
 e 12-problemas-e-prints (botão ⚠ de problemas recentes; importar eventos de prints com a IA SIMULADA).
 e 13-backup (backup da campanha com BANCO FALSO: baixar, lembrete, restaurar só o marcado, backup antes de restaurar, nada apagado, arquivos ruins).
+e 32-backup-automatico (cópias automáticas no banco, BANCO FALSO: uma por dia, partes, só as 4 últimas, restaurar e baixar uma cópia, parte faltando).
 e 14-desempenho (mapa da masmorra guardado entre redesenhos: igual ao desenho do zero em cada mudança; aba Magias leve).
 e 15-testes-eventos ("teste de Destreza (Acrobacia) CD 13" e "salvaguarda de ... CD N" no texto do evento viram botões que rolam pela ficha).
 e 16-toque-token (clique/toque no mapa: token tem prioridade sobre a sala, com folga de 14 px no toque).

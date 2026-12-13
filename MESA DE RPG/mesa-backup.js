@@ -4,6 +4,11 @@
    Antes de gravar, baixa sozinho um backup do estado atual (para desfazer). Restaurar NÃO apaga nada que esteja
    fora do arquivo: só regrava os documentos que estão nele. Imagens enviadas (assets) não entram: só a referência.
    config/backup {at, por} guarda a data do último backup; depois de 7 dias aparece um lembrete para o dono.
+   Cópias automáticas (desde 2026-12-13): uma vez por dia em que o dono abre a Mesa (AUTO_ESPERA depois de abrir),
+   o mesmo conteúdo do arquivo vai para a coleção backups (só o dono lê e grava), em partes de AUTO_PARTE caracteres:
+   backups/<at>-<i> {at, i, partes, txt}. backups/indice {lista:[{at, por, partes, docs, tam, falhas}]} lista as
+   últimas AUTO_MAX (mais nova primeiro); o índice só é gravado depois de todas as partes, e as partes das cópias
+   que saem da lista são apagadas. Restaurar uma cópia usa a mesma tela de restaurar um arquivo.
    Formato: {app:'mesa-de-rpg', versao:1, criado:ISO, at:ms, colecoes:{nome:{docId:{...}}}} */
 window.MESA_BACKUP = function(M){
 'use strict';
@@ -23,7 +28,9 @@ const COLECOES = [
   ['diarios', 'Diários'], ['diariosMestre', 'Diários só do mestre'], ['efeitos', 'Condições e efeitos visíveis'], ['efeitosMestre', 'Condições e efeitos (mestre)']
 ];
 const NOMES = Object.fromEntries(COLECOES);
-const S = {db:null, ultimo:null, leuUltimo:false, trab:null, msg:'', erro:'', arq:null, sel:{}, confirma:''};
+const AUTO_MAX = 4, AUTO_PARTE = 100000, AUTO_ESPERA = 20000, IDX = 'backups/indice';
+const S = {db:null, ultimo:null, leuUltimo:false, trab:null, msg:'', erro:'', arq:null, sel:{}, confirma:'',
+  auto:{lista:null, rodando:false, erro:''}};
 
 let forcaDono = false; /* testes: o modo demonstração não tem dono de banco */
 const dono = () => !!(S.db && (forcaDono || M.dono()));
@@ -68,6 +75,92 @@ async function baixar(prog, sufixo){
   S.ultimo = {at, por:M.myId() || ''};
   try { await S.db.doc('config/backup').set(S.ultimo); } catch (e){ falhou('backup (data do último)', e); }
   return {nome, docs, falhas};
+}
+
+/* ---------- cópias automáticas no banco ---------- */
+const diaLocal = t => new Date(t).toDateString();
+const redesenhar = () => { if (document.getElementById('bk-painel')) M.render(); }; /* fora da aba Mestres não mexe na tela */
+async function lerIndice(){
+  const d = await S.db.doc(IDX).get(), v = d && d.exists ? d.data() : null;
+  return v && Array.isArray(v.lista) ? v.lista.filter(x => ehObj(x) && +x.at > 0 && +x.partes > 0).sort((a, b) => b.at - a.at) : [];
+}
+/* forcar = botão "Fazer uma cópia agora"; sem ele, só faz se ainda não houver cópia de hoje */
+async function copiaAuto(forcar){
+  if (S.auto.rodando || !dono()) return null;
+  S.auto.rodando = true; S.auto.erro = ''; redesenhar();
+  let feita = null;
+  try {
+    S.auto.lista = await lerIndice();
+    if (!forcar && S.auto.lista.some(x => diaLocal(x.at) === diaLocal(Date.now()))) return null;
+    const {colecoes, falhas} = await lerTudo();
+    const at = Date.now();
+    const txt = JSON.stringify({app:'mesa-de-rpg', versao:1, criado:new Date(at).toISOString(), at, auto:true, colecoes});
+    const partes = Math.max(1, Math.ceil(txt.length / AUTO_PARTE));
+    for (let i = 0; i < partes; i++) await S.db.doc('backups/' + at + '-' + i).set({at, i, partes, txt:txt.slice(i * AUTO_PARTE, (i + 1) * AUTO_PARTE)});
+    const docs = Object.values(colecoes).reduce((n, m) => n + Object.keys(m).length, 0);
+    feita = {at, por:M.myId() || '', partes, docs, tam:txt.length, falhas};
+    const antes = await lerIndice(); /* lê de novo: outra aba do dono pode ter gravado no meio */
+    const todas = [feita, ...antes.filter(x => x.at !== at)].sort((a, b) => b.at - a.at);
+    const lista = todas.slice(0, AUTO_MAX), velhas = todas.slice(AUTO_MAX);
+    await S.db.doc(IDX).set({lista});
+    S.auto.lista = lista;
+    for (const v of velhas) for (let i = 0; i < v.partes; i++){ try { await S.db.doc('backups/' + v.at + '-' + i).delete(); } catch {} }
+    if (falhas.length) falhou('backup automático (leitura)', falhas.join(', '));
+  } catch (e){
+    S.auto.erro = 'A cópia automática falhou (' + h((e && (e.code || e.message)) || 'erro') + ').';
+    falhou('backup automático', e); feita = null;
+  } finally { S.auto.rodando = false; redesenhar(); }
+  return feita;
+}
+async function textoDaCopia(at){
+  const meta = (S.auto.lista || []).find(x => x.at === at);
+  if (!meta) throw new Error('esta cópia não está mais na lista');
+  let txt = '';
+  for (let i = 0; i < meta.partes; i++){
+    const d = await S.db.doc('backups/' + at + '-' + i).get();
+    if (!d || !d.exists || typeof d.data().txt !== 'string') throw new Error('falta a parte ' + (i + 1) + ' de ' + meta.partes + ' desta cópia');
+    txt += d.data().txt;
+  }
+  return txt;
+}
+async function acaoAbrirCopia(at){
+  if (S.trab || !dono()) return;
+  S.msg = ''; S.erro = ''; S.arq = null; S.confirma = ''; S.trab = {tipo:'Abrindo a cópia', txt:''}; M.render();
+  try {
+    const a = conferir(JSON.parse(await textoDaCopia(at)));
+    a.nome = 'Cópia automática de ' + data(at);
+    S.arq = a; S.sel = Object.fromEntries(Object.entries(a.cols).map(([c, m]) => [c, Object.keys(m).length > 0]));
+  } catch (e){ S.erro = 'Não consegui abrir a cópia: ' + h(e instanceof SyntaxError ? 'o conteúdo está quebrado' : e.message) + '.'; falhou('backup automático (abrir)', e); }
+  S.trab = null; M.render();
+}
+async function acaoBaixarCopia(at){
+  if (S.trab || !dono()) return;
+  S.msg = ''; S.erro = ''; S.trab = {tipo:'Baixando a cópia', txt:''}; M.render();
+  try {
+    const txt = await textoDaCopia(at), d = new Date(at), p = n => String(n).padStart(2, '0');
+    const nome = `mesa-backup-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-automatico.json`;
+    await salvarArquivo(nome, txt);
+    S.msg = 'Cópia salva como arquivo: ' + h(nome) + '.';
+  } catch (e){
+    if (e && e.code === 'declined') S.erro = 'O download foi cancelado.';
+    else { S.erro = 'Não consegui baixar a cópia (' + h((e && (e.code || e.message)) || 'erro') + ').'; falhou('backup automático (baixar)', e); }
+  }
+  S.trab = null; M.render();
+}
+function autoView(ocupado){
+  const A = S.auto, L = A.lista;
+  const itens = !L ? '<p class="small muted" style="margin:0">conferindo…</p>'
+    : !L.length ? '<p class="small muted" style="margin:0">Nenhuma cópia ainda. A primeira é feita sozinha logo depois que você abre a Mesa.</p>'
+    : '<div class="stack" style="gap:4px">' + L.map(x => `<div class="row small" style="gap:6px;flex-wrap:wrap"><span>${h(data(x.at))} · ${plural(+x.docs || 0, 'documento', 'documentos')}${Array.isArray(x.falhas) && x.falhas.length ? ' <span style="color:var(--orange)">(sem: ' + h(x.falhas.join(', ')) + ')</span>' : ''}</span>
+        <button class="btn sm" data-bk="copia-abrir" data-at="${+x.at}" ${ocupado ? 'disabled' : ''}>Restaurar…</button>
+        <button class="btn sm" data-bk="copia-baixar" data-at="${+x.at}" ${ocupado ? 'disabled' : ''}>Baixar como arquivo</button></div>`).join('') + '</div>';
+  return `<div class="stack" style="border-top:1px solid var(--line2);padding-top:10px;margin-top:4px" id="bk-auto"><h4 style="margin:0">Cópias automáticas</h4>
+    <p class="muted small" style="margin:0">Uma vez por dia em que você abre a Mesa, ela guarda sozinha uma cópia da campanha aqui dentro (ficam as ${AUTO_MAX} últimas). Serve para desfazer um erro ou um problema.
+      Se o claude.ai sair do ar, só o arquivo baixado salva a campanha: continue baixando de vez em quando.</p>
+    ${itens}
+    ${A.rodando ? '<p class="small muted" role="status" style="margin:0">Fazendo a cópia…</p>' : ''}
+    ${A.erro ? `<p class="small" role="alert" style="margin:0;color:var(--red)">${A.erro}</p>` : ''}
+    <div class="row"><button class="btn sm" data-bk="copia-agora" ${ocupado || A.rodando ? 'disabled' : ''}>Fazer uma cópia agora</button></div></div>`;
 }
 
 /* ---------- conferir o arquivo ---------- */
@@ -148,7 +241,7 @@ function view(){
     ${T ? `<div class="row" aria-live="polite"><span class="st run">${h(T.tipo)}</span><span class="small muted" id="bk-prog">${h(T.txt || '')}</span></div>` : ''}
     ${S.msg ? `<p class="small" role="status" style="margin:0;color:var(--green)">${S.msg}</p>` : ''}
     ${S.erro ? `<p class="small" role="alert" style="margin:0;color:var(--red)">${S.erro}</p>` : ''}
-    ${rest}</div>`;
+    ${rest}${autoView(ocupado)}</div>`;
 }
 /* lembrete no topo da Mesa (só o dono): nunca fez backup, ou o último tem mais de 7 dias */
 function alerta(){
@@ -198,6 +291,9 @@ document.addEventListener('click', e => {
   if (a === 'baixar') acaoBaixar();
   else if (a === 'adiar'){ try { localStorage.setItem(ADIAR, String(Date.now())); } catch {} M.render(); }
   else if (a === 'restaurar') acaoRestaurar();
+  else if (a === 'copia-abrir') acaoAbrirCopia(+b.dataset.at);
+  else if (a === 'copia-baixar') acaoBaixarCopia(+b.dataset.at);
+  else if (a === 'copia-agora') copiaAuto(true);
   else if (a === 'cancelar'){ S.arq = null; S.confirma = ''; S.erro = ''; M.render(); }
   else if ((a === 'todas' || a === 'nenhuma') && S.arq){ Object.keys(S.arq.cols).forEach(c => { S.sel[c] = a === 'todas' && Object.keys(S.arq.cols[c]).length > 0; }); M.render(); }
 });
@@ -220,15 +316,18 @@ function start(db){
   if (!db) return;
   papel();
 }
-let leu = false;
+let leu = false, semAuto = false;
 function papel(){
   if (!S.db || leu || !dono()) return;
   leu = true;
+  lerIndice().then(l => { S.auto.lista = l; redesenhar(); }, e => falhou('backup automático (lista)', e));
+  if (!semAuto) setTimeout(() => copiaAuto(false), AUTO_ESPERA);
   S.db.doc('config/backup').get().then(d => { const v = d && d.exists ? d.data() : null; S.ultimo = v && +v.at ? {at:+v.at, por:String(v.por || '')} : null; S.leuUltimo = true; M.render(); },
     e => { leu = false; falhou('backup (data do último)', e); });
 }
 /* testes (TESTES/casos): banco falso e arquivo capturado */
-const teste = {usar(db, fnSaida){ S.db = db; forcaDono = !!db; saida = fnSaida || null; leu = false; S.leuUltimo = false; S.arq = null; S.msg = ''; S.erro = ''; S.trab = null; papel(); },
-  lerArquivo, estado:() => S, COLECOES};
+const teste = {usar(db, fnSaida){ S.db = db; forcaDono = !!db; saida = fnSaida || null; semAuto = true; leu = false; S.leuUltimo = false; S.arq = null; S.msg = ''; S.erro = ''; S.trab = null;
+    S.auto = {lista:null, rodando:false, erro:''}; papel(); },
+  lerArquivo, estado:() => S, COLECOES, auto:copiaAuto, AUTO_MAX, AUTO_PARTE};
 return {view, alerta, start, papel, teste};
 };

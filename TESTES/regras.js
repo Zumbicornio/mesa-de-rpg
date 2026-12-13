@@ -9,7 +9,7 @@
    2. cada regra de coleção tem read e write; ninguém grava com 'view'; 'interact' só nas regras {self};
       toda regra {self} tem a regra da coleção;
    3. coleções secretas (lista 'segredos') só podem ser lidas por admin ou owner (uma regra {self} só abre o próprio doc da pessoa); config só o dono grava;
-   4. o backup (mesa-backup.js) cobre exatamente as coleções com regra;
+   4. o backup (mesa-backup.js) cobre exatamente as coleções com regra (menos as da lista foraDoBackup);
    5. com vivo.json: as regras publicadas são iguais às do arquivo (sem faltar, sobrar ou mudar nível). */
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -66,7 +66,8 @@ console.log('\n== 4. backup');
 const bk = fs.readFileSync(path.join(MESA, 'mesa-backup.js'), 'utf8');
 const bloco = (/const COLECOES = \[([\s\S]*?)\n\];/.exec(bk) || [])[1] || '';
 const noBackup = [...bloco.matchAll(/\['([A-Za-z]+)',/g)].map(m => m[1]);
-const faltaBk = prefixos.filter(c => !noBackup.includes(c)), sobraBk = noBackup.filter(c => !prefixos.includes(c));
+const foraBk = Object.keys(esperado.foraDoBackup || {}).filter(k => k !== 'LEIA');
+const faltaBk = prefixos.filter(c => !noBackup.includes(c) && !foraBk.includes(c)), sobraBk = noBackup.filter(c => !prefixos.includes(c));
 ok('o backup cobre todas as coleções com regra', !faltaBk.length && !sobraBk.length,
   (faltaBk.length ? 'fora do backup: ' + faltaBk.join(', ') + ' ' : '') + (sobraBk.length ? 'no backup sem regra: ' + sobraBk.join(', ') : noBackup.length + ' coleções'));
 
