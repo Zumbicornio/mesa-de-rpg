@@ -1766,7 +1766,7 @@ function draftSet(f, val){
   if (f==='especie'){ if (!(SPECIES[val]?.extraSkill||[]).includes(d.extraSkill)) d.extraSkill=''; d.linhagem=''; }
   if (f==='antecedente'){ const bg=BACKGROUNDS[val]||{}, abs=bg.custom ? (d.customAbs||[]) : (bg.abs||[]);
     if (!abs.includes(d.b2)) d.b2=''; if (!abs.includes(d.b1)) d.b1='';
-    const bs=bg.custom ? (d.customSkills||[]) : (bg.skills||[]); d.classSkills=(d.classSkills||[]).filter(k=>!bs.includes(k)); }
+    const bs=bg.custom ? (d.customSkills||[]) : (bg.skills||[]); d.classSkills=(d.classSkills||[]).filter(k=>!bs.includes(k)); if (bs.includes(d.extraSkill)) d.extraSkill=''; }
   if (f==='metodo' && val==='padrao') AB.forEach(a=>d.padrao[a]='');
   if (f==='metodo' && val==='rolagem' && !d.rolagem && !S.isMaster){ const l=rolAtrLivre(S.myId); if (l){ d.rolagem={id:l.id, at:l.at, vals:clone(l.vals)}; d.rolados={}; } }
   if (d.modo==='guiado') try { GUIA.aoMudar(f, antes, d); } catch(e){ console.warn('guia', e); }
@@ -1809,7 +1809,7 @@ function draftCompute(d){
   cs.forEach(s=>skills.add(s));
   if (sp.extraSkill){
     if (!d.extraSkill) errors.push(`Escolha a perícia extra de ${sp.nome}.`);
-    else if (skills.has(d.extraSkill)) errors.push('A perícia extra da espécie repete outra já escolhida.');
+    else if (skills.has(d.extraSkill)) errors.push(`A perícia extra de ${sp.nome} (${SKILL_NOME[d.extraSkill]||d.extraSkill}) ${bgSkills.includes(d.extraSkill) ? 'já vem do antecedente '+bg.nome : 'já foi escolhida nas perícias da classe'}. Troque a perícia extra por outra.`);
     else skills.add(d.extraSkill);
   }
   if (!String(d.nome).trim()) errors.push('Dê um nome ao personagem.');
@@ -2675,7 +2675,9 @@ function criarPartes(d){
   const chosenCls=d.classSkills.filter(s=>!r.bgSkills.includes(s));
   const clsSkills = cls.skills.map(k=>{ const fromBg=r.bgSkills.includes(k); const on=fromBg||d.classSkills.includes(k); const full=chosenCls.length>=cls.n && !on;
     return `<label class="${fromBg||full?'dis':''}"><input type="checkbox" data-skill="${k}" ${on?'checked':''} ${fromBg||full?'disabled':''}> ${SKILL_NOME[k]}${fromBg?' <span class="small">(antecedente)</span>':''}</label>`; }).join('');
-  const extra = sp.extraSkill ? `<div class="f"><label>Perícia extra (${h(sp.nome)})</label><select data-f="extraSkill">${opt('','—',d.extraSkill)}${sp.extraSkill.map(k=>opt(k,SKILL_NOME[k],d.extraSkill)).join('')}</select></div>` : '';
+  const extra = sp.extraSkill ? `<div class="f"><label>Perícia extra (${h(sp.nome)})</label><select data-f="extraSkill">${opt('','—',d.extraSkill)}${sp.extraSkill.map(k=>{ const doBg=r.bgSkills.includes(k), daCl=!doBg && chosenCls.includes(k), ja=doBg||daCl;
+      return `<option value="${k}" ${k===d.extraSkill?'selected':''} ${ja && k!==d.extraSkill?'disabled':''}>${SKILL_NOME[k]}${doBg?' (já vem do antecedente)':daCl?' (já escolhida na classe)':''}</option>`; }).join('')}</select>
+      ${d.extraSkill && (r.bgSkills.includes(d.extraSkill) || chosenCls.includes(d.extraSkill)) ? `<div class="err" style="margin-top:4px">${h(SKILL_NOME[d.extraSkill])} já está na ficha. Escolha outra perícia extra.</div>` : ''}</div>` : '';
   // pré-visualização
   const prev = {nivel:1, linhagem:d.linhagem, ordem:d.ordem, armas:[d.arma1,d.arma2].filter(k=>WEAPONS[k]).map(k=>({...WEAPONS[k],id:k,base:k,bonus:0})), especie:d.especie, classe:d.classe, atributos:Object.fromEntries(AB.map(a=>[a,r.final[a]||10])), pericias:[...r.skills], talentos:r.talentos, pvBase:cls.dado, armadura:d.armadura, escudo:d.escudo, caBonus:0};
   const pd=derive(r.sim||prev);
@@ -4257,7 +4259,8 @@ document.addEventListener('change', async e=>{
   if (el.matches('[data-filter]')){ S.filtro[el.dataset.filter]=el.value; render(true); return; }
   if (el.matches('[data-act-type]')){ S.actionType=el.value; render(true); return; }
   if (!S.draft || !el.closest('form[data-form="criar"]')) return;
-  if (el.dataset.skill){ const k=el.dataset.skill; const s=new Set(S.draft.classSkills); el.checked?s.add(k):s.delete(k); S.draft.classSkills=[...s]; (S.draft.tocou ||= {}).classSkills=true; rascSalvar(); render(true); return; }
+  if (el.dataset.skill){ const k=el.dataset.skill; const s=new Set(S.draft.classSkills); el.checked?s.add(k):s.delete(k); S.draft.classSkills=[...s];
+    if (el.checked && S.draft.extraSkill===k){ S.draft.extraSkill=''; toast(`${SKILL_NOME[k]} agora vem da classe, então saiu da perícia extra. Escolha outra perícia extra.`); } (S.draft.tocou ||= {}).classSkills=true; rascSalvar(); render(true); return; }
   const f=el.dataset.f; if(!f) return;
   const val = el.type==='checkbox' ? el.checked : el.value;
   draftSet(f, val);

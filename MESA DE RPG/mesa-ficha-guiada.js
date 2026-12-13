@@ -92,6 +92,7 @@ function aoMudar(f, antes, d){
   }
   if (f === 'antecedente' && antes.antecedente !== d.antecedente){
     if ((antes.b2 && !d.b2) || (antes.b1 && !d.b1)) av.push('Os aumentos de atributo do antecedente anterior não valem para ' + ((D.BACKGROUNDS[d.antecedente] || {}).nome || 'o novo') + ' e foram tirados; escolha de novo.');
+    if (antes.extraSkill && !d.extraSkill) av.push('A perícia extra (' + D.SKILL_NOME[antes.extraSkill] + ') agora vem do antecedente e saiu; escolha outra na etapa Perícias.');
     const sk = (antes.classSkills || []).filter(s => !(d.classSkills || []).includes(s));
     if (sk.length) av.push('Perícias repetidas com o antecedente saíram: ' + sk.map(s => D.SKILL_NOME[s]).join(', ') + '.');
   }
@@ -269,10 +270,18 @@ function resumo(d, P){
   const D = M.dados(), r = P.r, cl = D.CLASSES[d.classe] || {}, x = G().CLASSES[d.classe], sp = D.SPECIES[d.especie] || {}, bg = D.BACKGROUNDS[d.antecedente] || {};
   const top = Object.entries(r.final || {}).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([a]) => D.AB_NOME[a]);
   const nome = String(d.nome || '').trim() || 'seu personagem';
-  return `<div class="guia-det guia-resumo"><b>${h(nome)}</b>: ${h(cl.nome)}, ${h(sp.nome)}, antecedente ${h(bg.nome)}.
+  return `<div class="guia-det guia-resumo"><p><b>${h(nome)}</b>: ${h(cl.nome)}, ${h(sp.nome)}, antecedente ${h(bg.nome)}.</p>
     ${x ? `<p>${h(x.frase)}</p>` : ''}
     <p>Seus atributos mais fortes são ${top.map(h).join(' e ')}. É bom em ${[...r.skills].map(s => D.SKILL_NOME[s]).join(', ') || '—'}.</p>
     ${(d.magias || []).length ? `<p>Magias: ${(d.magias || []).map(m => h(m.nome)).join(', ')}.</p>` : ''}</div>`;
+}
+/* erros da ficha → etapa onde se resolve */
+const ETAPA_DO_ERRO = [[/per[íi]cia/i, 'pericias'], [/antecedente/i, 'origem'], [/estilo de luta|ordem|subclasse/i, 'classe'], [/linhagem|esp[ée]cie/i, 'especie'],
+  [/atribut|conjunto padr|compra de pontos|resultado|rolad|passar de 20/i, 'atributos'], [/magia|truque/i, 'equip'], [/nome/i, 'detalhes']];
+function pendencias(errs){
+  if (!errs || !errs.length) return '';
+  return `<div class="notice guia-pend" role="alert"><b>Antes de enviar, falta resolver:</b><ul>${errs.map(e => { const m = ETAPA_DO_ERRO.find(([re]) => re.test(e)), k = m ? m[1] : '';
+    return `<li>${h(e)}${k && k !== 'detalhes' ? ` <button type="button" class="btn sm" data-guia="ir" data-k="${k}">Ir para ${h(PASSOS[idx(k)].nome)}</button>` : ''}</li>`; }).join('')}</ul></div>`;
 }
 function passoDetalhes(d, P){
   return `<p class="small">Quase lá! Os campos abaixo são opcionais, menos o nome.</p>
@@ -280,7 +289,7 @@ function passoDetalhes(d, P){
     <div class="f"><label for="guia-aparencia">Aparência (opcional)</label><input id="guia-aparencia" data-f="aparencia" data-live maxlength="200" value="${h(d.aparencia || '')}" placeholder="Ex.: alta, cicatriz no rosto, capa verde"></div>
     <div class="f"><label for="guia-personalidade">Personalidade (opcional)</label><input id="guia-personalidade" data-f="personalidade" data-live maxlength="200" value="${h(d.personalidade || '')}" placeholder="Ex.: curiosa, fala pouco, não foge de uma aposta"></div>
     ${P.campanha}${P.dono}
-    <h4 style="margin-top:14px">Revisão</h4>${resumo(d, P)}
+    <h4 style="margin-top:14px">Revisão</h4>${resumo(d, P)}${pendencias(P.r.errors)}
     <div class="guia-rev">${P.previa}${P.enviar}</div>`;
 }
 function corpo(k, d, P){
@@ -374,6 +383,7 @@ document.addEventListener('change', e => {
 .create.guia{grid-template-columns:1fr}
 .guia-prog{height:6px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
 .guia-prog span{display:block;height:100%;background:var(--gold,#d4a94a)}
+.guia-pend ul{margin:6px 0 0;padding-left:18px}.guia-pend li{margin:6px 0}
 .guia-rev{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}`;
   document.head.appendChild(c);
 })();
