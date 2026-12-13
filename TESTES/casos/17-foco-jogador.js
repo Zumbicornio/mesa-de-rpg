@@ -51,6 +51,19 @@ ok('o mapa acompanhou o token até o centro', c1.ok, JSON.stringify(c1) + ' rola
 render(true); await w(300);
 ok('depois de redesenhar a tela continua no token', focado() && centrado(meu()).ok);
 
+/* no foco o dedo é da Mesa: arrastar o chão vazio rola o quadro e não abre a sala */
+ok('no foco, o navegador não rola o mapa sozinho (touch-action none)', getComputedStyle(document.getElementById('mapa')).touchAction === 'none');
+{ const cv2 = document.getElementById('mapa'), W2 = wrap(), rc2 = cv2.getBoundingClientRect(), c2 = rc2.width / MAS.tok.tamMapa().w, tk2 = meu();
+  const tem = (gx, gy) => MAS.tok.lista().some(o => gx >= o.x - 1 && gx <= o.x + o.tam && gy >= o.y - 1 && gy <= o.y + o.tam);
+  let gx = tk2.x, gy = tk2.y + 3; if (tem(gx, gy)) gy = tk2.y - 3;
+  const x0 = rc2.left + (gx + .5) * c2, y0 = rc2.top + (gy + .5) * c2, l0 = W2.scrollLeft, t0_ = W2.scrollTop;
+  const pe = (tipo, x, y, alvo) => (alvo || window).dispatchEvent(new PointerEvent(tipo, {clientX:x, clientY:y, pointerId:7, pointerType:'touch', bubbles:true}));
+  pe('pointerdown', x0, y0, cv2); for (let k = 1; k <= 6; k++){ pe('pointermove', x0 - 10 * k, y0 + 12 * k); await w(20); } pe('pointerup', x0 - 60, y0 + 72);
+  cv2.dispatchEvent(new PointerEvent('click', {clientX:x0 - 60, clientY:y0 + 72, bubbles:true, pointerType:'touch'})); await w(300);
+  const W3 = wrap();
+  ok('arrastar o chão vazio rola o quadro', Math.abs(W3.scrollLeft - l0) > 20 || Math.abs(W3.scrollTop - t0_) > 20, Math.round(l0) + ',' + Math.round(t0_) + ' → ' + Math.round(W3.scrollLeft) + ',' + Math.round(W3.scrollTop));
+  ok('rolar o quadro não abre a sala nem mexe no token', !document.querySelector('[data-act="sel"][data-i=""]') && meu().x === tk2.x && meu().y === tk2.y); }
+
 /* "Ver mapa inteiro" fica lembrado neste aparelho */
 document.querySelector('[data-act="foco-sair"]').click(); await w(300);
 ok('Ver mapa inteiro tira o foco e é lembrado', !focado() && localStorage.getItem('mesa-foco-jog') === '0');
@@ -64,5 +77,6 @@ ok('Focar no meu token volta e é lembrado', focado() && localStorage.getItem('m
 await verComo('Mestre');
 entrarAba('masmorras'); render(true); await w(400);
 ok('mestre continua abrindo sem foco', !focado());
+ok('sem foco, o toque no mapa volta ao normal (rola a página)', getComputedStyle(document.getElementById('mapa')).touchAction !== 'none' || !!document.querySelector('.tok-sel'));
 localStorage.removeItem('mesa-foco-jog');
 return R;

@@ -175,6 +175,8 @@ button.cond-chip{cursor:pointer}button.cond-chip:hover{border-color:var(--red)}.
 #prob{z-index:30}
 /* pinça desligada: a tela não aproxima com dois dedos (só o mapa da masmorra tem zoom, pelos botões). Pedido do usuário em 2026-12-13 */
 html,body,.mapwrap{touch-action:pan-x pan-y}
+/* mapa no foco: o dedo é da Mesa (o navegador não rola o quadro sozinho). Arrastar token move o token; arrastar o chão rola o quadro (mesa-tokens.js) */
+.mas .mapwrap.foco #mapa,.mapwrap.foco canvas{touch-action:none} /* mais específica que .mas #mapa{touch-action:manipulation} */
 .bk-cols{border:1px solid var(--line2);border-radius:var(--r);padding:8px 12px;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 12px}
 .bk-cols>.row,.bk-cols>legend{grid-column:1/-1}
 .bk-alerta .btn{margin-left:6px}

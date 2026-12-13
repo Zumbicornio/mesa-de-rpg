@@ -383,6 +383,10 @@ function ligar(mapa){
     const G = geometria(); if (!G) return;
     /* toque: pega aqui também; se os touch events chegarem, o touchstart assume o arraste (id 'toque') */
     if (pegar(G, ev.clientX, ev.clientY, 'p'+ev.pointerId, toque ? 14 : 0)){ try { mapa.setPointerCapture(ev.pointerId); } catch {} }
+    /* mapa no foco: dedo no chão vazio rola o quadro (o navegador não rola sozinho, por causa do touch-action:none) */
+    else if (toque && mapa.parentElement && mapa.parentElement.classList.contains('foco')){
+      const w = mapa.parentElement; T.pan = {id:'p'+ev.pointerId, x:ev.clientX, y:ev.clientY, l:w.scrollLeft, t:w.scrollTop, moveu:false};
+      try { mapa.setPointerCapture(ev.pointerId); } catch {} }
   });
   mapa.addEventListener('pointermove', ev=>{
     if (T.drag || ev.pointerType!=='mouse') return;
@@ -406,9 +410,17 @@ function ligar(mapa){
   mapa.addEventListener('touchend', ev=>{ if (T.drag && T.drag.id==='toque'){ ev.preventDefault(); soltar('toque', false); } }, {passive:false});
   mapa.addEventListener('touchcancel', ()=>{ if (T.drag && T.drag.id==='toque') soltar('toque', true); });
 }
-window.addEventListener('pointermove', ev=>{ if (T.drag && T.drag.id==='p'+ev.pointerId) arrastar(ev.clientX, ev.clientY); });
-window.addEventListener('pointerup', ev=>soltar('p'+ev.pointerId, false));
-window.addEventListener('pointercancel', ev=>soltar('p'+ev.pointerId, true));
+window.addEventListener('pointermove', ev=>{ if (T.drag && T.drag.id==='p'+ev.pointerId) arrastar(ev.clientX, ev.clientY); else if (T.pan && T.pan.id==='p'+ev.pointerId) rolarPan(ev); });
+window.addEventListener('pointerup', ev=>{ fimPan(ev); soltar('p'+ev.pointerId, false); });
+window.addEventListener('pointercancel', ev=>{ fimPan(ev); soltar('p'+ev.pointerId, true); });
+/* rolar o quadro do foco com o dedo; o quadro é procurado de novo a cada movimento (a página pode ter sido redesenhada) */
+function rolarPan(ev){
+  const p = T.pan, dx = ev.clientX - p.x, dy = ev.clientY - p.y;
+  if (!p.moveu && Math.hypot(dx, dy) < 8) return; p.moveu = true;
+  const cv = document.getElementById('mapa'), w = cv && cv.parentElement; if (!w) return;
+  w.scrollLeft = p.l - dx; w.scrollTop = p.t - dy;
+}
+function fimPan(ev){ if (!T.pan || T.pan.id!=='p'+ev.pointerId) return; if (T.pan.moveu) T.engolir = Date.now() + 450; /* rolar não abre a sala */ T.pan = null; }
 /* setas do teclado movem o token selecionado */
 document.addEventListener('keydown', ev=>{
   if (!T.sel || !X.ativo()) return;
