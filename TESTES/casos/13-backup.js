@@ -22,6 +22,8 @@ const st = () => BACKUP.teste.estado();
 
 BACKUP.teste.usar(db, saida); await w(200);
 render(true); await w(100);
+ok('1a0. no Início, o backup aparece em "Precisa de você" (e não no topo)', S.aba === 'inicio' && /ainda não tem backup em arquivo/.test(document.querySelector('#app').innerText) && !/ainda não tem nenhum backup/.test(document.querySelector('#app').innerText));
+entrarAba('fichas'); render(true); await w(100);
 ok('1a. sem backup, o dono vê o lembrete no topo', /ainda não tem nenhum backup/.test(document.querySelector('#app').innerText));
 desenhar();
 ok('1b. quadro do backup diz "nunca"', /Último backup: nunca/.test(box.innerText));

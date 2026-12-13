@@ -329,5 +329,7 @@ function papel(){
 const teste = {usar(db, fnSaida){ S.db = db; forcaDono = !!db; saida = fnSaida || null; semAuto = true; leu = false; S.leuUltimo = false; S.arq = null; S.msg = ''; S.erro = ''; S.trab = null;
     S.auto = {lista:null, rodando:false, erro:''}; papel(); },
   lerArquivo, estado:() => S, COLECOES, auto:copiaAuto, AUTO_MAX, AUTO_PARTE};
-return {view, alerta, start, papel, teste};
+/* para o Início do mestre: data do último arquivo e da última cópia automática (só o dono) */
+const resumo = () => dono() ? {leu:S.leuUltimo, ultimo:(S.ultimo && S.ultimo.at) || 0, copia:((S.auto.lista || [])[0] || {}).at || 0, erro:S.auto.erro} : null;
+return {view, alerta, start, papel, resumo, teste};
 };

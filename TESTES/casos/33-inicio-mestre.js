@@ -1,0 +1,54 @@
+/* Início do mestre (mesa-inicio.js): a Mesa abre nele, quadros, grupo, pendências levam ao lugar certo, jogador não vê. */
+const R = {}, w = ms => new Promise(r => setTimeout(r, ms));
+const ok = (k, v, obs) => { R[k] = (v ? 'OK' : 'FALHA') + (obs ? ' · ' + obs : ''); };
+const verComo = async q => { [...document.querySelectorAll('#badges button')].find(b => b.textContent.trim() === q).click(); await w(500); };
+const app = () => document.querySelector('#app');
+const clicar = async (sel, ms = 400) => { const b = app().querySelector(sel); if (b) b.click(); await w(ms); return !!b; };
+const irInicio = async () => { entrarAba('inicio'); render(true); await w(200); };
+
+ok('1a. o mestre abre no Início', S.aba === 'inicio', S.aba);
+ok('1b. Início é a primeira aba e as outras continuam', abas()[0][0] === 'inicio' && abas().length >= 10, abas().map(a => a[0]).join(','));
+const txt = app().innerText;
+ok('1c. quadros: sessão, precisa de você, grupo e ferramentas', /Nenhuma sessão aberta|Sessão em andamento/.test(txt) && /Precisa de você/.test(txt) && /O grupo/.test(txt) && /Ferramentas/.test(txt));
+ok('1d. sem pendências diz que não há nada', /Nada pendente/.test(txt));
+
+/* grupo: fichas ativas dos jogadores, com PV */
+const G = elegiveis().filter(c => !isMasterId(c.ownerId));
+const cartoes = app().querySelectorAll('.ini-pj');
+ok('2a. um cartão por personagem ativo de jogador', G.length > 0 && cartoes.length === G.length, cartoes.length + ' de ' + G.length);
+ok('2b. o cartão mostra PV e CA', cartoes[0] && /PV/.test(cartoes[0].innerText) && /CA \d+/.test(cartoes[0].innerText));
+const alvo = cartoes[0] && cartoes[0].dataset.id;
+await clicar('.ini-pj');
+ok('2c. clicar no cartão abre a ficha', S.aba === 'fichas' && S.tab === 'ficha' && S.charId === alvo);
+
+/* ferramentas levam às abas */
+await irInicio();
+await clicar('.ini-ferr [data-aba="loja"]');
+ok('3a. atalho de ferramenta abre a aba', S.aba === 'loja');
+
+/* pendência: pedido do jogador leva às aprovações */
+await verComo('Jogador');
+const c = S.chars.find(x => x.ownerId === S.myId && CLASSES[x.classe].magia);
+await enviarMudanca(c, 'magia_nova', {nome:'Luz', circ:'0'}); await w(300);
+await verComo('Mestre');
+ok('4a. trocar para mestre volta ao Início', S.aba === 'inicio', S.aba);
+ok('4b. o pedido aparece em Precisa de você', /1 pedido dos jogadores esperando aprovação/.test(app().innerText));
+await clicar('[data-ini="ir"][data-tab="aprovacoes"]');
+ok('4c. o botão leva às aprovações', S.aba === 'fichas' && S.tab === 'aprovacoes');
+
+/* sessão: iniciar pelo Início */
+await irInicio();
+const tinha = !!DIARIO.sessaoAtiva();
+if (!tinha){ await clicar('[data-ini="iniciar"]', 800); }
+ok('5a. "Iniciar sessão" abre a sessão no Diário', !!DIARIO.sessaoAtiva(), DIARIO.sessaoAtiva() && DIARIO.sessaoAtiva().nome);
+render(true); await w(100);
+ok('5b. o quadro mostra a sessão em andamento', /Sessão em andamento/.test(app().innerText));
+
+/* avisos repetidos ficam fora do Início */
+ok('6a. a faixa "Sessão de hoje" não se repete no Início', !app().querySelector('.cmb-alerta'));
+
+/* jogador não tem Início */
+await verComo('Jogador');
+ok('7a. o jogador não tem a aba Início', !abas().some(a => a[0] === 'inicio') && S.aba !== 'inicio', S.aba);
+await verComo('Mestre');
+return R;

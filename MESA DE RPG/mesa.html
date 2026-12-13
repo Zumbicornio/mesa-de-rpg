@@ -183,6 +183,22 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 .bk-cols{border:1px solid var(--line2);border-radius:var(--r);padding:8px 12px;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 12px}
 .bk-cols>.row,.bk-cols>legend{grid-column:1/-1}
 .bk-alerta .btn{margin-left:6px}
+/* Início do mestre (mesa-inicio.js) */
+.ini{max-width:980px}
+.ini-sessao.on{border-color:var(--gold)}
+.ini-pend{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.ini-pend li{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ini-ic{width:22px;text-align:center}
+.ini-txt{flex:1;min-width:180px}
+.ini-camp{margin:10px 0 6px;color:var(--gold2)}
+.ini-grupo{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.ini-pj{display:flex;flex-direction:column;gap:4px;text-align:left;padding:10px;border:1px solid var(--line2);border-radius:var(--r);background:transparent;color:inherit;font:inherit;cursor:pointer}
+.ini-pj:hover,.ini-pj:focus-visible{border-color:var(--gold)}
+.ini-pj-nome{font-weight:700}
+.ini-cond{letter-spacing:2px}
+.ini-ferr .btn{display:inline-flex;align-items:center;gap:6px}
+.ini-ferr .btn svg{width:16px;height:16px;flex:none}
+.ini-ferr{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
 .prob-btn{color:var(--muted)}
 .prob-btn.novo{color:var(--red);border-color:var(--red)}
 .prob-lista{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}
@@ -554,6 +570,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-loja.js"></script>
 <script src="mesa-diario.js"></script>
 <script src="mesa-backup.js"></script>
+<script src="mesa-inicio.js"></script>
 <script src="mesa-luz.js"></script>
 <script src="mesa-tokens.js"></script>
 <script src="mesa-efeitos.js"></script>
@@ -2473,6 +2490,7 @@ function buscar(q){
 
 /* ============ CASCA DA MESA (abas de cima) ============ */
 const ICON = {
+  inicio:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
   ficha:'<path d="M6 3h9l3 3v15H6z"/><path d="M9 9h6M9 13h6M9 17h4"/>',
   masmorra:'<rect x="3" y="3" width="7" height="6"/><rect x="14" y="13" width="7" height="8"/><path d="M10 6h4v7"/>',
   grupo:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 15c3 0 5 2 5 5"/>',
@@ -2491,7 +2509,7 @@ const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 function podeMestrar(){ return S.isOwner || (!!S.myId && S.mestres.includes(S.myId)); }
 function abas(){
   if (S.isMaster){
-    const t = [['fichas','Fichas','ficha',pendingList().length],['magias','Magias','magia'],['masmorras','Masmorras','masmorra'],['diario','Diário','pena'],['aventuras','Aventuras','livro'],['homebrew','Homebrew','frasco'],['eventos','Eventos','dado'],['mundo','Mundo','mapa'],['loja','Loja','loja']];
+    const t = [['inicio','Início','inicio'],['fichas','Fichas','ficha',pendingList().length],['magias','Magias','magia'],['masmorras','Masmorras','masmorra'],['diario','Diário','pena'],['aventuras','Aventuras','livro'],['homebrew','Homebrew','frasco'],['eventos','Eventos','dado'],['mundo','Mundo','mapa'],['loja','Loja','loja']];
     if (S.isOwner && S.mode==='db') t.push(['mestres','Mestres','coroa',0]);
     return t;
   }
@@ -2549,6 +2567,7 @@ function viewAba(){
   switch (S.aba){
     case 'fichas': case 'minha': return subnav()+viewFichas();
     case 'grupo': return viewFichas();
+    case 'inicio': return INICIO.view();
     case 'masmorras': case 'masmorra': return MAS.view();
     case 'aventuras': return AV.view();
     case 'homebrew': return HB.view();
@@ -2571,7 +2590,7 @@ function render(force){
   const selStart = focusId && 'selectionStart' in a ? a.selectionStart : null;
   renderChrome();
   let html = S.notice ? `<div class="notice">${S.notice}</div>` : '';
-  if (S.mode!=='carregando') html += cmbAlerta() + concAlerta() + tempoBarra() + semCuraAlerta() + sessaoAlerta() + (S.isMaster ? BACKUP.alerta() : '') + EF.modal() + rolEscolhaHtml();
+  if (S.mode!=='carregando') html += cmbAlerta() + concAlerta() + tempoBarra() + semCuraAlerta() + (S.aba==='inicio' ? '' : sessaoAlerta() + (S.isMaster ? BACKUP.alerta() : '')) + EF.modal() + rolEscolhaHtml();
   html += S.mode==='carregando' ? `<div class="empty">Carregando…</div>` : viewAba();
   const sc = window.scrollY;
   $('#app').innerHTML = html;
@@ -4445,6 +4464,11 @@ const LOJA = window.MESA_LOJA ? window.MESA_LOJA(MESA_API) : {view:()=>'<div cla
 const BACKUP = window.MESA_BACKUP ? window.MESA_BACKUP({render:()=>render(true), toast:m=>toast(m), myId:()=>S.myId, dono:()=>S.mode==='db' && S.isOwner})
   : {view:()=>'<div class="panel">O backup não carregou.</div>', alerta:()=>'', start(){}, papel(){}};
 const DIARIO = window.MESA_DIARIO ? window.MESA_DIARIO(MESA_API) : {view:()=>'<div class="empty">O diário não carregou.</div>', start(){}, papel(){}, publicar:()=>'', marcas:()=>[], esconder:async()=>{}};
+const INICIO = window.MESA_INICIO ? window.MESA_INICIO({h, icon, pend:()=>pendingList(), emLote:()=>emLote(), toast:m=>toast(m), render:()=>render(true),
+  grupo:()=>elegiveis().filter(c=>!isMasterId(c.ownerId)).map(c=>({...infoGrupo(c,false), campanha:statusOf(c).campanha})).sort((a,b)=>a.nome.localeCompare(b.nome)),
+  diario:()=>DIARIO, sessaoMas:()=>MAS.sessao(), backup:()=>BACKUP.resumo ? BACKUP.resumo() : null, prob:()=>window.MESA_PROB ? window.MESA_PROB.total() : 0,
+  ir:(aba, tab)=>{ entrarAba(aba); if (tab) S.tab=tab; render(true); window.scrollTo(0,0); },
+  abrirFicha:id=>abrirFicha(id)}) : {view:()=>'<div class="empty">O Início não carregou.</div>'};
 
 /* ============ INICIALIZAÇÃO ============ */
 function subscribe(){
@@ -4470,7 +4494,7 @@ let eraMestre=null;
 function applyRole(){
   const pode = podeMestrar();
   /* ao virar (ou deixar de ser) mestre, volta para a visão do papel e para a aba que a pessoa usava */
-  if (pode!==eraMestre){ S.viewAs = pode ? 'mestre' : 'jogador'; eraMestre=pode; S.aba = lsGet('mesa-aba')||''; }
+  if (pode!==eraMestre){ S.viewAs = pode ? 'mestre' : 'jogador'; eraMestre=pode; S.aba = pode ? 'inicio' : lsGet('mesa-aba')||''; } /* mestre sempre abre no Início */
   const m = pode && S.viewAs==='mestre';
   if (m!==S.isMaster){ S.isMaster=m; MAS.reset(); if (S.mode==='db') resubRoles(); }
   if (S.charsRaw) recalcChars();
