@@ -7,7 +7,7 @@ const abrirCriar = async () => { S.aba = S.isMaster ? 'fichas' : 'minha'; S.tab 
 const mudar = async (f, v) => { const el = $q(`form[data-form="criar"] [data-f="${f}"]`); if (!el) return false; el.value = v; el.dispatchEvent(new Event('change', {bubbles:true})); await w(120); return true; };
 const clicar = async sel => { const b = $q(sel); if (!b) return false; b.click(); await w(150); return true; };
 /* completa o que falta para a ficha ficar válida (conjunto padrão, aumentos, perícias, nome) */
-const completar = d => { const r = draftCompute(d), abs = r.bgAbs.filter(Boolean);
+const completar = d => { const r = draftCompute(d), abs = r.bgAbs.filter(Boolean); if (d.especie === 'humano' && !d.talentoHumano) d.talentoHumano = 'Alerta';
   ['FOR','DES','CON','INT','SAB','CAR'].forEach((a, i) => d.padrao[a] = [15,14,13,12,10,8][i]);
   d.bonusModo = '2-1'; d.b2 = abs[0]; d.b1 = abs[1];
   d.classSkills = r.cls.skills.filter(s => !r.bgSkills.includes(s)).slice(0, r.cls.n); d.nome = d.nome || 'Teste Guiado';

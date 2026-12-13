@@ -1009,7 +1009,7 @@ const RULES = {
   'furtividade natural':['Traço de espécie · Halfling','Você pode fazer a ação de Esconder mesmo quando está encoberto apenas por uma criatura pelo menos um tamanho maior que você.'],
   'engenhoso':['Traço de espécie · Humano','Você ganha Inspiração Heroica sempre que termina um descanso longo. Com ela, pode rolar de novo qualquer dado logo depois de rolá-lo, e precisa usar o novo resultado. Depois disso, perde a inspiração.'],
   'habilidoso':['Traço de espécie · Humano','Você ganha proficiência em uma perícia à sua escolha.'],
-  'versatil':['Traço de espécie · Humano','Você ganha um talento de Origem à sua escolha, como Habilidoso, Alerta, Iniciado em Magia ou Atacante Selvagem. Combine qual com o mestre.'],
+  'versatil':['Traço de espécie · Humano','Você ganha um talento de Origem à sua escolha, como Habilidoso, Alerta, Iniciado em Magia ou Atacante Selvagem. A escolha é feita na criação da ficha.'],
   'surto de adrenalina':['Traço de espécie · Orc','Você pode fazer a ação de Disparada como ação bônus. Quando faz isso, ganha pontos de vida temporários iguais ao seu bônus de proficiência. Pode usar este traço um número de vezes igual ao seu bônus de proficiência e recupera os usos num descanso curto ou longo.'],
   'resistencia implacavel':['Traço de espécie · Orc','Quando seus pontos de vida caem a 0 e você não morre na hora, pode ficar com 1 PV em vez disso. Depois de usar este traço, só pode usá-lo de novo após um descanso longo.'],
   'legado infero':['Traço de espécie · Tiefling','Escolha um legado. Ele concede uma resistência, um truque no nível 1 e uma magia nos níveis 3 e 5.\n• Abissal: resistência a veneno; Rajada de Veneno; Raio Nauseante (nível 3); Imobilizar Pessoa (nível 5).\n• Ctônico: resistência a necrótico; Toque Arrepiante; Vida Falsa (nível 3); Raio do Enfraquecimento (nível 5).\n• Infernal: resistência a fogo; Raio de Fogo; Repreensão Infernal (nível 3); Escuridão (nível 5).\nCada magia de 1º círculo ou maior pode ser conjurada uma vez sem gastar espaço, e você recupera esse uso num descanso longo. Também pode conjurá-las com espaços de magia. A habilidade de conjuração é Inteligência, Sabedoria ou Carisma, escolhida junto com o legado.'],
@@ -1458,7 +1458,7 @@ let store = null;
 /* demonstração (artifacts de teste, sem banco): duas fichas prontas do "Jogador (demo)", com atributos fixos (antes do antecedente) */
 function demoFichas(){
   const fichas = [
-    {nome:'Aldric (teste)', especie:'humano', classe:'guerreiro', antecedente:'soldado', b2:'FOR', b1:'CON', classSkills:['acrobacia','percepcao'], extraSkill:'sobrevivencia', manual:{FOR:15, DES:13, CON:14, INT:8, SAB:12, CAR:10},
+    {nome:'Aldric (teste)', especie:'humano', talentoHumano:'Alerta', classe:'guerreiro', antecedente:'soldado', b2:'FOR', b1:'CON', classSkills:['acrobacia','percepcao'], extraSkill:'sobrevivencia', manual:{FOR:15, DES:13, CON:14, INT:8, SAB:12, CAR:10},
       estilo:'Defesa', armadura:'malha', escudo:true, arma1:'espada_longa', arma2:'besta_leve', ouro:10},
     {nome:'Lyra (teste)', especie:'elfo', linhagem:'silvestre', classe:'druida', ordem:'magico', antecedente:'sabio', b2:'SAB', b1:'CON', classSkills:['natureza','medicina'], extraSkill:'percepcao', manual:{FOR:8, DES:13, CON:14, INT:12, SAB:15, CAR:10},
       armadura:'couro', escudo:true, arma1:'bordao', arma2:'', ouro:10}
@@ -1766,7 +1766,10 @@ function draftSet(f, val){
   if (f==='especie'){ if (!(SPECIES[val]?.extraSkill||[]).includes(d.extraSkill)) d.extraSkill=''; d.linhagem=''; }
   if (f==='antecedente'){ const bg=BACKGROUNDS[val]||{}, abs=bg.custom ? (d.customAbs||[]) : (bg.abs||[]);
     if (!abs.includes(d.b2)) d.b2=''; if (!abs.includes(d.b1)) d.b1='';
-    const bs=bg.custom ? (d.customSkills||[]) : (bg.skills||[]); d.classSkills=(d.classSkills||[]).filter(k=>!bs.includes(k)); if (bs.includes(d.extraSkill)) d.extraSkill=''; }
+    const bs=bg.custom ? (d.customSkills||[]) : (bg.skills||[]); d.classSkills=(d.classSkills||[]).filter(k=>!bs.includes(k)); if (bs.includes(d.extraSkill)) d.extraSkill='';
+    const tb=FEATS[ruleKey(bg.custom ? d.customTalento : bg.talento)], th=FEATS[ruleKey(d.talentoHumano)];
+    if (th && tb===th && !th.rep) d.talentoHumano='';
+    if (th && tb===th && th.rep && ruleKey(th.nome)===ruleKey('Iniciado em Magia') && listaDoTalento(bg.talento)===d.talentoHumanoLista) d.talentoHumanoLista=''; }
   if (f==='metodo' && val==='padrao') AB.forEach(a=>d.padrao[a]='');
   if (f==='metodo' && val==='rolagem' && !d.rolagem && !S.isMaster){ const l=rolAtrLivre(S.myId); if (l){ d.rolagem={id:l.id, at:l.at, vals:clone(l.vals)}; d.rolados={}; } }
   if (d.modo==='guiado') try { GUIA.aoMudar(f, antes, d); } catch(e){ console.warn('guia', e); }
@@ -1815,13 +1818,31 @@ function draftCompute(d){
   if (!String(d.nome).trim()) errors.push('Dê um nome ao personagem.');
   if (!(+d.ouro>=0)) errors.push('O ouro inicial não pode ser negativo.');
   const talentos=[]; const t = bg.custom ? String(d.customTalento).trim() : bg.talento; if (t) talentos.push(t);
-  if (d.especie==='humano') talentos.push('Talento de origem extra (Versátil): definir com o mestre');
+  if (d.especie==='humano'){ const v=versatilDe(d, bg, t); if (v.erro) errors.push(v.erro); else talentos.push(v.nome); }
   if (LINHAGENS[d.especie] && !LINHAGENS[d.especie].ops[d.linhagem]) errors.push(`Escolha a ${LINHAGENS[d.especie].rot}.`);
   if (ORDENS[d.classe] && !ORDENS[d.classe].ops[d.ordem]) errors.push(`Escolha a ${ORDENS[d.classe].rot}.`);
   if (estiloNivel(d.classe)===1){ try { estiloAplicar({classe:d.classe, talentos}, d.estilo); } catch(e){ errors.push(e.message); } }
   const r={cls,sp,bg,base,bonus,final,skills,errors,spent,bgAbs,bgSkills,talentos,nivel:draftLevel(d),sim:null};
   if (!errors.length && r.nivel>1){ try { r.sim=applyLevels(baseCharacter(d,r,'x'), d); } catch(e){ errors.push(e.message); } }
   return r;
+}
+/* Humano · Versátil: um talento de origem à escolha (d.talentoHumano; Iniciado em Magia pede a lista em d.talentoHumanoLista).
+   Talento que não se repete não pode ser o mesmo do antecedente; Iniciado em Magia repetido precisa de outra lista. */
+const LISTAS_INICIADO = ['Clérigo','Druida','Mago'];
+const listaDoTalento = t => { const m=/\(([^)]+)\)/.exec(String(t||'')); return m ? m[1].trim() : ''; };
+function versatilDe(d, bg, tBg){
+  const nome=String(d.talentoHumano||'').trim(), f=FEATS[ruleKey(nome)];
+  if (!nome) return {erro:'Escolha o talento de origem extra do Humano (traço Versátil).'};
+  if (!f || f.cat!=='origem') return {erro:`O talento extra do Humano precisa ser um talento de origem (${nome} não é).`};
+  const doBg = tBg && FEATS[ruleKey(tBg)]===f;
+  if (doBg && !f.rep) return {erro:`O talento extra do Humano (${f.nome}) já vem do antecedente ${bg.nome}. Escolha outro talento de origem.`};
+  if (ruleKey(f.nome)===ruleKey('Iniciado em Magia')){
+    const L=String(d.talentoHumanoLista||'');
+    if (!LISTAS_INICIADO.includes(L)) return {erro:'Escolha a lista do Iniciado em Magia do Humano (Clérigo, Druida ou Mago).'};
+    if (doBg && listaDoTalento(tBg)===L) return {erro:`O antecedente já dá Iniciado em Magia (${L}). Para o Humano, escolha outra lista.`};
+    return {nome:`Iniciado em Magia (${L})`};
+  }
+  return {nome:f.nome};
 }
 /* Criação em nível alto: a ficha nasce no nível 1 e sobe nível a nível com as mesmas regras do pedido "Subir de nível". */
 const draftLevel = d => Math.max(1, Math.min(20, Math.floor(+d.nivel||1)));
@@ -2703,6 +2724,15 @@ function criarPartes(d){
   P.antecedente = `<div class="f"><label>Antecedente ${GUIA.qb('etapa:origem','Antecedente')}</label><select data-f="antecedente">${Object.entries(BACKGROUNDS).map(([k,v])=>opt(k,v.nome+(v.hb || (!v.custom && !((window.MESA_GUIA_DADOS||{}).ANTECEDENTES||{})[k]?.srd) ? ' · conteúdo da mesa' : ''),d.antecedente)).join('')}</select></div>`;
   P.linhagem = `${LINHAGENS[d.especie]?`<div class="f" style="margin-top:8px"><label>${h(LINHAGENS[d.especie].rot)} ${GUIA.qb('campo:linhagem','Linhagem')}</label><select data-f="linhagem"><option value="">Escolha…</option>${linOptions(d.especie,d.linhagem)}</select>${LINHAGENS[d.especie].ops[d.linhagem]?`<div class="small muted" style="margin-top:4px">${h(LINHAGENS[d.especie].ops[d.linhagem].txt)}</div>`:''}</div>`:''}`;
   P.ordem = `${ORDENS[d.classe]?`<div class="f" style="margin-top:8px"><label>${h(ORDENS[d.classe].rot)} (${h(cls.nome)}, nível 1) ${GUIA.qb('campo:ordem','Ordem')}</label><select data-f="ordem"><option value="">Escolha…</option>${ordemOptions(d.classe,d.ordem)}</select>${ORDENS[d.classe].ops[d.ordem]?`<div class="small muted" style="margin-top:4px">${h(ORDENS[d.classe].ops[d.ordem].txt)}</div>`:''}</div>`:''}`;
+  P.versatil = d.especie!=='humano' ? '' : (()=>{ const tBg = bg.custom ? String(d.customTalento||'').trim() : (bg.talento||''), fBg = FEATS[ruleKey(tBg)], cur = FEATS[ruleKey(d.talentoHumano)];
+    const ops = FEAT_LIST.filter(f=>f.cat==='origem').map(f=>{ const ja = fBg===f && !f.rep, mesa = f.hb || !SRD_ORIGEM.includes(ruleKey(f.nome));
+      return `<option value="${h(f.nome)}" ${cur===f?'selected':''} ${ja && cur!==f?'disabled':''}>${h(f.nome)}${ja?' (já vem do antecedente)':''}${mesa?' · conteúdo da mesa':''}</option>`; }).join('');
+    const ini = cur && ruleKey(cur.nome)===ruleKey('Iniciado em Magia'), lBg = fBg && ruleKey(fBg.nome)===ruleKey('Iniciado em Magia') ? listaDoTalento(tBg) : '';
+    const txt = cur ? (RULES[ruleKey(cur.nome)+'|talento'] || RULES[ruleKey(cur.nome)] || [])[1] || cur.txt || '' : '';
+    return `<div class="f" style="margin-top:8px"><label>Talento de origem extra (Versátil) ${GUIA.qb('campo:versatil','Talento de origem extra')}</label>
+      <select data-f="talentoHumano"><option value="">Escolha…</option>${ops}</select>
+      ${ini ? `<select data-f="talentoHumanoLista" style="margin-top:6px" aria-label="Lista de magias do Iniciado em Magia"><option value="">Lista de magias…</option>${LISTAS_INICIADO.map(L=>`<option value="${L}" ${d.talentoHumanoLista===L?'selected':''} ${L===lBg?'disabled':''}>${L}${L===lBg?' (já vem do antecedente)':''}</option>`).join('')}</select>` : ''}
+      ${txt ? `<div class="small muted" style="margin-top:4px">${h(String(txt).split('\n')[0].slice(0,260))}</div>` : '<div class="small muted" style="margin-top:4px">Humanos ganham um talento de origem a mais, além do que vem do antecedente.</div>'}</div>`; })();
   P.tracos = `<div class="small muted">${h(sp.nome)}: ${sp.tracos.map(h).join(' · ')}</div>`;
   P.antPainel = `${bgAbsSel}
         <div class="f" style="margin-top:10px"><label>Aumento de atributos do antecedente ${GUIA.qb('campo:bonus','Aumentos do antecedente')}</label>
@@ -2760,7 +2790,7 @@ function viewCreate(){
         ${P.dono}
         ${P.campanha}
         <div class="cols3">${P.especie}${P.classe}${P.antecedente}</div>
-        ${P.linhagem}${P.ordem}${P.tracos}
+        ${P.linhagem}${P.ordem}${P.tracos}${P.versatil}
       </div>
       <div class="panel"><h3>Antecedente</h3>${P.antPainel}</div>
       <div class="panel"><h3>Atributos ${GUIA.qb('etapa:atributos','Atributos')}</h3>${P.metodo}${P.atribVal}</div>
@@ -3755,6 +3785,7 @@ function conteudoMesa(p){
   else if (!(GD.ANTECEDENTES[p.antecedente]||{}).srd) out.push('Antecedente '+(bg.nome||p.antecedente)+' (Livro do Jogador)');
   const tal=String(bg.custom ? (p.customTalento||'') : (bg.talento||'')).replace(/\s*\(.*\)\s*$/,'');
   if (tal && !SRD_ORIGEM.some(x=>ruleKey(x)===ruleKey(tal))) out.push('Talento de origem '+tal+((FEATS[ruleKey(tal)]||{}).hb?' (Homebrew)':''));
+  if (p.especie==='humano' && p.talentoHumano && !SRD_ORIGEM.some(x=>ruleKey(x)===ruleKey(p.talentoHumano))) out.push('Talento de origem do Humano '+p.talentoHumano+((FEATS[ruleKey(p.talentoHumano)]||{}).hb?' (Homebrew)':''));
   const sub = p.subclasse==='__outra' ? (p.subclasseOutra||'') : (p.subclasse||'');
   if (sub && !(SRD_SUB[p.classe] && SRD_SUB[p.classe].test(sub))) out.push('Subclasse '+sub+((SUB_RES[p.classe]||[]).some(e=>e.hb && ruleKey(e.n)===ruleKey(sub))?' (Homebrew)':''));
   return out;

@@ -17,7 +17,7 @@ const PASSOS = [
   {k:'estilo', nome:'Estilo de jogo', campos:['estilo', 'classe']},
   {k:'classe', nome:'Classe', campos:['classe', 'ordem']},
   {k:'origem', nome:'Antecedente', campos:['antecedente', 'bonusModo', 'b2', 'b1', 'customAbs', 'customSkills', 'customTalento']},
-  {k:'especie', nome:'Espécie', campos:['especie', 'linhagem']},
+  {k:'especie', nome:'Espécie', campos:['especie', 'linhagem', 'talentoHumano']},
   {k:'atributos', nome:'Atributos', campos:['padrao', 'compra', 'manual', 'metodo', 'rolados', 'rolagem']},
   {k:'pericias', nome:'Perícias', campos:['classSkills', 'extraSkill']},
   {k:'equip', nome:'Equipamento e magias', campos:['armadura', 'escudo', 'ouro', 'arma1', 'arma2', 'magias', 'itens']},
@@ -92,6 +92,8 @@ function aoMudar(f, antes, d){
   }
   if (f === 'antecedente' && antes.antecedente !== d.antecedente){
     if ((antes.b2 && !d.b2) || (antes.b1 && !d.b1)) av.push('Os aumentos de atributo do antecedente anterior não valem para ' + ((D.BACKGROUNDS[d.antecedente] || {}).nome || 'o novo') + ' e foram tirados; escolha de novo.');
+    if (antes.talentoHumano && !d.talentoHumano) av.push('O talento extra do Humano (' + antes.talentoHumano + ') agora vem do antecedente e saiu; escolha outro na etapa Espécie.');
+    if (antes.talentoHumanoLista && !d.talentoHumanoLista) av.push('A lista do Iniciado em Magia do Humano (' + antes.talentoHumanoLista + ') agora vem do antecedente; escolha outra na etapa Espécie.');
     if (antes.extraSkill && !d.extraSkill) av.push('A perícia extra (' + D.SKILL_NOME[antes.extraSkill] + ') agora vem do antecedente e saiu; escolha outra na etapa Perícias.');
     const sk = (antes.classSkills || []).filter(s => !(d.classSkills || []).includes(s));
     if (sk.length) av.push('Perícias repetidas com o antecedente saíram: ' + sk.map(s => D.SKILL_NOME[s]).join(', ') + '.');
@@ -236,7 +238,7 @@ function passoEspecie(d, P){
   const D = M.dados(), Es = G().ESPECIES;
   return `<p class="small">A espécie é o povo do personagem e dá algumas características especiais.</p>
     <div class="guia-grade">${Object.keys(D.SPECIES).map(k => cartao(d.especie === k, `data-guia="especie" data-k="${k}"`, h(D.SPECIES[k].nome) + (D.SPECIES[k].hb ? ' <span class="guia-tag">conteúdo da mesa</span>' : ''), h(Es[k] || D.SPECIES[k].desc || (D.SPECIES[k].hb ? 'Espécie cadastrada pelo mestre.' : '')), '', 'especie:' + k, D.SPECIES[k].nome)).join('')}</div>
-    <div class="guia-det">${P.tracos}${P.linhagem}</div>`;
+    <div class="guia-det">${P.tracos}${P.linhagem}${P.versatil}</div>`;
 }
 function passoAtributos(d, P){
   const D = M.dados();
@@ -276,7 +278,7 @@ function resumo(d, P){
     ${(d.magias || []).length ? `<p>Magias: ${(d.magias || []).map(m => h(m.nome)).join(', ')}.</p>` : ''}</div>`;
 }
 /* erros da ficha → etapa onde se resolve */
-const ETAPA_DO_ERRO = [[/per[íi]cia/i, 'pericias'], [/antecedente/i, 'origem'], [/estilo de luta|ordem|subclasse/i, 'classe'], [/linhagem|esp[ée]cie/i, 'especie'],
+const ETAPA_DO_ERRO = [[/talento de origem extra|talento extra do humano|iniciado em magia do humano|para o humano/i, 'especie'], [/per[íi]cia/i, 'pericias'], [/antecedente/i, 'origem'], [/estilo de luta|ordem|subclasse/i, 'classe'], [/linhagem|esp[ée]cie/i, 'especie'],
   [/atribut|conjunto padr|compra de pontos|resultado|rolad|passar de 20/i, 'atributos'], [/magia|truque/i, 'equip'], [/nome/i, 'detalhes']];
 function pendencias(errs){
   if (!errs || !errs.length) return '';

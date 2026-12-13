@@ -57,7 +57,7 @@ const TREINO = {barbaro:'lm', bardo:'l', bruxo:'l', clerigo:'lm', druida:'l', fe
 const cat = k => /\(leve\)/.test(ARMORS[k].nome) ? 'l' : /\(média\)/.test(ARMORS[k].nome) ? 'm' : /\(pesada\)/.test(ARMORS[k].nome) ? 'p' : '';
 const probs = [];
 for (const k of Object.keys(G.CLASSES)){
-  const d = Object.assign(newDraft(), {classe:k, antecedente:'soldado', especie:'humano', nome:'Teste', bonusModo:'2-1', b2:'FOR', b1:'CON'});
+  const d = Object.assign(newDraft(), {classe:k, antecedente:'soldado', especie:'humano', talentoHumano:'Alerta', nome:'Teste', bonusModo:'2-1', b2:'FOR', b1:'CON'});
   G.CLASSES[k].atr.forEach((a, i) => { d.padrao[a] = [15,14,13,12,10,8][i]; });
   const r0 = draftCompute(d); d.classSkills = r0.cls.skills.filter(s => !r0.bgSkills.includes(s)).slice(0, r0.cls.n); d.extraSkill = 'percepcao';
   if (ORDENS[k]) d.ordem = Object.keys(ORDENS[k].ops)[0];

@@ -5,7 +5,7 @@ const ok = (k, v, obs) => { R[k] = (v ? 'OK' : 'FALHA') + (obs ? ' · ' + obs : 
 const verComo = async q => { [...document.querySelectorAll('button')].find(b => b.textContent.trim() === q).click(); await w(400); };
 const $q = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const ABS = ['FOR','DES','CON','INT','SAB','CAR'];
-const completar = d => { const r = draftCompute(d), abs = r.bgAbs.filter(Boolean); d.bonusModo = '2-1'; d.b2 = abs[0]; d.b1 = abs[1];
+const completar = d => { const r = draftCompute(d), abs = r.bgAbs.filter(Boolean); if (d.especie === 'humano' && !d.talentoHumano) d.talentoHumano = 'Alerta'; d.bonusModo = '2-1'; d.b2 = abs[0]; d.b1 = abs[1];
   d.classSkills = r.cls.skills.filter(s => !r.bgSkills.includes(s)).slice(0, r.cls.n); d.extraSkill = 'percepcao'; d.estilo = 'Defesa'; };
 const enviar = async () => { S.aba = 'minha'; S.tab = 'criar'; render(true); await w(120); $q('form[data-form="criar"]').requestSubmit(); await w(500); };
 const cartao = nome => { S.aba = 'fichas'; S.tab = 'aprovacoes'; render(true); return $$('.req').find(c => c.textContent.includes(nome)); };

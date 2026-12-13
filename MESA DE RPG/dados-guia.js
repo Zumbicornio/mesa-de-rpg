@@ -268,6 +268,7 @@ const EXPLICA = {
   'campo:ordem':['Clérigos e Druidas escolhem no nível 1 um foco: mais luta (armas e armaduras) ou mais magia (um truque a mais e bônus em algumas perícias).','Um Clérigo Protetor usa armadura pesada; um Taumaturgo conhece um truque a mais.'],
   'campo:estilo':['O Estilo de Luta é um jeito preferido de lutar que dá uma vantagem pequena e constante.','Com Defesa, você ganha +1 na CA sempre que usa armadura.'],
   'campo:magias':['Truques podem ser usados à vontade. Magias de 1º círculo gastam um espaço de magia, que volta no descanso longo (no Bruxo, também no curto).','O Mago lança Mísseis Mágicos gastando um espaço de 1º círculo.'],
+  'campo:versatil':['Humanos têm o traço Versátil: ganham um talento de origem a mais, além do que vem do antecedente. Talentos de origem são habilidades simples de nível 1.','Com Alerta, o personagem age mais cedo no combate; com Iniciado em Magia, aprende dois truques e uma magia de 1º círculo.'],
   'campo:itens':['Outros itens que o personagem carrega: mochila, ferramentas, munição.','Uma corda e um pé de cabra podem resolver um problema sem luta.']
 };
 

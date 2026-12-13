@@ -7,7 +7,7 @@ const abrirCriar = async () => { S.aba = S.isMaster ? 'fichas' : 'minha'; S.tab 
 const clicar = async sel => { const b = $q(sel); if (!b) return false; b.click(); await w(150); return true; };
 const mudar = async (f, v) => { const el = $q(`form[data-form="criar"] [data-f="${f}"]`); if (!el) return false; el.value = v; el.dispatchEvent(new Event('change', {bubbles:true})); await w(120); return true; };
 const erros = () => draftCompute(S.draft).errors;
-const completar = d => { const r = draftCompute(d), abs = r.bgAbs.filter(Boolean); d.bonusModo = '2-1'; d.b2 = abs[0]; d.b1 = abs[1];
+const completar = d => { const r = draftCompute(d), abs = r.bgAbs.filter(Boolean); if (d.especie === 'humano' && !d.talentoHumano) d.talentoHumano = 'Alerta'; d.bonusModo = '2-1'; d.b2 = abs[0]; d.b1 = abs[1];
   d.classSkills = r.cls.skills.filter(s => !r.bgSkills.includes(s)).slice(0, r.cls.n); d.extraSkill = d.extraSkill || 'percepcao'; d.estilo = d.estilo || 'Defesa'; d.nome = d.nome || 'Teste Rolagem'; };
 
 await verComo('Jogador');
