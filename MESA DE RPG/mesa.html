@@ -152,6 +152,8 @@ button.cond-chip{cursor:pointer}button.cond-chip:hover{border-color:var(--red)}.
 .log .e{padding:6px 0;border-bottom:1px solid var(--line);font-size:12px}
 .empty{text-align:center;padding:50px 20px;color:var(--muted)}
 .stack>*+*{margin-top:14px}
+.aprov-criacao{margin-top:8px;padding:10px 12px;border:1px solid var(--gold,#d4a94a);border-radius:10px;display:flex;flex-direction:column;gap:6px;background:rgba(212,169,74,.06)}
+.aprov-criacao ul{margin:4px 0;padding-left:18px}.aprov-rol li{margin:3px 0}
 .rol-atr{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}.rol-atr-l{display:flex;flex-wrap:wrap;gap:6px}.rol-atr-v{padding:3px 8px;border:1px solid var(--line);border-radius:8px;white-space:nowrap}
 .pb-ctl{display:flex;align-items:center;gap:6px;justify-content:center}
 .pb-ctl b{min-width:22px;text-align:center;font-size:16px}
@@ -1704,6 +1706,17 @@ async function rolAtrRolar(){
       texto:`Atributos ${i+1}/6 (${d.nome||'personagem novo'}): 4d6 [${v.d.map((x,j)=>j===k?x+' descartado':x).join(', ')}] = ${v.t}`, at:conj.at+i}, true); });
   rascSalvar(); render(true);
 }
+/* ficha recusada: volta para o rascunho com o comentário do mestre, sem perder nada; a rolagem usada volta a valer (sem rolar de novo) */
+async function criarReabrir(id){
+  const it=myRequests().find(x=>x.id===id); if (!it || !it.payload) return;
+  S.draft=Object.assign(newDraft(), clone(it.payload)); S.draft.rejeitado={motivo:String(it.motivoRejeicao||''), reqId:id};
+  if (S.draft.modo==='guiado') S.draft.guia={...(S.draft.guia||{}), passo:7, avisos:[]};
+  if (!S.draft.modo) S.draft.modo='sozinho';
+  const r=rolAtrDe(S.myId);
+  if (S.draft.metodo==='rolagem' && S.draft.rolagem && r.hist.some(x=>x.id===S.draft.rolagem.id && x.status==='usada'))
+    try { await store.setRolAtr(S.myId, {hist:r.hist.map(x=>x.id===S.draft.rolagem.id ? {...x, status:'livre'} : x), liberadas:r.liberadas}); } catch {}
+  rascSalvar(); S.tab='criar'; render(true);
+}
 /* o mestre libera mais uma rolagem para o jogador */
 async function rolAtrLiberar(uid){
   if (!S.isMaster) return; const r=rolAtrDe(uid);
@@ -2647,6 +2660,7 @@ function criarPartes(d){
     if (pr>lim.preparadas) r.errors.push(`Magias preparadas: ${pr} escolhidas, o limite é ${lim.preparadas}.`);
     const fora=d.magias.filter(m=>!magiaDaClasse(m.nome, d.classe)); if (fora.length) r.errors.push('Magias fora da lista de '+cls.nome+': '+fora.map(m=>m.nome).join(', ')+'.'); }
   const P = {r, cls, sp, bg, pd};
+  P.rejeitado = d.rejeitado ? `<div class="notice" role="alert"><b>O mestre devolveu esta ficha para ajustes.</b>${d.rejeitado.motivo ? ' Comentário: '+h(d.rejeitado.motivo) : ''} Corrija e envie de novo; o que você preencheu continua aqui.</div>` : '';
   P.imagem = `<div class="row" style="align-items:flex-start;gap:14px;margin-bottom:12px;flex-wrap:nowrap">
           ${portrait(d.retrato, d.nome, 'md')}
           <div><label>Imagem do personagem (opcional) ${GUIA.qb('campo:imagem','Imagem')}</label>
@@ -2712,7 +2726,7 @@ function viewCreate(){
   if (d.modo==='guiado') return GUIA.view(d, criarPartes(d)) + GUIA.modalExpl();
   const P=criarPartes(d), r=P.r;
   return `<form data-form="criar" class="create">
-    <div class="stack">
+    <div class="stack">${P.rejeitado}
       <div class="guia-barra row between"><span class="small muted">Você está montando a ficha completa, do seu jeito.</span><button type="button" class="btn sm" data-guia="modo" data-m="guiado">Quero ajuda daqui em diante</button></div>
       <div class="panel"><h3>Identidade</h3>
         ${P.imagem}
@@ -3702,12 +3716,51 @@ function viewRevisao(list){
       }
       return out; }).join('')}</section>`; }).join('')}`;
 }
+/* ===== aprovação de ficha nova (ficha guiada, Fase 5): como foi criada e o conteúdo da mesa usado ===== */
+const SRD_SUB = {barbaro:/berserk/i, bardo:/conhecimento|lore/i, clerigo:/vida|life/i, druida:/terra|land/i, guerreiro:/campe[aã]o|champion/i, monge:/m[aã]o aberta|open hand/i,
+  paladino:/devo[cç]/i, patrulheiro:/ca[cç]ador|hunter/i, ladino:/ladr[aã]o|thief/i, feiticeiro:/drac[oô]nic|draconic/i, bruxo:/[ií]nfero|infernal|fiend/i, mago:/evoca|evoker/i};
+const SRD_ORIGEM = ['alerta','iniciado em magia','atacante selvagem','habilidoso'];
+function conteudoMesa(p){
+  const out=[], bg=BACKGROUNDS[p.antecedente]||{}, GD=window.MESA_GUIA_DADOS||{ANTECEDENTES:{}};
+  if (String(p.classe||'').startsWith('hb_')) out.push('Classe '+((CLASSES[p.classe]||{}).nome||p.classe)+' (Homebrew)');
+  if (bg.custom) out.push('Antecedente personalizado'+(p.customTalento?' (talento de origem: '+p.customTalento+')':''));
+  else if (!(GD.ANTECEDENTES[p.antecedente]||{}).srd) out.push('Antecedente '+(bg.nome||p.antecedente));
+  const tal=String(bg.custom ? (p.customTalento||'') : (bg.talento||'')).replace(/\s*\(.*\)\s*$/,'');
+  if (tal && !SRD_ORIGEM.includes(ruleKey(tal).replace(/_/g,' ')) && !SRD_ORIGEM.some(x=>ruleKey(x)===ruleKey(tal))) out.push('Talento de origem '+tal);
+  const sub = p.subclasse==='__outra' ? (p.subclasseOutra||'') : (p.subclasse||'');
+  if (sub && !(SRD_SUB[p.classe] && SRD_SUB[p.classe].test(sub))) out.push('Subclasse '+sub);
+  return out;
+}
+const quando = t => { try { return new Date(t).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}); } catch { return ''; } };
+function criacaoBox(i){
+  const p=i.payload||{}, r=draftCompute(p);
+  const modo = p.modo==='guiado' ? '🧭 Criada no modo guiado' : p.modo==='sozinho' ? '📝 Criada no modo sozinho (ficha completa)' : 'Modo de criação não registrado (ficha de antes desta versão)';
+  const MET = {padrao:'Conjunto padrão (15, 14, 13, 12, 10, 8)', compra:'Compra de pontos', rolagem:'Rolagem no app (4d6, descartando o menor)', manual:'Valores digitados (rolados fora do app)'};
+  const vals = AB.map(a=>`${a} ${r.final[a]-(r.bonus[a]||0)}${r.bonus[a]?` +${r.bonus[a]}`:''} = <b>${r.final[a]}</b>`).join(' · ');
+  let rol='';
+  if (p.metodo==='rolagem'){
+    const hist=rolAtrDe(i.owner).hist, u=p.rolagem||{}, reg=hist.find(x=>x.id===u.id);
+    const L=[...hist.filter(x=>x.id!==u.id && x.status==='trocada'), ...(Array.isArray(u.vals)?[u]:[])].sort((a,b)=>(a.at||0)-(b.at||0));
+    const linha = x => `<li>${quando(x.at)} · ${(x.vals||[]).map(v=>{ const k=v.d.indexOf(Math.min(...v.d)); return `<b>${v.t}</b> <span class="muted">[${v.d.map((y,j)=>j===k?`<s>${y}</s>`:y).join(' ')}]</span>`; }).join(' · ')}
+      ${x.id===u.id ? (reg ? '<span class="ok-t">· usada nesta ficha; confere com o registro do app</span>' : '<span class="err">· não encontrada no registro do app</span>') : '<span class="muted">· trocada por uma nova rolagem liberada pelo mestre</span>'}</li>`;
+    rol = `<div><b>Rolagens de atributos</b><ul class="aprov-rol">${L.map(linha).join('')}</ul>
+      <button type="button" class="btn sm" data-act="atr-liberar" data-uid="${h(i.owner)}">Liberar nova rolagem</button>${rolAtrDe(i.owner).liberadas?` <span class="small muted">(${rolAtrDe(i.owner).liberadas} liberada${rolAtrDe(i.owner).liberadas>1?'s':''}, ainda não usada${rolAtrDe(i.owner).liberadas>1?'s':''})</span>`:''}</div>`;
+  }
+  const mesa=conteudoMesa(p);
+  return `<div class="aprov-criacao">
+    <div><b>${modo}</b></div>
+    <div><b>Atributos:</b> ${MET[p.metodo]||h(p.metodo||'—')}${p.metodo==='compra'?` (${r.spent}/27 pontos)`:''}</div>
+    <div class="small">${vals} <span class="muted">(valor do método + aumentos do antecedente = final)</span></div>
+    ${rol}
+    ${mesa.length ? `<div><b>Conteúdo da mesa usado</b> <span class="guia-tag">fora do SRD</span><ul>${mesa.map(x=>`<li>${h(x)}</li>`).join('')}</ul></div>` : '<div class="small muted">Só conteúdo do SRD 5.2.</div>'}
+  </div>`;
+}
 function reqCard(i, cAt, op){
   op = op || {};
   { const c = cAt!==undefined ? cAt : S.chars.find(x=>x.id===i.charId);
     let extra='';
     if (i.type==='retrato'){ extra = i.payload.acao!=='remover' && imgOk(i.payload.img) ? `<div class="row" style="margin-top:8px;align-items:flex-start">${c?`<div class="small muted" style="text-align:center">Atual<br>${portrait(c.retrato,c.nome,'md')}</div>`:''}<div class="small muted" style="text-align:center">Nova<br>${portrait(i.payload.img,'','md')}</div></div>` : ''; }
-    if (i.type==='criar'){ const r=draftCompute(i.payload); extra=`${imgOk(i.payload.retrato)?`<div style="margin-top:8px">${portrait(i.payload.retrato,i.payload.nome,'md')}</div>`:''}<div class="small muted" style="margin-top:6px">${AB.map(a=>`${a} ${r.final[a]}`).join(' · ')} · Perícias: ${[...r.skills].map(k=>SKILL_NOME[k]).join(', ')}</div>${r.errors.length?`<div class="err">Problemas: ${r.errors.map(h).join(' ')}</div>`:''}`; }
+    if (i.type==='criar'){ const r=draftCompute(i.payload); extra=`${imgOk(i.payload.retrato)?`<div style="margin-top:8px">${portrait(i.payload.retrato,i.payload.nome,'md')}</div>`:''}<div class="small muted" style="margin-top:6px">${AB.map(a=>`${a} ${r.final[a]}`).join(' · ')} · Perícias: ${[...r.skills].map(k=>SKILL_NOME[k]).join(', ')}</div>${r.errors.length?`<div class="err">Problemas: ${r.errors.map(h).join(' ')}</div>`:''}${criacaoBox(i)}`; }
     if (i.type==='clonar'){ extra = c ? `<div class="small muted" style="margin-top:6px">Cópia completa: nível ${c.nivel}, itens, magias e imagem. A cópia fica com ${h(nameOf(i.owner))}, com vida cheia e histórico novo.</div>` : `<div class="err">A ficha original não existe mais.</div>`; }
     else if (i.type!=='criar'){ try{ const n=applyChange(c,i.type,i.payload);
         if (i.type==='nivel'){ const d0=derive(c), d1=derive(n), dv=d0.cls.dado, media=dv/2+1, pedido=i.payload.hp==='rolado'?Math.floor(+i.payload.rolado):media, extraNv=d1.max-d0.max-pedido;
@@ -3724,7 +3777,7 @@ function reqCard(i, cAt, op){
         if(/^magia|nivel/.test(i.type)){ const w=spellWarnings(n); if(w.length) extra+=`<div class="err">Atenção, as regras indicam: ${w.map(h).join(' ')} Aprove só se houver um motivo (característica, item, decisão da mesa).</div>`; } }
       catch(e){ extra=`<div class="err">Não pode ser aplicada agora: ${h(e.message)}</div>`; } }
     return `<div class="req"><div class="row between"><div><b>${h(c?.nome||i.charNome||'Novo personagem')}</b> <span class="muted small">· ${h(nameOf(i.owner))} · ${fmtDate(i.at)}</span></div><span class="chip pendente">${h(ACTIONS[i.type]||{retrato:'Imagem',clonar:'Clonar ficha',estudo:'Estudar manual ou tomo'}[i.type]||'Criação de ficha')}</span></div>
-      <div style="margin-top:6px">${h(describe(i.type,i.payload,c))}${i.motivo?` <span class="muted">· ${h(i.motivo)}</span>`:''}</div>${extra}${i.type==='criar' && i.payload && i.payload.metodo==='rolagem' ? `<div class="row" style="margin-top:6px;gap:6px"><span class="small muted">Atributos rolados no app: ${((i.payload.rolagem||{}).vals||[]).map(v=>v.t).join(', ')}</span><button class="btn sm" data-act="atr-liberar" data-uid="${h(i.owner)}">Liberar nova rolagem</button></div>` : ''}
+      <div style="margin-top:6px">${h(describe(i.type,i.payload,c))}${i.motivo?` <span class="muted">· ${h(i.motivo)}</span>`:''}</div>${extra}
       <div class="row" style="margin-top:10px">${op.pacote ? '' : `<button class="btn sm ok" data-act="${op.lote?'lote-aprovar':'approve'}" data-v="um" data-owner="${h(i.owner)}" data-id="${h(i.id)}">Aprovar</button>`}
       <input class="rej-motivo" data-for="${h(i.id)}" placeholder="Motivo da rejeição (opcional)" style="flex:1;min-width:160px">
       <button class="btn sm danger" data-act="${op.lote||op.pacote?'lote-recusar':'reject'}" data-owner="${h(i.owner)}" data-id="${h(i.id)}">${op.lote||op.pacote?'Recusar':'Rejeitar'}</button></div></div>`; }
@@ -3734,7 +3787,7 @@ function viewMine(){
   if (!list.length) return `<div class="empty">Você ainda não enviou solicitações.</div>`;
   return list.map(i=>{ const c=S.chars.find(x=>x.id===i.charId);
     return `<div class="req"><div class="row between"><b>${h(c?.nome||i.charNome||'Novo personagem')}</b><span class="chip ${i.status}">${i.status}</span></div>
-    <div style="margin-top:6px">${h(describe(i.type,i.payload,c))}</div>${i.type==='retrato'&&imgOk(i.payload.img)?`<div style="margin:6px 0">${portrait(i.payload.img,'')}</div>`:''}<div class="small muted">${fmtDate(i.at)}${i.motivoRejeicao?` · motivo: ${h(i.motivoRejeicao)}`:''}</div></div>`; }).join('');
+    <div style="margin-top:6px">${h(describe(i.type,i.payload,c))}</div>${i.type==='retrato'&&imgOk(i.payload.img)?`<div style="margin:6px 0">${portrait(i.payload.img,'')}</div>`:''}<div class="small muted">${fmtDate(i.at)}${i.motivoRejeicao?` · motivo: ${h(i.motivoRejeicao)}`:''}</div>${i.type==='criar' && i.status==='rejeitado' && i.payload ? `<div class="row" style="margin-top:8px"><button class="btn sm pri" data-act="criar-reabrir" data-id="${h(i.id)}">Corrigir e reenviar</button></div>` : ''}</div>`; }).join('');
 }
 
 /* ============ EXPORTAR FICHA ============ */
@@ -4015,6 +4068,7 @@ document.addEventListener('click', async e=>{
   else if (a==='pb'){ const ab=t.dataset.ab; S.draft.compra[ab]=Math.max(8,Math.min(15,S.draft.compra[ab]+(+t.dataset.d))); (S.draft.tocou ||= {}).compra=true; rascSalvar(); render(true); }
   else if (a==='reset-draft'){ novoRascunho(); render(true); }
   else if (a==='atr-rolar'){ rolAtrRolar(); }
+  else if (a==='criar-reabrir'){ criarReabrir(t.dataset.id); }
   else if (a==='atr-liberar'){ rolAtrLiberar(t.dataset.uid); }
   else if (a==='lvl-roll'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return;
     if (lvlRollFor(c)){ toast('O dado de vida deste nível já foi rolado.'); return; }

@@ -297,7 +297,7 @@ function view(d, P){
   const g = guia(d), i = Math.max(0, Math.min(PASSOS.length - 1, g.passo || 0)), p = PASSOS[i];
   const pct = Math.round((i + 1) / PASSOS.length * 100), av = g.avisos || [];
   return `<form data-form="criar" class="create guia" data-guia-passo="${p.k}" onsubmit="return true">
-    <div class="stack">
+    <div class="stack">${P.rejeitado || ''}
       <div class="guia-barra row between"><span class="small muted">Modo guiado</span><button type="button" class="btn sm" data-guia="modo" data-m="sozinho">Ir para a ficha completa</button></div>
       <div class="panel">
         <div class="guia-prog" role="progressbar" aria-valuemin="1" aria-valuemax="${PASSOS.length}" aria-valuenow="${i + 1}" aria-label="Etapa ${i + 1} de ${PASSOS.length}: ${h(p.nome)}"><span style="width:${pct}%"></span></div>
