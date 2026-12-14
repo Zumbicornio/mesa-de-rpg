@@ -222,14 +222,19 @@ function passoClasse(d, P){
 }
 function passoOrigem(d, P){
   const D = M.dados(), A = G().ANTECEDENTES, bg = D.BACKGROUNDS[d.antecedente] || {};
-  const card = k => { const b = D.BACKGROUNDS[k], a = A[k] || {}; return cartao(d.antecedente === k, `data-guia="antecedente" data-k="${k}"`, h(b.nome) + (a.srd || b.custom ? '' : ' <span class="guia-tag">conteúdo da mesa</span>'), h(a.frase || b.desc || (b.hb ? 'Antecedente cadastrado pelo mestre.' : b.custom ? 'Um antecedente de outro livro, combinado com o mestre.' : '')), '', 'antecedente:' + k, b.nome); };
+  /* ⭐ = antecedente que aumenta o atributo principal da classe (só classes do guia; homebrew não tem a ordem dos atributos) */
+  const gc = G().CLASSES[d.classe], principal = gc && gc.atr ? gc.atr[0] : '', nomeCl = (D.CLASSES[d.classe] || {}).nome || '';
+  const combina = k => { const b = D.BACKGROUNDS[k]; return !!(principal && b && !b.custom && (b.abs || []).includes(principal)); };
+  const card = k => { const b = D.BACKGROUNDS[k], a = A[k] || {}; return cartao(d.antecedente === k, `data-guia="antecedente" data-k="${k}"`, (combina(k) ? '⭐ ' : '') + h(b.nome) + (a.srd || b.custom ? '' : ' <span class="guia-tag">conteúdo da mesa</span>'), h(a.frase || b.desc || (b.hb ? 'Antecedente cadastrado pelo mestre.' : b.custom ? 'Um antecedente de outro livro, combinado com o mestre.' : '')), '', 'antecedente:' + k, b.nome); };
   const srd = Object.keys(D.BACKGROUNDS).filter(k => (A[k] || {}).srd), outros = Object.keys(D.BACKGROUNDS).filter(k => !(A[k] || {}).srd);
   const det = !bg.custom && bg.abs ? `<div class="guia-det"><h4>${h(bg.nome)}</h4>
       <div class="small"><b>Aumentos possíveis:</b> ${bg.abs.map(a => D.AB_NOME[a]).join(', ')} · <b>Perícias:</b> ${bg.skills.map(s => D.SKILL_NOME[s]).join(', ')}</div>
-      <div class="small"><b>Talento de origem:</b> ${h(bg.talento)}</div></div>` : '';
-  return `<p class="small">O antecedente é a vida do personagem antes da aventura. <b>No D&D 5.5 os aumentos de atributo vêm do antecedente, não da espécie:</b> +2 num atributo e +1 em outro, ou +1 em três, sempre entre os atributos que o antecedente lista.</p>
+      <div class="small"><b>Talento de origem:</b> ${h(bg.talento)}</div>
+      ${principal && !combina(d.antecedente) ? `<div class="small" style="color:var(--orange);margin-top:4px">Este antecedente não aumenta ${h(D.AB_NOME[principal])}, o atributo principal de ${h(nomeCl)}. Dá para jogar assim, mas os marcados com ⭐ ajudam mais.</div>` : ''}</div>` : '';
+  const nMais = outros.filter(combina).length;
+  return `<p class="small">O antecedente é a vida do personagem antes da aventura. <b>No D&D 5.5 os aumentos de atributo vêm do antecedente, não da espécie:</b> +2 num atributo e +1 em outro, ou +1 em três, sempre entre os atributos que o antecedente lista.${principal ? ` Os marcados com ⭐ aumentam <b>${h(D.AB_NOME[principal])}</b>, o atributo principal de ${h(nomeCl)}.` : ''}</p>
     <div class="guia-grade">${srd.map(card).join('')}</div>
-    <details class="guia-mais"${outros.includes(d.antecedente) ? ' open' : ''}><summary>Mais opções da mesa (${outros.length})</summary><div class="guia-grade">${outros.map(card).join('')}</div></details>
+    <details class="guia-mais"${outros.includes(d.antecedente) ? ' open' : ''}><summary>Mais opções da mesa (${outros.length})${nMais ? ` · ⭐ ${nMais} ${nMais === 1 ? 'combina' : 'combinam'} com ${h(nomeCl)}` : ''}</summary><div class="guia-grade">${outros.map(card).join('')}</div></details>
     ${det}
     <div class="row" style="gap:8px;align-items:center;margin-top:10px"><b class="small">Aumentos</b><button type="button" class="btn sm" data-guia="sug-aumentos">Usar a sugestão para ${h((D.CLASSES[d.classe] || {}).nome || 'a minha classe')}</button></div>
     <div style="margin-top:6px">${P.antPainel}</div>`;

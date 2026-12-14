@@ -21,6 +21,7 @@ e 12-problemas-e-prints (botão ⚠ de problemas recentes; importar eventos de p
 e 13-backup (backup da campanha com BANCO FALSO: baixar, lembrete, restaurar só o marcado, backup antes de restaurar, nada apagado, arquivos ruins).
 e 32-backup-automatico (cópias automáticas no banco, BANCO FALSO: uma por dia, partes, só as 4 últimas, restaurar e baixar uma cópia, parte faltando).
 e 33-inicio-mestre (Início do mestre: abre nele, quadros, cartões do grupo abrem a ficha, pendência leva às aprovações, iniciar sessão, jogador sem Início).
+e 34-ficha-antecedente-sugestao (ficha guiada: ⭐ nos antecedentes que aumentam o atributo principal, nas 12 classes; aviso; caso do Bruxo).
 e 14-desempenho (mapa da masmorra guardado entre redesenhos: igual ao desenho do zero em cada mudança; aba Magias leve).
 e 15-testes-eventos ("teste de Destreza (Acrobacia) CD 13" e "salvaguarda de ... CD N" no texto do evento viram botões que rolam pela ficha).
 e 16-toque-token (clique/toque no mapa: token tem prioridade sobre a sala, com folga de 14 px no toque).
