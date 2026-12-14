@@ -4,6 +4,7 @@ Para rodar (no terminal, dentro desta pasta):
 
   node rodar.js              roda todos os casos
   node rodar.js 02-loja.js   roda só um caso
+  node rodar.js -j 1         um Chrome só (padrão: 3 ao mesmo tempo, cerca de 3 minutos para a suíte inteira)
 
 Precisa só do Node e do Google Chrome que já estão no computador. Nada é instalado.
 Os testes abrem a Mesa em modo demonstração, num Chrome sem janela, a partir de uma cópia
