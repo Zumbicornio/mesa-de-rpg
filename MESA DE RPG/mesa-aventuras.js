@@ -584,7 +584,7 @@ document.addEventListener('input', e => { if (!M.abaAv()) return; const k = e.ta
   if (k === 'sessoes'){ const el = $('#n-etapas'); if (el) el.textContent = String(2 + clamp(int(e.target.value, 1), 1, 8)); } });
 document.addEventListener('change', e => { if (!M.abaAv()) return;
   const mz = e.target.dataset?.mz; if (mz){ const A = S.lista[S.atual], n = int(String(e.target.dataset.k).split('--').pop(), 0), c = A && capsDe(A.id)[n]; if (!c) return;
-    const cfg = {...mzCfg(A, n, c), [mz]:mz === 'andares' ? int(e.target.value, 1) : e.target.value}; S.mzForm[e.target.dataset.k] = cfg; if (mz === 'tema') render(); return; }
+    const cfg = {...mzCfg(A, n, c), [mz]:mz === 'andares' ? int(e.target.value, 1) : e.target.value}; S.mzForm[e.target.dataset.k] = cfg; if (mz === 'tema' || mz === 'grupo') render(); return; }
   const k = e.target.dataset?.avf; if (k){ S.form[k] = e.target.value; guardarForm(); } });
 document.addEventListener('submit', async e => {
   if (e.target.id !== 'av-form-nova') return; e.preventDefault();
@@ -649,7 +649,7 @@ const mzChave = (id, n) => id + '--' + n;
 function mzCfg(A, n, c){
   const sv = S.mzForm[mzChave(A.id, n)]; if (sv) return sv;
   const m = c.masmorra, nc = combatesMz(c).length;
-  return {tema:(m && m.tema) || 'caverna', tamanho:(m && m.tamanho) || (nc > 2 ? 'media' : 'pequena'), andares:1};
+  return {tema:(m && m.tema) || 'caverna', tamanho:(m && m.tamanho) || (nc > 2 ? 'media' : 'pequena'), andares:1, grupo:(A.params && A.params.campanha) || ''};
 }
 /* combates do capítulo que acontecem na masmorra (os que o Claude listou; sem lista, todos) */
 function combatesMz(c){
@@ -775,20 +775,30 @@ async function criarMz(id, n){
   const ctl = new AbortController();
   S.mz = {id, n, st:'run', erro:'', chars:0, ctl}; render();
   try {
-    const d = X.gerar({tema:TEMAS_AV[cfg.tema] ? cfg.tema : 'caverna', tamanho:TAMS[cfg.tamanho] ? cfg.tamanho : 'pequena', andares:clamp(int(cfg.andares, 1), 1, 3), nivel:c.nivel, jogadores:p.jogadores,
+    const d = X.gerar({tema:TEMAS_AV[cfg.tema] ? cfg.tema : 'caverna', tamanho:TAMS[cfg.tamanho] ? cfg.tamanho : 'pequena', andares:clamp(int(cfg.andares, 1), 1, 3), nivel:c.nivel, jogadores:p.jogadores, campanha:String(cfg.grupo || ''),
       ritmo:'padrao', itens:'normal', semente:'av-' + id + '-' + n + '-' + Date.now().toString(36), nome:(c.masmorra && c.masmorra.nome) || ''});
     const pl = distribuir(A, c, d);
     const r = await S.sample.json(promptMz(A, c, d, pl), {modelTier:S.form.tier === 'default' ? 'default' : 'complex', cache:false, signal:ctl.signal,
       onText:({text}) => { if (S.mz){ S.mz.chars = text.length; const el = $('#mz-chars'); if (el) el.textContent = fmt(text.length) + ' caracteres recebidos'; } }});
     aplicarMz(A, c, d, pl, r);
     const mid = await X.guardar(d);
-    A.masmorras = {...(A.masmorras || {}), [n]:mid}; await salvarAv(A);
+    A.masmorras = {...(A.masmorras || {}), [n]:mid}; A.params = {...A.params, campanha:String(cfg.grupo || '')}; await salvarAv(A); /* o grupo escolhido vira o padrão dos próximos capítulos */
     S.mz = null; S.msg = 'Masmorra criada: ' + d.nome + '. Ela fica na aba Masmorras, em Masmorras salvas, escondida dos jogadores até você mostrar.';
   } catch (e){
     S.mz = {id, n, st:'erro', erro:e && e.code ? msgErro(e).replace('Clique em Continuar', 'Clique em Criar masmorra').replace('clique em Continuar para seguir', 'clique em Criar masmorra para tentar de novo') : 'Erro ao criar a masmorra: ' + (e?.message || e)};
     if (e?.code === 'not_granted') S.iaNegada = true;
   }
   render();
+}
+/* grupo das fichas da masmorra (campanha): só os personagens dele entram nos tokens, no painel de vida e nos testes */
+function selGrupo(cfg, n, k){
+  const camps = [...new Set([...arr(M.campanhas && M.campanhas()), ...(cfg.grupo ? [cfg.grupo] : [])])];
+  return `<div class="f"><label for="mz-grupo-${n}">Grupo</label><select id="mz-grupo-${n}" data-mz="grupo" data-k="${k}"><option value=""${cfg.grupo ? '' : ' selected'}>Todos os ativos</option>${camps.map(c => `<option value="${h(c)}"${c === cfg.grupo ? ' selected' : ''}>${h(c)}</option>`).join('')}</select></div>`;
+}
+function grupoInfo(cfg){
+  const g = arr(M.grupo && M.grupo(cfg.grupo || '')), nomes = g.map(c => c.nome).filter(Boolean);
+  if (!g.length) return `<p class="small" style="margin:0;color:var(--red)">Nenhuma ficha ativa ${cfg.grupo ? 'no grupo ' + h(cfg.grupo) : 'na mesa'}. A masmorra fica sem personagens até você escolher o grupo na aba Masmorras.</p>`;
+  return `<p class="small muted" style="margin:0">Entram na masmorra: ${h(nomes.join(', '))}.${cfg.grupo ? '' : ' <b>Todos os personagens ativos da mesa</b>: escolha o grupo se esta aventura for só de uma campanha.'}</p>`;
 }
 function secMz(A, pc, c){
   const m = c.masmorra, cbs = combatesMz(c), mid = (A.masmorras || {})[pc.n], existe = mid && X.existe(mid);
@@ -801,7 +811,8 @@ function secMz(A, pc, c){
       ? `<div class="row" aria-live="polite"><span class="st run">Gerando</span><span class="small muted" id="mz-chars">${z.chars ? fmt(z.chars) + ' caracteres recebidos' : 'a Mesa desenhou a planta; o Claude está vestindo as salas…'}</span><button class="btn sm danger" data-act="av-mz-parar">Parar</button></div>`
       : `<p class="small" style="color:var(--red);margin:0" role="alert">${h(z.erro)}</p>`) : '';
   const form = A.exemplo ? '<p class="muted small" style="margin:0">Nas aventuras criadas por você, aqui aparece o botão para criar a masmorra deste capítulo.</p>'
-    : `<div class="form">${sel('tema', temas, cfg.tema, 'Tema')}${sel('tamanho', TAMS, cfg.tamanho, 'Tamanho')}${TEMAS_AV[cfg.tema] && TEMAS_AV[cfg.tema].aberto ? '' : sel('andares', {1:'1 andar', 2:'2 andares', 3:'3 andares'}, cfg.andares, 'Andares')}</div>
+    : `<div class="form">${sel('tema', temas, cfg.tema, 'Tema')}${sel('tamanho', TAMS, cfg.tamanho, 'Tamanho')}${TEMAS_AV[cfg.tema] && TEMAS_AV[cfg.tema].aberto ? '' : sel('andares', {1:'1 andar', 2:'2 andares', 3:'3 andares'}, cfg.andares, 'Andares')}${selGrupo(cfg, pc.n, k)}</div>
+      ${grupoInfo(cfg)}
       <div class="row"><button class="btn${existe ? '' : ' pri'}" data-act="av-mz-criar" data-n="${pc.n}"${pode ? '' : ' disabled'}>${existe ? 'Criar outra masmorra' : 'Criar masmorra'}</button>
       ${existe ? `<button class="btn pri" data-act="av-mz-abrir" data-n="${pc.n}">Abrir “${h(X.nome(mid))}”</button>` : ''}</div>
       <p class="muted small" style="margin:0">A Mesa desenha a planta e o Claude dá nome e descrição às salas, com ${cbs.length === 1 ? 'o combate' : 'os ' + cbs.length + ' combates'} deste capítulo dentro dela${cbs.length ? ' (o principal fica na sala do chefe)' : ''}. Usa mais um pedido ao Claude, uns 5 a 10 mil tokens.</p>`;
@@ -824,5 +835,5 @@ function start(db){
   } else S.semIa = true;
   papel();
 }
-return {view, start, papel, reindexar};
+return {view, start, papel, reindexar, _teste:{S, EXEMPLO, criarMz}}; /* _teste: só para TESTES/casos */
 };
