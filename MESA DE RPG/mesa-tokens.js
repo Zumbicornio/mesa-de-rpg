@@ -586,6 +586,9 @@ return {
   monstrosPv: id => X.mestre() ? Object.entries((T.mest[id] || {}).mon || {}).map(([k, m])=>({id:k, nome:m.nome||'', en:m.en||'', pv:+m.pv||0, max:+m.max||0, vis:!!m.vis, andar:m.andar||0, caido:!!m.caido || (m.max>0 && m.pv<=0)})) : [],
   danoMon: (id, tid, n) => { if (!X.mestre()) return null; const doc = docMest(id), t = doc.mon[tid]; if (!t) return null;
     t.pv = Math.max(0, (+t.pv||0) - Math.max(0, Math.floor(+n||0))); if (t.pv>0) t.caido = false; gravarMest(id, doc); X.render(); return {nome:t.nome, pv:t.pv, max:t.max||0, vis:!!t.vis}; },
+  curaMon: (id, tid, n) => { if (!X.mestre()) return null; const doc = docMest(id), t = doc.mon[tid]; if (!t) return null;
+    if ((t.cond||[]).includes('semcura')) return {erro:t.nome + ' está com Sem cura: tire a condição para curar.'};
+    t.pv = Math.min(t.max||0, (+t.pv||0) + Math.max(0, Math.floor(+n||0))); if (t.pv>0) t.caido = false; gravarMest(id, doc); X.render(); return {nome:t.nome, pv:t.pv, max:t.max||0, vis:!!t.vis}; },
   monstros: id => Object.entries(((X.mestre() ? T.mest[id] : T.pub[id]) || {}).mon || {}).map(([k, m])=>({id:k, nome:m.nome||'', vis:!!m.vis})),
   tamMapa: () => { const d = X.mapa(); return d && d.mapa ? {w:d.mapa.w, h:d.mapa.h} : null; }, /* usado nos testes */
   alvo: () => alvo(X.mapa()),

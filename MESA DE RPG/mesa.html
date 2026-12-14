@@ -113,8 +113,14 @@ textarea{min-height:70px;resize:vertical}
 .rol-modo{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:8px}.rol-modo .lbl{font-size:12px;color:var(--muted);margin-right:2px}
 .rol-lista{display:flex;flex-direction:column}.rol-lista>div{padding:5px 0;border-top:1px solid var(--line);font-size:13px}.rol-lista .t{font-weight:700;font-size:15px}
 .tst{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}.tst-pass{font-size:13px;background:rgba(224,181,85,.1);border:1px solid rgba(224,181,85,.35);border-radius:var(--r);padding:6px 8px}
-.cmb{border-color:rgba(224,181,85,.5)}.cmb-fila{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
-.cmb-chip{display:flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:3px 8px 3px 3px;font-size:13px}
+.cmb{border-color:rgba(224,181,85,.5)}.cmb-fila{display:flex;flex-direction:column;gap:5px;margin:10px 0}
+.cmb-chip{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:var(--r);padding:6px 8px;font-size:13px}
+.cmb-ord{width:18px;text-align:center;color:var(--muted);font-size:12px;flex:none}.cmb-chip.on .cmb-ord{color:var(--gold2);font-weight:700}
+.cmb-meio{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.cmb-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cmb-dir{display:flex;align-items:center;gap:4px;flex:none;margin-left:auto}.cmb-ini{min-width:22px;text-align:right}
+.cmb-pv{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.cmb-pvbar{width:64px;height:6px;border-radius:3px;background:var(--line);overflow:hidden;flex:none}.cmb-pvbar i{display:block;height:100%}
+.cmb-pvc{display:inline-flex;gap:3px;align-items:center;margin-left:auto}.cmb .cmb-pvc input{width:48px;height:26px;padding:2px 6px;font-size:12px}.cmb .cmb-pvc .btn{min-width:26px;height:26px;padding:0 7px;line-height:1}
+.cmb-sub{display:flex;flex-direction:column;gap:2px;padding-left:8px;border-left:2px solid var(--line)}.cmb-sub.caido{opacity:.6}
 .cmb-chip.on{border-color:var(--gold);box-shadow:0 0 0 2px rgba(224,181,85,.35);background:rgba(224,181,85,.14)}.cmb-chip.pend{opacity:.85;border-style:dashed}
 .cmb-ico{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#7a3b33;color:#fff;font-weight:700;font-size:12px}.cmb-chip.pj .cmb-ico{background:#2f5d7a}
 .cmb-x{background:none;border:0;color:var(--muted);cursor:pointer;padding:0 2px;font-size:12px}.cmb-x:hover{color:var(--red)}
@@ -3375,11 +3381,28 @@ function efMigrar(){
 function cmbBarra(d, grupo){
   const mid = d && d.id, doc = cmbDoc(mid); if (!doc) return '';
   const M_ = S.isMaster, {com, sem, emp} = cmbOrdem(doc, mid), vez = com.find(x=>x.id===doc.vez);
-  const chip = x => { const on = x.id===doc.vez, val = x.mon && doc.ocultar && !M_ ? '' : `<b class="num">${x.total}</b>`;
+  /* PV na fila: personagens para todos; monstros (PV dos tokens) só para o mestre. O mestre muda o PV ali mesmo (dano / cura). */
+  const pvLinha = (k, nome, pv, max, temp) => { if (!(max>0)) return ''; const r = Math.max(0, Math.min(1, pv/max));
+    return `<div class="cmb-pv"><span class="cmb-pvbar" aria-hidden="true"><i style="width:${r*100}%;background:${hpColor(r)}"></i></span><span class="small num">${Math.max(0,pv)}/${max}${temp?` <span style="color:var(--blue)">+${temp}</span>`:''}${pv<=0?' · <b class="n1">caído</b>':''}</span>
+      ${M_ ? `<span class="cmb-pvc"><input type="number" min="1" inputmode="numeric" placeholder="PV" aria-label="Pontos de vida de ${h(nome)}"><button type="button" class="btn sm danger" data-act="cmb-pv" data-mid="${h(mid)}" data-k="${h(k)}" data-m="dano" title="Dano em ${h(nome)}" aria-label="Dano em ${h(nome)}">−</button><button type="button" class="btn sm ok" data-act="cmb-pv" data-mid="${h(mid)}" data-k="${h(k)}" data-m="cura" title="Cura em ${h(nome)}" aria-label="Cura em ${h(nome)}">+</button></span>` : ''}</div>`; };
+  const toks = M_ ? (()=>{ try { return MAS.tok.monstrosPv(mid) || []; } catch { return []; } })() : [];
+  const usados = new Set(rolArr(doc.mons).map(m=>m.tok).filter(Boolean));
+  const pvDe = x => {
+    if (x.pj){ const c = S.chars.find(y=>y.id===x.charId); if (!c) return ''; const dd = derive(c); return pvLinha('pj:'+c.id, c.nome, pvAtual(c, dd), dd.max, est(c).temp||0); }
+    if (!M_) return '';
+    if (x.tok){ const t = toks.find(y=>y.id===x.tok); return t ? pvLinha('mon:'+t.id, t.nome, t.pv, t.max, 0) : ''; }
+    const n = normNm(x.nome), L = toks.filter(t=>!usados.has(t.id) && (normNm(t.nome)===n || normNm(t.nome).startsWith(n+' ')));
+    if (!L.length) return '';
+    if (L.length===1 && (x.qtd||1)===1) return pvLinha('mon:'+L[0].id, L[0].nome, L[0].pv, L[0].max, 0);
+    return L.map(t=>`<div class="cmb-sub${t.caido?' caido':''}"><span class="small">${h(t.nome)}${t.vis?'':' <span class="muted">(escondido)</span>'}</span>${pvLinha('mon:'+t.id, t.nome, t.pv, t.max, 0)}</div>`).join('');
+  };
+  const chip = (x, i) => { const on = x.id===doc.vez, val = x.mon && doc.ocultar && !M_ ? '' : `<b class="num cmb-ini" title="Iniciativa">${x.total}</b>`;
     const efs = x.pj ? EF.doAlvo('pj', x.charId) : EF.doAlvo('mon', x.tok||x.id), cc = x.pj ? EF.concDe(x.charId) : [];
-    return `<div class="cmb-chip${on?' on':''}${x.pj?' pj':''}${efs.length?' com-ef':''}"><span class="cmb-ico">${h((x.nome||'?').charAt(0).toUpperCase())}</span><span class="cmb-nm">${h(x.nome)}${x.qtd>1?` <span class="muted">×${x.qtd}</span>`:''}</span>${efs.length?`<span class="cmb-efs">${EF.chips(efs, {so:true})}</span>`:''}${cc.length?`<span class="cmb-conc" title="Concentrando em ${h(EF.concTxt(cc))}" aria-label="Concentrando em ${h(EF.concTxt(cc))}">🧠</span>`:''}${val}${M_ ? `<button type="button" class="cmb-add-ef" data-efa="abrir" data-mid="${h(mid)}" data-foco="${h(x.pj ? x.charId : x.id)}" title="Aplicar condição ou efeito em ${h(x.nome)}" aria-label="Aplicar condição ou efeito em ${h(x.nome)}">+🩹</button>` : ''}
-      ${M_ ? `<button class="cmb-x" data-act="cmb-tirar" data-mid="${h(mid)}" data-id="${h(x.id)}" title="${x.mon?'Derrotado: sai da fila':'Tirar do combate'}" aria-label="Tirar ${h(x.nome)} da fila">✕</button>` : ''}</div>`; };
-  const pend = sem.map(x=>`<div class="cmb-chip pend"><span class="cmb-ico">⏳</span><span class="cmb-nm">${h(x.nome)}</span>${(efs=>efs.length?`<span class="cmb-efs">${EF.chips(efs, {so:true})}</span>`:'')(EF.doAlvo('pj', x.charId))}${M_ ? `<button class="btn sm" data-act="cmb-rolar-por" data-mid="${h(mid)}" data-id="${h(x.charId)}">Rolar por ${h(x.nome)}</button><button class="cmb-x" data-act="cmb-tirar" data-mid="${h(mid)}" data-id="${h(x.id)}" aria-label="Tirar ${h(x.nome)} do combate">✕</button>` : ''}</div>`).join('');
+    return `<div class="cmb-chip${on?' on':''}${x.pj?' pj':''}${efs.length?' com-ef':''}"${on?' aria-current="true"':''}><span class="cmb-ord" aria-hidden="true">${i+1}</span><span class="cmb-ico">${h((x.nome||'?').charAt(0).toUpperCase())}</span>
+      <div class="cmb-meio"><div class="cmb-top"><span class="cmb-nm">${h(x.nome)}${x.qtd>1?` <span class="muted">×${x.qtd}</span>`:''}${on?' <span class="badge gold">vez</span>':''}</span>${efs.length?`<span class="cmb-efs">${EF.chips(efs, {so:true})}</span>`:''}${cc.length?`<span class="cmb-conc" title="Concentrando em ${h(EF.concTxt(cc))}" aria-label="Concentrando em ${h(EF.concTxt(cc))}">🧠</span>`:''}
+      <span class="cmb-dir">${val}${M_ ? `<button type="button" class="cmb-add-ef" data-efa="abrir" data-mid="${h(mid)}" data-foco="${h(x.pj ? x.charId : x.id)}" title="Aplicar condição ou efeito em ${h(x.nome)}" aria-label="Aplicar condição ou efeito em ${h(x.nome)}">+🩹</button>` : ''}
+      ${M_ ? `<button class="cmb-x" data-act="cmb-tirar" data-mid="${h(mid)}" data-id="${h(x.id)}" title="${x.mon?'Derrotado: sai da fila':'Tirar do combate'}" aria-label="Tirar ${h(x.nome)} da fila">✕</button>` : ''}</span></div>${pvDe(x)}</div></div>`; };
+  const pend = sem.map(x=>`<div class="cmb-chip pend"><span class="cmb-ord" aria-hidden="true">–</span><span class="cmb-ico">⏳</span><div class="cmb-meio"><div class="cmb-top"><span class="cmb-nm">${h(x.nome)} <span class="muted small">· sem iniciativa</span></span>${(efs=>efs.length?`<span class="cmb-efs">${EF.chips(efs, {so:true})}</span>`:'')(EF.doAlvo('pj', x.charId))}<span class="cmb-dir">${M_ ? `<button class="btn sm" data-act="cmb-rolar-por" data-mid="${h(mid)}" data-id="${h(x.charId)}">Rolar por ${h(x.nome)}</button><button class="cmb-x" data-act="cmb-tirar" data-mid="${h(mid)}" data-id="${h(x.id)}" aria-label="Tirar ${h(x.nome)} do combate">✕</button>` : ''}</span></div>${pvDe(x)}</div></div>`).join('');
   const quem = rolArr(doc.pjs).map(p=>{ const ok = com.some(x=>x.charId===p.charId); return `${ok?'✅':'⏳'} ${h(p.nome)}`; }).join(' · ');
   const fora = new Set(rolArr(doc.pjs).map(p=>p.charId)), add = (grupo||[]).filter(c=>!fora.has(c.id));
   const res = M_ ? EF.resistPend(mid) : [];
@@ -3399,7 +3422,7 @@ function cmbBarra(d, grupo){
       <label class="small row" style="gap:4px"><input type="checkbox" data-cmb-opt="regraBonus" data-mid="${h(mid)}" ${doc.regraBonus!==false?'checked':''}> Desempate pelo bônus de iniciativa (regra da casa; sem ela, o mestre decide)</label>
     </details>`;
   return `<div class="mas-ficha" data-ficha=""><div class="panel cmb"><div class="row" style="justify-content:space-between"><h3 style="margin:0">⚔️ Combate · rodada ${doc.rodada||1}</h3>${vez ? `<span class="badge gold">Vez de ${h(vez.nome)}</span>` : '<span class="badge">Rolando iniciativa</span>'}</div>
-    <div class="cmb-fila">${com.map(chip).join('')}${pend}</div>${ctl}</div></div>`;
+    <div class="cmb-fila" role="list" aria-label="Ordem de iniciativa">${com.map(chip).join('')}${pend}</div>${ctl}</div></div>`;
 }
 /* alertas para o jogador (em qualquer aba): rolar iniciativa e testes pedidos pelo mestre */
 /* masmorra da sessão: o mestre marca uma (d.sessao = quando marcou); todos veem o aviso fora dela */
@@ -4296,6 +4319,14 @@ document.addEventListener('click', async e=>{
     changeEstado(c, e=>{ delete e.concPend; }); }
   else if (a==='ef-res-rolar'){ const c=S.chars.find(x=>x.id===t.dataset.id); if (c) rolPedir(c, {k:'res:'+t.dataset.atr}, {cd:+t.dataset.cd||undefined, mid:t.dataset.mid||'', pedido:t.dataset.chave}); }
   else if (a==='cmb-trocar'){ if (S.isMaster) cmbTrocar(t.dataset.mid, t.dataset.a, t.dataset.b); }
+  else if (a==='cmb-pv'){ if (!S.isMaster) return; const box=t.closest('.cmb-pvc'), inp=box && box.querySelector('input'), n=Math.floor(+(inp && inp.value) || 0), modo=t.dataset.m, mid=t.dataset.mid;
+    if (n<1){ toast('Digite quantos pontos de vida.'); if (inp) inp.focus(); return; }
+    const k=String(t.dataset.k||''), i=k.indexOf(':'), tp=k.slice(0,i), id=k.slice(i+1);
+    if (tp==='pj'){ const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, modo==='cura' ? 'cura' : 'dano', n); }
+    else { const r = modo==='cura' ? MAS.tok.curaMon(mid, id, n) : MAS.tok.danoMon(mid, id, n);
+      if (!r){ toast('Não foi possível mudar o PV.'); return; } if (r.erro){ toast(r.erro); return; }
+      if (modo!=='cura') publicarEvento('dano', {texto:`${r.nome} sofreu ${n} de dano${r.pv<=0?' (caiu)':''}`, segredo:!r.vis, dados:{mid, alvo:r.nome, n}}); }
+    if (inp) inp.value=''; render(true); }
   else if (a==='cmb-tirar'){ const mid=t.dataset.mid, id=t.dataset.id, d0=cmbDoc(mid), v0=d0&&d0.vez, r0=d0&&(d0.rodada||1); if (S.isMaster){ cmbMexer(mid, doc=>{
       if (doc.vez===id){ const {com}=cmbOrdem(doc, mid), k=com.findIndex(x=>x.id===id); const nx=com[k+1]||com[0]; doc.vez = nx && nx.id!==id ? nx.id : null; if (!com[k+1]) doc.rodada=(doc.rodada||1)+1; }
       if (id.startsWith('pj:')) doc.pjs = rolArr(doc.pjs).filter(p=>'pj:'+p.charId!==id); else doc.mons = rolArr(doc.mons).map(m=>m.id===id ? {...m, fora:true} : m); });
