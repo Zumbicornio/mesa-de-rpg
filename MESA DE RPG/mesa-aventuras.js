@@ -65,7 +65,7 @@ const TIERS = {complex:'Mais completa (mais lenta)', default:'Mais rápida'};
 const S = {
   tela:'lista', atual:null, lista:{}, caps:{}, carregou:false, avisoDb:'',
   db:null, sample:null, dl:null, semIa:false, semDb:false, iaNegada:false,
-  ger:null, excluir:false, msg:'', mz:null, mzForm:{}, abrirArm:null, dbRaw:null,
+  ger:null, excluir:false, msg:'', mz:null, mzForm:{}, abrirArm:null, dbRaw:null, avt:{},
   form:{historia:'', jogadores:4, nivel:3, sessoes:4, fidelidade:'adaptada', papel:PAPEIS[0], obs:'', tier:'complex'}
 };
 try { const f = JSON.parse(localStorage.getItem('aventuras-form') || 'null'); if (f) Object.assign(S.form, f); } catch {}
@@ -501,13 +501,65 @@ function secVerif(A){
     <p class="muted small" style="margin:0">A página soma o XP de cada combate com a lista de monstros da Mesa e as fichas dos antagonistas. Se um combate sair da faixa, ajuste as quantidades na mesa ou gere o capítulo de novo.</p></section>`;
 }
 
+/* ===== testes das cenas: o mestre rola pela ficha ou pede aos jogadores (como nas masmorras).
+   "Esconder CD e resultado": a rolagem sai sem CD, então o jogador vê o dado e o total, e só o mestre vê se passou.
+   Pedidos e rolagens ficam ligados a um documento de combate próprio da aventura (combate/av-<id>, sem combate ativo),
+   que é por onde o pedido chega na tela dos jogadores. A aventura guarda os ids dos pedidos (A.tst) para mostrar as respostas. */
+const avtMid = A => 'av-' + A.id;
+const avtChave = (A, n, si, ti) => A.id + '|' + n + '|' + si + '|' + ti;
+function avtK(pericia){
+  const t = norm(pericia), AB = window.AB_NOME || (typeof AB_NOME !== 'undefined' ? AB_NOME : {}), SK = typeof SKILLS !== 'undefined' ? SKILLS : [];
+  const atr = Object.keys(AB).find(k => t.includes(norm(AB[k])));
+  if (/salvaguarda|resist/.test(t) && atr) return 'res:' + atr;
+  const sk = SK.find(([, nome]) => t.includes(norm(nome))); if (sk) return 'per:' + sk[0];
+  return atr ? 'atr:' + atr : null;
+}
+const avtGrupo = A => arr(M.grupo && M.grupo((A.params && A.params.campanha) || '')).filter(c => !c.segredo);
+function avtRespostas(A, chave){
+  const ids = [chave, ...arr(((A.tst || {})[chave] || {}).ids)], mid = avtMid(A), vistos = new Set();
+  return ids.flatMap(id => arr(M.cmbRespostas(mid, id))).filter(r => r && !vistos.has(r.id) && vistos.add(r.id)).sort((a, b) => (b.at || 0) - (a.at || 0));
+}
+function avtHtml(A, n, si, ti, t, s){
+  const k = avtK(t.pericia); if (!k) return '';
+  const chave = avtChave(A, n, si, ti), st = S.avt[chave] || {}, g = avtGrupo(A), ek = h(chave);
+  if (!g.length) return `<div class="avt small muted">Nenhuma ficha ativa${A.params.campanha ? ' no grupo ' + h(A.params.campanha) : ''} para rolar.</div>`;
+  const quem = `<select class="btn sm" style="width:auto;flex:none" data-avt-quem="${ek}" aria-label="Quem rola"><option value="">Todo o grupo</option>${g.map(c => `<option value="${h(c.id)}"${st.quem === c.id ? ' selected' : ''}>${h(c.nome)}</option>`).join('')}</select>`;
+  const rs = avtRespostas(A, chave).slice(0, 8), cd = +t.cd || null;
+  const pend = (() => { const pd = M.cmbPedido(avtMid(A)); if (!pd || !arr(((A.tst || {})[chave] || {}).ids).includes(pd.id) || Date.now() - (pd.at || 0) > 3*3600e3) return '';
+    const falta = arr(pd.alvos).filter(id => !rs.some(r => r.pedido === pd.id && r.charId === id)).map(id => (g.find(c => c.id === id) || {}).nome).filter(Boolean);
+    return falta.length ? `<div class="small muted">📱 Esperando: ${h(falta.join(', '))}</div>` : ''; })();
+  const linha = r => { const ok = cd != null && r.total != null ? r.total >= cd : r.ok;
+    return `<li><b>${h(r.nome)}</b>: ${r.total ?? '?'}${r.nat != null ? ` <span class="muted small">(d20 ${r.nat}${r.bonus ? ' ' + (r.bonus > 0 ? '+' : '−') + Math.abs(r.bonus) : ''})</span>` : ''} ${ok == null ? '' : ok ? '<span class="chip ok">passou</span>' : '<span class="chip falha">falhou</span>'}${r.cd == null && cd != null ? ' <span class="small muted" title="O jogador não viu a CD nem o resultado">🔒</span>' : ''}</li>`; };
+  return `<div class="avt"><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap">${quem}
+      <button class="btn sm" data-act="av-t-rolar" data-k="${ek}" title="Você rola agora, pela ficha do personagem">🎲 Rolar</button>
+      <button class="btn sm" data-act="av-t-pedir" data-k="${ek}" title="Aparece na tela do jogador para ele rolar pela própria ficha">📱 Pedir aos jogadores</button>
+      <label class="small row" style="gap:4px;align-items:center"><input type="checkbox" data-avt-oculta="${ek}"${st.oculta ? ' checked' : ''}> Esconder CD e resultado</label></div>
+    ${pend}${rs.length ? `<ul class="avt-res">${rs.map(linha).join('')}</ul>` : ''}</div>`;
+}
+function avtAlvo(chave){
+  const [id, n, si, ti] = chave.split('|'), A = S.lista[id], c = A && capsDe(id)[+n], s = c && c.cenas[+si], t = s && s.testes[+ti];
+  return t ? {A, c, s, t, k:avtK(t.pericia), st:S.avt[chave] || {}} : null;
+}
+async function avtGuardar(A, chave, pid){
+  const tst = {...(A.tst || {})}; tst[chave] = {ids:[pid, ...arr((tst[chave] || {}).ids)].slice(0, 20)}; A.tst = tst;
+  try { await salvarAv(A); } catch (e){ S.msg = 'Não consegui guardar o pedido na aventura (' + (e.code || e.message) + ').'; }
+}
+function avtAcao(a, chave){
+  const x = avtAlvo(chave); if (!x || !x.k) return;
+  const g = avtGrupo(x.A), alvos = x.st.quem ? g.filter(c => c.id === x.st.quem) : g; if (!alvos.length){ M.toast('Nenhum personagem do grupo para rolar.'); return; }
+  const cd = x.st.oculta ? undefined : (+x.t.cd || undefined), local = 'Aventura: ' + x.c.titulo + ' · ' + x.s.nome;
+  if (a === 'av-t-rolar'){ alvos.forEach(c => M.teste(c.id, x.k, {cd, local, mid:avtMid(x.A), pedido:chave})); render(); return; }
+  const pid = M.cmbPedir(avtMid(x.A), {chave:x.k, rot:x.t.pericia, cd:cd ?? null, oculta:false, local, alvos:alvos.map(c => c.id)});
+  avtGuardar(x.A, chave, pid).then(render);
+  M.toast('Pedido enviado a ' + alvos.map(c => c.nome).join(', ') + '.');
+}
 function secCap(A, pc){
   const c = capsDe(A.id)[pc.n], p = A.params, pode = !A.exemplo && S.sample && !S.iaNegada && !ocupado() && A.fichas;
   if (!c) return `<section class="panel cap" id="cap-${pc.n}"><div class="caphead"><span class="eyebrow">Capítulo ${pc.n} · Nível ${pc.nivel} · ainda não gerado</span><h2>${h(pc.titulo)}</h2><p class="muted" style="margin:0">${tx(pc.resumo)}</p></div>
     ${pode ? `<div><button class="btn" data-act="av-gerar-cap" data-n="${pc.n}">Gerar este capítulo</button></div>` : ''}</section>`;
-  const cenas = c.cenas.map(s => `<div class="cena"><h4>${h(s.nome)}</h4>
+  const cenas = c.cenas.map((s, si) => `<div class="cena"><h4>${h(s.nome)}</h4>
       <p style="margin:0"><b style="color:var(--gold2)">Objetivo.</b> ${tx(s.objetivo)}</p>
-      ${s.testes.length ? `<ul class="testes">${s.testes.map(t => `<li><span class="chip gold">${h(t.pericia)} CD ${t.cd || '?'}</span> ${tx(t.uso)}</li>`).join('')}</ul>` : ''}
+      ${s.testes.length ? `<ul class="testes">${s.testes.map((t, ti) => `<li><span class="chip gold">${h(t.pericia)} CD ${t.cd || '?'}</span> ${tx(t.uso)}${A.exemplo ? '' : avtHtml(A, pc.n, si, ti, t, s)}</li>`).join('')}</ul>` : ''}
       <p style="margin:0"><b style="color:var(--green)">Sucesso.</b> ${tx(s.sucesso)}</p><p style="margin:0"><b style="color:var(--red)">Falha.</b> ${tx(s.falha)}</p></div>`).join('');
   const combates = c.combates.map(cb => { const v = avaliar(cb, c.nivel, p.jogadores, A.fichas);
     return `<div class="combate${v.ok ? '' : ' fora'}"><div class="row between"><h4>${h(cb.nome)}</h4><div class="row">${cb.principal ? '<span class="chip gold">Principal</span>' : ''}<span class="chip">Declarado: ${h(cb.dificuldade)}</span>${chipXp(v)}</div></div>
@@ -570,6 +622,7 @@ document.addEventListener('click', async e => {
     try { await excluirAv(id); S.msg = 'Aventura excluída.'; } catch (x){ S.msg = 'Não consegui excluir agora (' + (x.code || x.message) + ').'; } render(); }
   else if (a === 'av-mz-criar'){ S.abrirArm = null; criarMz(S.atual, int(t.dataset.n, 1)); }
   else if (a === 'av-mz-parar'){ S.mz?.ctl?.abort(); }
+  else if (a === 'av-t-rolar' || a === 'av-t-pedir'){ avtAcao(a, t.dataset.k); }
   else if (a === 'av-mz-abrir'){ const A = aventura(S.atual), n = int(t.dataset.n, 1), mid = A && (A.masmorras || {})[n]; if (!mid) return;
     const r = X.abrir(mid, S.abrirArm === mid); S.abrirArm = null;
     if (r === 'sujo'){ S.abrirArm = mid; S.msg = 'A masmorra aberta no Gerador de masmorras tem alterações não salvas. Clique de novo em Abrir para trocar por esta mesmo assim.'; render(); return; }
@@ -583,6 +636,9 @@ document.addEventListener('click', async e => {
 document.addEventListener('input', e => { if (!M.abaAv()) return; const k = e.target.dataset?.avf; if (!k) return; S.form[k] = e.target.value; guardarForm();
   if (k === 'sessoes'){ const el = $('#n-etapas'); if (el) el.textContent = String(2 + clamp(int(e.target.value, 1), 1, 8)); } });
 document.addEventListener('change', e => { if (!M.abaAv()) return;
+  const aq = e.target.dataset?.avtQuem, ao = e.target.dataset?.avtOculta;
+  if (aq != null){ (S.avt[aq] ||= {}).quem = e.target.value; return; }
+  if (ao != null){ (S.avt[ao] ||= {}).oculta = e.target.checked; return; }
   const mz = e.target.dataset?.mz; if (mz){ const A = S.lista[S.atual], n = int(String(e.target.dataset.k).split('--').pop(), 0), c = A && capsDe(A.id)[n]; if (!c) return;
     const cfg = {...mzCfg(A, n, c), [mz]:mz === 'andares' ? int(e.target.value, 1) : e.target.value}; S.mzForm[e.target.dataset.k] = cfg; if (mz === 'tema' || mz === 'grupo') render(); return; }
   const k = e.target.dataset?.avf; if (k){ S.form[k] = e.target.value; guardarForm(); } });
@@ -835,5 +891,5 @@ function start(db){
   } else S.semIa = true;
   papel();
 }
-return {view, start, papel, reindexar, _teste:{S, EXEMPLO, criarMz}}; /* _teste: só para TESTES/casos */
+return {view, start, papel, reindexar, _teste:{S, EXEMPLO, criarMz, avtK}}; /* _teste: só para TESTES/casos */
 };
