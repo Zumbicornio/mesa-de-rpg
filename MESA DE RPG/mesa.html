@@ -403,6 +403,34 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 .av .st.pend{color:var(--muted)} .av .st.run{color:var(--gold2)} .av .st.ok{color:var(--green)} .av .st.erro{color:var(--red)}
 @media (prefers-reduced-motion:no-preference){.av .st.run{animation:av-pulsa 1.4s ease-in-out infinite}}
 @keyframes av-pulsa{50%{opacity:.45}}
+/* dado animado: aparece no meio da tela a cada rolagem própria e some sozinho (não bloqueia cliques) */
+.dz{position:fixed;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;pointer-events:none;background:radial-gradient(circle at center,rgba(12,10,8,.88) 0,rgba(12,10,8,.7) 32%,rgba(0,0,0,.2) 70%);animation:dz-fundo 2.9s ease forwards}
+.dz.fora{animation:dz-sai .35s ease forwards}
+.dz-cx{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;max-width:92vw}
+.dz-rot{font-family:var(--display);color:var(--gold2);font-size:17px;text-shadow:0 2px 6px #000;opacity:0;animation:dz-surge .3s .15s ease forwards}
+.dz-dado{position:relative;width:170px;height:170px;margin-bottom:16px;animation:dz-cresce .75s cubic-bezier(.2,1.5,.4,1) both}
+.dz-dado svg{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 6px 18px rgba(0,0,0,.7))}
+.dz-dado .f{fill:var(--panel2);stroke:var(--gold);stroke-width:3;stroke-linejoin:round}
+.dz-dado .l{fill:none;stroke:var(--gold);stroke-width:1.4;opacity:.45}
+.dz-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--display);font-weight:700;font-size:58px;color:var(--text);text-shadow:0 2px 6px #000}
+.dz-dado.mini{width:84px;height:84px;animation-duration:.6s}
+.dz-dado.mini .dz-num{font-size:30px}
+.dz-tipo{position:absolute;left:0;right:0;bottom:-19px;font-size:12px;color:var(--muted);text-align:center}
+.dz-dado.crit .f{stroke:var(--gold2);fill:#3a2d12}.dz-dado.crit svg{filter:drop-shadow(0 0 22px rgba(240,205,122,.8))}
+.dz-dado.fumble .f{stroke:var(--red);fill:#3a1712}.dz-dado.fumble svg{filter:drop-shadow(0 0 22px rgba(207,91,67,.75))}
+.dz-det{color:var(--text);font-size:14px;text-shadow:0 2px 6px #000;opacity:0;animation:dz-surge .3s .7s ease forwards}
+.dz-det b{color:var(--gold2)}.dz-det .ok{color:var(--green)}.dz-det .no{color:var(--red)}
+.dz-chips{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;max-width:420px;opacity:0;animation:dz-surge .3s .6s ease forwards}
+.dz-chips span{background:var(--panel);border:1px solid var(--line2);border-radius:6px;padding:1px 7px;font-size:13px}
+.dz-chips span.x{opacity:.45;text-decoration:line-through}
+.dz-grade{display:flex;flex-wrap:wrap;gap:14px 18px;justify-content:center;max-width:560px}
+.dz-item{display:flex;flex-direction:column;align-items:center;gap:2px}
+.dz-item .dz-rot{font-size:13px}
+@keyframes dz-cresce{0%{transform:scale(.15) rotate(-260deg);opacity:0}60%{opacity:1}100%{transform:scale(1) rotate(0)}}
+@keyframes dz-surge{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes dz-fundo{0%{opacity:0}8%{opacity:1}100%{opacity:1}}
+@keyframes dz-sai{to{opacity:0;transform:scale(1.06)}}
+@media (prefers-reduced-motion:reduce){.dz-dado,.dz-rot,.dz-det,.dz-chips{animation:dz-surge .2s ease both!important}}
 .av .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;border:1px solid var(--red);border-radius:8px}
 /* imagem dos monstros (janela da ficha) */
 .vh{position:absolute!important;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
@@ -3107,6 +3135,70 @@ function registrarRolagem(r, quieto){
   const cx = typeof MAS!=='undefined' && MAS.ctx ? MAS.ctx() : null;
   if (cx){ r.mid = r.mid || cx.mid; r.sala = r.sala || cx.sala || ''; }
   S.rolls.unshift(r); S.rolls=S.rolls.slice(0,60); S.rolModo=''; rolGravar(r); evRolagem(r); if (!quieto) render(true);
+  try { dzRolagem(r); } catch(e){ console.warn('dado animado', e); }
+}
+/* ===== dado animado: cada rolagem feita aqui aparece crescendo no meio da tela com o total.
+   Rolagens juntas (atributos da criação, iniciativa dos monstros) viram uma grade de dados pequenos. */
+const DZ = {fila:[], timer:0, fim:0, el:null};
+const DZ_FORMA = {
+  4:'<polygon class="f" points="50,6 95,88 5,88"/><path class="l" d="M50,6 50,62 M5,88 50,62 95,88"/>',
+  6:'<rect class="f" x="10" y="10" width="80" height="80" rx="12"/>',
+  8:'<polygon class="f" points="50,3 95,50 50,97 5,50"/><path class="l" d="M5,50 95,50"/>',
+  10:'<polygon class="f" points="50,3 95,42 50,97 5,42"/><path class="l" d="M5,42 50,58 95,42 M50,58 50,97"/>',
+  12:'<polygon class="f" points="50,4 94,36 77,92 23,92 6,36"/><polygon class="l" points="50,24 73,42 64,70 36,70 27,42"/>',
+  20:'<polygon class="f" points="50,3 92,26 92,74 50,97 8,74 8,26"/><polygon class="l" points="50,22 76,66 24,66"/><path class="l" d="M50,3 50,22 M92,26 76,66 M92,74 76,66 M50,97 76,66 M50,97 24,66 M8,74 24,66 M8,26 24,66 M8,26 50,22 M92,26 50,22"/>'
+};
+function dzFace(r){
+  if (r.livre){ const m = /d(\d+)/.exec(r.rot||''); return m ? +m[1] : 6; }
+  if (r.nat != null) return 20;
+  if (r.atrDados) return 6;
+  if (r.area && r.area.dano){ const m = /d(\d+)/.exec(r.area.dano.expr||''); return m ? +m[1] : 6; }
+  return 0;
+}
+/* o que mostrar de uma rolagem: null = não tem número para mostrar */
+function dzDe(r){
+  const f = dzFace(r); if (!f) return null;
+  const rot = [r.nome, r.rot].filter(Boolean).join(' · ');
+  if (r.atrDados){ const k = r.atrDados.indexOf(Math.min(...r.atrDados));
+    return {f, total:r.atrTotal, rot, chips:r.atrDados.map((x,j)=>({t:x, x:j===k})), det:'4d6, o menor sai'}; }
+  if (r.area && r.area.dano) return {f, total:r.area.dano.total, rot, chips:(r.area.dano.dados||[]).map(t=>({t})), det:'dano '+h(r.area.dano.expr||'')+(r.area.tipo?' '+h(r.area.tipo):'')};
+  if (r.nat != null){
+    const crit = r.nat===20, fum = r.nat===1, dois = (r.dados||[]).length>1;
+    const partes = [`d20 <b>${r.nat}</b>${dois?` <span class="small muted">(${r.modo==='vant'?'vantagem':'desvantagem'}: ${r.dados.join(' e ')})</span>`:''}${r.bonus?` ${sg(r.bonus)}`:''}`];
+    if (r.cd != null) partes.push(`CD ${r.cd}: <span class="${r.ok?'ok':'no'}">${r.ok?'sucesso':'falha'}</span>`);
+    if (r.danoN != null) partes.push(`dano <b>${r.danoN}</b>${r.danoTipo?' '+h(r.danoTipo):''}`);
+    return {f, total:r.total, rot, det:partes.join(' · '), crit, fum, aviso:crit?'Crítico!':fum?'Falha crítica':''};
+  }
+  const ds = (r.dados||[]).map(t=>({t}));
+  return {f, total:r.total, rot, chips:ds.length>1?ds:null, det:ds.length>1?`${ds.length} dados`:''};
+}
+function dzSvg(f){ return `<svg viewBox="0 0 100 100" aria-hidden="true">${DZ_FORMA[f]||DZ_FORMA[10]}</svg>`; }
+function dzRolagem(r){
+  if (typeof document==='undefined' || !document.body || (S.pref && S.pref.semDado)) return;
+  const x = dzDe(r); if (!x || x.total==null) return;
+  DZ.fila.push(x); clearTimeout(DZ.timer); DZ.timer = setTimeout(dzMostrar, 60); /* junta rolagens feitas no mesmo clique */
+}
+function dzMostrar(){
+  const l = DZ.fila.splice(0); if (!l.length) return;
+  if (DZ.el) DZ.el.remove();
+  const el = document.createElement('div'); el.className = 'dz'; el.setAttribute('role','status'); el.setAttribute('aria-live','polite');
+  const dado = (x, mini, i) => `<div class="dz-dado${mini?' mini':''}${x.crit?' crit':x.fum?' fumble':''}" style="animation-delay:${(i||0)*70}ms">${dzSvg(x.f)}<div class="dz-num" data-dzf="${x.f}" data-dzt="${h(String(x.total))}">?</div><div class="dz-tipo">${x.f===100?'d100':'d'+x.f}</div></div>`;
+  if (l.length===1){ const x = l[0]; if (x.crit) el.classList.add('crit'); if (x.fum) el.classList.add('fumble');
+    el.innerHTML = `<div class="dz-cx"><div class="dz-rot">${h(x.rot)}${x.aviso?` · <b>${x.aviso}</b>`:''}</div>${dado(x)}
+      ${x.chips?`<div class="dz-chips">${x.chips.map(c=>`<span class="${c.x?'x':''}">${h(String(c.t))}</span>`).join('')}</div>`:''}
+      ${x.det?`<div class="dz-det">${x.det}</div>`:''}</div>`;
+  } else {
+    el.innerHTML = `<div class="dz-grade">${l.slice(0,12).map((x,i)=>`<div class="dz-item"><div class="dz-rot">${h(x.rot)}</div>${dado(x, true, i)}</div>`).join('')}</div>`;
+  }
+  document.body.appendChild(el); DZ.el = el;
+  /* os números giram enquanto o dado cresce e param no total */
+  const nums = [...el.querySelectorAll('.dz-num')], t0 = performance.now(), dur = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650;
+  const passo = t => { const fim = t - t0 >= dur;
+    nums.forEach(n=>{ n.textContent = fim ? n.dataset.dzt : String(1 + Math.floor(Math.random() * (+n.dataset.dzf || 20))); });
+    if (!fim) requestAnimationFrame(passo); };
+  requestAnimationFrame(passo);
+  const dura = l.length>1 ? 3200 : 2600;
+  setTimeout(()=>{ if (DZ.el!==el) return; el.classList.add('fora'); setTimeout(()=>{ el.remove(); if (DZ.el===el) DZ.el = null; }, 380); }, dura);
 }
 /* ===== diário: eventos da sessão (módulo mesa-diario.js). Tudo passa por publicarEvento ===== */
 const EV_TESTE = {id:''}; /* teste pedido pelo mestre em andamento: a rolagem fica ligada a ele */
