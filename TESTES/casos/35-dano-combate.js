@@ -105,6 +105,33 @@ ok('5d. "Aplicar em todos" só pega quem já rolou', (() => { const n = Object.v
 const anao = S.chars.find(x => x.especie === 'anao');
 if (anao) ok('6a. Anão: resistência a veneno vem do traço', pjResist(anao.id).includes('veneno'));
 else R['6a. Anão: resistência a veneno'] = 'INFO · sem ficha de Anão no exemplo';
+/* 7. ataques dos monstros: 🎲 na ficha, rolagem com dano por partes, alvo personagem */
+const la = T.lerAtaque('Mordida. Jogada de Ataque Corpo a Corpo: +5, alcance 1,5 m. Acerto: 7 (1d8 + 3) de dano Perfurante mais 7 (2d6) de dano Venenoso.');
+ok('7a. lê bônus e as duas partes do dano', la && la.bonus === 5 && la.partes.length === 2 && la.partes[1].dado === '2d6' && la.partes[1].tipo === 'venenoso');
+ok('7b. lê o formato curto do mestre', (x => x && x.bonus === 5 && x.partes[0].dado === '1d10' && x.partes[0].mod === 3)(T.lerAtaque('Mordida. Corpo a corpo +5 (1,5 m). Acerto: 8 (1d10+3) Perfurante.')));
+ok('7c. ação sem dano não vira ataque', !T.lerAtaque('Tentáculo. Jogada de Ataque Corpo a Corpo: +7, alcance 18 m. Acerto: O alvo fica na condição Agarrado.'));
+/* resistência a veneno: só a parte venenosa cai pela metade */
+const dc = T.danoContra({id:'x', danoN:14, danoTipo:'perfurante', danoPartes:[{n:8, tipo:'perfurante'}, {n:6, tipo:'venenoso'}]}, {res:['veneno'], imu:[], vul:[]});
+ok('7d. resistência vale só na parte do tipo certo', dc.n === 11 && /veneno/.test(dc.notas.join()), dc.n + ' · ' + dc.notas.join());
+entrarAba('masmorras'); render(true); await w(200);
+document.getElementById('app').insertAdjacentHTML('beforeend', '<button id="t-mon" data-act="mon" data-en="Skeleton">x</button>');
+document.getElementById('t-mon').click(); await w(300);
+const dados = $$('[data-act="mon-atk"]');
+ok('7e. a ficha do Esqueleto tem 🎲 nos ataques', dados.length >= 2, dados.length + ' botões');
+dados[0].click(); await w(300);
+const ra = rolFeed().find(x => x.mon === 'Skeleton');
+ok('7f. o ataque entra no histórico com acerto e dano', ra && ra.tipo === 'ataque' && ra.bonus === 5 && ra.danoN > 0 && ra.danoTipo === 'perfurante', ra && (ra.rot + ' ' + ra.total + ' · ' + ra.extra));
+const painelMon = $q('.dn-mon-res');
+ok('7g. a ficha mostra a rolagem e os personagens com CA', !!painelMon && PJ.every(c => painelMon.textContent.includes(c.nome)) && /CA \d+/.test(painelMon.textContent));
+aplicarPv(S.chars.find(x => x.id === PJ[1].id), "cura", 99); await w(200); render(true); await w(200);
+const alvoPj = PJ[1], pvA = pvAtual(S.chars.find(x => x.id === alvoPj.id), derive(alvoPj));
+const pm2 = $q(".dn-mon-res"), bA = pm2 && pm2.querySelector(`[data-dn="aplicar"][data-t="${alvoPj.id}"]`), nA = bA ? +bA.textContent.replace(/\D/g, '') : -1;
+if (bA){ bA.click(); await w(300); }
+const pvB = pvAtual(S.chars.find(x => x.id === alvoPj.id), derive(alvoPj));
+ok('7h. aplicar desconta o PV do personagem', bA && pvB === Math.max(0, pvA - nA), pvA + ' − ' + nA + ' → ' + pvB);
+ok('7i. jogador não vê 🎲 na ficha', (() => { S.isMaster = false; const t = MAS.pop(); S.isMaster = true; return !/data-act="mon-atk"/.test(t); })());
+MAS.pop && (document.querySelector('[data-act="pop-close"]') || {click(){}}).click();
+
 cmbMexer(mid, d => { d.ativo = false; });
 localStorage.removeItem('mesa-problemas');
 return R;

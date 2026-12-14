@@ -203,6 +203,8 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 .dn-alvo.erra,.dn-alvo.caido{opacity:.6}
 .dn-alvos{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px}
 .dn-feito{color:var(--green)}
+.mon-atk-b{padding:1px 6px;margin-left:4px;vertical-align:baseline}
+.dn-mon-res{margin:8px 0;padding:8px;border:1px solid var(--gold);border-radius:var(--r)}
 .dn-area-f,.dn-area-r{margin-top:6px}
 .ini-ferr .btn{display:inline-flex;align-items:center;gap:6px}
 .ini-ferr .btn svg{width:16px;height:16px;flex:none}
@@ -4405,6 +4407,8 @@ const MESA_API = {
   grupo: (camp, extras, fora) => grupoFichas(camp||'', extras||[], fora||[]), campanhas: () => campaigns(elegiveis()),
   candidatos: (camp, extras, fora) => candidatosGrupo(camp||'', extras||[], fora||[]),
   /* teste do mestre por um personagem: registra o pedido e a rolagem ligada a ele */
+  /* ataques dos monstros na ficha (mesa-dano.js) */
+  danoTem: l => DANO.temAtaque(l), danoRolar: (en, nome, l) => DANO.rolarAtaqueMon(en, nome, l), danoMonHtml: en => DANO.monHtml(en),
   teste: (id, k, o) => { const c=S.chars.find(x=>x.id===id); if (!c) return null;
     if (!S.isMaster || !o || (o.cd==null && !o.local)) return rolarFicha(c, k, o);
     const tid = 'e'+rolId(), at = Date.now(); EV_TESTE.id = tid; let r = null;
@@ -4490,13 +4494,17 @@ function pjResist(id){
   return [...out];
 }
 const DANO = window.MESA_DANO ? window.MESA_DANO({h, sg, mestre:()=>S.isMaster, render:()=>render(true), toast:m=>toast(m),
+  ctxMid:()=>(MAS.ctx()||{}).mid||'', d20:o=>testeD20(o), registrar:r=>registrarRolagem(r, true), rolLinha:r=>rolLinha(r, true),
+  pjsAlvo:mid=>{ const d=cmbDoc(mid), ids=d ? rolArr(d.pjs).map(p=>p.charId) : null;
+    return (ids ? ids.map(id=>S.chars.find(c=>c.id===id)).filter(Boolean) : elegiveis().filter(c=>!isMasterId(c.ownerId)))
+      .map(c=>{ const dd=derive(efetiva(c)); return {id:c.id, nome:c.nome, ca:dd.ac, pv:pvAtual(c, dd), max:dd.max}; }); },
   monstro:en=>MAS.monstro(en), tok:()=>MAS.tok, combateMid:()=>Object.keys(CMB.docs).find(m=>cmbDoc(m))||'', sessaoMid:()=>{ const s=MAS.sessao(); return s ? s.id : ''; },
   pjsCombate:mid=>{ const d=cmbDoc(mid); return d ? rolArr(d.pjs) : []; }, rolagem:id=>rolFeed().find(x=>x.id===id)||null,
   mudarPv:(id, n)=>{ const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, 'dano', n); }, teste:(id, k, o)=>MESA_API.teste(id, k, o),
   pedir:(mid, p)=>cmbPedir(mid, p), respostas:(mid, id)=>cmbRespostas(mid, id),
   rolarMon:(mid, nome, ab, bonus, cd)=>{ const r=testeD20({nome, rot:'Resistência de '+AB_NOME[ab], tipo:'resistencia', bonus, cd, oculta:true}); r.mid=mid; registrarRolagem(r, true); return r; },
   rollExpr:e=>rollExpr(e), pjResist, evento:o=>publicarEvento('dano', o), AB_NOME, DANO_TIPOS})
-  : {botao:()=>'', painel:()=>'', area:()=>''};
+  : {botao:()=>'', painel:()=>'', area:()=>'', temAtaque:()=>false, rolarAtaqueMon:()=>null, monHtml:()=>''};
 
 /* ============ INICIALIZAÇÃO ============ */
 function subscribe(){

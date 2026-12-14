@@ -2344,8 +2344,10 @@ function overview(d, edit){
     ${edit ? armCorrHtml(d) + perCorrHtml(d) : ''}
     ${edit && d.errantes ? `<div class="panel"><h3>Monstros errantes (role 1d6 a cada 30 minutos; 6 = encontro)</h3><table class="d6"><tbody>${d.errantes.map((e,i)=>`<tr><td>${i+1}</td><td>${linkMon(e)}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
 }
-function statLinesHtml(lines){
-  return lines.map(l=>{ const i = l.indexOf('. '); return (i>0 && i<70) ? `<p><b>${h(l.slice(0,i+1))}</b> ${h(l.slice(i+2))}</p>` : `<p>${h(l)}</p>`; }).join('');
+/* en = monstro da ficha: o mestre ganha 🎲 nas ações com "Acerto:" (ataque rolado pela Mesa, mesa-dano.js) */
+function statLinesHtml(lines, en){
+  const atk = l => en && isMestre() && M.danoTem && M.danoTem(l) ? ` <button class="btn sm mon-atk-b" data-act="mon-atk" data-en="${h(en)}" data-l="${h(l)}" title="Rolar este ataque" aria-label="Rolar este ataque">🎲</button>` : '';
+  return lines.map(l=>{ const i = l.indexOf('. '); return (i>0 && i<70) ? `<p><b>${h(l.slice(0,i+1))}</b> ${h(l.slice(i+2))}${atk(l)}</p>` : `<p>${h(l)}${atk(l)}</p>`; }).join('');
 }
 /* textos do mestre de monstros e itens ficam na mesma coleção "monstros" (itens com prefixo "item-") */
 const isItemPop = () => typeof S.pop==='string' && S.pop.startsWith('item:');
@@ -2404,9 +2406,9 @@ function monFicha(en, cu){
   };
 }
 const oficialTexto = o => o.secoes.map(([t,ls]) => '— '+t+' —\n'+ls.join('\n')).join('\n');
-function oficialHtml(o, ingles){
+function oficialHtml(o, ingles, en){
   const ss = ingles ? (o.secoesEn || o.secoes) : o.secoes;
-  return ss.map(([t,ls]) => `<h4>${h(t)}</h4>${statLinesHtml(ls)}`).join('');
+  return ss.map(([t,ls]) => `<h4>${h(t)}</h4>${statLinesHtml(ls, ingles ? null : en)}`).join('');
 }
 const originalHtml = o => o.secoesEn ? `<details class="oficial"><summary>Ver o texto original em inglês</summary>${oficialHtml(o, true)}</details>` : '';
 const SRD_CREDITO = 'This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.';
@@ -2592,7 +2594,7 @@ function jogPopView(){
   </div></div>`;
 }
 /* ações da janela de ficha (usadas também na aba Eventos, que abre as fichas dos monstros ligados aos eventos) */
-const POP_ACTS = new Set(['mon','item','noop','pop-close','pop-bg','img-zoom','img-ver','img-jog','img-del','mon-edit','mon-cancel','mon-save','mon-reset','jog-ver','mon-jog']);
+const POP_ACTS = new Set(['mon-atk','mon','item','noop','pop-close','pop-bg','img-zoom','img-ver','img-jog','img-del','mon-edit','mon-cancel','mon-save','mon-reset','jog-ver','mon-jog']);
 function popView(){
   if (typeof S.pop==='string' && S.pop.startsWith('img:')) return imgPopView();
   if (typeof S.pop==='string' && S.pop.startsWith('jog:')) return jogPopView();
@@ -2615,12 +2617,12 @@ function popView(){
     <div class="row"><button class="btn pri" data-act="mon-save">Salvar ficha</button><button class="btn" data-act="mon-cancel">Cancelar</button></div>`;
   else {
     const info = st.info;
-    const meuOuPt = st.texto.trim() ? statLinesHtml(st.texto.split('\n').filter(x=>x.trim())) : '';
+    const meuOuPt = st.texto.trim() ? statLinesHtml(st.texto.split('\n').filter(x=>x.trim()), m.en) : '';
     let texto;
     if (meuOuPt && o) texto = `${meuOuPt}
-      <details class="oficial"><summary>Ficha oficial do SRD 5.2.1</summary>${oficialHtml(o)}${originalHtml(o)}</details>`;
+      <details class="oficial"><summary>Ficha oficial do SRD 5.2.1</summary>${oficialHtml(o, false, m.en)}${originalHtml(o)}</details>`;
     else if (meuOuPt) texto = meuOuPt;
-    else if (o) texto = oficialHtml(o) + originalHtml(o);
+    else if (o) texto = oficialHtml(o, false, m.en) + originalHtml(o);
     else texto = `<p class="muted">O app ainda não tem a ficha deste monstro: ele não faz parte do SRD 5.2.1. Consulte o Livro dos Monstros 2024${st.pag?'':' (no livro em inglês: '+h(m.en)+')'}${isMestre()?'; com o botão Preencher ficha você copia CA, PV, atributos e ações do seu livro para cá.':'.'}</p>`;
     corpo = `${temFicha?`<dl class="kv">${st.ca!=null?`<dt>Classe de Armadura</dt><dd>${h(st.ca)}</dd>`:''}${st.pv?`<dt>Pontos de Vida</dt><dd>${h(st.pv)}</dd>`:''}${st.desl?`<dt>Deslocamento</dt><dd>${h(st.desl)}</dd>`:''}${o&&o.ini?`<dt>Iniciativa</dt><dd>${h(o.ini)}</dd>`:hbm&&hbm.ficha.ini?`<dt>Iniciativa</dt><dd>${h(hbm.ficha.ini)}</dd>`:''}</dl>
     ${st.atr?`<div class="atr">${st.atr.map((v,i)=>`<div><b>${NOMES_ATR[i]}</b><span>${v} (${mod(v)})</span></div>`).join('')}</div>`:''}`:''}
@@ -2630,6 +2632,7 @@ function popView(){
   const nota = hbm ? 'Homebrew'+(hbm.soChefe?' · só chefe de masmorra':'')+' · Fonte: '+h(fonteTxt(hbm.fonte))+(st.editada?' · ficha editada pelo mestre':'') : st.editada ? 'Ficha preenchida pelo mestre.' : o ? 'Ficha oficial do SRD 5.2.1, traduzida para o português.' : st.resumoPt ? 'Resumo escrito de memória (este monstro não está no SRD 5.2.1); confira o livro.' : '';
   return `<div class="mpop-bg" data-act="pop-bg"><div class="mpop" data-act="noop" role="dialog" aria-modal="true" aria-label="Ficha de ${h(m.pt)}">
     <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2>${h(m.pt)}</h2><div class="en">${h(m.en)} · ND ${h(m.cr)} · ${fmt(m.xp)} XP${st.pag?` · <b>Livro dos Monstros 2024, p. ${h(st.pag)}</b>`:''}</div>${o?`<div class="en">${h(o.tipo)}</div>`:hbm&&hbm.ficha.tipo?`<div class="en">${h(hbm.ficha.tipo)}</div>`:''}</div><button class="btn sm" data-act="pop-close" id="pop-close">Fechar</button></div>
+    ${S.popEdit || !isMestre() || !M.danoMonHtml ? '' : M.danoMonHtml(m.en)}
     ${S.popEdit?'':imgBloco(m)}
     ${corpo}
     ${S.popEdit?'':`<div class="row" style="justify-content:space-between"><span class="small muted">${nota}</span>
@@ -2835,6 +2838,7 @@ document.addEventListener('click', e=>{
   if (a!=='img-del') S.imgDelArm = false;
   if (a==='pop-close' || (a==='pop-bg' && e.target===t)){ S.pop = null; S.popEdit = false; S.imgZoom = false; S.imgMsg = ''; render(); return; }
   if (a==='img-zoom'){ S.imgZoom = !S.imgZoom; render(); return; }
+  if (a==='mon-atk'){ if (isMestre() && M.danoRolar){ const mm = MON_BY_EN[t.dataset.en]; M.danoRolar(t.dataset.en, mm ? mm.pt : t.dataset.en, t.dataset.l); } return; }
   if (a==='img-ver'){ S.pop = 'img:'+t.dataset.en; S.popEdit = false; render(); const c=document.getElementById('pop-close'); if (c) c.focus(); return; }
   if (a==='jog-ver'){ S.pop = 'jog:'+t.dataset.en; S.popEdit = false; S.imgZoom = false; render(); const c=document.getElementById('pop-close'); if (c) c.focus(); return; }
   if (a==='mon-jog' && typeof S.pop==='string' && MON_BY_EN[S.pop]){ fichaJogMudar(S.pop, !fichaJog(S.pop)).catch(err=>{ S.notice='Não foi possível mudar a ficha dos jogadores ('+h(err && (err.code||err.message))+').'; render(); }); render(); return; }
