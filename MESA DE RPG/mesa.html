@@ -3173,10 +3173,29 @@ function dzDe(r){
   return {f, total:r.total, rot, chips:ds.length>1?ds:null, det:ds.length>1?`${ds.length} dados`:''};
 }
 function dzSvg(f){ return `<svg viewBox="0 0 100 100" aria-hidden="true">${DZ_FORMA[f]||DZ_FORMA[10]}</svg>`; }
-function dzRolagem(r){
-  if (typeof document==='undefined' || !document.body || (S.pref && S.pref.semDado)) return;
-  const x = dzDe(r); if (!x || x.total==null) return;
-  DZ.fila.push(x); clearTimeout(DZ.timer); DZ.timer = setTimeout(dzMostrar, 60); /* junta rolagens feitas no mesmo clique */
+function dzRolagem(r, espera){
+  if (typeof document==='undefined' || !document.body) return;
+  const x = r.oculta && r.total==null ? dzSegredo(r) : dzDe(r); if (!x || x.total==null) return;
+  DZ.fila.push(x); clearTimeout(DZ.timer); DZ.timer = setTimeout(dzMostrar, espera || 60); /* junta rolagens feitas no mesmo clique */
+}
+/* rolagem oculta do mestre vista por um jogador: o dado aparece com "?" e sem nenhum número */
+function dzSegredo(r){
+  const m = r.tipo==='livre' && /d(\d+)/.exec(r.rot||'');
+  return {f:m ? +m[1] : 20, total:'?', rot:[r.nome, r.rot].filter(Boolean).join(' · '), det:'🔒 rolagem secreta'};
+}
+/* rolagens dos outros (chegam pelo banco): só as novas desde que a Mesa abriu; as próprias já animaram aqui.
+   Mestre: as ocultas vêm completas de rolagensOcultas (oc=true) e são puladas na lista pública. */
+const DZ_VISTOS = {pub:null, oc:null};
+function dzNovas(mapa, oc){
+  const k = oc ? 'oc' : 'pub', primeira = !DZ_VISTOS[k]; DZ_VISTOS[k] ||= new Set();
+  const novas = [];
+  Object.entries(mapa||{}).forEach(([pessoa, x])=>rolArr(x && x.lista).forEach(r=>{
+    if (!r || !r.id || DZ_VISTOS[k].has(r.id)) return; DZ_VISTOS[k].add(r.id);
+    if (primeira || pessoa===S.myId || r.by===S.myId) return;
+    if (!oc && r.oculta && S.isMaster) return;
+    if (Date.now() - (r.at||0) > 60000) return;
+    novas.push(r); }));
+  novas.sort((a,b)=>(a.at||0)-(b.at||0)).forEach(r=>{ try { dzRolagem(r, 250); } catch(e){ console.warn('dado animado', e); } });
 }
 function dzMostrar(){
   const l = DZ.fila.splice(0); if (!l.length) return;
@@ -3234,8 +3253,8 @@ const rolLimpo = x => JSON.parse(JSON.stringify(x));
 function rolStart(db){
   ROL.db = db || null; if (!db) return;
   const toMap = sn => { const m={}; sn.docs.forEach(x=>{ if (x.exists) m[x.id]=clone(x.data()); }); return m; };
-  db.collection('rolagens').onSnapshot(sn=>{ ROL.pub = toMap(sn); ROL.leu = true; render(true); }, falhouLeitura('rolagens'));
-  db.collection('rolagensOcultas').onSnapshot(sn=>{ ROL.oc = toMap(sn); render(true); }, falhouLeitura('rolagens ocultas')); /* jogador não tem permissão: fica vazio */
+  db.collection('rolagens').onSnapshot(sn=>{ ROL.pub = toMap(sn); ROL.leu = true; dzNovas(ROL.pub, false); render(true); }, falhouLeitura('rolagens'));
+  db.collection('rolagensOcultas').onSnapshot(sn=>{ ROL.oc = toMap(sn); dzNovas(ROL.oc, true); render(true); }, falhouLeitura('rolagens ocultas')); /* jogador não tem permissão: fica vazio */
 }
 function rolGravar(r){
   if (!ROL.db || !S.myId) return;

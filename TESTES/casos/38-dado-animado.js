@@ -36,4 +36,39 @@ ok('várias rolagens juntas viram grade', !!el && el.querySelectorAll('.dz-item'
 document.querySelectorAll('.dz').forEach(x => x.remove()); DZ.el = null;
 registrarRolagem({charId:c0.id, nome:c0.nome, tipo:'dano', texto:'Só texto', at:Date.now()}, true); await w(150);
 ok('rolagem sem número não mostra dado', !dz());
+/* rolagens dos outros (simula o que chega do banco) */
+const limpa = () => { document.querySelectorAll('.dz').forEach(x => x.remove()); DZ.el = null; };
+const rolOutro = (o) => ({id:'x' + Math.random().toString(36).slice(2), by:'outro', nome:'Lyra', rot:'Atletismo', tipo:'pericia', dados:[14], modo:'', nat:14, bonus:2, total:16, cd:null, ok:null, oculta:false, at:Date.now(), ...o});
+const antiga = rolOutro({rot:'Antiga'});
+dzNovas({outro:{lista:[antiga]}}, false); await w(400);
+ok('ao abrir, rolagens que já existiam não animam', !dz());
+const nova = rolOutro();
+dzNovas({outro:{lista:[nova, antiga]}}, false); await w(1100);
+el = dz();
+ok('rolagem nova de outra pessoa anima', !!el && el.querySelector('.dz-num').textContent === '16' && /Lyra/.test(el.querySelector('.dz-rot').textContent));
+limpa(); dzNovas({outro:{lista:[nova, antiga]}}, false); await w(400);
+ok('a mesma rolagem não anima duas vezes', !dz());
+dzNovas({outro:{lista:[rolOutro({at:Date.now() - 120000}), nova, antiga]}}, false); await w(400);
+ok('rolagem velha que chega atrasada não anima', !dz());
+const minha = rolOutro({by:S.myId});
+dzNovas({outro:{lista:[nova, antiga]}, [S.myId]:{lista:[minha]}}, false); await w(400);
+ok('a própria rolagem não anima de novo', !dz());
+/* duas pessoas quase juntas: mesma grade */
+dzNovas({outro:{lista:[rolOutro({nome:'Lyra', rot:'Iniciativa'}), nova, antiga]}}, false); await w(120);
+dzNovas({outro2:{lista:[rolOutro({nome:'Aldric', rot:'Iniciativa'})]}}, false); await w(1100);
+ok('rolagens quase juntas de pessoas diferentes viram grade', !!dz() && dz().querySelectorAll('.dz-item').length === 2);
+/* oculta do mestre: o jogador vê "?" sem números; o mestre vê pela lista completa */
+limpa();
+const sec = {id:'sec1', by:'mestre2', nome:'Mestre', rot:'Furtividade', tipo:'pericia', oculta:true, at:Date.now()};
+const eraM = S.isMaster; S.isMaster = false;
+dzNovas({mestre2:{lista:[sec]}}, false); await w(1100);
+el = dz();
+ok('jogador: rolagem secreta aparece com ? e sem número', !!el && el.querySelector('.dz-num').textContent === '?' && /secreta/.test(el.textContent) && !/\d+ ?·? ?CD/.test(el.textContent));
+limpa(); S.isMaster = true;
+const sec2 = {...sec, id:'sec2'};
+dzNovas({mestre2:{lista:[sec2]}}, false); await w(400);
+ok('mestre: oculta na lista pública é pulada', !dz());
+dzNovas({}, true); dzNovas({mestre2:{lista:[{...sec2, dados:[9], nat:9, bonus:1, total:10, cd:null}]}}, true); await w(1100);
+ok('mestre: oculta de outro mestre aparece completa', !!dz() && dz().querySelector('.dz-num').textContent === '10');
+S.isMaster = eraM; limpa();
 return R;
