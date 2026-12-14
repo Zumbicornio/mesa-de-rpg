@@ -132,6 +132,27 @@ ok('7h. aplicar desconta o PV do personagem', bA && pvB === Math.max(0, pvA - nA
 ok('7i. jogador não vê 🎲 na ficha', (() => { S.isMaster = false; const t = MAS.pop(); S.isMaster = true; return !/data-act="mon-atk"/.test(t); })());
 MAS.pop && (document.querySelector('[data-act="pop-close"]') || {click(){}}).click();
 
+/* 8. ações de resistência dos monstros (💥 na ficha → efeito em área) */
+const lr = T.lerResistencia('Explosão. Salvaguarda de Destreza: CD 12, cada criatura. Falha: 14 (4d6) de dano Ácido. Sucesso: Metade do dano.');
+ok('8a. lê resistência, CD, dano e metade', lr && lr.ab === 'DES' && lr.cd === 12 && lr.partes[0].expr === '4d6' && lr.partes[0].tipo === 'ácido' && lr.metade);
+ok('8b. formato curto do mestre', (x => x && x.cd === 13 && x.partes[0].expr === '7d6' && x.partes[0].tipo === 'fogo')(T.lerResistencia('Sopro. Destreza CD 13, cone de 4,5 m, 7d6 de dano de fogo, metade no sucesso.')));
+ok('8c. ação só com condição não vira 💥', !T.lerResistencia('Dominar. Salvaguarda de Sabedoria: CD 16, uma criatura. Falha: O alvo fica Enfeitiçado.'));
+const dl = T.danoLinha({partes:[{n:10, tipo:'fogo'}, {n:10, tipo:'energia'}], metade:true, dano:{total:20}, tipo:'fogo'}, {ok:false, def:{res:['fogo'], imu:[], vul:[]}});
+ok('8d. dano com dois tipos: resistência só na parte certa', dl.n === 15 && dl.notas.length === 1, dl.n + ' · ' + dl.notas.join());
+document.getElementById('app').insertAdjacentHTML('beforeend', '<button id="t-mon2" data-act="mon" data-en="Ankheg">x</button>');
+document.getElementById('t-mon2').click(); await w(300);
+const bz = $q('[data-act="mon-area"]');
+ok('8e. a ficha do Ankheg tem 💥 no Jato Ácido', !!bz && /Jato/.test(bz.closest('p').textContent));
+if (bz){ bz.click(); await w(300); }
+const A8 = T.D.area[mid];
+ok('8f. o efeito em área chega preenchido e a ficha fecha', A8 && A8.ab === 'DES' && A8.cd === 12 && A8.tipo === 'ácido' && A8.metade && /Ankheg/.test(A8.de) && !$q('.mpop'), A8 && JSON.stringify({ab:A8.ab, cd:A8.cd, tipo:A8.tipo, expr:A8.expr}));
+ok('8g. os personagens já vêm marcados na área', PJ.every(c => A8.sel['pj:' + c.id]) && !Object.keys(A8.sel).some(k => k.startsWith('mon:') && A8.sel[k]));
+A8.pjModo = 'rolar';
+const b8 = document.createElement('div'); b8.innerHTML = DANO.area(mid); document.getElementById('app').appendChild(b8);
+b8.querySelector('[data-dn="area-rolar"]').click(); await w(300); b8.remove();
+ok('8h. rola o dano da ação (4d6) e as resistências dos personagens', A8.res && A8.res.dano.total >= 4 && A8.res.dano.total <= 24 && PJ.every(c => A8.res.lin['pj:' + c.id] && A8.res.lin['pj:' + c.id].total != null), A8.res && A8.res.dano.expr + ' = ' + A8.res.dano.total);
+
+
 cmbMexer(mid, d => { d.ativo = false; });
 localStorage.removeItem('mesa-problemas');
 return R;

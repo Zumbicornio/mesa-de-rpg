@@ -4463,6 +4463,7 @@ const MESA_API = {
   candidatos: (camp, extras, fora) => candidatosGrupo(camp||'', extras||[], fora||[]),
   /* teste do mestre por um personagem: registra o pedido e a rolagem ligada a ele */
   /* ataques dos monstros na ficha (mesa-dano.js) */
+  danoTemRes: l => DANO.temResistencia(l), danoArea: (en, nome, l) => DANO.areaDeMon(en, nome, l),
   danoTem: l => DANO.temAtaque(l), danoRolar: (en, nome, l) => DANO.rolarAtaqueMon(en, nome, l), danoMonHtml: en => DANO.monHtml(en),
   teste: (id, k, o) => { const c=S.chars.find(x=>x.id===id); if (!c) return null;
     if (!S.isMaster || !o || (o.cd==null && !o.local)) return rolarFicha(c, k, o);
@@ -4559,7 +4560,7 @@ const DANO = window.MESA_DANO ? window.MESA_DANO({h, sg, mestre:()=>S.isMaster, 
   pedir:(mid, p)=>cmbPedir(mid, p), cmbAtivo:mid=>!!cmbDoc(mid), respostas:(mid, id)=>cmbRespostas(mid, id),
   rolarMon:(mid, nome, ab, bonus, cd)=>{ const r=testeD20({nome, rot:'Resistência de '+AB_NOME[ab], tipo:'resistencia', bonus, cd, oculta:true}); r.mid=mid; registrarRolagem(r, true); return r; },
   rollExpr:e=>rollExpr(e), pjResist, evento:o=>publicarEvento('dano', o), AB_NOME, DANO_TIPOS})
-  : {botao:()=>'', painel:()=>'', area:()=>'', temAtaque:()=>false, rolarAtaqueMon:()=>null, monHtml:()=>''};
+  : {botao:()=>'', painel:()=>'', area:()=>'', temResistencia:()=>false, areaDeMon:()=>false, temAtaque:()=>false, rolarAtaqueMon:()=>null, monHtml:()=>''};
 
 /* ============ INICIALIZAÇÃO ============ */
 function subscribe(){

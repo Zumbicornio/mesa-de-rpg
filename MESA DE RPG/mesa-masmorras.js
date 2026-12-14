@@ -2346,7 +2346,8 @@ function overview(d, edit){
 }
 /* en = monstro da ficha: o mestre ganha 🎲 nas ações com "Acerto:" (ataque rolado pela Mesa, mesa-dano.js) */
 function statLinesHtml(lines, en){
-  const atk = l => en && isMestre() && M.danoTem && M.danoTem(l) ? ` <button class="btn sm mon-atk-b" data-act="mon-atk" data-en="${h(en)}" data-l="${h(l)}" title="Rolar este ataque" aria-label="Rolar este ataque">🎲</button>` : '';
+  const atk = l => !en || !isMestre() ? '' : M.danoTem && M.danoTem(l) ? ` <button class="btn sm mon-atk-b" data-act="mon-atk" data-en="${h(en)}" data-l="${h(l)}" title="Rolar este ataque" aria-label="Rolar este ataque">🎲</button>`
+    : M.danoTemRes && M.danoTemRes(l) ? ` <button class="btn sm mon-atk-b" data-act="mon-area" data-en="${h(en)}" data-l="${h(l)}" title="Usar como efeito em área no combate" aria-label="Usar como efeito em área no combate">💥</button>` : '';
   return lines.map(l=>{ const i = l.indexOf('. '); return (i>0 && i<70) ? `<p><b>${h(l.slice(0,i+1))}</b> ${h(l.slice(i+2))}${atk(l)}</p>` : `<p>${h(l)}${atk(l)}</p>`; }).join('');
 }
 /* textos do mestre de monstros e itens ficam na mesma coleção "monstros" (itens com prefixo "item-") */
@@ -2594,7 +2595,7 @@ function jogPopView(){
   </div></div>`;
 }
 /* ações da janela de ficha (usadas também na aba Eventos, que abre as fichas dos monstros ligados aos eventos) */
-const POP_ACTS = new Set(['mon-atk','mon','item','noop','pop-close','pop-bg','img-zoom','img-ver','img-jog','img-del','mon-edit','mon-cancel','mon-save','mon-reset','jog-ver','mon-jog']);
+const POP_ACTS = new Set(['mon-area','mon-atk','mon','item','noop','pop-close','pop-bg','img-zoom','img-ver','img-jog','img-del','mon-edit','mon-cancel','mon-save','mon-reset','jog-ver','mon-jog']);
 function popView(){
   if (typeof S.pop==='string' && S.pop.startsWith('img:')) return imgPopView();
   if (typeof S.pop==='string' && S.pop.startsWith('jog:')) return jogPopView();
@@ -2838,6 +2839,7 @@ document.addEventListener('click', e=>{
   if (a!=='img-del') S.imgDelArm = false;
   if (a==='pop-close' || (a==='pop-bg' && e.target===t)){ S.pop = null; S.popEdit = false; S.imgZoom = false; S.imgMsg = ''; render(); return; }
   if (a==='img-zoom'){ S.imgZoom = !S.imgZoom; render(); return; }
+  if (a==='mon-area'){ if (isMestre() && M.danoArea){ const mm = MON_BY_EN[t.dataset.en]; if (M.danoArea(t.dataset.en, mm ? mm.pt : t.dataset.en, t.dataset.l)){ S.pop = null; S.popEdit = false; render(); } } return; }
   if (a==='mon-atk'){ if (isMestre() && M.danoRolar){ const mm = MON_BY_EN[t.dataset.en]; M.danoRolar(t.dataset.en, mm ? mm.pt : t.dataset.en, t.dataset.l); } return; }
   if (a==='img-ver'){ S.pop = 'img:'+t.dataset.en; S.popEdit = false; render(); const c=document.getElementById('pop-close'); if (c) c.focus(); return; }
   if (a==='jog-ver'){ S.pop = 'jog:'+t.dataset.en; S.popEdit = false; S.imgZoom = false; render(); const c=document.getElementById('pop-close'); if (c) c.focus(); return; }

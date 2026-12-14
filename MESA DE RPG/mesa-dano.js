@@ -165,6 +165,39 @@ function monHtml(en){
   return `<div class="rol-lista dn-mon-res" aria-live="polite">${M.rolLinha(r)}</div>`;
 }
 const temAtaque = linha => !!lerAtaque(linha);
+/* ação com teste de resistência ("Salvaguarda de Destreza: CD 12 ... Falha: 14 (4d6) de dano Ácido. Sucesso: Metade do dano." ou o formato curto
+   "Destreza CD 13, 7d6 de dano de fogo, metade") → {nome, ab, cd, partes:[{expr, tipo}], metade}; sem dano (só condição) não vira botão */
+const AB_PT = {forca:'FOR', destreza:'DES', constituicao:'CON', inteligencia:'INT', sabedoria:'SAB', carisma:'CAR'};
+const ATR_RE = '(For[çc]a|Destreza|Constitui[çc][ãa]o|Intelig[êe]ncia|Sabedoria|Carisma)';
+function lerResistencia(linha){
+  const l = String(linha || '').replace(/−/g, '-'); if (lerAtaque(l)) return null;
+  const m = new RegExp('Salvaguarda de ' + ATR_RE + ':?\\s*CD\\s*(\\d+)', 'i').exec(l) || new RegExp(ATR_RE + '[^.]{0,30}?CD\\s*(\\d+)', 'i').exec(l);
+  if (!m) return null;
+  const i = l.indexOf('. '), nome = i > 0 && i < 70 ? l.slice(0, i) : 'Efeito';
+  const fa = l.search(/Falha:/i), su = l.search(/Sucesso:/i);
+  const trecho = fa >= 0 ? l.slice(fa + 6, su > fa ? su : undefined) : l.slice(m.index + m[0].length);
+  const partes = []; let x;
+  const re = /(?<![\dd])(\d+)(?![\dd])\s*(?:\(\s*(\d+d\d+)\s*(?:([+-])\s*(\d+))?\s*\))?\s*(?:de dano\s+)?(?:de\s+)?([A-Za-zÀ-ú]+)/g;
+  while ((x = re.exec(trecho))){ if (!TIPO_RE.test(x[5])) continue; partes.push({expr:x[2] ? x[2] + (x[3] ? (x[3] === '-' ? '-' : '+') + x[4] : '') : x[1], tipo:x[5].toLowerCase()}); }
+  if (!partes.length){ const re2 = /(\d+d\d+(?:\s*[+-]\s*\d+)?)\s*(?:de\s+)?(?:dano\s+)?(?:de\s+)?([A-Za-zÀ-ú]+)/g;
+    while ((x = re2.exec(trecho))){ if (TIPO_RE.test(x[2])) partes.push({expr:x[1].replace(/\s/g, ''), tipo:x[2].toLowerCase()}); } }
+  if (!partes.length) return null;
+  const metade = su >= 0 ? /^\s*(apenas\s+)?metade/i.test(l.slice(su + 8)) : /metade/i.test(l);
+  return {nome, ab:AB_PT[sem(m[1])], cd:+m[2], partes:partes.map(p => ({expr:p.expr, tipo:nomeTipo(tipoN(p.tipo)) || p.tipo})), metade};
+}
+const temResistencia = linha => !!lerResistencia(linha);
+/* 💥 na ficha do monstro: preenche o efeito em área do combate; os personagens já vêm marcados (o mestre confere) */
+function areaDeMon(en, nomeMon, linha){
+  if (!M.mestre()) return false;
+  const a = lerResistencia(linha); if (!a){ M.toast('Não consegui ler esta ação.'); return false; }
+  const mid = midDe(null);
+  if (!mid || !M.cmbAtivo(mid)){ M.toast('Comece o combate (rolar iniciativa) na masmorra para usar o efeito em área.'); return false; }
+  const A = areaDe(mid);
+  Object.assign(A, {ab:a.ab, cd:a.cd, tipo:a.partes[0].tipo, metade:a.metade, expr:a.partes.map(p => p.expr).join(' + '),
+    partes:a.partes.length > 1 ? a.partes : null, fixo:null, de:nomeMon + ' · ' + a.nome, res:null, abrir:true});
+  alvosArea(mid).forEach(x => { A.sel[x.key] = !!x.pj; });
+  M.toast(a.nome + ': preenchido no efeito em área do combate. Confira quem está na área e role.'); M.render(); return true;
+}
 
 /* ---------- 2. efeito em área ---------- */
 const areaDe = mid => D.area[mid] ||= {ab:'DES', cd:13, expr:'8d6', tipo:'fogo', metade:true, sel:{}, pjModo:'pedir', res:null};
@@ -184,7 +217,12 @@ function rolarArea(mid){
   const A = areaDe(mid), L = alvosArea(mid).filter(x => A.sel[x.key]);
   if (!L.length){ M.toast('Marque quem está na área.'); return; }
   const cd = Math.floor(+A.cd || 0); if (cd < 1){ M.toast('Digite a CD.'); return; }
-  const dn = A.fixo || rolarDano(A.expr); if (!dn){ M.toast('Dano inválido: use algo como 8d6, 2d10+4 ou 12.'); return; }
+  let dn = null, partes = null;
+  if (A.fixo) dn = A.fixo;
+  else if (A.partes && A.partes.length){ const rs = A.partes.map(p => { const r = rolarDano(p.expr); return r && {...r, tipo:p.tipo}; });
+    if (rs.every(Boolean)){ dn = {expr:rs.map(r => r.expr + ' ' + r.tipo).join(' + '), total:rs.reduce((s, r) => s + r.total, 0), dados:rs.flatMap(r => r.dados)}; partes = rs.map(r => ({n:r.total, tipo:r.tipo})); } }
+  else dn = rolarDano(A.expr);
+  if (!dn){ M.toast('Dano inválido: use algo como 8d6, 2d10+4 ou 12.'); return; }
   A.fixo = null;
   const rot = 'Resistência de ' + M.AB_NOME[A.ab], lin = {};
   L.filter(x => x.mon).forEach(x => { const {f, def} = fichaMon(x.en), r = M.rolarMon(mid, x.nome, A.ab, salvaMon(f, A.ab), cd);
@@ -197,7 +235,7 @@ function rolarArea(mid){
     const r = M.teste(x.id, 'res:' + A.ab, {cd, local:'Efeito em área', quieto:true, mid});
     lin[x.key] = r ? {nome:x.nome, pj:true, id:x.id, total:r.total, nat:r.nat, dados:r.dados, ok:r.ok, def} : {nome:x.nome, pj:true, id:x.id, espera:true, def};
   });
-  A.res = {dano:dn, tipo:A.tipo, metade:A.metade, cd, ab:A.ab, pedido, lin, at:Date.now()};
+  A.res = {dano:dn, partes, tipo:A.tipo, metade:A.metade, cd, ab:A.ab, pedido, lin, at:Date.now()};
   M.render();
 }
 /* respostas do pedido que chegaram depois */
@@ -209,8 +247,12 @@ function atualizar(mid){
 }
 function danoLinha(R, x){
   if (x.espera) return null;
-  const base = x.ok ? (R.metade ? Math.floor(R.dano.total / 2) : 0) : R.dano.total, k = defDe(R.tipo, x.def || SEM_DEF);
-  return {n:ajusta(base, k), k};
+  const def = x.def || SEM_DEF, base = n => x.ok ? (R.metade ? Math.floor(n / 2) : 0) : n;
+  if (R.partes && R.partes.length){ let n = 0; const notas = [];
+    R.partes.forEach(p => { const k = defDe(p.tipo, def); if (k) notas.push(notaDef(k, p.tipo)); n += ajusta(base(p.n), k); });
+    return {n, notas}; }
+  const k = defDe(R.tipo, def);
+  return {n:ajusta(base(R.dano.total), k), notas:k ? [notaDef(k, R.tipo)] : []};
 }
 function aplicarArea(mid, key){
   const A = areaDe(mid), R = A.res; if (!R) return;
@@ -255,6 +297,7 @@ function areaHtml(mid){
       <select class="btn sm" data-dn-f="metade" data-mid="${h(mid)}" aria-label="No sucesso">${opt('1', 'sucesso: metade', A.metade ? '1' : '0')}${opt('0', 'sucesso: nenhum dano', A.metade ? '1' : '0')}</select>
     </div>
     <div class="small muted" style="margin-top:6px">Quem está na área: <button class="btn sm" data-dn="sel-pj" data-mid="${h(mid)}">todos os personagens</button> <button class="btn sm" data-dn="sel-mon" data-mid="${h(mid)}">todos os monstros</button> <button class="btn sm" data-dn="sel-nada" data-mid="${h(mid)}">ninguém</button></div>
+    ${A.partes ? `<div class="small" style="margin-top:6px">Da ficha${A.de ? ' (' + h(A.de) + ')' : ''}: ${A.partes.map(p => h(p.expr + ' ' + p.tipo)).join(' + ')}. Mudar o dano ou o tipo acima troca por um só.</div>` : A.de && !A.fixo ? `<div class="small muted" style="margin-top:6px">Da ficha: ${h(A.de)}</div>` : ''}
     ${A.fixo ? `<div class="small" style="margin-top:6px">🎲 Dano já rolado${A.de ? ' por ' + h(A.de) : ''}: <b>${A.fixo.total}</b> ${h(A.tipo)}${A.fixo.dados.length ? ' [' + A.fixo.dados.join(', ') + ']' : ''}. <button class="btn sm" data-dn="area-sem-fixo" data-mid="${h(mid)}">Rolar de novo aqui</button></div>` : ''}
     <div class="dn-alvos">${L.length ? L.map(caixa).join('') : '<span class="small muted">Ninguém no combate. Ponha personagens na fila e monstros no mapa.</span>'}</div>
     <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px">
@@ -267,11 +310,11 @@ function areaHtml(mid){
     const lin = Object.entries(R.lin).map(([k, x]) => {
       const d = danoLinha(R, x);
       const rol = x.espera ? '<span class="muted">⏳ esperando o jogador</span>' : `<span class="muted">d20 [${(x.dados || []).join(', ')}] =</span> <span class="t">${x.total}</span> ${x.ok ? '<span class="n20">✅</span>' : '<span class="n1">❌</span>'}`;
-      const nota = d && d.k ? ` · <span style="color:var(--orange)">${h(notaDef(d.k, R.tipo))}</span>` : '';
+      const nota = d && d.notas.length ? ` · <span style="color:var(--orange)">${h(d.notas.join('; '))}</span>` : '';
       const fim = !d ? '' : x.aplicado ? ` · −${x.n} <span class="muted">(aplicado${x.mon && x.pvDepois != null ? ', PV ' + x.pvDepois : ''})</span>` : d.n > 0 ? ` · <button class="btn sm" data-dn="area-aplicar" data-mid="${h(mid)}" data-k="${h(k)}">Aplicar −${d.n}</button>` : ' · sem dano';
       return `<div><b>${h(x.nome)}</b>${x.mon ? ' <span class="muted small">(monstro)</span>' : ''} ${rol}${nota}${fim}</div>`; }).join('');
     const falta = Object.values(R.lin).some(x => !x.aplicado && !x.espera && (danoLinha(R, x) || {}).n > 0);
-    res = `<div class="rol-lista dn-area-r" aria-live="polite"><div class="small muted">${h('Resistência de ' + M.AB_NOME[R.ab])} CD ${R.cd} · dano ${h(R.dano.expr)}${R.dano.dados.length ? ' [' + R.dano.dados.join(', ') + ']' : ''} = <b>${R.dano.total}</b> ${h(R.tipo)} (${R.metade ? 'sucesso: metade' : 'sucesso: nenhum'})</div>${lin}
+    res = `<div class="rol-lista dn-area-r" aria-live="polite"><div class="small muted">${h('Resistência de ' + M.AB_NOME[R.ab])} CD ${R.cd} · dano ${h(R.dano.expr)}${R.dano.dados.length ? ' [' + R.dano.dados.join(', ') + ']' : ''} = <b>${R.dano.total}</b> ${R.partes ? '' : h(R.tipo)} (${R.metade ? 'sucesso: metade' : 'sucesso: nenhum'})</div>${lin}
       <div class="row" style="gap:6px;margin-top:6px">${falta ? `<button class="btn sm pri" data-dn="area-aplicar" data-mid="${h(mid)}" data-k="">Aplicar em todos que já rolaram</button>` : ''}<button class="btn sm" data-dn="area-novo" data-mid="${h(mid)}">Novo efeito</button></div></div>`;
   }
   return `<details class="cmb-mais dn-area"${R || A.abrir ? ' open' : ''}><summary class="small">💥 Efeito em área (resistência com dano)</summary>${R ? res : form}</details>`;
@@ -288,7 +331,7 @@ document.addEventListener('click', e => {
   else if (a === 'area-aplicar') aplicarArea(mid, t.dataset.k || '');
   else if (a === 'area-de') abrirAreaDe(t.dataset.id);
   else if (a === 'area-sem-fixo'){ const A = areaDe(mid); A.fixo = null; A.de = ''; M.render(); }
-  else if (a === 'area-novo'){ const A = areaDe(mid); A.res = null; A.abrir = true; M.render(); }
+  else if (a === 'area-novo'){ const A = areaDe(mid); A.res = null; A.partes = null; A.de = ''; A.abrir = true; M.render(); }
   else if (a === 'sel-pj' || a === 'sel-mon' || a === 'sel-nada'){ const A = areaDe(mid); A.abrir = true;
     alvosArea(mid).forEach(x => { if (a === 'sel-nada') A.sel[x.key] = false; else if ((a === 'sel-pj' && x.pj) || (a === 'sel-mon' && x.mon)) A.sel[x.key] = true; }); M.render(); }
 });
@@ -296,7 +339,7 @@ document.addEventListener('change', e => {
   const el = e.target; if (!el.dataset || !M.mestre()) return;
   if (el.dataset.dnSel){ const A = areaDe(el.dataset.mid); A.sel[el.dataset.dnSel] = el.checked; A.abrir = true; return; }
   if (el.dataset.dnF){ const A = areaDe(el.dataset.mid), k = el.dataset.dnF; A.abrir = true;
-    A[k] = k === 'metade' ? el.value === '1' : k === 'cd' ? +el.value : el.value; }
+    A[k] = k === 'metade' ? el.value === '1' : k === 'cd' ? +el.value : el.value; if (k === 'expr' || k === 'tipo') A.partes = null; }
 });
 /* o número do dano muda sem redesenhar a tela (o campo está com o foco): só os botões "Aplicar −N" */
 document.addEventListener('input', e => {
@@ -306,5 +349,5 @@ document.addEventListener('input', e => {
     b.textContent = 'Aplicar −' + ajusta(v, defDe(b.dataset.tipo || '', def)); });
 });
 
-return {botao, painel, area:areaHtml, lerAtaque, temAtaque, rolarAtaqueMon, monHtml, teste:{D, fichaMon, salvaMon, defDe, ajusta, rolarDano, alvosArea, lerAtaque, danoContra}};
+return {botao, painel, area:areaHtml, lerAtaque, temAtaque, rolarAtaqueMon, monHtml, lerResistencia, temResistencia, areaDeMon, teste:{D, fichaMon, salvaMon, defDe, ajusta, rolarDano, alvosArea, lerAtaque, danoContra, lerResistencia, danoLinha}};
 };
