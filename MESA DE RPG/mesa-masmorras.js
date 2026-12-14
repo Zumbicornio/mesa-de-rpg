@@ -1888,7 +1888,7 @@ function drawMap(d){
   const cv = document.getElementById('mapa'); if (!cv || !d) return;
   const wrap = cv.parentElement, m = d.mapa;
   /* foco: o quadro fica do tamanho normal e o mapa dentro dele 2x ou 3x maior */
-  const base = wrap.clientWidth; wrap.style.height = S.foco && base ? Math.round(Math.min(base*m.h/m.w, innerHeight*.8))+'px' : '';
+  const base = wrap.clientWidth; wrap.style.height = S.foco && base ? Math.round(Math.min(base*m.h/m.w, innerHeight*(matchMedia('(max-width:720px)').matches ? .42 : .8)))+'px' : '';
   const cssW = S.foco ? base*S.foco : S.zoom ? m.w*(m.w>70?12:18) : base; if (!cssW) return; /* mapas antigos (grade menor) continuam com 18 px por quadrado */
   const c = cssW/m.w, cssH = c*m.h, dpr = window.devicePixelRatio||1;
   cv.width = Math.round(cssW*dpr); cv.height = Math.round(cssH*dpr); cv.style.width = cssW+'px'; cv.style.height = cssH+'px';
