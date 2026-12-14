@@ -3055,7 +3055,7 @@ function aplicarHb(lista){
       const hw = hbArmaObj(nome, x.arma); if (hw){ hw.hbDesc = ITEM_DESC[nome].linhas; HB_WEAP[nome] = hw; }
       const sintTxt = String(x.sint||'');
       if (x.id){ HB_ID[x.id] = nome; (Array.isArray(x.antigos)?x.antigos:[]).forEach(a => { const k = String(a||'').trim().toLowerCase(); if (k) hbAnts.push([k, nome]); }); }
-      HB_ITEMF[nome] = {id:x.id||'', desc:ITEM_DESC[nome].linhas.join('\n').slice(0,1500) || nome, usos:Math.max(0, Math.min(20, Math.floor(+x.usos||0))), sint:/exige/i.test(sintTxt) && !/n[aã]o exige/i.test(sintTxt)};
+      HB_ITEMF[nome] = {id:x.id||'', desc:ITEM_DESC[nome].linhas.join('\n').slice(0,1500) || nome, usos:Math.max(0, Math.min(20, Math.floor(+x.usos||0))), sint:/exige/i.test(sintTxt) && !/n[aã]o exige/i.test(sintTxt), acao:x.acao && typeof x.acao==='object' ? x.acao : null};
     } else if (x.tipo==='armadilha'){
       const nome = String(x.nome||'').trim(), ef = String(x.efeito||'').trim(), lim = s => s.toLowerCase();
       const temas = (Array.isArray(x.temas)?x.temas:[]).filter(t=>TEMAS[t]), cd = String(x.cd??'').trim();

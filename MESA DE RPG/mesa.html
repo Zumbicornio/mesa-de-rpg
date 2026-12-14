@@ -3000,6 +3000,7 @@ function magicPanel(c){
     const hbn = hbAtual(i), mdesc = hbn && HB_ITEMF[hbn] ? HB_ITEMF[hbn].desc : m.desc;
     return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>✨ <b>${h(hbn||i.nome)}</b>${(m.bonus||[]).map(([a,v])=>` <span class="chip" style="font-size:11px${ativo?'':';opacity:.45;text-decoration:line-through'}" title="${ativo?'Ativo':'Inativo: precisa de sintonização'}">${sg(v)} ${a}</span>`).join('')}${m.sint?(m.sintonizado?' <span class="chip aprovado" style="font-size:11px">Sintonizado</span>':' <span class="chip" style="font-size:11px">Não sintonizado</span>'):''}${efi?.estudo?(m.lido?' <span class="chip" style="font-size:11px">Estudado</span>':pode?` <button class="btn sm" data-act="estudo" data-ref="${h(i.nome)}">Estudar (48 h)</button>`:''):''}${m.sint&&pode?` <button class="btn sm" data-act="sint-open" data-ref="${h(i.nome)}">${m.sintonizado?'Encerrar sintonização':'Sintonizar'}</button>`:''}</span>
       ${m.usos?`<span class="small">${ativo?'':'<span class="muted">(sem sintonização) </span>'}${left} de ${m.usos} hoje <span class="pips">${Array.from({length:m.usos},(_,j)=>{ const on=j<left; return `<i class="pip ${on?'on':''}" ${pode&&ativo?`data-act="item-uso" data-k="${k}" data-d="${on?1:-1}" style="cursor:pointer" title="${on?'Usar':'Recuperar'}"`:''}></i>`; }).join('')}</span></span>`:''}
+      ${(ac=>ac && pode ? `<button class="btn sm pri" data-act="item-acao" data-k="${k}" ${ativo && (!m.usos || left>0) ? '' : 'disabled'} title="${!ativo ? 'Precisa de sintonização' : m.usos && left<=0 ? 'Sem usos hoje' : (ac.tipo==='res' ? 'Rola o dano e o mestre aplica na área' : 'Rola o ataque e o dano')}">⚡ Usar${ac.rot ? ': '+h(ac.rot) : ''}</button>` : '')(hbn && HB_ITEMF[hbn] && HB_ITEMF[hbn].acao)}
       ${efi?.nota&&!m.lido?`<div class="small" style="flex-basis:100%;${ativo?'':'opacity:.6'}">Na ficha: ${h(efi.nota)}${ativo?'':' (desligado até sintonizar)'}</div>`:''}
       <details style="flex-basis:100%"><summary class="small muted" style="cursor:pointer">Descrição</summary><div class="small" style="white-space:pre-wrap;margin-top:4px">${h(mdesc)}</div></details></div>`; }).join('')}</div>
     ${its.some(i=>i.magico.usos)&&pode?'<div class="small muted" style="margin-top:6px">Os usos diários voltam no descanso longo.</div>':''}</div>`;
@@ -3436,7 +3437,7 @@ function rolLinha(r, hist){
   if (r.livre && r.dados){ const f = +String(r.rot).split('d')[1], cor = x => x===f && f>1 ? 'n20' : x===1 ? 'n1' : '';
     return `<div>${r.oculta?'🔒 ':''}${quem}<b>${h(r.rot)}</b> <span class="muted">·</span> ${r.dados.length>1 ? `<span class="muted">[${r.dados.map(x=>cor(x)?`<span class="${cor(x)}">${x}</span>`:x).join(', ')}] =</span> ` : ''}<span class="t${r.dados.length===1&&cor(r.dados[0])?' '+cor(r.dados[0]):''}">${r.total}</span>${hora}</div>`; }
   if (r.oculta && !r.dados) return `<div>🎲 ${quem}${h(r.rot||'')} <span class="muted">· rolagem oculta</span>${hora}</div>`;
-  if (!r.dados) return `<div>${quem}${h(r.texto||'')}${hora}</div>`;
+  if (!r.dados) return `<div>${quem}${h(r.texto||'')}${hora}${DANO.botao(r)}</div>`;
   const usado = r.dados.length>1 ? r.dados.indexOf(r.nat) : 0;
   const ds = r.dados.map((x,i)=>{ const cl = i!==usado ? 'x' : x===20 ? 'n20' : x===1 ? 'n1' : ''; return cl ? `<span class="${cl}">${x}</span>` : x; }).join(', ');
   const atk = r.tipo==='ataque';
@@ -3481,6 +3482,23 @@ function rolExec(c, alvo, op){
 }
 /* rolagem sem janela (testes, pedidos do mestre pelo módulo das masmorras) */
 function rolarFicha(c, k, op){ return rolExec(c, {k}, op); }
+/* "Usar" de um item do Homebrew com ação de dano (mesa-homebrew.js acaoRev): ataque rola d20 + dano (o mestre aplica com 🎯);
+   resistência rola só o dano e manda r.area para o mestre abrir como efeito em área (mesa-dano.js) */
+function itemAcao(c, item, ac){
+  c = efetiva(c); const rot = item + (ac.rot ? ': ' + ac.rot : '');
+  const m = /^(\d+d\d+)([+-]\d+)?$|^(\d+)$/.exec(String(ac.dano||'')), mod = m && m[2] ? +m[2] : 0;
+  const rolar = crit => { const x = m && m[1] ? rollExpr(m[1], crit) : {total:+(m && m[3]) || 0, dados:[]}; const n = Math.max(0, x.total + mod);
+    return {n, txt:m && m[1] ? `${m[1]}${crit?' ×2':''} [${x.dados.join(', ')}]${mod?sg(mod):''}` : String(n), dados:x.dados}; };
+  if (ac.tipo !== 'res'){
+    const r = testeD20({c, rot, tipo:'ataque', bonus:+ac.bonus||0}), d = rolar(r.nat===20);
+    r.extra = `dano ${d.txt} = ${d.n} ${ac.dt}`; r.danoN = d.n; r.danoTipo = ac.dt; r.item = item;
+    registrarRolagem(r); return r; }
+  const d = rolar(false);
+  const r = {charId:c.id, nome:c.nome, rot, tipo:'efeito', at:Date.now(),
+    texto:`usou ${rot}: dano ${d.txt} = ${d.n} ${ac.dt} · resistência de ${AB_NOME[ac.ab]||ac.ab} CD ${ac.cd} (sucesso: ${ac.metade!==false?'metade':'nada'})`,
+    area:{ab:ac.ab, cd:+ac.cd, tipo:ac.dt, metade:ac.metade!==false, dano:{expr:ac.dano, total:d.n, dados:d.dados}}};
+  registrarRolagem(r); return r;
+}
 function doAttack(c, id, forma, op){
   c = efetiva(c); const d=derive(c);
   if (id==='_intercept'){ const r=rollExpr('1d10'); registrarRolagem({charId:c.id, nome:c.nome, tipo:'dano', texto:`Interceptação: 1d10 (${r.total}) ${sg(d.P)} = dano reduzido em ${r.total+d.P}`, at:Date.now()}); return; }
@@ -4234,6 +4252,12 @@ document.addEventListener('click', async e=>{
   else if (a==='estudo'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return;
     await enviarMudanca(c, 'estudo', {ref:t.dataset.ref}); }
   else if (a==='sint-open'){ S.actionType='sintonia'; S.sintRef=t.dataset.ref; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
+  else if (a==='item-acao'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const k=t.dataset.k;
+    const it=(c.inventario||[]).find(x=>x.magico&&ammoKey(x)===k); if(!it) return; const hbn=hbAtual(it), ac=hbn&&HB_ITEMF[hbn]&&HB_ITEMF[hbn].acao; if(!ac) return;
+    const tot=it.magico.usos||0;
+    if (tot){ if (Math.min(tot,+(est(c).itemUsos||{})[k]||0)>=tot){ toast('Sem usos hoje.'); return; }
+      await changeEstado(c,e=>{ e.itemUsos ||= {}; e.itemUsos[k]=Math.min(tot,(+e.itemUsos[k]||0)+1); }); }
+    itemAcao(c, hbn, ac); }
   else if (a==='item-uso'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const k=t.dataset.k;
     const it=(c.inventario||[]).find(x=>x.magico&&ammoKey(x)===k); if(!it) return; const tot=it.magico.usos||0;
     await changeEstado(c,e=>{ e.itemUsos ||= {}; const g=Math.min(tot,+e.itemUsos[k]||0); e.itemUsos[k]=Math.max(0,Math.min(tot,g+(+t.dataset.d))); }); }
@@ -4501,7 +4525,7 @@ const DANO = window.MESA_DANO ? window.MESA_DANO({h, sg, mestre:()=>S.isMaster, 
   monstro:en=>MAS.monstro(en), tok:()=>MAS.tok, combateMid:()=>Object.keys(CMB.docs).find(m=>cmbDoc(m))||'', sessaoMid:()=>{ const s=MAS.sessao(); return s ? s.id : ''; },
   pjsCombate:mid=>{ const d=cmbDoc(mid); return d ? rolArr(d.pjs) : []; }, rolagem:id=>rolFeed().find(x=>x.id===id)||null,
   mudarPv:(id, n)=>{ const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, 'dano', n); }, teste:(id, k, o)=>MESA_API.teste(id, k, o),
-  pedir:(mid, p)=>cmbPedir(mid, p), respostas:(mid, id)=>cmbRespostas(mid, id),
+  pedir:(mid, p)=>cmbPedir(mid, p), cmbAtivo:mid=>!!cmbDoc(mid), respostas:(mid, id)=>cmbRespostas(mid, id),
   rolarMon:(mid, nome, ab, bonus, cd)=>{ const r=testeD20({nome, rot:'Resistência de '+AB_NOME[ab], tipo:'resistencia', bonus, cd, oculta:true}); r.mid=mid; registrarRolagem(r, true); return r; },
   rollExpr:e=>rollExpr(e), pjResist, evento:o=>publicarEvento('dano', o), AB_NOME, DANO_TIPOS})
   : {botao:()=>'', painel:()=>'', area:()=>'', temAtaque:()=>false, rolarAtaqueMon:()=>null, monHtml:()=>''};

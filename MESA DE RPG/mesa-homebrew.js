@@ -109,7 +109,7 @@ function prompt(f){
     ? `{"nome": "nome em português", "original": "nome original, como está na fonte", "gatilho": "o que dispara a armadilha", "efeito": "o que acontece, com salvaguardas, CDs e dano", "cd": "CD para perceber e desarmar, só o número, ou vazio", "desarmar": "como desarmar, se a fonte disser, ou vazio", "temas": ["chaves dos temas"], ${fonteFmt}}`
     : mon
     ? `{"pt": "nome em português", "en": "nome original, como está na fonte", "cr": "Nível de Desafio só com o número: 0, 1/8, 1/4, 1/2, 1 a 30", "tipo": "Tamanho, tipo e tendência, ex.: Médio Morto-Vivo, Neutro e Mau", "ca": "16", "pv": "45 (6d10+12)", "desl": "9 m, voo 18 m", "ini": "+2 (12), ou vazio", "atr": [FOR, DES, CON, INT, SAB, CAR], "info": [["Salvaguardas", "..."], ["Perícias", "..."], ["Resistências", "..."], ["Imunidades", "..."], ["Sentidos", "..."], ["Idiomas", "..."]], "linhas": ["— Traços —", "Nome do traço. Texto.", "— Ações —", "Ataque Múltiplo. Texto.", "Nome do ataque. Corpo a corpo +5 (1,5 m). Acerto: 8 (1d10+3) Perfurante."], "temas": ["chaves dos temas"], "fonte": {"nome": "", "pagina": "", "certeza": "alta, media ou baixa", "como": "uma frase dizendo como identificou"}${imgFmt}}`
-    : `{"nome": "nome em português", "original": "nome original, como está na fonte", "raridade": "comum, incomum, rara, muitorara, lendaria ou artefato", "categoria": "ex.: Arma (espada longa), Anel, Poção, Item Maravilhoso", "sint": "Exige sintonia (e por quem), ou vazio se não exige", "linhas": ["Nome da propriedade. Texto.", "..."], "usos": quantas vezes por dia o item pode ser usado (cargas que voltam ao amanhecer ou num descanso longo), só o número, 0 se não tiver, "arma": null se o item não for uma arma; se for, {"base": "chave da arma comum em que ela se baseia (${Object.keys(X.armas().lista).join(', ')}) ou custom se não houver", "bonus": bônus mágico no ataque e no dano (0, 1, 2 ou 3), "dado": "dado de dano, ex.: 1d8 (só para custom)", "dano": "tipo de dano em português (só para custom)", "categoria": "simples ou marcial (só para custom)", "distancia": true se for arma à distância, "propriedades": ["propriedades em português, ex.: acuidade, leve, versátil (só para custom)"], "versatil": "dado com duas mãos, se versátil (só para custom)", "alcance": "alcance em pés, ex.: 80/320 (só para custom)"}, "fonte": {"nome": "", "pagina": "", "certeza": "alta, media ou baixa", "como": "uma frase dizendo como identificou"}${imgFmt}}`;
+    : `{"nome": "nome em português", "original": "nome original, como está na fonte", "raridade": "comum, incomum, rara, muitorara, lendaria ou artefato", "categoria": "ex.: Arma (espada longa), Anel, Poção, Item Maravilhoso", "sint": "Exige sintonia (e por quem), ou vazio se não exige", "linhas": ["Nome da propriedade. Texto.", "..."], "usos": quantas vezes por dia o item pode ser usado (cargas que voltam ao amanhecer ou num descanso longo), só o número, 0 se não tiver, "arma": null se o item não for uma arma; se for, {"base": "chave da arma comum em que ela se baseia (${Object.keys(X.armas().lista).join(', ')}) ou custom se não houver", "bonus": bônus mágico no ataque e no dano (0, 1, 2 ou 3), "dado": "dado de dano, ex.: 1d8 (só para custom)", "dano": "tipo de dano em português (só para custom)", "categoria": "simples ou marcial (só para custom)", "distancia": true se for arma à distância, "propriedades": ["propriedades em português, ex.: acuidade, leve, versátil (só para custom)"], "versatil": "dado com duas mãos, se versátil (só para custom)", "alcance": "alcance em pés, ex.: 80/320 (só para custom)"}, "acao": null se o item não causa dano por conta própria (armas comuns também ficam null: o ataque delas já vem de "arma"); se o item solta um ataque ou um efeito com dano (varinha, cajado, fogo alquímico), {"tipo": "ataque" ou "resistencia", "nome": "nome curto da ação, ex.: Raio de Fogo", "bonus": bônus para acertar (só para ataque), "atributo": "FOR, DES, CON, INT, SAB ou CAR (só para resistência)", "cd": CD da resistência (só para resistência), "dano": "dado de dano, ex.: 8d6 ou 2d6+3", "tipoDano": "um de: ${X.armas().danos.join(', ')}", "metade": true se quem passa na resistência leva metade do dano}, "fonte": {"nome": "", "pagina": "", "certeza": "alta, media ou baixa", "como": "uma frase dizendo como identificou"}${imgFmt}}`;
   const oQue = ant ? 'a descrição do antecedente' : esp ? 'a descrição da espécie' : mon ? 'a ficha do monstro' : arm ? 'a descrição da armadilha' : per ? 'a descrição do perigo' : cls ? 'a descrição da classe' : scl ? 'a descrição da subclasse' : tal ? 'a descrição do talento' : 'a descrição do item', ser = mon ? 'a ficha de um monstro' : arm ? 'uma armadilha' : per ? 'um perigo' : cls ? 'uma classe' : scl ? 'uma subclasse' : tal ? 'um talento' : 'um item';
   const passo3 = cls ? 'Em "caracteristicas", ponha uma entrada para cada característica da tabela da classe, com o nível em que ela é ganha (inclua as que se repetem com nome diferente, mas não a escolha de subclasse nem as Melhorias de Atributo, que a Mesa já trata). Se a característica melhora em níveis mais altos, explique no próprio texto. Em "truques", use 0 se a classe não conhece truques.'
     : scl ? 'Em "caracteristicas", ponha uma entrada para cada característica da subclasse, com o nível em que ela é ganha. Se a característica melhora em níveis mais altos, explique no próprio texto.'
@@ -196,7 +196,7 @@ function revDe(r, f){
   if (rar.startsWith('artef')){ rar = 'lendaria'; tes = false; }
   rar = rar.startsWith('muito') ? 'muitorara' : rar.startsWith('lend') ? 'lendaria' : rar.startsWith('rar') ? 'rara' : rar.startsWith('incom') ? 'incomum' : rar.startsWith('com') ? 'comum' : '';
   return {tipo:'item', nome:str(r.nome), original:str(r.original), raridade:rar, categoria:str(r.categoria), sint:str(r.sint),
-    linhasTxt:arr(r.linhas).map(str).filter(Boolean).join('\n'), tesouro:tes, fonte:fonteDe(r, f), arma:armaLida(r), usos:String(Math.max(0, Math.min(20, Math.floor(+r.usos || 0)))), img:imgInicial(r, f, true)};
+    linhasTxt:arr(r.linhas).map(str).filter(Boolean).join('\n'), tesouro:tes, fonte:fonteDe(r, f), arma:armaLida(r), acao:acaoRev(acaoLida(r)), usos:String(Math.max(0, Math.min(20, Math.floor(+r.usos || 0)))), img:imgInicial(r, f, true)};
 }
 /* arma do item lido: base pela chave, ou pelo nome da arma na categoria ("Arma (espada longa)"); bônus do campo ou do nome (+1) */
 function armaLida(r){
@@ -208,6 +208,34 @@ function armaLida(r){
   const bn = A && +A.bonus ? +A.bonus : +((/[+]([123])\b/.exec(str(r.nome) + ' ' + str(r.categoria)) || [])[1] || 0);
   return armaRev(on ? {base:base || 'custom', bonus:bn, dado:str(A && A.dado), dano:(AX.danos.find(d => norm(d) === norm(A && A.dano)) || 'cortante'),
     cat:/simples/.test(norm(A && A.categoria)) ? 's' : 'm', dist:!!(A && A.distancia), props:arr(A && A.propriedades).map(x => norm(x)).filter(Boolean), vers:str(A && A.versatil), alc:str(A && A.alcance)} : null);
+}
+/* ação de dano do item (varinha, cajado...): {tipo:'ataque', rot, bonus, dano, dt} ou {tipo:'res', rot, ab, cd, dano, dt, metade}.
+   Na ficha vira o botão "Usar" (mesa.html itemAcao); o mestre aplica com mesa-dano.js. */
+const acaoRev = a => ({on:!!a, tipo:a && a.tipo === 'res' ? 'res' : 'ataque', rot:a && a.rot || '', bonus:String(a && a.bonus != null ? a.bonus : 5),
+  ab:a && a.ab || 'DES', cd:String(a && a.cd || 13), dano:a && a.dano || '', dt:a && a.dt || 'fogo', metade:a ? a.metade !== false : true});
+const ATR_PT = {for:'FOR', forca:'FOR', des:'DES', destreza:'DES', con:'CON', constituicao:'CON', int:'INT', inteligencia:'INT', sab:'SAB', sabedoria:'SAB', car:'CAR', carisma:'CAR'};
+const tipoDanoDe = t => { const n = norm(t), L = X.armas().danos; return L.find(d => norm(d) === n) || (n.startsWith('contund') ? 'concussão' : n.startsWith('venen') ? 'veneno' : n.startsWith('energ') || n === 'forca' ? 'energia' : L.find(d => n.startsWith(norm(d).slice(0, 4))) || ''); };
+const danoExpr = s => { const d = String(s || '').toLowerCase().replace(/\s+/g, '').replace(/−/g, '-'); return /^(\d+d\d+([+-]\d+)?|\d+)$/.test(d) ? d : ''; };
+function acaoLida(r){
+  const a = r.acao && typeof r.acao === 'object' ? r.acao : null; if (!a) return null;
+  const dano = danoExpr(a.dano), dt = tipoDanoDe(a.tipoDano || a.dt); if (!dano || !dt) return null;
+  if (norm(a.tipo).startsWith('res')){ const ab = ATR_PT[norm(a.atributo || a.ab)] || ''; const cd = Math.floor(+a.cd || 0); if (!ab || !cd) return null;
+    return {tipo:'res', rot:str(a.nome || a.rot), ab, cd, dano, dt, metade:a.metade !== false}; }
+  const b = Math.floor(+a.bonus); return Number.isFinite(b) ? {tipo:'ataque', rot:str(a.nome || a.rot), bonus:b, dano, dt} : null;
+}
+/* itens antigos: tenta achar a ação no texto ("Destreza CD 15 ... 8d6 de dano de fogo ... metade" ou "+7 para acertar ... 2d6 radiante") */
+function acaoDoTexto(txt){
+  const ls = String(txt || '').split('\n');
+  for (const l of ls){
+    const dn = /(\d+d\d+(?:\s*[+−-]\s*\d+)?)\s*(?:de\s+)?(?:dano\s+)?(?:de\s+)?([A-Za-zÀ-ú]+)/i.exec(l), dt = dn && tipoDanoDe(dn[2]);
+    if (!dn || !dt) continue;
+    const i = l.indexOf('. '), rot = i > 0 && i < 60 ? l.slice(0, i) : '';
+    const sv = /(For[çc]a|Destreza|Constitui[çc][ãa]o|Intelig[êe]ncia|Sabedoria|Carisma)[^.]{0,50}?CD\s*(\d+)|CD\s*(\d+)[^.]{0,50}?(For[çc]a|Destreza|Constitui[çc][ãa]o|Intelig[êe]ncia|Sabedoria|Carisma)/i.exec(l);
+    if (sv) return {tipo:'res', rot, ab:ATR_PT[norm(sv[1] || sv[4])], cd:+(sv[2] || sv[3]), dano:danoExpr(dn[1]), dt, metade:/metade/i.test(l)};
+    const at = /([+]\s*\d+)\s*(?:para acertar|no ataque|de ataque|na jogada de ataque)|(?:ataque|acertar)[^.]{0,30}?([+]\s*\d+)/i.exec(l);
+    if (at) return {tipo:'ataque', rot, bonus:parseInt((at[1] || at[2]).replace(/\s/g, ''), 10), dano:danoExpr(dn[1]), dt};
+  }
+  return null;
 }
 const armaRev = a => ({on:!!a, base:a ? a.base : 'espada_longa', bonus:String(a ? a.bonus || 0 : 0), dado:a && a.dado || '', dano:a && a.dano || 'cortante', cat:a && a.cat || 'm', dist:!!(a && a.dist), props:arr(a && a.props).join(', '), vers:a && a.vers || '', alc:a && a.alc || ''});
 async function ler(){
@@ -386,7 +414,15 @@ function montar(r){
       if (vers && !/^\d+d\d+$/.test(vers)) return {erro:'Dado com 2 mãos inválido (use o formato 1d10).'};
       arma = {base:'custom', bonus, dado, dano:AX.danos.includes(A.dano) ? A.dano : 'cortante', cat:A.cat === 's' ? 's' : 'm', dist:!!A.dist,
         props:str(A.props).split(',').map(x => x.trim().toLowerCase()).filter(Boolean).slice(0, 8), vers, alc:str(A.alc).slice(0, 20)}; } }
-  return {doc:{tipo:'item', nome, original:str(r.original), raridade:r.raridade, categoria:str(r.categoria), sint:str(r.sint), linhas:linhas(r.linhasTxt), tesouro:!!r.tesouro, usos, arma, fonte}};
+  let acao = null; const C = r.acao || {};
+  if (C.on){ const dano = danoExpr(C.dano), dt = X.armas().danos.includes(C.dt) ? C.dt : '', rot = str(C.rot).slice(0, 60);
+    if (!dano) return {erro:'Ação de dano: dano inválido (use 8d6, 2d6+3 ou um número).'};
+    if (!dt) return {erro:'Ação de dano: escolha o tipo de dano.'};
+    if (C.tipo === 'res'){ const cd = Math.floor(+C.cd || 0); if (!ATR.includes(C.ab) || cd < 5 || cd > 30) return {erro:'Ação de dano: escolha o atributo da resistência e uma CD de 5 a 30.'};
+      acao = {tipo:'res', rot, ab:C.ab, cd, dano, dt, metade:C.metade !== false}; }
+    else { const b = Math.floor(+C.bonus); if (!Number.isFinite(b) || b < -5 || b > 20) return {erro:'Ação de dano: bônus para acertar de −5 a +20.'};
+      acao = {tipo:'ataque', rot, bonus:b, dano, dt}; } }
+  return {doc:{tipo:'item', nome, original:str(r.original), raridade:r.raridade, categoria:str(r.categoria), sint:str(r.sint), linhas:linhas(r.linhasTxt), tesouro:!!r.tesouro, usos, arma, acao, fonte}};
 }
 async function salvar(){
   const r = S.rev; if (!r || S.salvando) return;
@@ -475,7 +511,7 @@ function editar(id){
   else if (x.tipo === 'talento') S.rev = {id, tipo:'talento', nome:x.nome || '', original:x.original || '', categoria:x.categoria || 'geral', atributos:arr(x.atributos).slice(), reqAtr:arr(x.reqAtr).slice(),
     reqMin:x.reqMin ? String(x.reqMin) : '13', reqMagia:!!x.reqMagia, reqOutro:x.reqOutro || '', repetivel:!!x.repetivel, texto:x.texto || '', fonte:{...(x.fonte || {})}};
   else if (x.tipo === 'perigo') S.rev = {id, tipo:'perigo', nome:x.nome || '', original:x.original || '', descricao:x.descricao || '', efeito:x.efeito || '', cd:str(x.cd), lidar:x.lidar || '', nivelMin:str(x.nivelMin), nivelMax:str(x.nivelMax), temas:arr(x.temas).slice(), soSalas:!!x.soSalas, fonte:{...(x.fonte || {})}};
-  else S.rev = {id, tipo:'item', nome:x.nome || '', original:x.original || '', raridade:x.raridade || '', categoria:x.categoria || '', sint:x.sint || '', linhasTxt:arr(x.linhas).join('\n'), tesouro:x.tesouro !== false, usos:String(x.usos || 0), arma:armaRev(x.arma), fonte:{...(x.fonte || {})}};
+  else S.rev = {id, tipo:'item', nome:x.nome || '', original:x.original || '', raridade:x.raridade || '', categoria:x.categoria || '', sint:x.sint || '', linhasTxt:arr(x.linhas).join('\n'), tesouro:x.tesouro !== false, usos:String(x.usos || 0), arma:armaRev(x.arma), acao:acaoRev(x.acao), fonte:{...(x.fonte || {})}};
   if (x.tipo === 'item'){ const a = X.img.de(imgK(x)); S.rev.img = {modo:a ? 'atual' : 'nenhuma', i:0, caixa:[0, 0, 1, 1], achou:false, jogadores:a ? !!a.jogadores : true, arquivo:null}; }
   S.rev.fonte = {nome:'', pagina:'', link:'', certeza:'', como:'', ...S.rev.fonte};
   if (DESC_T[x.tipo]) S.rev.descSimples = x.descSimples || '';
@@ -679,6 +715,14 @@ function revisar(){
       ${A.on ? `<div class="form">${sel('arma.base', 'Arma base', A.base, [['custom', 'Personalizada (digitar os números)'], ...Object.entries(AX.lista)])}${sel('arma.bonus', 'Bônus mágico', A.bonus, [['0', 'Nenhum'], ['1', '+1'], ['2', '+2'], ['3', '+3']])}
         ${A.base === 'custom' ? `${inp('arma.dado', 'Dado de dano *', A.dado, 'half')}${sel('arma.dano', 'Tipo de dano', A.dano, AX.danos.map(d => [d, d]))}${sel('arma.cat', 'Categoria', A.cat, [['s', 'Simples'], ['m', 'Marcial']])}${inp('arma.vers', 'Dado com 2 mãos (versátil)', A.vers, 'half')}${inp('arma.alc', 'Alcance em pés, ex.: 80/320', A.alc, 'half')}${inp('arma.props', 'Propriedades, separadas por vírgula (acuidade, leve, pesada, duas mãos, versátil, arremesso, alcance, munição)', A.props, 'wide')}
           <label class="hb-check"><input type="checkbox" data-hbc="rev.arma.dist" ${A.dist ? 'checked' : ''}> <span><b>Arma à distância</b></span></label>` : `<p class="small muted" style="margin:0">${h(AX.resumo[A.base] || '')}</p>`}</div>` : ''}</div>`; };
+  const acaoPainel = r => { const C = r.acao || (r.acao = acaoRev(null)), AX = X.armas();
+    return `<div class="panel"><h3>Ação de dano</h3>
+      <label class="hb-check"><input type="checkbox" data-hbc="rev.acao.on" ${C.on ? 'checked' : ''}> <span><b>O item causa dano quando usado</b><br><span class="muted small">Varinha, cajado, fogo alquímico... Na ficha do jogador aparece "Usar": gasta 1 uso (se o item tiver usos por dia), rola o dano e manda para o mestre aplicar. Armas comuns não precisam: o ataque delas já vem de "É uma arma".</span></span></label>
+      ${C.on ? `<div class="form">${sel('acao.tipo', 'Tipo', C.tipo, [['ataque', 'Ataque (rola para acertar)'], ['res', 'Teste de resistência (efeito)']])}${inp('acao.rot', 'Nome da ação', C.rot, 'half')}
+        ${C.tipo === 'res' ? `${sel('acao.ab', 'Resistência de', C.ab, atrs)}${inp('acao.cd', 'CD', C.cd, 'half')}` : inp('acao.bonus', 'Bônus para acertar', C.bonus, 'half')}
+        ${inp('acao.dano', 'Dano * (ex.: 8d6, 2d6+3)', C.dano, 'half')}${sel('acao.dt', 'Tipo de dano', C.dt, AX.danos.map(d => [d, d]))}</div>
+        ${C.tipo === 'res' ? chk('acao.metade', C.metade, 'Quem passa na resistência leva metade', 'Sem marcar, quem passa não leva dano.') : ''}` : ''}
+      ${acaoDoTexto(r.linhasTxt) ? `<div class="row" style="margin-top:6px"><button class="btn sm" data-act="hb-acao-texto">Preencher pelo texto do item</button><span class="small muted">Lê a CD, o bônus e o dano da descrição. Confira antes de salvar.</span></div>` : ''}</div>`; };
   const sel = (path, rot, val, ops) => `<div class="f"><label for="hb-r-${path}">${rot}</label><select id="hb-r-${path}" data-hbf="${path}">${ops.map(([v, l]) => `<option value="${h(v)}"${String(v) === String(val) ? ' selected' : ''}>${h(l)}</option>`).join('')}</select></div>`;
   const chk = (path, on, tit, txt) => `<label class="hb-check"><input type="checkbox" data-hbc="rev.${path}" ${on ? 'checked' : ''}> <span><b>${tit}</b>${txt ? `<br><span class="muted small">${txt}</span>` : ''}</span></label>`;
   const atrs = ATR.map(a => [a, AB_NOME[a]]);
@@ -778,7 +822,7 @@ function revisar(){
       ${ta('linhasTxt', 'O que o item faz *', r.linhasTxt, 'Uma propriedade por linha. O trecho até o primeiro ponto aparece em destaque.')}
     </div>
     <label class="hb-check"><input type="checkbox" data-hbc="rev.tesouro" ${r.tesouro ? 'checked' : ''}> <span><b>Pode aparecer nos tesouros das masmorras</b><br><span class="muted small">Entra no sorteio de tesouros da raridade escolhida.</span></span></label></div>
-    ${armaPainel(r)}`;
+    ${armaPainel(r)}${acaoPainel(r)}`;
   return `<div class="stack">
     <p class="notice">${r.id ? 'Editando um homebrew do catálogo.' : 'Confira o que o Claude leu. Corrija o que precisar antes de salvar.'}</p>
     ${AVISO_PRIV}
@@ -1100,6 +1144,7 @@ document.addEventListener('click', e => {
   if (a === 'tema'){ const k = t.dataset.t, L = S.rev.temas; const i = L.indexOf(k); if (i >= 0) L.splice(i, 1); else L.push(k); render(); return; }
   if (a === 'salvar'){ salvar(); return; }
   if (a === 'desc-ia'){ descIa(); return; }
+  if (a === 'acao-texto' && S.rev){ const x = acaoDoTexto(S.rev.linhasTxt); if (x){ S.rev.acao = acaoRev(x); S.rev.acao.on = true; } render(); return; }
   if (a === 'desc-usar' && S.rev){ S.rev.descSimples = S.rev.descIa || ''; S.rev.descIa = ''; render(); return; }
   if (a === 'desc-x' && S.rev){ S.rev.descIa = ''; render(); return; }
   if (a === 'voltar'){ S.tela = 'novo'; S.erro = ''; render(); return; }
@@ -1137,14 +1182,14 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   if (!M.abaHb()) return;
   const el = e.target;
-  if (el.dataset.hbc){ const k = el.dataset.hbc; if (k.startsWith('rev.')){ if (S.rev){ setPath(S.rev, k.slice(4), el.checked); if (k === 'rev.arma.on') render(); } } else S.form[k] = el.checked; return; }
+  if (el.dataset.hbc){ const k = el.dataset.hbc; if (k.startsWith('rev.')){ if (S.rev){ setPath(S.rev, k.slice(4), el.checked); if (k === 'rev.arma.on' || k === 'rev.acao.on') render(); } } else S.form[k] = el.checked; return; }
   if (el.hasAttribute('data-hb-imgfile') && S.rev && S.rev.img){
     const f = el.files && el.files[0]; el.value = ''; if (!f) return;
     if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)){ S.erro = 'Formato de imagem não aceito. Use PNG, JPG ou WebP.'; render(); return; }
     miniatura(f).then(mini => { S.rev.img.arquivo = f; S.rev.img.mini = mini; S.erro = ''; render(); }, () => { S.erro = 'Não consegui abrir esta imagem.'; render(); });
     return;
   }
-  if (el.dataset.hbf && S.rev){ setPath(S.rev, el.dataset.hbf, el.value); if (el.dataset.hbf === 'magia' || el.dataset.hbf === 'categoria' || el.dataset.hbf === 'arma.base') render(); return; }
+  if (el.dataset.hbf && S.rev){ setPath(S.rev, el.dataset.hbf, el.value); if (el.dataset.hbf === 'magia' || el.dataset.hbf === 'categoria' || el.dataset.hbf === 'arma.base' || el.dataset.hbf === 'acao.tipo') render(); return; }
   if (el.hasAttribute('data-hb-reffile') && R.ed){
     const f = el.files && el.files[0]; el.value = ''; if (!f) return;
     if (f.size > REF_MAX * 4 && !/\.pdf$/i.test(f.name) && f.type !== 'application/pdf'){ R.erro = 'Arquivo grande demais.'; render(); return; }

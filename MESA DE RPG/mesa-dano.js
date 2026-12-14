@@ -72,6 +72,8 @@ function danoContra(r, def){ const ps = partesDe(r); return {n:ps.reduce((s, p) 
   notas:ps.map(p => notaDef(defDe(p.tipo, def), p.tipo)).filter(Boolean)}; }
 const defAttr = def => h(JSON.stringify(def));
 function botao(r){
+  if (M.mestre() && r.area) return D.feito[r.id] ? ' <span class="dn-feito small">✓ aberto no efeito em área</span>'
+    : ` <button class="btn sm" data-dn="area-de" data-id="${h(r.id)}">💥 Abrir como efeito em área</button>`;
   if (!M.mestre() || r.tipo !== 'ataque' || !(r.danoN > 0)) return '';
   const f = D.feito[r.id];
   return f ? ` <span class="dn-feito small">✓ ${f.map(x => '−' + x.n + ' em ' + h(x.nome)).join(', ')}</span> <button class="btn sm" data-dn="abrir" data-id="${h(r.id)}" title="Aplicar em outro alvo">+ alvo</button>`
@@ -182,7 +184,8 @@ function rolarArea(mid){
   const A = areaDe(mid), L = alvosArea(mid).filter(x => A.sel[x.key]);
   if (!L.length){ M.toast('Marque quem está na área.'); return; }
   const cd = Math.floor(+A.cd || 0); if (cd < 1){ M.toast('Digite a CD.'); return; }
-  const dn = rolarDano(A.expr); if (!dn){ M.toast('Dano inválido: use algo como 8d6, 2d10+4 ou 12.'); return; }
+  const dn = A.fixo || rolarDano(A.expr); if (!dn){ M.toast('Dano inválido: use algo como 8d6, 2d10+4 ou 12.'); return; }
+  A.fixo = null;
   const rot = 'Resistência de ' + M.AB_NOME[A.ab], lin = {};
   L.filter(x => x.mon).forEach(x => { const {f, def} = fichaMon(x.en), r = M.rolarMon(mid, x.nome, A.ab, salvaMon(f, A.ab), cd);
     lin[x.key] = {nome:x.nome, mon:true, id:x.id, vis:x.vis, total:r.total, nat:r.nat, dados:r.dados, ok:r.ok, def}; });
@@ -227,6 +230,16 @@ function aplicarArea(mid, key){
   if (feitos) M.toast(feitos === 1 ? 'Dano aplicado.' : 'Dano aplicado em ' + feitos + ' alvos.');
   M.render();
 }
+/* efeito de item de jogador (r.area): preenche o quadro do combate com o dano já rolado */
+function abrirAreaDe(rid){
+  const r = M.rolagem(rid); if (!r || !r.area) return;
+  const mid = midDe(r);
+  if (!mid || !M.cmbAtivo(mid)){ M.toast('Comece o combate (rolar iniciativa) na masmorra para usar o efeito em área.'); return; }
+  const A = areaDe(mid), x = r.area;
+  Object.assign(A, {ab:x.ab, cd:x.cd, tipo:x.tipo, metade:x.metade !== false, expr:x.dano.expr, fixo:{expr:x.dano.expr, total:x.dano.total, dados:x.dano.dados || []}, de:(r.nome || '') + ' · ' + (r.rot || ''), res:null, abrir:true});
+  D.feito[rid] = [{nome:'efeito em área', n:x.dano.total}]; guardarFeito();
+  M.toast('Efeito em área preenchido na barra do combate: marque quem está na área e role as resistências.'); M.render();
+}
 function areaHtml(mid){
   if (!M.mestre() || !mid) return '';
   const A = areaDe(mid), L = alvosArea(mid);
@@ -242,6 +255,7 @@ function areaHtml(mid){
       <select class="btn sm" data-dn-f="metade" data-mid="${h(mid)}" aria-label="No sucesso">${opt('1', 'sucesso: metade', A.metade ? '1' : '0')}${opt('0', 'sucesso: nenhum dano', A.metade ? '1' : '0')}</select>
     </div>
     <div class="small muted" style="margin-top:6px">Quem está na área: <button class="btn sm" data-dn="sel-pj" data-mid="${h(mid)}">todos os personagens</button> <button class="btn sm" data-dn="sel-mon" data-mid="${h(mid)}">todos os monstros</button> <button class="btn sm" data-dn="sel-nada" data-mid="${h(mid)}">ninguém</button></div>
+    ${A.fixo ? `<div class="small" style="margin-top:6px">🎲 Dano já rolado${A.de ? ' por ' + h(A.de) : ''}: <b>${A.fixo.total}</b> ${h(A.tipo)}${A.fixo.dados.length ? ' [' + A.fixo.dados.join(', ') + ']' : ''}. <button class="btn sm" data-dn="area-sem-fixo" data-mid="${h(mid)}">Rolar de novo aqui</button></div>` : ''}
     <div class="dn-alvos">${L.length ? L.map(caixa).join('') : '<span class="small muted">Ninguém no combate. Ponha personagens na fila e monstros no mapa.</span>'}</div>
     <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px">
       <select class="btn sm" data-dn-f="pjModo" data-mid="${h(mid)}" aria-label="Quem rola pelos personagens">${opt('pedir', 'Personagens: os jogadores rolam', A.pjModo)}${opt('rolar', 'Personagens: rolar por eles aqui', A.pjModo)}</select>
@@ -272,6 +286,8 @@ document.addEventListener('click', e => {
   else if (a === 'aplicar') aplicarAtaque(t.dataset.id, t.dataset.t, mid);
   else if (a === 'area-rolar') rolarArea(mid);
   else if (a === 'area-aplicar') aplicarArea(mid, t.dataset.k || '');
+  else if (a === 'area-de') abrirAreaDe(t.dataset.id);
+  else if (a === 'area-sem-fixo'){ const A = areaDe(mid); A.fixo = null; A.de = ''; M.render(); }
   else if (a === 'area-novo'){ const A = areaDe(mid); A.res = null; A.abrir = true; M.render(); }
   else if (a === 'sel-pj' || a === 'sel-mon' || a === 'sel-nada'){ const A = areaDe(mid); A.abrir = true;
     alvosArea(mid).forEach(x => { if (a === 'sel-nada') A.sel[x.key] = false; else if ((a === 'sel-pj' && x.pj) || (a === 'sel-mon' && x.mon)) A.sel[x.key] = true; }); M.render(); }
