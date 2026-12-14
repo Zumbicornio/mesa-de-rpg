@@ -1,0 +1,110 @@
+/* Dano em combate (mesa-dano.js): ataque do jogador → "Aplicar dano" no monstro (CA, acerto, resistência, PV do token);
+   efeito em área com resistência (monstros rolam aqui, personagens por pedido ou rolados pelo mestre), metade no sucesso, aplicar em todos. */
+const R = {}, w = ms => new Promise(r => setTimeout(r, ms));
+const ok = (k, v, obs) => { R[k] = (v ? 'OK' : 'FALHA') + (obs ? ' · ' + obs : ''); };
+const $q = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const clicar = async (sel, ms = 300) => { const b = $q(sel); if (b) b.click(); await w(ms); return !!b; };
+const T = DANO.teste;
+
+/* masmorra salva, monstros de um encontro no mapa e combate começado */
+entrarAba('masmorras'); render(true); await w(500);
+await clicar('[data-act="salvar"]', 800);
+const links = $$('.roomlink[data-act="sel"]').map(x => x.dataset.i);
+for (const i of links){ await clicar('[data-act="sel"][data-i=""]', 150); await clicar(`[data-act="sel"][data-i="${i}"]`, 200);
+  if (await clicar('[data-act="tok-enc"]', 400)) break; }
+const mid = (MAS.ctx() || {}).mid || Object.keys(MAS.tok.lista ? {} : {})[0];
+const mons = () => MAS.tok.monstrosPv(mid);
+ok('0a. masmorra salva com monstros no mapa', !!mid && mons().length > 0, mid + ' · ' + mons().map(m => m.nome + ' ' + m.pv + '/' + m.max).join(', '));
+if (!mid || !mons().length) return R;
+const PJ = S.chars.slice(0, 2);
+cmbIniciar(mid, PJ.map(c => ({charId:c.id, nome:c.nome, bonus:0})), [], {}); await w(300);
+
+/* 1. defesas lidas da ficha do monstro */
+const esq = T.fichaMon('Skeleton');
+ok('1a. Esqueleto: CA 14, imune a veneno, vulnerável a concussão', esq.ca === 14 && esq.def.imu.includes('veneno') && esq.def.vul.includes('concussao'), JSON.stringify(esq.def));
+ok('1b. ajuste: imune = 0, resistente = metade, vulnerável = dobro', T.ajusta(9, 'imu') === 0 && T.ajusta(9, 'res') === 4 && T.ajusta(9, 'vul') === 18 && T.ajusta(9, '') === 9);
+ok('1c. tipo da ficha do personagem casa com a ficha do monstro', T.defDe('concussão', esq.def) === 'vul' && T.defDe('veneno', esq.def) === 'imu' && T.defDe('cortante', esq.def) === '');
+ok('1d. salvaguarda do monstro: linha "Salvaguardas" ou atributo', T.salvaMon(T.fichaMon('Aboleth').f, 'CON') === 6 && T.salvaMon(esq.f, 'DES') === 3);
+
+/* 2. ataque do jogador e "Aplicar dano" */
+const c = PJ.find(x => derive(x).ataques.length) || PJ[0];
+const atk = derive(c).ataques[0];
+let r = null; for (let i = 0; i < 40 && !(r && r.nat !== 1 && r.nat !== 20); i++) r = rolExec(c, {atk:atk.id}, {mid, quieto:true});
+ok('2a. o ataque guarda o dano em número e o tipo', r && r.danoN > 0 && !!r.danoTipo, r && r.danoN + ' ' + r.danoTipo);
+const alvo = mons()[0], pv0 = alvo.pv;
+S.rolFiltro = {}; entrarAba('masmorras'); render(true); await w(200);
+const linhaHtml = rolLinha(r, true);
+ok('2b. o mestre vê "🎯 Aplicar dano" no ataque', /data-dn="abrir"/.test(linhaHtml));
+T.D.aberto = r.id; const pn = rolLinha(r, true);
+const ca = T.fichaMon(alvo.en).ca;
+ok('2c. a lista mostra o monstro com CA e acerto', pn.includes(alvo.nome) && (ca == null || pn.includes('CA ' + ca)) && (ca == null || pn.includes(r.total >= ca ? 'acerta' : 'erra')), 'ataque ' + r.total + ' vs CA ' + ca);
+/* aplica pelo botão (dentro de um contêiner na página) */
+const box = document.createElement('div'); box.innerHTML = pn; document.getElementById('app').appendChild(box);
+const inp = box.querySelector('[data-dn-val]'); inp.value = '3'; inp.dispatchEvent(new Event('input', {bubbles:true}));
+const btn = box.querySelector(`[data-dn="aplicar"][data-t="${alvo.id}"]`);
+const k = btn.dataset.k, esperado = T.ajusta(3, k);
+ok('2d. mudar o número atualiza o botão', btn.textContent === 'Aplicar −' + esperado, btn.textContent);
+btn.click(); await w(300); box.remove();
+const depois = mons().find(m => m.id === alvo.id);
+ok('2e. o PV do token desce', depois.pv === Math.max(0, pv0 - esperado), pv0 + ' → ' + depois.pv);
+ok('2f. a rolagem fica marcada como aplicada', /✓ −\d+ em /.test(rolLinha(r, true)));
+const ev = DIARIO.eventosDe((DIARIO.sessaoAtiva() || {}).id || '').find(e => e.tipo === 'dano');
+ok('2g. vira evento "Dano em combate" no Diário', !!ev, ev && ev.texto);
+
+/* 3. jogador não vê nada disso */
+S.isMaster = false;
+ok('3a. jogador não vê o botão nem o painel', !/data-dn=/.test(rolLinha(r, true)) && DANO.area(mid) === '');
+S.isMaster = true;
+
+/* 4. efeito em área: monstros rolam aqui, personagens rolados pelo mestre */
+const A = () => T.D.area[mid];
+const html0 = DANO.area(mid);
+ok('4a. a barra do combate tem "Efeito em área"', /Efeito em área/.test(cmbBarra({id:mid}, [])) && /data-dn="area-rolar"/.test(html0));
+/* o clique redesenha a tela: monta o quadro de novo antes de cada clique */
+const clicarArea = async sel => { const b = document.createElement('div'); b.innerHTML = DANO.area(mid); document.getElementById('app').appendChild(b);
+  const el = b.querySelector(sel); if (el) el.click(); await w(150); b.remove(); return !!el; };
+await clicarArea('[data-dn="sel-pj"]'); await clicarArea('[data-dn="sel-mon"]');
+const box2 = document.createElement('div');
+ok('4a2. "todos os personagens" e "todos os monstros" marcam a área', Object.keys(A().sel).filter(k => A().sel[k]).length === PJ.length + mons().filter(m => !m.caido).length);
+const a0 = A(); a0.ab = 'DES'; a0.cd = 30; a0.expr = '2d6+20'; a0.tipo = 'fogo'; a0.metade = true; a0.pjModo = 'rolar';
+box2.remove();
+const pvPj0 = PJ.map(x => pvAtual(x, derive(x)));
+const vivos0 = mons().filter(m => !m.caido).map(m => [m.id, m.pv]);
+const b3 = document.createElement('div'); b3.innerHTML = DANO.area(mid); document.getElementById('app').appendChild(b3);
+b3.querySelector('[data-dn="area-rolar"]').click(); await w(400); b3.remove();
+const RR = A().res;
+ok('4b. dano rolado uma vez, com o modificador', RR && RR.dano.total >= 22 && RR.dano.total <= 32, RR && RR.dano.expr + ' = ' + RR.dano.total);
+const linhas = RR ? Object.values(RR.lin) : [];
+ok('4c. todos os alvos rolaram (CD 30: todos falham, salvo 20 natural)', linhas.length === PJ.length + vivos0.length && linhas.every(x => !x.espera && x.total != null), linhas.length + ' linhas: ' + Object.keys(RR ? RR.lin : {}).join(','));
+const ocultas = rolFeed().filter(x => x.mid === mid && x.tipo === 'resistencia' && x.oculta);
+ok('4d. a rolagem dos monstros é oculta', ocultas.length >= vivos0.length);
+const b4 = document.createElement('div'); b4.innerHTML = DANO.area(mid); document.getElementById('app').appendChild(b4);
+b4.querySelector('[data-dn="area-aplicar"][data-k=""]').click(); await w(400); b4.remove();
+const pvPj1 = PJ.map(x => pvAtual(S.chars.find(y => y.id === x.id), derive(x)));
+const okPj = PJ.every((x, i) => { const l = RR.lin['pj:' + x.id]; if (!l) return false; return pvPj1[i] === Math.max(0, pvPj0[i] - l.n); });
+ok('4e. "Aplicar em todos" desconta o PV dos personagens', okPj, pvPj0.join('/') + ' → ' + pvPj1.join('/'));
+const okMon = vivos0.every(([id, pv]) => { const l = RR.lin['mon:' + id], m = mons().find(x => x.id === id); if (!l || !m) return false; return m.pv === Math.max(0, pv - l.n); });
+ok('4f. e dos monstros (tokens)', okMon);
+ok('4g. não aplica duas vezes', linhas.every(x => x.aplicado) && !/data-dn="area-aplicar"/.test(DANO.area(mid)));
+
+/* 5. personagens pelo pedido: esperam até o jogador rolar */
+A().res = null; A().pjModo = 'pedir'; A().cd = 5; A().expr = '10';
+Object.keys(A().sel).forEach(k => { A().sel[k] = k.startsWith('pj:'); });
+const b5 = document.createElement('div'); b5.innerHTML = DANO.area(mid); document.getElementById('app').appendChild(b5);
+b5.querySelector('[data-dn="area-rolar"]').click(); await w(300); b5.remove();
+const pd = cmbDoc(mid).pedido;
+ok('5a. o pedido de resistência vai para os jogadores', pd && pd.chave === 'res:DES' && pd.cd === 5 && pd.alvos.length === PJ.length);
+ok('5b. as linhas ficam esperando', Object.values(A().res.lin).every(x => x.espera) && /esperando o jogador/.test(DANO.area(mid)));
+const p1 = PJ[0];
+rolPedir(p1, {k:pd.chave}, {cd:pd.cd, mid, pedido:pd.id, modo:''}); await w(300);
+const html5 = DANO.area(mid), l1 = A().res.lin['pj:' + p1.id];
+ok('5c. quando o jogador rola, a linha mostra o resultado e o dano', !l1.espera && l1.total != null && /Aplicar −\d+|sem dano/.test(html5));
+ok('5d. "Aplicar em todos" só pega quem já rolou', (() => { const n = Object.values(A().res.lin).filter(x => x.espera).length; return n === PJ.length - 1; })());
+
+/* 6. resistência do personagem (texto do traço) */
+const anao = S.chars.find(x => x.especie === 'anao');
+if (anao) ok('6a. Anão: resistência a veneno vem do traço', pjResist(anao.id).includes('veneno'));
+else R['6a. Anão: resistência a veneno'] = 'INFO · sem ficha de Anão no exemplo';
+cmbMexer(mid, d => { d.ativo = false; });
+localStorage.removeItem('mesa-problemas');
+return R;
