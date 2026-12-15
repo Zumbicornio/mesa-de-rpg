@@ -1,6 +1,6 @@
 /* ===== Ficha guiada (spec ficha-guiada-mesa-de-rpg.md) =====
    Fase 1: janela "Como você quer criar seu personagem?" (Quero ajuda / Faço sozinho) e troca de modo sem perder nada.
-   Fase 2: passo a passo do D&D 5.5 (estilo → classe → antecedente → espécie → atributos → perícias → equipamento e magias →
+   Fase 2: passo a passo da 5ª edição (estilo → classe → antecedente → espécie → atributos → perícias → equipamento e magias →
    detalhes e revisão), com sugestões e textos simples de dados-guia.js. O rascunho é o mesmo S.draft da ficha completa e os
    campos são as mesmas partes (criarPartes no mesa.html), então as regras e a validação não mudam.
    Rascunho: d.modo ('guiado' | 'sozinho'), d.guia = {passo, estilo, simples, avisos[]}, d.tocou = {campo:true},
@@ -130,7 +130,7 @@ async function iaPadrao(prompt){
 }
 const TIPO_NOME = {classe:'a classe', especie:'a espécie', antecedente:'o antecedente', talento:'o talento', subclasse:'a subclasse'};
 function promptIa(x){
-  return `Você ajuda quem nunca jogou D&D 5.5 a montar a ficha. Explique em português simples o que é ${TIPO_NOME[x.tipo] || 'a opção'} "${x.titulo}", usando só a descrição cadastrada abaixo (conteúdo desta mesa).
+  return `Você ajuda quem nunca jogou RPG da 5ª edição a montar a ficha. Explique em português simples o que é ${TIPO_NOME[x.tipo] || 'a opção'} "${x.titulo}", usando só a descrição cadastrada abaixo (conteúdo desta mesa).
 Regras: no máximo 3 frases; dê um exemplo curto de situação de jogo; não diga que é a melhor opção e não recomende escolher; pode dizer que tipo de jogador costuma gostar.
 Responda exatamente em três linhas:
 Explicação: ...

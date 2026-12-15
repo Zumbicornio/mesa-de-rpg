@@ -1,7 +1,7 @@
 /* Mesa de RPG — condições e efeitos com duração (spec condicoes-efeitos-mesa-de-rpg.md).
    Carregado antes do script principal. Nunca declarar const/let no nível de cima deste arquivo (colidiria com o mesa.html).
 
-   Fase 1: catálogo fixo das 15 condições do D&D 5.5 (+ a regra da casa "Sem cura") e o modelo EfeitoAtivo.
+   Fase 1: catálogo fixo das 15 condições da 5ª edição (+ a regra da casa "Sem cura") e o modelo EfeitoAtivo.
    Textos: resumos próprios em português, conferidos no SRD 5.2.1 (CC BY 4.0, Wizards of the Coast) — ver ATRIBUICAO.
 
    Campos de cada condição do catálogo:

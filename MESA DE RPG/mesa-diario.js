@@ -315,7 +315,7 @@ function montarPrompt(sid, evs){
   const s = S.sessoes[sid] || {}, codigos = {};
   const L = evs.slice(0, 400).map((e, i) => { const c = 'E' + (i + 1); codigos[c] = e; return linhaPrompt(e, c); });
   const pjs = [...new Set(evs.map(e => e.charNome).filter(Boolean))];
-  const prompt = `Você é o cronista de uma campanha de D&D 5.5 jogada em português. Abaixo estão os eventos registrados numa sessão de jogo, em ordem.
+  const prompt = `Você é o cronista de uma campanha de RPG de mesa da 5ª edição jogada em português. Abaixo estão os eventos registrados numa sessão de jogo, em ordem.
 Cada linha começa com um código (E1, E2...) e diz se o evento é [público] (os jogadores viram) ou [só mestre] (segredo do mestre).
 
 Tarefa:
@@ -544,7 +544,7 @@ async function prepararRetomada(s, forcar){
   let texto = '', ia = false, aviso = '';
   if (S.ia){
     const F = arr(d.fatos).map(f => '- ' + f.texto + (arr(f.npcs).length ? ' (' + f.npcs.join(', ') + ')' : '')).join('\n');
-    const prompt = `Você ajuda o mestre de uma campanha de D&D 5.5 jogada em português. Escreva o texto que ele vai ler em voz alta no começo da sessão de hoje, para lembrar os jogadores do que aconteceu.
+    const prompt = `Você ajuda o mestre de uma campanha de RPG de mesa da 5ª edição jogada em português. Escreva o texto que ele vai ler em voz alta no começo da sessão de hoje, para lembrar os jogadores do que aconteceu.
 Regras: comece com "Na última sessão..."; de 60 a 120 palavras; tom de narrador; português do Brasil; use SÓ o resumo e os fatos abaixo, sem inventar nada; termine com uma frase que puxe para a sessão de hoje. Responda só com o texto.
 
 Sessão anterior: ${d.nome || ''}

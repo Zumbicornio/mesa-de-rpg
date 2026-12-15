@@ -114,13 +114,13 @@ function prompt(f){
   const passo3 = cls ? 'Em "caracteristicas", ponha uma entrada para cada característica da tabela da classe, com o nível em que ela é ganha (inclua as que se repetem com nome diferente, mas não a escolha de subclasse nem as Melhorias de Atributo, que a Mesa já trata). Se a característica melhora em níveis mais altos, explique no próprio texto. Em "truques", use 0 se a classe não conhece truques.'
     : scl ? 'Em "caracteristicas", ponha uma entrada para cada característica da subclasse, com o nível em que ela é ganha. Se a característica melhora em níveis mais altos, explique no próprio texto.'
     : tal ? 'Em "categoria": origem (talentos de antecedente, nível 1), geral (pré-requisito nível 4), estilo (Estilo de Luta) ou epica (Dádiva Épica, nível 19). Em "atributos", só os que o próprio talento aumenta; se for qualquer um, ponha as seis siglas. Não repita o aumento de atributo nem o pré-requisito no "texto".' : '';
-  return `Você ajuda um mestre de D&D 5ª edição (regras de 2024) a cadastrar ${UM[f.tipo] || UM.monstro} na Mesa de RPG dele.
+  return `Você ajuda um mestre de RPG da 5ª edição (regras de 2024) a cadastrar ${UM[f.tipo] || UM.monstro} na Mesa de RPG dele.
 
 ## Material
 ${mat.join('\n')}
 
 ## O que fazer
-1. Leia ${oQue} e transcreva todo o conteúdo em português do Brasil, com os termos oficiais do D&D 2024 em português (Classe de Armadura, Pontos de Vida, Vantagem, Ação Bônus, Reação, salvaguarda, Força, Destreza, Constituição, Inteligência, Sabedoria, Carisma, condições e tipos de dano com inicial maiúscula). Converta distâncias para metros (5 pés = 1,5 m).
+1. Leia ${oQue} e transcreva todo o conteúdo em português do Brasil, com os termos oficiais da 5ª edição (regras de 2024) em português (Classe de Armadura, Pontos de Vida, Vantagem, Ação Bônus, Reação, salvaguarda, Força, Destreza, Constituição, Inteligência, Sabedoria, Carisma, condições e tipos de dano com inicial maiúscula). Converta distâncias para metros (5 pés = 1,5 m).
 2. Não invente nada. Se uma parte estiver ilegível ou cortada, escreva [ilegível] no lugar. Se o material não for ${ser}, devolva os campos vazios e explique em fonte.como.
 3. ${passo3 ? passo3 : per ? 'Em "descricao", diga como o perigo é (aparência, onde fica). Em "efeito", escreva em texto corrido o que acontece (salvaguardas, CDs, dano, condições, duração). Em "cd", ponha só o número da CD para perceber ou identificar o perigo; as outras CDs ficam no efeito. Se a fonte disser como evitar, destruir ou remover (ex.: fogo, luz do sol, frio), explique em "lidar". Em "niveis", ponha a faixa de níveis do grupo para a qual a fonte indica o perigo (se ela disser como escalar para níveis mais altos, vá até 20; se não disser nada, use [1, 20]); se houver tabela de níveis mais altos, inclua os valores dela no efeito.' : arm ? 'Em "efeito", escreva em texto corrido o que acontece (salvaguardas, CDs, dano, condições, duração). Em "cd", ponha só o número da CD para perceber ou desarmar a armadilha; as outras CDs ficam no efeito. Se a fonte disser como desarmar, explique em "desarmar".' : 'Cada linha de "linhas" começa com o nome do traço, ação ou propriedade seguido de ponto. Use linhas de seção como "— Ações —" quando a ficha tiver seções.'}
 4. Fonte: diga de onde o conteúdo foi tirado (livro, suplemento, revista, site ou autor). Use logotipos, rodapé, número de página, marca d'água, o estilo da diagramação, o endereço do link e o seu conhecimento. Dê a página só se ela aparecer no material ou se você tiver certeza. Se não conseguir identificar, use o nome do site do link; sem link, escreva "Homebrew (fonte não identificada)" com certeza baixa. Se o mestre informou a fonte, use a dele.
@@ -467,7 +467,7 @@ async function descIa(){
   const r = S.rev; if (!r || !S.sample || S.descIa) return;
   if (!str(r.nome)){ S.descErro = 'Escreva o nome antes de pedir o rascunho.'; render(); return; }
   S.descIa = true; S.descErro = ''; render();
-  const p = `Escreva a "descrição simples" de ${UM[r.tipo] || 'um conteúdo'} de D&D 5.5 para quem nunca jogou, em português do Brasil.
+  const p = `Escreva a "descrição simples" de ${UM[r.tipo] || 'um conteúdo'} de RPG da 5ª edição para quem nunca jogou, em português do Brasil.
 Use só as regras abaixo, que o mestre cadastrou. No máximo 2 frases: o que é e um exemplo curto de situação de jogo. Não diga que é a melhor opção e não recomende escolher.
 Responda só com o texto, sem aspas.
 
@@ -643,7 +643,7 @@ function novo(){
       <div class="form" style="margin-top:12px">
         <div class="f wide"><label for="hb-texto">Texto da ficha (opcional)</label><textarea id="hb-texto" data-hbm="texto" placeholder="Cole aqui o texto, se tiver">${h(f.texto)}</textarea></div>
         <div class="f half"><label for="hb-link">Link de onde veio (opcional)</label><input id="hb-link" data-hbm="link" type="url" inputmode="url" value="${h(f.link)}" placeholder="https://…"><span class="hint">O Claude não abre o link; ele vira a referência da fonte.</span></div>
-        <div class="f half"><label for="hb-fonte">Fonte, se você souber (opcional)</label><input id="hb-fonte" data-hbm="fonte" value="${h(f.fonte)}" placeholder="ex.: Livro dos Monstros 2024, p. 120"><span class="hint">Se ficar vazio, o Claude identifica de onde veio.</span></div>
+        <div class="f half"><label for="hb-fonte">Fonte, se você souber (opcional)</label><input id="hb-fonte" data-hbm="fonte" value="${h(f.fonte)}" placeholder="ex.: Meu suplemento, p. 12"><span class="hint">Se ficar vazio, o Claude identifica de onde veio.</span></div>
       </div></div>
     ${S.erro ? `<p class="notice bad" role="alert">${S.erro}</p>` : ''}
     <div class="row"><button class="btn pri" data-act="hb-ler" ${semIa || S.ger ? 'disabled' : ''}>Ler com o Claude</button><button class="btn" data-act="hb-manual" ${S.ger ? 'disabled' : ''}>Preencher à mão</button>

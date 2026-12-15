@@ -643,7 +643,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="dados-guia.js"></script>
 <script src="mesa-ficha-guiada.js"></script>
 <script>
-/* ============ DADOS DE REGRAS (mecânicas do D&D 5.5 / SRD 5.2) ============ */
+/* ============ DADOS DE REGRAS (mecânicas da 5ª edição / SRD 5.2) ============ */
 const AB = ['FOR','DES','CON','INT','SAB','CAR'];
 const AB_NOME = {FOR:'Força',DES:'Destreza',CON:'Constituição',INT:'Inteligência',SAB:'Sabedoria',CAR:'Carisma'};
 const SKILLS = [
@@ -688,7 +688,7 @@ const SPECIES = new Proxy({
   orc:{nome:'Orc',desl:30,tracos:['Surto de adrenalina','Visão no escuro (36 m)','Resistência implacável']},
   tiefling:{nome:'Tiefling',desl:30,tracos:['Legado ínfero','Presença sobrenatural','Visão no escuro (18 m)']}
 }, {get:(t,k) => k in t ? t[k] : (typeof k==='string' && k.startsWith('hb_') ? {nome:'Espécie que saiu do Homebrew', desl:30, tracos:[], hb:true, vazia:true} : undefined)});
-/* Os 16 antecedentes do Livro do Jogador 2024 (só 4 estão no SRD 5.2). A chave antiga de cada um foi mantida para não quebrar fichas já criadas. */
+/* Os 16 antecedentes das regras de 2024 (só 4 estão no SRD 5.2; os outros saem antes do app). A chave antiga de cada um foi mantida para não quebrar fichas já criadas. */
 const BACKGROUNDS = new Proxy({
   acolito:{nome:'Acólito',abs:['INT','SAB','CAR'],skills:['intuicao','religiao'],talento:'Iniciado em Magia (Clérigo)'},
   andarilho:{nome:'Andarilho',abs:['DES','SAB','CAR'],skills:['intuicao','furtividade'],talento:'Sortudo'},
@@ -816,7 +816,7 @@ function weaponProf(classe,w,c){
   if (k==='ladino') return w.props.includes('leve') || w.props.includes('acuidade');
   return false;
 }
-/* Magias: truques conhecidos e magias preparadas por nível (tabelas das classes, PHB 2024) */
+/* Magias: truques conhecidos e magias preparadas por nível (tabelas das classes, regras de 2024) */
 const truquesDe = (classe,l) => ({bardo:[2,3,4],druida:[2,3,4],bruxo:[2,3,4],clerigo:[3,4,5],mago:[3,4,5],feiticeiro:[4,5,6]}[classe]||CLASSES[classe]?.truques||[0,0,0])[l<4?0:l<10?1:2];
 const PREP_A=[4,5,6,7,9,10,11,12,14,15,16,16,17,17,18,18,19,20,21,22];
 const PREP = {bardo:PREP_A,clerigo:PREP_A,druida:PREP_A,
@@ -848,7 +848,7 @@ const CLASS_RES = {
   patrulheiro:[{k:'marca', nome:'Marca do Caçador sem espaço', qtd:n=>n>=17?6:n>=13?5:n>=9?4:n>=5?3:2, curto:'nada', txt:'Inimigo Favorito: conjura Marca do Caçador sem gastar espaço de magia. Recupera no descanso longo.'}]
 };
 const modDe = (c,a) => Math.floor(((c.atributos||{})[a]||10)/2)-5;
-/* recursos de subclasse (PHB 2024), reconhecidos pelo nome digitado em "Subclasse" (português ou inglês) */
+/* recursos de subclasse (regras de 2024), reconhecidos pelo nome digitado em "Subclasse" (português ou inglês) */
 const PSI = (n)=>[{k:'sub_psi', nome:'Energia Psiônica', qtd:n=>n>=3?2*profBonus(n):0, dado:n=>'1d'+(n>=17?12:n>=11?10:n>=5?8:6), curto:'um', txt:n=>'Dado '+(n>=17?'d12':n>=11?'d10':n>=5?'d8':'d6')+'. Recupera 1 dado no descanso curto e todos no longo.'}];
 const SAB1 = c => Math.max(1,modDe(c,'SAB')), CAR1 = c => Math.max(1,modDe(c,'CAR'));
 const SUB_RES = {
@@ -911,7 +911,7 @@ const SUB_RES = {
     {n:'Ilusionista', re:/ilus/, res:[{k:'sub_euilusorio', nome:'Eu Ilusório', qtd:n=>n>=10?1:0, curto:'todos', txt:'Reação: um ataque contra você erra automaticamente. Volta no descanso curto ou longo, ou gaste um espaço de 2º círculo ou maior.'}]},
     {n:'Evocador', re:/evoc/, res:[]}]
 };
-/* características de subclasse (PHB 2024): [nível, nome, resumo] — resumos próprios */
+/* características de subclasse (regras de 2024): [nível, nome, resumo] — resumos próprios */
 const SUB_FEATS = window.MESA_SUBCLASSES || {}; /* características de subclasse: arquivo dados-regras.js */
 
 const subFeats = c => { const si=subInfo(c); return si ? (SUB_FEATS[si.n]||[]).filter(([l])=>l<=c.nivel) : []; };
@@ -1223,7 +1223,7 @@ const ordemDe = c => { const O=c && ORDENS[c.classe]; return O ? {O, op:O.ops[c.
 const ordemOptions = (classe, cur) => Object.entries(ORDENS[classe]?.ops||{}).map(([k,o])=>opt(k,o.nome,cur)).join('');
 const ordemNome = (classe, k) => ORDENS[classe]?.ops[k]?.nome || k || '?';
 /* Companheiro Primal (Patrulheiro Mestre das Feras, nível 3): a ficha guarda o tipo em c.companheiro.
-   Números do bloco de estatísticas do Livro do Jogador 2024, texto resumido; escalam com nível, proficiência e Sabedoria. */
+   Números do bloco de estatísticas das regras de 2024, texto resumido; escalam com nível, proficiência e Sabedoria. */
 const COMPANHEIROS = {
   terra:{nome:'Fera da Terra', tam:'Média', dv:8, desl:'12 m, escalada 12 m', atr:[14,14,15,8,14,11], visao:'Visão no escuro 18 m',
     golpe:{dado:'1d8', fixo:2, dano:'Perfurante, Cortante ou Concussão (escolha ao invocar)'},
@@ -1240,7 +1240,7 @@ const compOptions = cur => Object.entries(COMPANHEIROS).map(([k,o])=>opt(k,o.nom
 const linNome = k => { for (const L of Object.values(LINHAGENS)) if (L.ops[k]) return L.ops[k].nome; return k||''; };
 const linOptions = (especie, sel) => Object.entries(LINHAGENS[especie]?.ops||{}).map(([k,o])=>`<option value="${k}" ${k===sel?'selected':''}>${h(o.nome)}</option>`).join('');
 
-/* ============ TALENTOS (Livro do Jogador 2024) ============
+/* ============ TALENTOS (regras de 2024) ============
    Resumos próprios em português. abs = atributos que podem receber +1 (máximo 20; dádivas épicas, 30).
    req: ab = precisa de um dos atributos com valor mínimo; mag = precisa ser conjurador. */
 const FEAT_CAT = {origem:'Talento de origem', geral:'Talento geral', estilo:'Talento de estilo de luta', epica:'Dádiva épica'};
@@ -3715,7 +3715,7 @@ function rolEscolhaHtml(){
   </div></div>`;
 }
 
-/* ===== condições (D&D 5.5, resumo próprio) =====
+/* ===== condições (5ª edição, resumo próprio) =====
    Personagem: estado e.cond {chave:true/false} (o update mescla: desmarcar grava false) e e.exaustao (0-6).
    Monstro: no token (tokens/<masmorra>.mon[id].cond [chaves], .ex).
    Nas rolagens da ficha viram só lembretes e sugestão (rolLembretes): atk/teste/ini = vantagem ou desvantagem; res = {ATR:modo}; falha = aviso de falha automática. */
@@ -4089,7 +4089,7 @@ function viewMine(){
 }
 
 /* ============ EXPORTAR FICHA ============ */
-/* Gera um HTML independente com as seções da ficha do jogador do Livro do Jogador 2024 (duas páginas A4, pronto para imprimir/salvar em PDF).
+/* Gera um HTML independente com as seções da ficha do jogador das regras de 2024 (duas páginas A4, pronto para imprimir/salvar em PDF).
    Os dados da ficha vão embutidos no arquivo (bloco JSON) para servir de backup. */
 const TREINO_ARMADURA = {barbaro:'Leves, médias e escudos', bardo:'Leves', bruxo:'Leves', clerigo:'Leves, médias e escudos', druida:'Leves e escudos',
   feiticeiro:'Nenhuma', guerreiro:'Leves, médias, pesadas e escudos', ladino:'Leves', mago:'Nenhuma', monge:'Nenhuma', paladino:'Leves, médias, pesadas e escudos', patrulheiro:'Leves, médias e escudos'};

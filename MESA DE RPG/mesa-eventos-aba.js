@@ -184,7 +184,7 @@ async function addImgs(files){
 }
 function promptImport(c, n, dica){
   const ja = c.eventos.map(e => e.t).slice(0, 120);
-  return `Você vai ler ${n === 1 ? '1 imagem anexada' : n + ' imagens anexadas (na ordem em que o mestre enviou; um evento pode continuar de uma imagem para a outra)'} com eventos aleatórios para uma mesa de D&D 5ª edição (regras de 2024).
+  return `Você vai ler ${n === 1 ? '1 imagem anexada' : n + ' imagens anexadas (na ordem em que o mestre enviou; um evento pode continuar de uma imagem para a outra)'} com eventos aleatórios para uma mesa de RPG da 5ª edição (regras de 2024).
 O mestre vai pôr esses eventos na categoria "${c.nome}" da aba Eventos da Mesa de RPG dele.
 
 Para cada evento que aparece nas imagens, devolva:
@@ -192,10 +192,10 @@ Para cada evento que aparece nas imagens, devolva:
 - "x": o que acontece, em português do Brasil, fiel ao original (até 2000 caracteres). Mantenha números, dados e CDs.
   Escreva dados como 2d6 ou 1d4 (sem espaço), CD como "CD 13", testes como "teste de Destreza (Acrobacia) CD 13"
   e testes de resistência como "salvaguarda de Destreza CD 13" (a Mesa transforma esses trechos em botões de rolar).
-  Use os termos do D&D em português: Força, Destreza, Constituição, Inteligência, Sabedoria, Carisma; Acrobacia, Atletismo,
+  Use os termos oficiais da 5ª edição em português: Força, Destreza, Constituição, Inteligência, Sabedoria, Carisma; Acrobacia, Atletismo,
   Enganação, Furtividade, Intimidação, Intuição, Investigação, Percepção, Persuasão, Prestidigitação, Sobrevivência etc.
   Distâncias em metros (5 pés = 1,5 m; 10 pés = 3 m; 30 pés = 9 m).
-- "m": lista com os nomes em inglês das criaturas do evento que precisam de ficha de monstro (ex.: "Guard", "Bandit", "Wolf"), como no SRD ou no Monster Manual. Lista vazia se não houver.
+- "m": lista com os nomes em inglês das criaturas do evento que precisam de ficha de monstro (ex.: "Guard", "Bandit", "Wolf"), como no SRD. Lista vazia se não houver.
 - "p": true se o evento envolve diretamente um dos personagens do grupo (alguém pede ajuda a ele, ele é acusado, é o alvo...). Senão false.
 
 Ignore o que não for evento: legendas, hashtags, nome do perfil, propaganda, numeração solta.

@@ -1,4 +1,4 @@
-/* Condições e efeitos — Fase 1: catálogo das 15 condições do D&D 5.5 e modelo EfeitoAtivo (mesa-efeitos.js). */
+/* Condições e efeitos — Fase 1: catálogo das 15 condições da 5ª edição e modelo EfeitoAtivo (mesa-efeitos.js). */
 const R = {};
 const ok = (k, v, obs) => { R[k] = (v ? 'OK' : 'FALHA') + (obs ? ' · ' + obs : ''); };
 const E = window.MESA_EFEITOS;

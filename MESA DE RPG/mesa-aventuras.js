@@ -135,7 +135,7 @@ const REGRAS = `1. Os jogadores usam os próprios personagens. Os protagonistas 
 6. Inclua pelo menos uma escolha moral com consequência mecânica num capítulo posterior (se houver só um capítulo, a consequência vem no fim dele).
 7. Se faltar informação na história, invente de forma coerente e marque com [Inventado].`;
 function cabecalho(p){
-  return `Você é um designer de aventuras de D&D 5.5 (regras de 2024: Livro do Jogador, Livro do Mestre e Livro dos Monstros de 2024). Sua tarefa é transformar uma história numa aventura jogável. Escreva em português do Brasil.
+  return `Você é um designer de aventuras de RPG de mesa da 5ª edição (regras de 2024). Sua tarefa é transformar uma história numa aventura jogável. Escreva em português do Brasil.
 
 ## Entrada
 - História ou conto: ${p.historia}
@@ -163,7 +163,7 @@ ${hb.map(hbResumo).join('\n')}` : '') + `
 ## Progressão e dificuldade
 - Defina o nível do grupo em cada capítulo. O capítulo 1 é no nível ${p.nivel}. O grupo sobe no máximo 1 nível por capítulo, em marcos coerentes com a história, e nunca passa do nível 20.
 - Dificuldade do combate principal de cada capítulo: ${planoDif(p.sessoes)}.
-- Orçamento de XP do grupo inteiro (Livro do Mestre 2024, já multiplicado pelos ${p.jogadores} jogadores):
+- Orçamento de XP do grupo inteiro (regras de 2024, já multiplicado pelos ${p.jogadores} jogadores):
 ${niveis.join('\n')}
 - Antagonistas nomeados terão ficha própria. Dê a cada um um ND coerente com o papel. Um antagonista sozinho não deve passar do orçamento Alto do capítulo em que luta.
 
@@ -182,7 +182,7 @@ Responda somente com um objeto JSON, sem texto antes ou depois, neste formato:
   "gancho": "como os personagens entram na história",
   "contratante": {"nome": "", "quem": "quem é", "sabe": "o que ele sabe", "esconde": "o que ele esconde"},
   "antagonistas": [{"nome": "", "papel": "", "nd": "ex.: 3 ou 1/2", "capitulos": [1, 2], "foge": "em que capítulo e como escapa, ou vazio"}],
-  "aliados": [{"nome": "", "quem": "", "personalidade": "", "ficha": "criatura do Livro dos Monstros 2024 sugerida, nome em inglês"}],
+  "aliados": [{"nome": "", "quem": "", "personalidade": "", "ficha": "criatura da 5ª edição sugerida, nome em inglês"}],
   "capitulos": [{"n": 1, "titulo": "", "nivel": ${p.nivel}, "dificuldade": "Moderada", "resumo": "uma frase", "segredo": "reviravolta ou segredo revelado neste capítulo (no máximo um), ou vazio", "local": "onde acontece"}],
   "escolha_moral": {"capitulo": 1, "descricao": "a escolha", "consequencia_capitulo": 2, "consequencia": "efeito mecânico concreto"},
   "marcos": "quando e por que o grupo sobe de nível"
@@ -191,7 +191,7 @@ Use exatamente ${p.sessoes} capítulo(s). Marque com [Inventado] o que não vem 
 }
 function promptFichas(A, lista){
   const P = A.plano;
-  return `Você é um designer de monstros de D&D 5.5 (regras de 2024). Crie as fichas de estatísticas dos antagonistas nomeados da aventura "${P.titulo}". Escreva em português do Brasil.
+  return `Você é um designer de monstros de RPG de mesa da 5ª edição (regras de 2024). Crie as fichas de estatísticas dos antagonistas nomeados da aventura "${P.titulo}". Escreva em português do Brasil.
 
 ## Contexto
 ${P.premissa}
@@ -201,7 +201,7 @@ Grupo: ${A.params.jogadores} jogadores, do nível ${A.params.nivel} ao ${P.capit
 ${lista.map(a => `- ${a.nome} (ND ${a.nd}): ${a.papel}. Aparece nos capítulos ${a.capitulos.join(', ') || '?'}.${a.foge ? ' Foge: ' + a.foge : ''}`).join('\n')}
 
 ## Regras
-- Use o ND indicado. CA, PV, bônus de ataque, dano por rodada e CD de salvaguarda seguem os valores típicos desse ND no Livro dos Monstros e no Livro do Mestre de 2024.
+- Use o ND indicado. CA, PV, bônus de ataque, dano por rodada e CD de salvaguarda seguem os valores típicos desse ND nas regras de 2024 da 5ª edição.
 - Escreva traços e ações com palavras suas.
 - Dano sempre com média e dados, ex.: "13 (2d8 + 4) de dano cortante".
 - Ações lendárias só para o chefe final, e só se o ND for 5 ou mais.
@@ -242,7 +242,7 @@ Nível do grupo: ${pc.nivel}. Orçamento do grupo inteiro: Baixa até ${fmt(B[0]
 - Cada combate tem um elemento de terreno interativo e um objetivo além de "matar todos" (resgatar, impedir um ritual, proteger alguém, cronômetro).
 - Antagonista recorrente que foge neste capítulo: explique como, no campo "fuga".
 - 2 a 4 cenas, cada uma com objetivo, testes (perícia em português e CD) e consequências de sucesso e de falha.
-- Recompensas: itens mágicos do Livro do Mestre 2024 adequados ao nível, mais ouro.
+- Recompensas: itens mágicos da 5ª edição (regras de 2024) adequados ao nível, mais ouro.
 - Se algum combate deste capítulo acontece num lugar explorável (cripta, caverna, forte, templo, esgoto, covil, ruína, floresta, pântano, montanha, estrada), descreva esse lugar em "masmorra": a Mesa vai desenhar o mapa dele. Se nenhum combate acontece num lugar assim (ex.: briga numa taverna), use null.
 ${extra.join('\n')}
 Marque com [Inventado] o que não vem da história.
@@ -764,7 +764,7 @@ function promptMz(A, c, d, pl){
     if (s.misterio) ps.push('mistério: ' + s.misterio);
     if (s.descanso) ps.push('lugar seguro para descansar');
     return '- ' + ps.join(' · '); };
-  return `Você é um mestre de D&D 5.5 preparando uma masmorra para a mesa. Escreva em português do Brasil.
+  return `Você é um mestre de RPG de mesa da 5ª edição preparando uma masmorra para a mesa. Escreva em português do Brasil.
 
 ## A aventura
 "${P.titulo}". Cenário: ${P.cenario}. ${P.premissa}

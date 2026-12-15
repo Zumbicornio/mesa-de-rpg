@@ -24,7 +24,7 @@ const SEED_WORDS=['lua','osso','ferro','cinza','corvo','brasa','nevoa','pedra','
 const randSeed = () => SEED_WORDS[Math.floor(Math.random()*SEED_WORDS.length)]+'-'+(1000+Math.floor(Math.random()*9000));
 const newId = () => 'm'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
-/* ================= regras: orçamento de XP (Livro do Mestre 2024) ================= */
+/* ================= regras: orçamento de XP (regras de 2024) ================= */
 /* XP por personagem: [Baixa, Moderada, Alta] */
 const BUD = {1:[50,75,100],2:[100,150,200],3:[150,225,400],4:[250,375,500],5:[500,750,1100],6:[600,1000,1400],7:[750,1300,1700],8:[1000,1700,2100],9:[1300,2000,2600],10:[1600,2300,3100],11:[1900,2900,4100],12:[2200,3700,4700],13:[2600,4200,5400],14:[2900,4900,6200],15:[3300,5400,7800],16:[3800,6100,9800],17:[4500,7200,11700],18:[5000,8700,14200],19:[5500,10700,17200],20:[6400,13200,22000]};
 const DIFS = ['Baixa','Moderada','Alta'];
@@ -32,7 +32,7 @@ const CRXP = {'0':10,'1/8':25,'1/4':50,'1/2':100,'1':200,'2':450,'3':700,'4':110
 const tierOf = l => l<=4?1:l<=10?2:l<=16?3:4;
 const TDC = {det:[12,14,16,18], sv:[13,15,17,19]};
 /* dano das armadilhas por nível (1 a 20), crescendo aos poucos: forte chega a 4d10 no 5, 10d10 no 13 e 18d10 no 20
-   (faixas do Livro do Mestre); leve é cerca de metade */
+   (faixas das regras de 2024); leve é cerca de metade */
 const DANO_ARM = {forte:[2,2,3,3,4,4,5,5,6,7,8,9,10,11,12,13,15,16,17,18], leve:[1,1,2,2,2,2,3,3,3,4,4,5,5,6,6,7,8,9,9,10]};
 const danoArm = (nivel, tipo) => DANO_ARM[tipo][Math.max(1, Math.min(20, +nivel||1))-1]+'d10';
 
@@ -62,7 +62,7 @@ const MON = [
 ['Vampiro','Vampire','13','c'],['Nalfeshnee','Nalfeshnee','13','t'],['Dragão Negro Adulto','Adult Black Dragon','14','ve'],
 ['Múmia Senhora','Mummy Lord','15','c'],['Verme Púrpura','Purple Worm','15','v'],['Golem de Ferro','Iron Golem','16','a'],['Marilith','Marilith','16','t'],
 ['Dragão Vermelho Adulto','Adult Red Dragon','17','vfg'],['Balor','Balor','19','t'],['Pit Fiend','Pit Fiend','20','t'],['Lich','Lich','21','ca'],['Dragão Negro Ancião','Ancient Black Dragon','21','ve'],
-/* Livro dos Monstros 2024 (demais criaturas). Etiqueta 'x' = só ao ar livre: não entra nos sorteios de masmorra. */
+/* criaturas fora do SRD 5.2.1 (regras de 2024; saem antes do app). Etiqueta 'x' = só ao ar livre: não entra nos sorteios de masmorra. */
 ['Rato','Rat','0','e'],['Morcego','Bat','0','v'],['Gato','Cat','0','x'],['Sapo','Frog','0','e'],['Lagarto','Lizard','0','v'],['Aranha','Spider','0','v'],['Escorpião','Scorpion','0','v'],['Corvo','Raven','0','x'],['Coruja','Owl','0','x'],
 ['Falcão','Hawk','0','x'],['Águia','Eagle','0','x'],['Hiena','Hyena','0','x'],['Chacal','Jackal','0','x'],['Babuíno','Baboon','0','x'],['Texugo','Badger','0','x'],['Bode','Goat','0','x'],['Abutre','Vulture','0','x'],['Doninha','Weasel','0','x'],
 ['Caranguejo','Crab','0','e'],['Polvo','Octopus','0','e'],['Piranha','Piranha','0','e'],['Arbusto Desperto','Awakened Shrub','0','x'],['Lêmure','Lemure','0','t'],['Homúnculo','Homunculus','0','a'],
@@ -1342,7 +1342,7 @@ const nAndares = d => d.andares ? d.andares.length : 1;
    para encontros, CDs de armadilhas e portas e tesouro. O nível do grupo (d.params.nivel) não muda. */
 const nivelAndar = (nivel, k) => Math.min(20, nivel + (k||0));
 function paramsAndar(d){ const k = d && d.andares ? (d.andar||0) : 0; return k ? {...d.params, nivel:nivelAndar(d.params.nivel, k)} : d.params; }
-/* traços de criaturas (Livro do Mestre 2024, cap. 3): dão personalidade sem mudar PV nem dano, então o ND fica igual.
+/* traços de criaturas (regras de 2024 para mestres): dão personalidade sem mudar PV nem dano, então o ND fica igual.
    Na geração, 10% dos monstros (arredondado) ganham 1 traço sorteado; o chefe nunca. Só o mestre vê. */
 const TRACOS = {
   'Agouro da Morte':'Ao morrer, uma criatura aleatória a até 3 m dela sofre os efeitos da magia Perdição (CD 13 para evitar), pela duração completa.',
@@ -2920,7 +2920,7 @@ function popView(){
       <details class="oficial"><summary>Ficha oficial do SRD 5.2.1</summary>${oficialHtml(o, false, m.en)}${originalHtml(o)}</details>`;
     else if (meuOuPt) texto = meuOuPt;
     else if (o) texto = oficialHtml(o, false, m.en) + originalHtml(o);
-    else texto = `<p class="muted">O app ainda não tem a ficha deste monstro: ele não faz parte do SRD 5.2.1. Consulte o Livro dos Monstros 2024${st.pag?'':' (no livro em inglês: '+h(m.en)+')'}${isMestre()?'; com o botão Preencher ficha você copia CA, PV, atributos e ações do seu livro para cá.':'.'}</p>`;
+    else texto = `<p class="muted">O app ainda não tem a ficha deste monstro: ele não faz parte do SRD 5.2.1. Consulte a ficha no seu material de referência${st.pag?'':' (nome em inglês: '+h(m.en)+')'}${isMestre()?'; com o botão Preencher ficha você copia CA, PV, atributos e ações do seu material para cá.':'.'}</p>`;
     corpo = `${temFicha?`<dl class="kv">${st.ca!=null?`<dt>Classe de Armadura</dt><dd>${h(st.ca)}</dd>`:''}${st.pv?`<dt>Pontos de Vida</dt><dd>${h(st.pv)}</dd>`:''}${st.desl?`<dt>Deslocamento</dt><dd>${h(st.desl)}</dd>`:''}${o&&o.ini?`<dt>Iniciativa</dt><dd>${h(o.ini)}</dd>`:hbm&&hbm.ficha.ini?`<dt>Iniciativa</dt><dd>${h(hbm.ficha.ini)}</dd>`:''}</dl>
     ${st.atr?`<div class="atr">${st.atr.map((v,i)=>`<div><b>${NOMES_ATR[i]}</b><span>${v} (${mod(v)})</span></div>`).join('')}</div>`:''}`:''}
     ${info.length?`<dl class="kv info">${info.map(([k,v])=>`<dt>${h(k)}</dt><dd>${h(v)}</dd>`).join('')}</dl>`:''}
@@ -2928,7 +2928,7 @@ function popView(){
   }
   const nota = hbm ? 'Homebrew'+(hbm.soChefe?' · só chefe de masmorra':'')+' · Fonte: '+h(fonteTxt(hbm.fonte))+(st.editada?' · ficha editada pelo mestre':'') : st.editada ? 'Ficha preenchida pelo mestre.' : o ? 'Ficha oficial do SRD 5.2.1, traduzida para o português.' : st.resumoPt ? 'Resumo escrito de memória (este monstro não está no SRD 5.2.1); confira o livro.' : '';
   return `<div class="mpop-bg" data-act="pop-bg"><div class="mpop" data-act="noop" role="dialog" aria-modal="true" aria-label="Ficha de ${h(m.pt)}">
-    <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2>${h(m.pt)}</h2><div class="en">${h(m.en)} · ND ${h(m.cr)} · ${fmt(m.xp)} XP${st.pag?` · <b>Livro dos Monstros 2024, p. ${h(st.pag)}</b>`:''}</div>${o?`<div class="en">${h(o.tipo)}</div>`:hbm&&hbm.ficha.tipo?`<div class="en">${h(hbm.ficha.tipo)}</div>`:''}</div><button class="btn sm" data-act="pop-close" id="pop-close">Fechar</button></div>
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2>${h(m.pt)}</h2><div class="en">${h(m.en)} · ND ${h(m.cr)} · ${fmt(m.xp)} XP${st.pag?` · <b>material de referência, p. ${h(st.pag)}</b>`:''}</div>${o?`<div class="en">${h(o.tipo)}</div>`:hbm&&hbm.ficha.tipo?`<div class="en">${h(hbm.ficha.tipo)}</div>`:''}</div><button class="btn sm" data-act="pop-close" id="pop-close">Fechar</button></div>
     ${S.popEdit || !isMestre() || !M.danoMonHtml ? '' : M.danoMonHtml(m.en)}
     ${S.popEdit?'':imgBloco(m)}
     ${corpo}

@@ -251,7 +251,7 @@ window.MESA_ITENS = [
 ['Anel de Invisibilidade','Exige sintonia','Invisível. Com uma ação Magia, você fica Invisível até atacar, conjurar uma magia ou usar outra ação Magia para voltar a ser visível. Combine com o mestre se há limite de uso.'],
 ];
 
-/* características de classe (PHB 2024): [nível, nome, resumo] — resumos próprios. Escolha de subclasse e Melhorias de Atributo ficam de fora (a ficha já trata). */
+/* características de classe (regras de 2024): [nível, nome, resumo] — resumos próprios. Escolha de subclasse e Melhorias de Atributo ficam de fora (a ficha já trata). */
 window.MESA_CLASSES = {
  barbaro:[
   [1,'Fúria','Ação bônus, sem armadura pesada: resistência a dano Contundente, Cortante e Perfurante; bônus no dano de ataques com Força (+2; +3 no nível 9; +4 no 16); Vantagem em testes e salvaguardas de Força. Não conjura nem mantém Concentração. Dura até o fim do seu próximo turno e se estende se você atacar, forçar uma salvaguarda ou usar uma ação bônus; no máximo 10 minutos.'],
