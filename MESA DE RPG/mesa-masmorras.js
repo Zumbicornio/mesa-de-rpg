@@ -1426,6 +1426,226 @@ function genDungeon(params){
   return d;
 }
 
+/* ================= montar a masmorra à mão (pedido de 2026-12-15) =================
+   O mestre desenha a planta na grade, como no mapa do mundo: salas (arrastando um retângulo), corredores (arrastando),
+   portas (tocando na passagem; cada toque troca o tipo), apagar, e marca a entrada e o chefe. Enquanto monta, cada sala
+   tem um conteúdo provisório (s.mt). Em "Pronto", a Mesa numera as salas a partir da entrada (chefe por último, salas que
+   só se alcançam por porta secreta depois dele), sorteia o chefe e preenche as salas novas pelo tema e nível, como o gerador
+   (as salas que já tinham conteúdo continuam iguais). O resultado tem o mesmo formato das masmorras geradas, então tokens,
+   luz, névoa, combate e o painel de cada sala funcionam igual. Também serve para mexer na planta de uma masmorra gerada
+   (de um andar e sem planta de prédio). Estado da edição em S.mt; a sala guarda o id "rid" para não perder o conteúdo. */
+const MT_FERR = {sala:['▭','Sala','Arraste no mapa para desenhar uma sala (pelo menos 2×2 quadrados, sem encostar em outra sala).'],
+  corredor:['┅','Corredor','Arraste para abrir passagens de 1 quadrado entre as salas.'],
+  porta:['🚪','Porta','Toque num quadrado de passagem logo fora da sala para pôr uma porta. Cada toque troca: comum, trancada, emperrada, secreta, sem porta.'],
+  apagar:['🧽','Apagar','Arraste para apagar passagens. Tocar numa sala apaga a sala inteira.'],
+  entrada:['🏁','Entrada','Toque na sala onde o grupo chega.'],
+  chefe:['👑','Chefe','Toque na sala do chefe.']};
+const MT_PORTAS = ['normal','trancada','emperrada','secreta'];
+let mtRid = 0;
+const mtNovoRid = () => 'r'+Date.now().toString(36)+(mtRid++);
+const mtProvisoria = k => ({tipo:'vazia', nome:'Sala '+(k+1), desc:'', notas:'', mt:true});
+function mtNova(p){
+  const Z = SIZES[p.tamanho]||SIZES.media;
+  return {id:null, nome:(p.nome||'').trim() || 'Masmorra do mestre', vilao:'', chefe:null, gancho:'', semente:'mao-'+randSeed(),
+    params:{tema:p.tema, tamanho:p.tamanho, nivel:+p.nivel||1, jogadores:+p.jogadores||4, ritmo:p.ritmo||'padrao', itens:ITEM_QTD[p.itens]?p.itens:'normal', campanha:String(p.campanha||'')},
+    mapa:{w:Z.w, h:Z.h, grid:'0'.repeat(Z.w*Z.h), doors:[], rooms:[], conex:[], secretas:[]}, salas:[], errantes:[], publicada:false,
+    criada:Date.now(), atualizada:Date.now(), montada:true, nevoa:true, luz:{on:true, pj:{}}};
+}
+const mtPode = d => !!d && !d.andares && !(d.mapa && d.mapa.planta);
+function mtAbrir(d){
+  if (!mtPode(d)) return;
+  d.mapa.rooms.forEach(r=>{ if (!r.rid) r.rid = mtNovoRid(); });
+  const n = d.mapa.rooms.length - (d.mapa.secretas||[]).length;
+  S.mt = {d, ferr:d.mapa.rooms.length ? 'corredor' : 'sala', hist:[], msg:'', luz:d.luz ? d.luz.on : true, nevoa:d.nevoa,
+    ent:d.mapa.rooms[0] ? d.mapa.rooms[0].rid : null, chefe:n>1 ? d.mapa.rooms[n-1].rid : null};
+  if (d.luz) d.luz.on = false; d.nevoa = false; S.zoom = true; S.foco = 0; S.sel = null;
+  mtMarcar(d); MAPA_CACHE = null; render();
+}
+/* conteúdo provisório mostra quem é a entrada e o chefe (só nas salas ainda sem conteúdo) */
+function mtMarcar(d){ d.mapa.rooms.forEach((r,k)=>{ const s = d.salas[k]; if (!s || !s.mt) return; s.tipo = r.rid===S.mt.ent ? 'entrada' : r.rid===S.mt.chefe ? 'chefe' : 'vazia'; s.nome = s.tipo==='entrada' ? 'Entrada' : s.tipo==='chefe' ? 'Chefe' : 'Sala '+(k+1); }); }
+function mtFoto(d){ S.mt.hist.push(JSON.stringify({mapa:d.mapa, salas:d.salas, ent:S.mt.ent, chefe:S.mt.chefe})); if (S.mt.hist.length>40) S.mt.hist.shift(); }
+function mtDesfazer(d){ const x = S.mt.hist.pop(); if (!x) return; const o = JSON.parse(x); d.mapa = o.mapa; d.salas = o.salas; S.mt.ent = o.ent; S.mt.chefe = o.chefe; S.dirty = true; MAPA_CACHE = null; render(); }
+const mtSalaEm = (m, i, j) => m.rooms.findIndex(r => i>=r.x && i<r.x+r.w && j>=r.y && j<r.y+r.h);
+function mtSet(m, G, i, j, v){ if (i<1 || j<1 || i>=m.w-1 || j>=m.h-1) return false; const n = j*m.w+i; if (G[n]===v) return false; G[n] = v; return true; }
+/* uma sala nova: retângulo de 2x2 ou mais, dentro do mapa, com 1 quadrado de folga das outras salas */
+function mtSala(d, a, b){
+  const m = d.mapa, x = Math.max(1, Math.min(a[0], b[0])), y = Math.max(1, Math.min(a[1], b[1])), x1 = Math.min(m.w-2, Math.max(a[0], b[0])), y1 = Math.min(m.h-2, Math.max(a[1], b[1]));
+  const w = x1-x+1, hh = y1-y+1;
+  if (w<2 || hh<2) return 'A sala precisa de pelo menos 2×2 quadrados.';
+  if (m.rooms.some(r => x<=r.x+r.w && x+w>=r.x && y<=r.y+r.h && y+hh>=r.y)) return 'A sala encostaria em outra. Deixe pelo menos 1 quadrado entre elas e ligue por um corredor.';
+  const G = m.grid.split('');
+  for (let j=y; j<y+hh; j++) for (let i=x; i<x+w; i++) G[j*m.w+i] = '1';
+  m.doors = m.doors.filter(dr => !(dr.x>=x && dr.x<x+w && dr.y>=y && dr.y<y+hh));
+  m.grid = G.join(''); m.rooms.push({x, y, w, h:hh, rid:mtNovoRid()}); d.salas.push(mtProvisoria(m.rooms.length-1));
+  if (!S.mt.ent) S.mt.ent = m.rooms[m.rooms.length-1].rid;
+  else if (m.rooms.length>1 && (!S.mt.chefe || S.mt.chefe===S.mt.ent)) S.mt.chefe = m.rooms[m.rooms.length-1].rid;
+  mtMarcar(d); return '';
+}
+function mtApagarSala(d, k){
+  const m = d.mapa, r = m.rooms[k], G = m.grid.split('');
+  for (let j=r.y; j<r.y+r.h; j++) for (let i=r.x; i<r.x+r.w; i++) G[j*m.w+i] = '0';
+  m.grid = G.join(''); m.rooms.splice(k, 1); d.salas.splice(k, 1);
+  m.doors = m.doors.filter(dr => !(dr.x>=r.x && dr.x<r.x+r.w && dr.y>=r.y && dr.y<r.y+r.h));
+  m.secretas = (m.secretas||[]).filter(s=>s.sala!==k).map(s=>({...s, sala:s.sala>k ? s.sala-1 : s.sala}));
+  if (S.mt.ent===r.rid) S.mt.ent = m.rooms[0] ? m.rooms[0].rid : null;
+  if (S.mt.chefe===r.rid) S.mt.chefe = null;
+  mtMarcar(d);
+}
+/* pinta (corredor) ou apaga uma passagem; apagar uma sala inteira é com toque */
+function mtPintar(d, i, j, v){
+  const m = d.mapa; if (mtSalaEm(m, i, j)>=0) return false;
+  const G = m.grid.split(''); if (!mtSet(m, G, i, j, v)) return false;
+  m.grid = G.join(''); if (v==='0') m.doors = m.doors.filter(dr => !(dr.x===i && dr.y===j)); return true;
+}
+function mtPorta(d, i, j){
+  const m = d.mapa, at = (x,y) => x<0||y<0||x>=m.w||y>=m.h ? false : m.grid[y*m.w+x]!=='0';
+  if (!at(i,j) || mtSalaEm(m, i, j)>=0) return 'A porta vai num quadrado de passagem, fora da sala.';
+  const L = at(i-1,j), R = at(i+1,j), U = at(i,j-1), D = at(i,j+1);
+  if (!((L&&R&&!U&&!D) || (U&&D&&!L&&!R))) return 'Aqui não cabe porta: ela precisa de parede dos dois lados e passagem na frente e atrás.';
+  const k = m.doors.findIndex(dr => dr.x===i && dr.y===j);
+  if (k<0){ m.doors.push({x:i, y:j, o:L&&R ? 'h' : 'v', t:'normal'}); return ''; }
+  const prox = MT_PORTAS.indexOf(m.doors[k].t)+1;
+  if (prox>=MT_PORTAS.length) m.doors.splice(k, 1); else m.doors[k].t = MT_PORTAS[prox];
+  return '';
+}
+/* salas ligadas pelo desenho (passagens sem atravessar uma terceira sala); secretas: portas secretas abertas ou fechadas */
+function mtLigacoes(m, secretasAbertas){
+  const W = m.w, G = m.grid, dono = new Int16Array(W*m.h).fill(-1), N = m.rooms.length;
+  m.rooms.forEach((r,i)=>{ for (let y=r.y; y<r.y+r.h; y++) for (let x=r.x; x<r.x+r.w; x++) dono[y*W+x] = i; });
+  const fechada = new Set(secretasAbertas ? [] : (m.doors||[]).filter(dr=>dr.t==='secreta').map(dr=>dr.y*W+dr.x));
+  const viz = Array.from({length:N}, ()=>new Set());
+  for (let i=0; i<N; i++){
+    const r = m.rooms[i], seen = new Uint8Array(W*m.h), f = [];
+    for (let y=r.y; y<r.y+r.h; y++) for (let x=r.x; x<r.x+r.w; x++){ const n=y*W+x; if (G[n]!=='0'){ seen[n]=1; f.push(n); } }
+    for (let q=0; q<f.length; q++){ const c=f[q], x=c%W, y=(c-x)/W;
+      for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const a=x+dx, b=y+dy, n=b*W+a;
+        if (a<0||b<0||a>=W||b>=m.h||seen[n]||G[n]==='0'||fechada.has(n)) continue; seen[n]=1;
+        if (dono[n]>=0 && dono[n]!==i){ viz[i].add(dono[n]); continue; } f.push(n); } }
+  }
+  return viz;
+}
+const mtAlcance = (viz, de) => { const vis = new Set([de]), f = [de]; for (let q=0; q<f.length; q++) for (const v of viz[f[q]]) if (!vis.has(v)){ vis.add(v); f.push(v); } return vis; };
+/* "Pronto": numera, acha as salas secretas, sorteia o chefe e preenche as salas novas */
+function mtPronto(d){
+  const m = d.mapa, N = m.rooms.length, num = k => k+1;
+  if (N<2) return 'Desenhe pelo menos duas salas: a entrada e a do chefe.';
+  const ent = m.rooms.findIndex(r=>r.rid===S.mt.ent), boss = m.rooms.findIndex(r=>r.rid===S.mt.chefe);
+  if (ent<0) return 'Marque a entrada (ferramenta 🏁).';
+  if (boss<0 || boss===ent) return 'Marque a sala do chefe (ferramenta 👑), diferente da entrada.';
+  const abertas = mtLigacoes(m, true), soltas = [...Array(N).keys()].filter(k=>!mtAlcance(abertas, ent).has(k));
+  if (soltas.length) return 'Sala'+(soltas.length>1?'s ':' ')+soltas.map(num).join(', ')+(soltas.length>1?' não se ligam':' não se liga')+' à entrada. Ligue com um corredor (ou apague).';
+  const visiveis = mtAlcance(mtLigacoes(m, false), ent);
+  if (!visiveis.has(boss)) return 'A sala do chefe só se alcança por porta secreta. Deixe um caminho sem porta secreta até ela.';
+  /* ordem: busca em largura a partir da entrada (sem passar pelas secretas), o chefe por último, depois as secretas */
+  const viz2 = mtLigacoes(m, false), ordem = [ent], vis = new Set([ent]);
+  for (let q=0; q<ordem.length; q++) for (const v of [...viz2[ordem[q]]].sort((a,b)=>a-b)) if (!vis.has(v)){ vis.add(v); ordem.push(v); }
+  const sec = [...Array(N).keys()].filter(k=>!visiveis.has(k));
+  const ord = ordem.filter(k=>k!==boss).concat([boss], sec), novo = {}; ord.forEach((old,nw)=>novo[old]=nw);
+  const salasPorRid = {}; m.rooms.forEach((r,k)=>{ salasPorRid[r.rid] = d.salas[k]; });
+  m.rooms = ord.map(k=>m.rooms[k]);
+  m.conex = []; abertas.forEach((s,a)=>s.forEach(b=>{ if (a<b) m.conex.push({a:novo[a], b:novo[b]}); }));
+  m.secretas = sec.map(k=>{ const r = m.rooms[novo[k]], cx = r.x+r.w/2, cy = r.y+r.h/2;
+    const dr = (m.doors||[]).filter(x=>x.t==='secreta').sort((p,q)=>Math.hypot(p.x-cx,p.y-cy)-Math.hypot(q.x-cx,q.y-cy))[0];
+    return {sala:novo[k], x:dr ? dr.x : r.x, y:dr ? dr.y : r.y}; });
+  /* conteúdo: o chefe (se ainda não há) e as salas */
+  const T = TEMAS[d.params.tema], rng = makeRng(d.semente+'|mt|'+Date.now()), p = d.params;
+  if (!d.chefe){
+    const chefe = montarChefe(rng, T, buildEncounter(rng, p, 2, true).grupos[0].en), cx = ctxChefe(chefe);
+    d.chefe = chefe; d.vilao = chefe.nome; d.gancho = fill(rng.pick(T.ganchos[chefe.tipo==='fera'?'fera':'pessoa']), cx);
+    if (d.montada && (!d.nome || d.nome==='Masmorra do mestre')) d.nome = fill(rng.pick(T.titulos), {n:T.titulo==='pessoa' && chefe.tipo==='pessoa' ? chefe.nome : chefe.lugar});
+  }
+  const tipos = tiposAndar(rng, m, 'entrada', 'chefe'), nb = N - sec.length, nomes = rng.shuffle([...T.salas]); let ni = 0;
+  const papel = k => k===0 ? 'entrada' : k===nb-1 ? 'chefe' : k>=nb ? 'secreta' : '';
+  const primeira = !d.salas.some(s=>s && !s.mt);
+  d.salas = m.rooms.map((r,k)=>{
+    const velha = salasPorRid[r.rid], pp = papel(k);
+    if (velha && !velha.mt && (pp ? velha.tipo===pp : !['entrada','chefe','secreta'].includes(velha.tipo))) return velha;
+    const s = genSala(rng, d, k, pp || tipos[k] || 'vazia', r.nome || nomes[(ni++)%nomes.length]);
+    if (velha && velha.notas) s.notas = velha.notas;
+    return s;
+  });
+  d.salas.forEach((s,k)=>{ if (k>0) s.revelada = !!s.revelada; });
+  d.salas[0].revelada = true;
+  if (!d.errantes || !d.errantes.length) d.errantes = genErrantes(rng, d);
+  d.armCorr = genArmCorr(d, makeRng(d.semente+'|corredores|mt|'+Date.now()));
+  if (primeira){ aplicarTracos(d, makeRng(d.semente+'|tracos')); genPerigos(d, makeRng(d.semente+'|perigos')); genObjetos(d, makeRng(d.semente+'|objetos')); }
+  else if (temObjetos(d)) d.salas.forEach((s,k)=>{ if (!s.obj) s.obj = objSala(d, k, rng, s); });
+  d.nevoa = S.mt.nevoa!==false; if (d.luz) d.luz.on = S.mt.luz!==false; d.grupoEm = d.grupoEm || {andar:0, sala:0};
+  d.mapa = m; S.mt = null; S.sel = null; S.dirty = true; MAPA_CACHE = null;
+  return '';
+}
+/* ---- tela ---- */
+function mtBarra(d){
+  const F = S.mt.ferr, m = d.mapa, idx = rid => m.rooms.findIndex(r=>r.rid===rid);
+  const e = idx(S.mt.ent), c = idx(S.mt.chefe);
+  return `<section class="panel mt-barra" aria-label="Montar a planta"><div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
+    <b style="color:var(--gold2)">✏️ Montando a planta</b>
+    ${Object.entries(MT_FERR).map(([k,[ic,nm]])=>`<button class="btn sm${F===k?' pri':''}" data-act="mt-ferr" data-f="${k}" aria-pressed="${F===k}">${ic} ${nm}</button>`).join('')}
+    <button class="btn sm" data-act="mt-desfazer" ${S.mt.hist.length?'':'disabled'}>↶ Desfazer</button>
+    <button class="btn sm pri" data-act="mt-pronto">✅ Pronto: preencher as salas</button></div>
+    <p class="small muted" style="margin:6px 0 0">${h(MT_FERR[F][2])} ${m.rooms.length} ${m.rooms.length===1?'sala':'salas'} · entrada: ${e>=0?'sala '+(e+1):'—'} · chefe: ${c>=0?'sala '+(c+1):'—'}. Use "Ampliar mapa" para quadrados maiores.</p>
+    ${S.mt.msg ? `<p class="small" style="margin:6px 0 0;color:var(--orange)" role="alert">${h(S.mt.msg)}</p>` : ''}</section>`;
+}
+function mtLado(d){
+  return `<div class="panel"><h3>Como funciona</h3><ol class="small" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px">
+    <li>Desenhe as salas e ligue com corredores.</li><li>Ponha portas onde quiser (comum, trancada, emperrada ou secreta). Uma sala que só se alcança por porta secreta vira sala secreta.</li>
+    <li>Marque a entrada 🏁 e o chefe 👑.</li><li>Em <b>Pronto</b>, a Mesa numera as salas a partir da entrada e sorteia o que tem em cada uma (combates, armadilhas, tesouros...) pelo tema e pelo nível. Depois dá para trocar o tipo de qualquer sala no painel dela, como nas masmorras geradas.</li>
+    <li>Para mexer na planta depois, use "✏️ Editar planta": as salas que já têm conteúdo continuam iguais.</li></ol></div>`;
+}
+/* ---- arrastar e tocar no mapa (antes dos tokens) ---- */
+let mtArr = null;
+function mtCelula(e){ const cv = document.getElementById('mapa'), d = S.cur; if (!cv || !d) return null; const rc = cv.getBoundingClientRect(), c = rc.width/d.mapa.w;
+  return [Math.floor((e.clientX-rc.left)/c), Math.floor((e.clientY-rc.top)/c), c, rc]; }
+function mtCaixa(a, b, c){
+  let el = document.querySelector('.mt-sel'); const wrap = document.getElementById('mapa') && document.getElementById('mapa').parentElement; if (!wrap) return;
+  if (!a){ if (el) el.remove(); return; }
+  if (!el){ el = document.createElement('div'); el.className = 'mt-sel'; wrap.appendChild(el); }
+  const cv = document.getElementById('mapa'), ox = cv.offsetLeft, oy = cv.offsetTop;
+  el.style.left = (ox+Math.min(a[0],b[0])*c)+'px'; el.style.top = (oy+Math.min(a[1],b[1])*c)+'px';
+  el.style.width = ((Math.abs(a[0]-b[0])+1)*c)+'px'; el.style.height = ((Math.abs(a[1]-b[1])+1)*c)+'px';
+}
+let mtRaf = 0;
+const mtRedesenhar = () => { if (mtRaf) return; mtRaf = requestAnimationFrame(()=>{ mtRaf = 0; MAPA_CACHE = null; if (S.cur) drawMap(S.cur); }); };
+function mtToque(d, cel){
+  const F = S.mt.ferr, m = d.mapa, k = mtSalaEm(m, cel[0], cel[1]);
+  if (F==='porta'){ mtFoto(d); const msg = mtPorta(d, cel[0], cel[1]); S.mt.msg = msg; if (msg) S.mt.hist.pop(); }
+  else if (F==='entrada' || F==='chefe'){ if (k<0){ S.mt.msg = 'Toque dentro de uma sala.'; } else { mtFoto(d); S.mt[F==='entrada'?'ent':'chefe'] = m.rooms[k].rid; if (S.mt.ent===S.mt.chefe) S.mt[F==='entrada'?'chefe':'ent'] = null; S.mt.msg = ''; mtMarcar(d); } }
+  else if (F==='apagar' && k>=0){ mtFoto(d); mtApagarSala(d, k); S.mt.msg = ''; }
+  S.dirty = true; MAPA_CACHE = null; render();
+}
+document.addEventListener('pointerdown', e=>{
+  if (!S.mt || !S.cur || !e.target || e.target.id!=='mapa' || e.button>0) return;
+  e.stopPropagation(); e.preventDefault();
+  const cel = mtCelula(e); if (!cel) return; const d = S.cur, F = S.mt.ferr;
+  if (F==='sala' || F==='corredor' || (F==='apagar' && mtSalaEm(d.mapa, cel[0], cel[1])<0)){
+    mtFoto(d); mtArr = {ini:cel, fim:cel, mudou:false};
+    if (F!=='sala'){ mtArr.mudou = mtPintar(d, cel[0], cel[1], F==='corredor' ? '2' : '0'); mtRedesenhar(); } else mtCaixa(cel, cel, cel[2]);
+    try { e.target.setPointerCapture(e.pointerId); } catch {}
+  } else mtToque(d, cel);
+}, true);
+document.addEventListener('pointermove', e=>{
+  if (!mtArr || !S.mt || !S.cur) return; e.preventDefault();
+  const cel = mtCelula(e); if (!cel) return; const d = S.cur, F = S.mt.ferr;
+  if (F==='sala'){ mtArr.fim = cel; mtCaixa(mtArr.ini, cel, cel[2]); return; }
+  /* corredor/apagar: pinta também os quadrados no meio (movimento rápido pula quadrados) */
+  const [x0,y0] = mtArr.fim, n = Math.max(Math.abs(cel[0]-x0), Math.abs(cel[1]-y0));
+  for (let s=1; s<=n; s++){ const i = Math.round(x0+(cel[0]-x0)*s/n), j = Math.round(y0+(cel[1]-y0)*s/n);
+    if (mtPintar(d, i, j, F==='corredor' ? '2' : '0')) mtArr.mudou = true;
+    /* em diagonal, o corredor ganha o quadrado do canto para não ficar só encostando pela ponta */
+    if (F==='corredor' && s>1){ const pi = Math.round(x0+(cel[0]-x0)*(s-1)/n), pj = Math.round(y0+(cel[1]-y0)*(s-1)/n); if (pi!==i && pj!==j) mtPintar(d, i, pj, '2'); } }
+  mtArr.fim = cel; if (mtArr.mudou) mtRedesenhar();
+}, true);
+function mtSoltar(){
+  if (!mtArr || !S.mt || !S.cur) return; const d = S.cur, F = S.mt.ferr, a = mtArr; mtArr = null; mtCaixa(null);
+  if (F==='sala'){ const msg = mtSala(d, a.ini, a.fim); S.mt.msg = msg; if (msg) S.mt.hist.pop(); else S.dirty = true; }
+  else { S.mt.msg = ''; if (!a.mudou) S.mt.hist.pop(); else S.dirty = true; }
+  MAPA_CACHE = null; render();
+}
+document.addEventListener('pointerup', mtSoltar, true);
+document.addEventListener('pointercancel', mtSoltar, true);
+/* o clique que vem depois do toque não pode selecionar sala nem token */
+document.addEventListener('click', e=>{ if (S.mt && e.target && e.target.id==='mapa'){ e.stopPropagation(); e.preventDefault(); } }, true);
+
 /* ================= estado ================= */
 const S = {
   mode:'local', isOwner:true, viewAs:'mestre', tab:'gerar', myId:null,
@@ -2124,6 +2344,7 @@ function viewForm(){
     <label class="f wide">Nome (opcional)<input id="p-nome" data-p="nome" value="${h(p.nome)}" placeholder="gerado com o tema" autocomplete="off"></label>
     ${grupoForm()}
     <button class="btn pri" data-act="gerar">${S.genArm?'Gerar e descartar alterações':'Gerar masmorra'}</button>
+    <button class="btn" data-act="mt-nova" title="Desenhar a planta na grade, como no mapa do mundo">${S.mtArm?'Montar e descartar alterações':'✏️ Montar à mão'}</button>
   </div>${(+p.andares||1)>1 && !(TEMAS[p.tema]&&TEMAS[p.tema].aberto) ? `<p class="muted small" style="margin:10px 0 0">${+p.andares} andares: cada um tem o tamanho escolhido, ligados por escadas. Quanto mais fundo, mais difícil: cada andar abaixo do primeiro conta como 1 nível a mais para encontros, armadilhas e tesouro (${Array.from({length:+p.andares},(_,k)=>'andar '+(k+1)+': nível '+Math.min(20,(+p.nivel||1)+k)).join(', ')}). O chefe fica no último andar.</p>` : ''}${grupoInfo()}${S.genArm?'<p class="dirty" style="margin:10px 0 0">A masmorra aberta tem alterações não salvas. Clique de novo para gerar outra mesmo assim.</p>':''}</section>`;
 }
 /* ---- grupo das fichas (Mesa) ---- */
@@ -2746,16 +2967,18 @@ function viewMesa(d, edit){
         <span class="muted small">Semente <b class="num">${h(d.semente)}</b></span>
         <span class="salvo-st">${S.dirty?'<span class="dirty">Alterações não salvas</span>':(d.id?'<span class="ok">Salva</span>':'')}</span>
         <button class="btn salvar-b ${S.dirty||!d.id?'pri':''}" data-act="salvar" ${S.saving?'disabled':''}>${S.saving?'Salvando…':'Salvar'}</button>
+        ${!S.mt && mtPode(d) ? '<button class="btn" data-act="mt-abrir" title="Mexer nas salas, corredores e portas">✏️ Editar planta</button>' : ''}
         <button class="btn" data-act="publicar" ${S.saving?'disabled':''}>${d.publicada?'Ocultar dos jogadores':'Mostrar aos jogadores'}</button>
         ${d.publicada?'<span class="badge gold">Visível aos jogadores</span>':'<span class="badge">Só o mestre vê</span>'}
         <button class="btn${d.sessao?'':' pri'}" data-act="sessao" ${S.saving?'disabled':''}>${d.sessao?'Encerrar sessão':'🎲 Usar na sessão de hoje'}</button>
         ${d.sessao?'<span class="badge gold">🎲 Sessão de hoje</span>':''}
       </div></div>`
     : `<div class="toolbar"><h2 style="color:var(--gold2);font-size:20px">${h(d.nome)}${d.sessao?' <span class="badge gold" style="vertical-align:middle">🎲 Sessão de hoje</span>':''}</h2>${!d.sessao || Object.keys(pubVisiveis()).length>1 ? `<button class="btn" data-act="voltar">${d.sessao?'Outras masmorras':'← Todas as masmorras'}</button>` : ''}</div>`;
-  return `${toolbar}<div class="mesa">
-    <div class="mapbox">${andaresHtml(d)}${TOK.selecao(d, edit)}<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="tokens" aria-hidden="true"></canvas></div>
+  if (S.mt && S.mt.d!==d) S.mt = null;
+  return `${toolbar}${S.mt && edit ? mtBarra(d) : ''}<div class="mesa">
+    <div class="mapbox">${andaresHtml(d)}${TOK.selecao(d, edit)}<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}${S.mt?' mt-on':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="tokens" aria-hidden="true"></canvas></div>
       <div class="legend"><span>${legenda(d, edit)}</span>${botoesZoom()}</div>${TOK.controles(d, edit)}${LUZ ? LUZ.controles(d, edit) : ''}</div>
-    <aside class="side">${ladoMesa(d, edit)}</aside></div>`;
+    <aside class="side">${S.mt && edit ? mtLado(d) : ladoMesa(d, edit)}</aside></div>`;
 }
 function cards(map, actOpen, master, porCap){
   const list = Object.values(map).sort(porCap ? (a,b)=>(+a.aventura.n||0)-(+b.aventura.n||0) : (a,b)=>(+!!b.sessao)-(+!!a.sessao) || (b.atualizada||0)-(a.atualizada||0));
@@ -2896,7 +3119,8 @@ async function salvar(){
   if (!d.id) d.id = newId();
   if (!d.autor && M.myId()) d.autor = M.myId();
   d.atualizada = Date.now(); S.saving = true; render();
-  try { await store.save(paraSalvar(d)); S.dirty = false; S.notice = ''; }
+  const c = paraSalvar(d); if (S.mt){ if (c.luz) c.luz.on = S.mt.luz!==false; c.nevoa = S.mt.nevoa!==false; c.mtRascunho = true; } /* rascunho da planta: salva com luz e névoa como eram */
+  try { await store.save(c); S.dirty = false; S.notice = ''; }
   catch(err){ S.notice = 'Não foi possível salvar ('+h(err && (err.code||err.message) || 'erro')+'). Tente de novo.'; }
   S.saving = false; render();
 }
@@ -2948,9 +3172,17 @@ document.addEventListener('click', e=>{
     if (ex.includes(id)){ d.params.extras = ex.filter(x=>x!==id); if (!d.params.extras.length) delete d.params.extras; }
     else { const fo = d.params.fora = d.params.fora||[]; if (!fo.includes(id)) fo.push(id); }
     S.dirty = true; render(); M.toast(d.publicada ? 'Tirado do grupo. Salve para os jogadores verem.' : 'Tirado do grupo desta masmorra. Dá para incluir de novo pela lista "Incluir personagem no grupo".'); }
+  else if (a==='mt-nova'){
+    if (S.dirty && !S.mtArm){ S.mtArm = true; render(); return; }
+    S.mtArm = false; S.genArm = false; S.mt = null; S.cur = mtNova(S.params); S.dirty = true; mtAbrir(S.cur);
+  }
+  else if (a==='mt-abrir'){ if (S.cur) mtAbrir(S.cur); }
+  else if (a==='mt-ferr'){ if (S.mt){ S.mt.ferr = t.dataset.f; S.mt.msg = ''; render(); } }
+  else if (a==='mt-desfazer'){ if (S.mt && S.cur) mtDesfazer(S.cur); }
+  else if (a==='mt-pronto'){ if (!S.mt || !S.cur) return; const msg = mtPronto(S.cur); if (msg){ S.mt.msg = msg; render(); return; } delete S.cur.mtRascunho; render(); M.toast('Salas numeradas e preenchidas. Confira cada uma no painel da sala e salve.'); }
   else if (a==='gerar'){
     if (S.dirty && !S.genArm){ S.genArm = true; render(); return; }
-    S.genArm = false; S.cur = genDungeon(S.params); S.sel = null; S.dirty = true; render();
+    S.genArm = false; S.mtArm = false; S.mt = null; S.cur = genDungeon(S.params); S.sel = null; S.dirty = true; render();
   }
   else if (a==='andar'){ const d = mapaAtual(); if (!d || !d.andares) return; irAndar(d, +t.dataset.k);
     const sv = t.dataset.sel; S.sel = sv==='0' ? 0 : sv==='desce' ? Math.max(0, d.salas.findIndex(x=>ehEscada(x,'descida'))) : null; render(); }
@@ -3228,6 +3460,7 @@ const ctx = () => { if (!M.ativo()) return null; const d = mapaAtual(); if (!d |
 return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, itens:ITENS, monstro,
   /* testes: limpar o desenho guardado do mapa e contar quantas vezes ele foi reaproveitado */
   mapaCache: {limpar(){ MAPA_CACHE = null; }, usos:() => MAPA_USOS},
+  mt: {estado:() => S.mt, cur:() => S.cur, ligacoes:(m, ab) => mtLigacoes(m, ab)}, /* montar à mão: só para TESTES/casos */
   /* aba Loja: descrição de um item mágico (pelo nome ou pela chave, ex.: Arma +1) e itens do Homebrew */
   loja: {desc: k => ITEM_DESC[k] || ITEM_DESC[itemKey(k)] || null, hb: () => HB_ITEM},
   /* imagem de um item do Homebrew (para a ficha): src ou '' */
