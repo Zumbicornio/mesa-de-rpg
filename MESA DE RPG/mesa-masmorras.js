@@ -490,11 +490,38 @@ const RAR_TIER = {1:{comum:6,incomum:4},2:{incomum:6,rara:4},3:{rara:6,muitorara
 /* ================= gerador de mapa ================= */
 /* v18: salas com o dobro de quadrados de cada lado (8–18 × 8–16); a grade dobrou junto. Cada quadrado = 1,5 m. */
 const SIZES = {pequena:{w:80,h:60,n:[6,8],nome:'Pequena (6–8 salas)'}, media:{w:108,h:76,n:[10,13],nome:'Média (10–13 salas)'}, grande:{w:136,h:96,n:[15,19],nome:'Grande (15–19 salas)'}};
+/* o caminho mais curto da entrada (sala 1) até o chefe passa por pelo menos esta fração das salas (entrada e chefe contam).
+   Pedido do usuário em 2026-12-15. As salas secretas contam no total; portas secretas contam como fechadas. */
+const CAMINHO_MIN = .8;
+/* salas no caminho mais curto até o chefe, medido no desenho final: sala A liga com B quando dá para andar de uma até a outra
+   por passagens (corredor, porta, rua) sem atravessar uma terceira sala. Porta secreta = fechada. */
+function salasNoCaminho(m){
+  const W = m.w, H = m.h, G = m.grid, rooms = m.rooms, N = rooms.length, boss = N-1-((m.secretas||[]).length);
+  const fechada = new Set((m.doors||[]).filter(d=>d.t==='secreta').map(d=>d.y*W+d.x));
+  const dono = new Int16Array(W*H).fill(-1);
+  rooms.forEach((r,i)=>{ for (let y=r.y; y<r.y+r.h; y++) for (let x=r.x; x<r.x+r.w; x++) if (G[y*W+x]!=='0') dono[y*W+x]=i; });
+  const anda = n => G[n]!=='0' && !fechada.has(n);
+  const viz = rooms.map(()=>new Set());
+  rooms.forEach((r,i)=>{
+    const seen = new Uint8Array(W*H), fila = [];
+    for (let y=r.y; y<r.y+r.h; y++) for (let x=r.x; x<r.x+r.w; x++){ const n=y*W+x; if (dono[n]===i && anda(n)){ seen[n]=1; fila.push(n); } }
+    for (let q=0; q<fila.length; q++){ const c=fila[q], x=c%W, y=(c-x)/W;
+      for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const a=x+dx, b=y+dy, n=b*W+a; if (a<0||b<0||a>=W||b>=H||seen[n]||!anda(n)) continue; seen[n]=1;
+        if (dono[n]>=0 && dono[n]!==i){ viz[i].add(dono[n]); continue; }
+        fila.push(n); } }
+  });
+  const dist = {0:0}, f = [0];
+  for (let q=0; q<f.length; q++){ const u=f[q]; if (u===boss) return dist[u]+1; for (const v of viz[u]) if (dist[v]===undefined){ dist[v]=dist[u]+1; f.push(v); } }
+  return 0;
+}
+/* tenta de novo (com o mesmo sorteio seguindo) até o caminho até o chefe passar por CAMINHO_MIN das salas; a última tentativa vale sempre */
+function comCaminhoLongo(gerar){ for (let t=0; t<200; t++){ const m = gerar(t===199); if (m) return m; } return null; }
 /* ---- prédios (tema com predio:{...}): planta compacta, sem corredores. O retângulo do prédio é dividido em cômodos
    (divisão binária), com um salão grande que não se divide e alguns anexos saindo das paredes de fora. Cômodos vizinhos
    dividem a parede (1 quadrado) e se ligam por portas nela. O mapa tem o mesmo formato das masmorras (salas, portas,
    conexões, secretas) e mais "planta": os quadrados que são do prédio (cômodos e paredes), para o desenho. ---- */
-function genPredio(rng, tamanho, tema, rngSec){
+function genPredio(rng, tamanho, tema, rngSec){ return comCaminhoLongo(ultima => genPredioUma(rng, tamanho, tema, rngSec, ultima)); }
+function genPredioUma(rng, tamanho, tema, rngSec, ultima){
   const Z = SIZES[tamanho]||SIZES.media, P = TEMAS[tema].predio, alvo = rng.int(Z.n[0], Z.n[1]);
   const MIN = P.min||4, LADO = P.lado||7;
   /* docas: água de um lado do prédio (sul ou leste), com píeres saindo para ela */
@@ -567,22 +594,51 @@ function genPredio(rng, tamanho, tema, rngSec){
   const pai = R.map((_,i)=>i), raiz = i => pai[i]===i ? i : (pai[i] = raiz(pai[i]));
   const abertos = viz.filter(e=>R[e.a].corr && R[e.b].corr);
   abertos.forEach(e=>{ const A=raiz(e.a), B=raiz(e.b); if (A!==B) pai[A]=B; });
-  /* portas: árvore (corredores e salão abrem para os vizinhos primeiro) + alguns atalhos */
-  const prio = e => (R[e.a].corr || R[e.b].corr ? 2 : 0) + (e.a===salao || e.b===salao ? 1 : 0);
-  const ordem = rng.shuffle(viz.filter(e=>!abertos.includes(e))).sort((p,q)=>prio(q)-prio(p));
-  const usa = [];
-  for (const e of ordem){ const A=raiz(e.a), B=raiz(e.b); if (A!==B){ pai[A]=B; usa.push(e); } }
-  rng.shuffle(ordem.filter(e=>!usa.includes(e) && e.hi>e.lo)).slice(0, Math.round(R.length*(P.atalhos||.2))).forEach(e=>usa.push(e));
-  /* paredes desabadas (ruínas): trechos de 2 ou 3 quadrados abertos entre vizinhos, cheios de escombros */
-  const desab = P.desabadas ? rng.shuffle(ordem.filter(e=>!usa.includes(e) && e.hi>e.lo && !R[e.a].pier && !R[e.b].pier)).slice(0, Math.round(alvo*P.desabadas)) : [];
-  abertos.push(...desab);
   /* entrada: cômodo do prédio principal na frente (parede de baixo; de cima, se a água estiver embaixo) */
   const frente = R.map((r,i)=>i).filter(i=>i<nPrinc && !R[i].corr && (agua==='s' ? R[i].y0===0 : R[i].y1===FH));
   const ent = rng.pick(frente.filter(i=>i!==salao).length ? frente.filter(i=>i!==salao) : frente.length ? frente : R.map((r,i)=>i).filter(i=>i<nPrinc && !R[i].corr));
+  /* portas: um caminho longo da entrada até o chefe que passa por pelo menos CAMINHO_MIN dos cômodos (busca que prefere o vizinho
+     com menos saídas livres, várias vezes, fica com o melhor); os cômodos que sobram viram becos presos a quem já está ligado.
+     Corredores ligados entre si contam como um nó só. Atalhos e paredes desabadas só entram se não encurtarem o caminho. */
+  const no = i => raiz(i), ehSala = n => !R[n].corr;
+  const portasPoss = viz.filter(e=>!abertos.includes(e) && no(e.a)!==no(e.b));
+  const nos = [...new Set(R.map((_,i)=>no(i)))], vizN = new Map(nos.map(n=>[n,[]]));
+  portasPoss.forEach(e=>{ const A=no(e.a), B=no(e.b); vizN.get(A).push({v:B, e}); vizN.get(B).push({v:A, e}); });
+  const nTot = R.filter(r=>!r.corr).length, alvoP = Math.ceil(nTot*CAMINHO_MIN), salasDe = p => p.filter(ehSala).length;
+  let melhor = null;
+  for (let t=0; t<150; t++){
+    const p = [no(ent)], vis = new Set(p);
+    for (;;){
+      const ops = [...new Set(vizN.get(p[p.length-1]).map(x=>x.v).filter(v=>!vis.has(v)))]; if (!ops.length) break;
+      const livres = v => new Set(vizN.get(v).map(x=>x.v).filter(w=>!vis.has(w))).size, mn = Math.min(...ops.map(livres));
+      const c = rng.pick(t%3===2 ? ops : ops.filter(v=>livres(v)===mn)); p.push(c); vis.add(c);
+    }
+    while (p.length>1 && !ehSala(p[p.length-1])) p.pop();
+    if (!melhor || salasDe(p) > salasDe(melhor)) melhor = p;
+    if (salasDe(melhor) >= alvoP && t>=8) break;
+  }
+  if (salasDe(melhor) < alvoP && !ultima) return null;
+  const usa = [], dentro = new Set(melhor), entre = (A,B) => portasPoss.filter(e=>(no(e.a)===A && no(e.b)===B) || (no(e.a)===B && no(e.b)===A));
+  for (let k=1; k<melhor.length; k++) usa.push(rng.pick(entre(melhor[k-1], melhor[k])));
+  for (let mudou=true; mudou;){ mudou = false;
+    for (const n of rng.shuffle([...nos])){ if (dentro.has(n)) continue; const liga = vizN.get(n).filter(x=>dentro.has(x.v)); if (!liga.length) continue;
+      usa.push(rng.pick(liga).e); dentro.add(n); mudou = true; } }
+  const bossN = melhor[melhor.length-1];
+  const caminhoOk = extra => { const ad = new Map(nos.map(n=>[n,[]])); [...usa, ...extra].forEach(e=>{ ad.get(no(e.a)).push(no(e.b)); ad.get(no(e.b)).push(no(e.a)); });
+    const pai2 = new Map([[no(ent), null]]), f = [no(ent)];
+    for (let q=0; q<f.length; q++){ const u=f[q]; if (u===bossN) break; for (const v of ad.get(u)) if (!pai2.has(v)){ pai2.set(v, u); f.push(v); } }
+    let n = 0; for (let u=bossN; u!=null; u=pai2.get(u)) if (ehSala(u)) n++; return n >= Math.min(alvoP, salasDe(melhor)); };
+  const resto = rng.shuffle(portasPoss.filter(e=>!usa.includes(e) && e.hi>e.lo)), atalhos = [];
+  for (const e of resto){ if (atalhos.length >= Math.round(R.length*(P.atalhos||.2))) break; if (caminhoOk([...atalhos, e])) atalhos.push(e); }
+  usa.push(...atalhos);
+  /* paredes desabadas (ruínas): trechos de 2 ou 3 quadrados abertos entre vizinhos, cheios de escombros */
+  const desab = [];
+  if (P.desabadas) for (const e of resto.filter(e=>!usa.includes(e) && !R[e.a].pier && !R[e.b].pier)){ if (desab.length >= Math.round(alvo*P.desabadas)) break; if (caminhoOk([...desab, e])) desab.push(e); }
+  abertos.push(...desab);
   const adj = R.map(()=>[]); [...usa, ...abertos].forEach(e=>{ adj[e.a].push(e.b); adj[e.b].push(e.a); });
   const order=[ent], depth={[ent]:0}; for (let q=0;q<order.length;q++){ const u=order[q]; for (const v of adj[u]) if (depth[v]===undefined){ depth[v]=depth[u]+1; order.push(v); } }
-  const salasOrd = order.filter(i=>!R[i].corr), maxD = Math.max(...salasOrd.map(i=>depth[i]));
-  const boss = salasOrd.filter(i=>depth[i]===maxD).sort((a,b)=>ar(R[b])-ar(R[a]))[0];
+  const salasOrd = order.filter(i=>!R[i].corr);
+  const boss = bossN;
   const ord = salasOrd.filter(i=>i!==boss).concat([boss]), remap = {}; ord.forEach((old,nw)=>remap[old]=nw);
   /* corredores ganham números depois das salas (só para o alcance) */
   const corrs = R.map((r,i)=>i).filter(i=>R[i].corr); corrs.forEach((old,k)=>remap[old]=ord.length+k);
@@ -621,6 +677,8 @@ function genPredio(rng, tamanho, tema, rngSec){
   const bloq = new Set();
   /* porta secreta só em atalho de verdade: sem ela tudo continua alcançável e o outro caminho dá pelo menos 3 cômodos */
   portas.forEach((p,k)=>{ if (p.t!=='secreta') return; bloq.add(k); if (nVis(alcance(bloq))<NS || saltos(bloq,p.a,p.b)<3){ bloq.delete(k); p.t='normal'; } });
+  /* confere no desenho final: o caminho mais curto até o chefe passa por CAMINHO_MIN das salas */
+  if (!ultima && salasNoCaminho({w:W, h:H, grid:Array.from(g).join(''), doors:portas, rooms, secretas:[]}) < alvoP) return null;
   let secretas = [];
   if (rngSec){
     const ultima = rooms.length-1;
@@ -659,6 +717,9 @@ function genPredio(rng, tamanho, tema, rngSec){
 }
 function genMap(rng, tamanho, tema, rngSec){
   if (TEMAS[tema] && TEMAS[tema].predio) return genPredio(rng, tamanho, tema, rngSec);
+  return comCaminhoLongo(ultima => genMapUma(rng, tamanho, tema, rngSec, ultima));
+}
+function genMapUma(rng, tamanho, tema, rngSec, ultima){
   const Z = SIZES[tamanho]||SIZES.media, W=Z.w, H=Z.h, alvo=rng.int(Z.n[0],Z.n[1]);
   const aberto = !!(TEMAS[tema] && TEMAS[tema].aberto); /* campo aberto: sem portas, clareiras arredondadas */
   const largas = (TEMAS[tema] && TEMAS[tema].ruasLargas) || 0;
@@ -670,20 +731,32 @@ function genMap(rng, tamanho, tema, rngSec){
   }
   const cen = r => [r.x+(r.w>>1), r.y+(r.h>>1)];
   const dist = (a,b) => { const [p,q]=cen(a),[s,t]=cen(b); return Math.hypot(p-s,q-t); };
-  /* árvore mínima + alguns atalhos para criar ciclos */
-  const edges=[], inT=[0], rest=rooms.map((_,i)=>i).slice(1);
-  while(rest.length){ let best=null; for(const i of inT) for(const j of rest){ const d=dist(rooms[i],rooms[j]); if(!best||d<best[2]) best=[i,j,d]; } edges.push([best[0],best[1]]); inT.push(best[1]); rest.splice(rest.indexOf(best[1]),1); }
-  const has = (i,j) => edges.some(e => (e[0]===i&&e[1]===j)||(e[0]===j&&e[1]===i));
-  for(let k=0;k<Math.max(1,Math.round(rooms.length*.18));k++){
-    const i=rng.int(0,rooms.length-1); const c=rooms.map((r,j)=>[j,dist(rooms[i],r)]).filter(([j])=>j!==i&&!has(i,j)).sort((a,b)=>a[1]-b[1]);
-    if (c.length && c[0][1] < 44) edges.push([i,c[0][0]]);
-  }
-  /* entrada = sala mais perto da borda; numeração em ordem de exploração (busca em largura) */
-  const adj = rooms.map(()=>[]); edges.forEach(([a,b])=>{ adj[a].push(b); adj[b].push(a); });
+  /* entrada = sala mais perto da borda */
   let ent=0, bd=1e9; rooms.forEach((r,i)=>{ const d=Math.min(r.x, r.y, W-(r.x+r.w), H-(r.y+r.h)); if(d<bd){bd=d; ent=i;} });
+  /* caminho longo até o chefe: da entrada, vai sempre para uma das salas livres mais perto (uma sequência que passa por todas);
+     até 1 - CAMINHO_MIN das salas saem da sequência e viram becos presos a uma vizinha (podem virar salas secretas).
+     O chefe fica no fim da sequência. Atalhos (ciclos) só entram se não encurtarem o caminho abaixo de CAMINHO_MIN. */
+  const N = rooms.length, alvoP = Math.ceil(N*CAMINHO_MIN);
+  const cadeia = [ent], livres = rooms.map((_,i)=>i).filter(i=>i!==ent);
+  while (livres.length){ const u = cadeia[cadeia.length-1], c = livres.map(j=>[j, dist(rooms[u], rooms[j])]).sort((a,b)=>a[1]-b[1]);
+    const j = (c.length>1 && rng.chance(.25) ? c[1] : c[0])[0]; cadeia.push(j); livres.splice(livres.indexOf(j), 1); }
+  const becos = new Set(), nBeco = N>=4 ? rng.int(0, N-alvoP) : 0;
+  for (let t=0; t<30 && becos.size<nBeco; t++){ const k = rng.int(1, N-2), i = cadeia[k];
+    if (becos.has(i) || becos.has(cadeia[k-1]) || becos.has(cadeia[k+1])) continue; becos.add(i); }
+  const linha = cadeia.filter(i=>!becos.has(i)), edges = [];
+  for (let k=1; k<linha.length; k++) edges.push([linha[k-1], linha[k]]);
+  becos.forEach(i=>{ const k = cadeia.indexOf(i), a = cadeia[k-1], b = cadeia[k+1]; edges.push([i, dist(rooms[i], rooms[a]) <= dist(rooms[i], rooms[b]) ? a : b]); });
+  const boss = linha[linha.length-1];
+  const has = (i,j) => edges.some(e => (e[0]===i&&e[1]===j)||(e[0]===j&&e[1]===i));
+  const noCaminho = es => { const ad = rooms.map(()=>[]); es.forEach(([a,b])=>{ ad[a].push(b); ad[b].push(a); });
+    const d = {[ent]:0}, f = [ent]; for (let q=0; q<f.length; q++){ const u=f[q]; if (u===boss) return d[u]+1; for (const v of ad[u]) if (d[v]===undefined){ d[v]=d[u]+1; f.push(v); } } return 0; };
+  for(let k=0;k<Math.max(1,Math.round(N*.18));k++){
+    const i=rng.int(0,N-1); const c=rooms.map((r,j)=>[j,dist(rooms[i],r)]).filter(([j])=>j!==i&&!has(i,j)).sort((a,b)=>a[1]-b[1]);
+    if (c.length && c[0][1] < 44 && noCaminho([...edges, [i, c[0][0]]]) >= alvoP) edges.push([i,c[0][0]]);
+  }
+  /* numeração em ordem de exploração (busca em largura); o chefe por último */
+  const adj = rooms.map(()=>[]); edges.forEach(([a,b])=>{ adj[a].push(b); adj[b].push(a); });
   const order=[ent], depth={[ent]:0}; for(let q=0;q<order.length;q++){ const u=order[q]; for(const v of adj[u]) if(depth[v]===undefined){ depth[v]=depth[u]+1; order.push(v); } }
-  const maxD = Math.max(...order.map(i=>depth[i]));
-  const boss = order.filter(i=>depth[i]===maxD).sort((a,b)=>rooms[b].w*rooms[b].h-rooms[a].w*rooms[a].h)[0];
   const ord = order.filter(i=>i!==boss).concat([boss]);
   const remap = {}; ord.forEach((old,nw)=>remap[old]=nw);
   rooms = ord.map(i=>rooms[i]);
@@ -727,7 +800,7 @@ function genMap(rng, tamanho, tema, rngSec){
     const raspa = p => { let n=0; for(let k=1;k<p.length-1;k++){ const [x,y]=p[k]; if (roomAt(x,y)>=0) continue;
       const viz = [roomAt(...p[k-1]), roomAt(...p[k+1])];
       if ([[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>{ const r=roomAt(x+dx,y+dy); return r>=0 && !viz.includes(r); })) n++; } return n; };
-    const nota = (p,sp) => sp*10 + raspa(p)*6 + new Set(p.map(([x,y])=>roomAt(x,y)).filter(r=>r>=0 && r!==a && r!==b)).size*3;
+    const nota = (p,sp) => sp*10 + raspa(p)*6 + new Set(p.map(([x,y])=>roomAt(x,y)).filter(r=>r>=0 && r!==a && r!==b)).size*25; /* atravessar outra sala abre atalho no caminho até o chefe */
     const path = nota(p2,s2) < nota(p1,s1) ? p2 : p1, atalho = idx >= rooms.length-1;
     /* atalho que duplicaria um corredor ou rasparia na parede de outra sala é descartado */
     if (atalho && (Math.min(s1,s2) >= 2 || raspa(path) > 0)) return;
@@ -832,6 +905,8 @@ function genMap(rng, tamanho, tema, rngSec){
   for (const dr of dl) if (dr.t==='secreta'){ const n=dr.y*W+dr.x; bloq.add(n); if (!alcancaTudo(bloq) || desvio(dr,bloq) < 48){ bloq.delete(n); dr.t='normal'; } }
   /* salas secretas: uma sala que só se alcança por uma porta secreta, fora do caminho até o chefe.
      A porta fica, de preferência, na parede da sala vizinha, escondendo também o corredor. */
+  /* confere no desenho final (corredores que passam por dentro de outras salas abrem caminhos novos): o caminho mais curto até o chefe passa por CAMINHO_MIN das salas */
+  if (!ultima && salasNoCaminho({w:W, h:H, grid:Array.from(g).join(''), doors:dl, rooms, secretas:[]}) < alvoP) return null;
   let secretas = [];
   if (rngSec){
     const ultima = rooms.length-1;
@@ -3083,7 +3158,7 @@ const av = {
   dados:{BUD, CRXP, MON, foraSorteio},
   hbFicha: en => HB_MON[en] ? HB_MON[en].ficha : null,
   temas: () => Object.fromEntries(Object.entries(TEMAS).map(([k,t])=>[k,{nome:t.nome, aberto:!!t.aberto}])),
-  tipos: () => TIPOS, pool: tema => poolFor(tema), gerar: p => genDungeon(p),
+  tipos: () => TIPOS, pool: tema => poolFor(tema), gerar: p => genDungeon(p), caminho: m => salasNoCaminho(m), CAMINHO_MIN,
   async guardar(d){ d.id = newId(); if (M.myId()) d.autor = M.myId(); d.atualizada = Date.now(); const c = paraSalvar(d); S.lista[d.id] = prepar(clone(c)); await store.save(c); return d.id; },
   existe: id => !!S.lista[id], nome: id => S.lista[id] ? S.lista[id].nome : '',
   abrir(id, forcar){ const d = S.lista[id]; if (!d) return 'sumiu'; const exemplo = S.cur && !S.cur.id && S.cur.semente==='exemplo-cripta'; /* a masmorra de exemplo do Gerador não conta como trabalho não salvo */

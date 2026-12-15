@@ -46,7 +46,7 @@ ok('o token andou', andou, t0.x + ',' + t0.y + ' → ' + meu().x + ',' + meu().y
 /* para onde a rolagem deveria ir: token no centro, respeitando os limites do quadro */
 const W1 = wrap(), c_ = parseFloat(document.getElementById('mapa').style.width) / MAS.tok.tamMapa().w, tk = meu();
 const alvoL = Math.max(0, Math.min(W1.scrollWidth - W1.clientWidth, (tk.x + .5) * c_ - W1.clientWidth / 2)), alvoT = Math.max(0, Math.min(W1.scrollHeight - W1.clientHeight, (tk.y + .5) * c_ - W1.clientHeight / 2));
-ok('a rolagem foi exatamente para o token', Math.abs(W1.scrollLeft - alvoL) <= 2 && Math.abs(W1.scrollTop - alvoT) <= 2 && (Math.abs(alvoL - s0.l) > 2 || Math.abs(alvoT - s0.t) > 2), 'esperado ' + Math.round(alvoL) + ',' + Math.round(alvoT) + ' · antes ' + Math.round(s0.l) + ',' + Math.round(s0.t));
+ok('a rolagem foi exatamente para o token', Math.abs(W1.scrollLeft - alvoL) <= 2 && Math.abs(W1.scrollTop - alvoT) <= 2, ((Math.abs(alvoL - s0.l) > 2 || Math.abs(alvoT - s0.t) > 2) ? '' : 'perto da borda: o quadro já estava no limite · ') + 'esperado ' + Math.round(alvoL) + ',' + Math.round(alvoT) + ' · antes ' + Math.round(s0.l) + ',' + Math.round(s0.t));
 ok('o mapa acompanhou o token até o centro', c1.ok, JSON.stringify(c1) + ' rolagem ' + s0.l + ',' + s0.t + ' → ' + Math.round(wrap().scrollLeft) + ',' + Math.round(wrap().scrollTop));
 render(true); await w(300);
 ok('depois de redesenhar a tela continua no token', focado() && centrado(meu()).ok);
