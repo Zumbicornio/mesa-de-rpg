@@ -291,6 +291,8 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 .ev .ev-cartao{border-color:var(--gold);display:flex;flex-direction:column;gap:12px}
 .ev .ev-cartao h2{font-size:22px;color:var(--gold2);margin:0}
 .ev .ev-texto{font-size:15.5px;line-height:1.65;margin:0;max-width:70ch}
+.conj-q{border:1px solid var(--gold);border-radius:8px;padding:8px 10px;margin:4px 0 10px;display:flex;flex-direction:column;gap:6px;background:var(--panel2)}.conj-b{padding:0 6px;margin-left:6px}
+.dado-btn{background:var(--panel2);border:1px solid var(--gold);color:var(--gold2);border-radius:6px;padding:0 6px;font:inherit;cursor:pointer;line-height:1.35}.dado-btn:hover{background:var(--gold);color:#1a140c}
 .ev .ev-dado{background:var(--panel2);border:1px solid var(--gold);color:var(--gold2);border-radius:6px;padding:0 6px;font:inherit;cursor:pointer}
 .ev .ev-dado:hover{background:var(--gold);color:#1a140c}
 .ev .ev-cd{color:var(--gold2)}
@@ -612,6 +614,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="dados-srd.js"></script>
 <script src="dados-regras.js"></script>
 <script src="dados-magias.js"></script>
+<script src="dados-magias-rolagem.js"></script>
 <script src="dados-eventos.js"></script>
 <script src="dados-icones.js"></script>
 <script src="mesa-masmorras.js"></script>
@@ -628,6 +631,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-luz.js"></script>
 <script src="mesa-tokens.js"></script>
 <script src="mesa-efeitos.js"></script>
+<script src="mesa-conjurar.js"></script>
 <script src="dados-guia.js"></script>
 <script src="mesa-ficha-guiada.js"></script>
 <script>
@@ -818,13 +822,13 @@ const ESTADO_PADRAO = () => ({dano:0,temp:0,espacos:[0,0,0,0,0,0,0,0,0],pacto:0,
 /* recursos de classe com usos (regras 2024). curto: o que volta no descanso curto ('um' ou 'todos') */
 const CLASS_RES = {
   barbaro:[{k:'furia', nome:'Fúria', qtd:n=>n>=17?6:n>=12?5:n>=6?4:n>=3?3:2, curto:'um', txt:'Recupera 1 uso no descanso curto e todos no longo.'}],
-  bardo:[{k:'inspiracao', nome:'Inspiração de Bardo', qtd:(n,c)=>Math.max(1,modDe(c,'CAR')), curto:n=>n>=5?'todos':'nada', txt:n=>'Dado '+(n>=15?'d12':n>=10?'d10':n>=5?'d8':'d6')+'. Usos = mod. de Carisma (mínimo 1). '+(n>=5?'Fonte de Inspiração: recupera todos no descanso curto ou longo.':'Recupera todos no descanso longo.')}],
+  bardo:[{k:'inspiracao', nome:'Inspiração de Bardo', qtd:(n,c)=>Math.max(1,modDe(c,'CAR')), dado:n=>'1d'+(n>=15?12:n>=10?10:n>=5?8:6), curto:n=>n>=5?'todos':'nada', txt:n=>'Dado '+(n>=15?'d12':n>=10?'d10':n>=5?'d8':'d6')+'. Usos = mod. de Carisma (mínimo 1). '+(n>=5?'Fonte de Inspiração: recupera todos no descanso curto ou longo.':'Recupera todos no descanso longo.')}],
   bruxo:[{k:'astucia', nome:'Astúcia Mágica', qtd:n=>n>=2?1:0, curto:'nada', txt:'Recupera metade dos espaços de Pacto (arredondado para cima) com 1 minuto de rito. Volta no descanso longo.'}],
   clerigo:[{k:'canalizar', nome:'Canalizar Divindade', qtd:n=>n>=18?4:n>=6?3:n>=2?2:0, curto:'um', txt:'Recupera 1 uso no descanso curto e todos no longo.'}],
   druida:[{k:'forma', nome:'Forma Selvagem', qtd:n=>n>=17?4:n>=6?3:n>=2?2:0, curto:'um', txt:'Recupera 1 uso no descanso curto e todos no longo.'}],
   feiticeiro:[{k:'feiticaria', nome:'Pontos de Feitiçaria', qtd:n=>n>=2?n:0, curto:'nada', txt:n=>'Recupera todos no descanso longo.'+(n>=5?' Restauração Feiticeira: 1 vez por descanso longo, num descanso curto, recupera metade do nível de Feiticeiro (use os cliques).':'')},
     {k:'inata', nome:'Feitiçaria Inata', qtd:()=>2, curto:'nada', txt:'Ação bônus, dura 1 minuto. Recupera os usos no descanso longo.'}],
-  guerreiro:[{k:'folego', nome:'Retomar o Fôlego', qtd:n=>n>=10?4:n>=4?3:2, curto:'um', txt:'Ação bônus: recupera 1d10 + nível de Guerreiro em PV. Recupera 1 uso no descanso curto e todos no longo.'},
+  guerreiro:[{k:'folego', nome:'Retomar o Fôlego', qtd:n=>n>=10?4:n>=4?3:2, curto:'um', dado:n=>'1d10+'+n, cura:'si', txt:'Ação bônus: recupera 1d10 + nível de Guerreiro em PV. Recupera 1 uso no descanso curto e todos no longo.'},
     {k:'surto', nome:'Surto de Ação', qtd:n=>n>=17?2:n>=2?1:0, curto:'todos', txt:'Uma ação extra no turno (só um por turno). Recupera no descanso curto ou longo.'},
     {k:'indomavel', nome:'Indomável', qtd:n=>n>=17?3:n>=13?2:n>=9?1:0, curto:'nada', txt:'Rerrola um teste de resistência que falhou, somando o nível de Guerreiro. Recupera no descanso longo.'}],
   ladino:[{k:'sorte', nome:'Golpe de Sorte', qtd:n=>n>=20?1:0, curto:'todos', txt:'Transforma uma falha num teste de D20 em 20. Recupera no descanso curto ou longo.'}],
@@ -837,7 +841,7 @@ const CLASS_RES = {
 };
 const modDe = (c,a) => Math.floor(((c.atributos||{})[a]||10)/2)-5;
 /* recursos de subclasse (PHB 2024), reconhecidos pelo nome digitado em "Subclasse" (português ou inglês) */
-const PSI = (n)=>[{k:'sub_psi', nome:'Energia Psiônica', qtd:n=>n>=3?2*profBonus(n):0, curto:'um', txt:n=>'Dado '+(n>=17?'d12':n>=11?'d10':n>=5?'d8':'d6')+'. Recupera 1 dado no descanso curto e todos no longo.'}];
+const PSI = (n)=>[{k:'sub_psi', nome:'Energia Psiônica', qtd:n=>n>=3?2*profBonus(n):0, dado:n=>'1d'+(n>=17?12:n>=11?10:n>=5?8:6), curto:'um', txt:n=>'Dado '+(n>=17?'d12':n>=11?'d10':n>=5?'d8':'d6')+'. Recupera 1 dado no descanso curto e todos no longo.'}];
 const SAB1 = c => Math.max(1,modDe(c,'SAB')), CAR1 = c => Math.max(1,modDe(c,'CAR'));
 const SUB_RES = {
   barbaro:[
@@ -858,16 +862,16 @@ const SUB_RES = {
       {k:'sub_recnat', nome:'Recuperação Natural (espaços)', qtd:n=>n>=6?1:0, curto:'nada', txt:'Num descanso curto, recupera espaços de magia somando até metade do nível de Druida (arredondado para cima), nenhum de 6º círculo ou mais. Volta no descanso longo.'}]},
     {n:'Círculo da Lua', re:/lua|moon/, res:[{k:'sub_passolunar', nome:'Passo Lunar', qtd:(n,c)=>n>=10?SAB1(c):0, curto:'nada', txt:'Ação bônus: teletransporte de até 9 m e vantagem no próximo ataque. Volta no descanso longo, ou gaste um espaço de 2º círculo ou maior.'}]},
     {n:'Círculo das Estrelas', re:/estrel|star/, res:[{k:'sub_mapa', nome:'Mapa Estelar (Raio Guiador)', qtd:(n,c)=>n>=3?SAB1(c):0, curto:'nada', txt:'Conjura Raio Guiador sem gastar espaço de magia. Volta no descanso longo.'},
-      {k:'sub_pressagio', nome:'Presságio Cósmico', qtd:(n,c)=>n>=6?SAB1(c):0, curto:'nada', txt:'Reação: soma ou subtrai 1d6 do teste de D20 de uma criatura a até 9 m (conforme o presságio do dia). Volta no descanso longo.'}]},
+      {k:'sub_pressagio', nome:'Presságio Cósmico', qtd:(n,c)=>n>=6?SAB1(c):0, dado:()=>'1d6', curto:'nada', txt:'Reação: soma ou subtrai 1d6 do teste de D20 de uma criatura a até 9 m (conforme o presságio do dia). Volta no descanso longo.'}]},
     {n:'Círculo do Mar', re:/mar|sea/, res:[]}],
   guerreiro:[
-    {n:'Mestre de Batalha', re:/batalha|battle|combate/, res:[{k:'sub_superioridade', nome:'Dados de Superioridade', qtd:n=>n>=15?6:n>=7?5:n>=3?4:0, curto:'todos', txt:n=>'Dado '+(n>=18?'d12':n>=10?'d10':'d8')+', usado nas manobras. Recupera todos no descanso curto ou longo.'}]},
+    {n:'Mestre de Batalha', re:/batalha|battle|combate/, res:[{k:'sub_superioridade', nome:'Dados de Superioridade', qtd:n=>n>=15?6:n>=7?5:n>=3?4:0, dado:n=>'1d'+(n>=18?12:n>=10?10:8), curto:'todos', txt:n=>'Dado '+(n>=18?'d12':n>=10?'d10':'d8')+', usado nas manobras. Recupera todos no descanso curto ou longo.'}]},
     {n:'Guerreiro Psíquico', re:/psi/, res:PSI()}, {n:'Campeão', re:/campea|champion/, res:[]}, {n:'Cavaleiro Arcano', re:/cavaleiro|eldritch|arcano/, res:[]}],
   ladino:[{n:'Faca da Alma', re:/alma|soul/, res:PSI()}, {n:'Ladrão', re:/ladra|thief/, res:[]}, {n:'Assassino', re:/assassin/, res:[]}, {n:'Trapaceiro Arcano', re:/trapaceiro|trickster|arcano/, res:[]}],
   monge:[
     {n:'Guerreiro da Misericórdia', re:/misericord|mercy/, res:[{k:'sub_rajada', nome:'Rajada de Cura e Dano', qtd:(n,c)=>n>=11?SAB1(c):0, curto:'nada', txt:'Na Rajada de Golpes, troca golpes por Mão Curativa ou aplica Mão Nociva sem gastar Foco. Volta no descanso longo.'},
       {k:'sub_misfinal', nome:'Mão da Misericórdia Final', qtd:n=>n>=17?1:0, curto:'nada', txt:'Traz de volta à vida uma criatura que morreu nas últimas 24 horas (gasta 5 Pontos de Foco). Volta no descanso longo.'}]},
-    {n:'Guerreiro da Mão Aberta', re:/mao aberta|open hand|punho aberto/, res:[{k:'sub_integridade', nome:'Integridade do Corpo', qtd:(n,c)=>n>=6?SAB1(c):0, curto:'nada', txt:'Ação bônus: rola o dado de Artes Marciais e recupera PV igual ao resultado + mod. de Sabedoria. Volta no descanso longo.'}]},
+    {n:'Guerreiro da Mão Aberta', re:/mao aberta|open hand|punho aberto/, res:[{k:'sub_integridade', nome:'Integridade do Corpo', qtd:(n,c)=>n>=6?SAB1(c):0, dado:(n,c)=>{ const m=modDe(c,'SAB'); return '1d'+(n>=17?12:n>=11?10:n>=5?8:6)+(m>0?'+'+m:m<0?String(m):''); }, cura:'si', curto:'nada', txt:'Ação bônus: rola o dado de Artes Marciais e recupera PV igual ao resultado + mod. de Sabedoria. Volta no descanso longo.'}]},
     {n:'Guerreiro da Sombra', re:/sombra|shadow/, res:[]}, {n:'Guerreiro dos Elementos', re:/element/, res:[]}],
   paladino:[
     {n:'Juramento de Devoção', re:/devoc|devotion/, res:[{k:'sub_aureola', nome:'Auréola Sagrada', qtd:n=>n>=20?1:0, curto:'nada', txt:'Ação bônus: aura de luz por 10 minutos que causa dano radiante e protege contra Corruptores e Mortos-Vivos. Volta no descanso longo, ou gaste um espaço de 5º círculo.'}]},
@@ -888,9 +892,9 @@ const SUB_RES = {
     {n:'Feitiçaria Aberrante', re:/aberra/, res:[]}],
   bruxo:[
     {n:'Patrono Arquifada', re:/arquifad|archfey|fada|feeric/, res:[{k:'sub_passos', nome:'Passos da Fada (Passo Nebuloso)', qtd:(n,c)=>n>=3?CAR1(c):0, curto:'nada', txt:'Conjura Passo Nebuloso sem gastar espaço, com um efeito extra. Volta no descanso longo.'}]},
-    {n:'Patrono Celestial', re:/celest/, res:[{k:'sub_luzcura', nome:'Luz Curativa (d6)', qtd:n=>n>=3?1+n:0, curto:'nada', txt:'Ação bônus: gaste até mod. de Carisma dados da reserva e cure uma criatura a até 18 m. Recupera todos no descanso longo.'},
+    {n:'Patrono Celestial', re:/celest/, res:[{k:'sub_luzcura', nome:'Luz Curativa (d6)', qtd:n=>n>=3?1+n:0, dado:()=>'1d6', cura:'outro', curto:'nada', txt:'Ação bônus: gaste até mod. de Carisma dados da reserva e cure uma criatura a até 18 m. Recupera todos no descanso longo.'},
       {k:'sub_vinganca', nome:'Vingança Abrasadora', qtd:n=>n>=14?1:0, curto:'nada', txt:'Quando você ou um aliado faria um teste contra a morte, volta com metade dos PV e cega os inimigos próximos. Volta no descanso longo.'}]},
-    {n:'Patrono Corruptor', re:/infer|corrupt|fiend|demon|diab/, res:[{k:'sub_sorte', nome:'Sorte do Sombrio', qtd:(n,c)=>n>=6?CAR1(c):0, curto:'nada', txt:'Soma 1d10 a um teste de atributo ou de resistência (no máximo 1 vez por rolagem). Volta no descanso longo.'},
+    {n:'Patrono Corruptor', re:/infer|corrupt|fiend|demon|diab/, res:[{k:'sub_sorte', nome:'Sorte do Sombrio', qtd:(n,c)=>n>=6?CAR1(c):0, dado:()=>'1d10', curto:'nada', txt:'Soma 1d10 a um teste de atributo ou de resistência (no máximo 1 vez por rolagem). Volta no descanso longo.'},
       {k:'sub_inferno', nome:'Lançar no Inferno', qtd:n=>n>=14?1:0, curto:'nada', txt:'Ao acertar um ataque, a criatura faz teste de Carisma ou é arrastada pelos planos inferiores e sofre 8d10 psíquico. Volta no descanso longo, ou gaste um espaço de Pacto.'}]},
     {n:'Patrono Grande Antigo', re:/antigo|old one/, res:[{k:'sub_clarividente', nome:'Combatente Clarividente', qtd:n=>n>=10?1:0, curto:'todos', txt:'Cria um vínculo mental com uma criatura: ela tem desvantagem contra você e você vantagem contra ela por 1 minuto. Volta no descanso curto ou longo, ou gaste um espaço de Pacto.'}]}],
   mago:[
@@ -3031,8 +3035,8 @@ function resPanel(c){
   const e=est(c); const pode=isMine(c); const g=r=>Math.min(r.total, +(e.recursos||{})[r.k]||0);
   const esp = rs.some(r=>r.esp), soEsp = rs.every(r=>r.esp);
   return `<div class="panel"><h3>${soEsp?'Recursos da espécie':`Recursos da classe${sub?(esp?', subclasse':' e subclasse'):''}${esp?' e espécie':''}`}</h3>${subLinha}${pode?'<div class="small muted" style="margin-bottom:6px">Clique para gastar ou recuperar.</div>':''}<div class="list">${rs.map(r=>{ const left=r.total-g(r);
-    if (r.total>20) return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>${h(r.nome)} <b style="margin-left:6px">${left}</b> <span class="muted small">de ${r.total}</span></span>${pode?`<span class="row" style="gap:4px"><input type="number" min="1" max="${r.total}" value="5" style="width:70px" data-res-n="${r.k}" aria-label="Quantidade de ${h(r.nome)}"><button class="btn sm danger" data-act="recurso" data-k="${r.k}" data-d="n" data-s="1" ${left?'':'disabled'}>Gastar</button><button class="btn sm ok" data-act="recurso" data-k="${r.k}" data-d="n" data-s="-1" ${left<r.total?'':'disabled'}>Recuperar</button></span>`:''}<div class="small muted" style="flex-basis:100%">${h(r.txt)}</div></div>`;
-    return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>${h(r.nome)} <b style="margin-left:6px">${left}</b> <span class="muted small">de ${r.total}</span></span><span class="pips" style="flex-wrap:wrap">${Array.from({length:r.total},(_,j)=>{ const on=j<left; return `<i class="pip ${on?'on':''}" ${pode?`data-act="recurso" data-k="${r.k}" data-d="${on?1:-1}" style="cursor:pointer" title="${on?'Gastar':'Recuperar'}"`:''}></i>`; }).join('')}</span><div class="small muted" style="flex-basis:100%">${h(r.txt)}</div></div>`; }).join('')}</div></div>`;
+    if (r.total>20) return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>${h(r.nome)} <b style="margin-left:6px">${left}</b> <span class="muted small">de ${r.total}</span>${window.MESA_CJ ? MESA_CJ.recursoBotao(c, r, left) : ''}</span>${pode?`<span class="row" style="gap:4px"><input type="number" min="1" max="${r.total}" value="5" style="width:70px" data-res-n="${r.k}" aria-label="Quantidade de ${h(r.nome)}"><button class="btn sm danger" data-act="recurso" data-k="${r.k}" data-d="n" data-s="1" ${left?'':'disabled'}>Gastar</button><button class="btn sm ok" data-act="recurso" data-k="${r.k}" data-d="n" data-s="-1" ${left<r.total?'':'disabled'}>Recuperar</button></span>`:''}<div class="small muted" style="flex-basis:100%">${h(r.txt)}</div></div>`;
+    return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>${h(r.nome)} <b style="margin-left:6px">${left}</b> <span class="muted small">de ${r.total}</span>${window.MESA_CJ ? MESA_CJ.recursoBotao(c, r, left) : ''}</span><span class="pips" style="flex-wrap:wrap">${Array.from({length:r.total},(_,j)=>{ const on=j<left; return `<i class="pip ${on?'on':''}" ${pode?`data-act="recurso" data-k="${r.k}" data-d="${on?1:-1}" style="cursor:pointer" title="${on?'Gastar':'Recuperar'}"`:''}></i>`; }).join('')}</span><div class="small muted" style="flex-basis:100%">${h(r.txt)}</div></div>`; }).join('')}</div></div>`;
 }
 function magicPanel(c){
   const its=(c.inventario||[]).filter(i=>i.magico); if(!its.length) return '';
@@ -3073,7 +3077,8 @@ function spellPanel(c,d){
     ${d.magia?`<div class="small muted" style="margin-bottom:8px">${AB_NOME[d.magia.ab]} · CD ${d.magia.cd} · ataque ${sg(d.magia.atk)} · até ${d.magia.maxCirc}º círculo<br>Truques ${tr}/${d.magia.truques} · Preparadas ${pr}/${d.magia.preparadas}</div>
       ${warns.map(w=>`<div class="err">${h(w)}</div>`).join('')}
       <div class="small muted" style="margin:8px 0 4px">Espaços de magia${pode?' (clique para gastar ou recuperar)':''}</div><div class="list" style="margin-bottom:10px">${slots}</div>`:''}
-    ${ms.length?grupos.map(g=>`<div class="small" style="margin-top:6px;color:var(--gold)">${g===0?'Truques':g+'º círculo'}</div>${ms.filter(s=>+s.circ===g).map(s=>`<div class="li small"><span>${g>0?`<span class="dot ${s.prep?'on':''}" title="${s.prep?'Preparada':'Não preparada'}"></span>`:''}${ruleLink(s.nome,'magia')}${s.extra?' <span class="muted">(fora do limite)</span>':''}${s.obs?` <span class="muted">· ${h(s.obs)}</span>`:''}</span></div>`).join('')}`).join('')
+    ${window.MESA_CJ ? MESA_CJ.painel(c, d) : ''}
+    ${ms.length?grupos.map(g=>`<div class="small" style="margin-top:6px;color:var(--gold)">${g===0?'Truques':g+'º círculo'}</div>${ms.filter(s=>+s.circ===g).map(s=>`<div class="li small"><span>${g>0?`<span class="dot ${s.prep?'on':''}" title="${s.prep?'Preparada':'Não preparada'}"></span>`:''}${ruleLink(s.nome,'magia')}${s.extra?' <span class="muted">(fora do limite)</span>':''}${s.obs?` <span class="muted">· ${h(s.obs)}</span>`:''}</span>${window.MESA_CJ ? MESA_CJ.botao(c, s) : ''}</div>`).join('')}`).join('')
       :'<div class="muted small">Nenhuma magia registrada. Use "Aprender magia" ao lado.</div>'}
   </div>`;
 }
@@ -3125,11 +3130,29 @@ function attackPanel(c,d){
 }
 
 function rollExpr(expr, crit, min3){
-  const m=/^(\d+)d(\d+)$/.exec(expr||''); if(!m) return {total:+expr||0, dados:[]};
+  const m=/^(\d+)d(\d+)$/.exec(expr||''); if(!m){ const F = /[d+\-−]/i.test(String(expr||'')) ? rollFormula(expr, crit) : null; return F ? {total:F.total, dados:F.dados, partes:F.partes, mod:F.mod} : {total:+expr||0, dados:[]}; }
   const n=+m[1]*(crit?2:1), f=+m[2]; const buf=new Uint32Array(n); crypto.getRandomValues(buf);
   const brutos=[...buf].map(x=>1+(x%f));
   /* Combate com Armas Grandes: 1 e 2 contam como 3 */
   return {total:brutos.reduce((a,b)=>a+(min3?Math.max(3,b):b),0), dados:brutos.map(x=>min3&&x<3?x+'→3':x)};
+}
+/* fórmula de dados: "2d6+3", "1d8 + 1d6", "4d4+4", "1d10-1" ("−" também vale). Crítico dobra só os dados, não o modificador.
+   Devolve {total, partes:[{expr, sinal, dados, total}], mod, dados (todos os dados, na ordem)} ou null se a fórmula não for válida.
+   Limite de 100 dados por parte e de 1000 lados. O total nunca fica negativo. */
+function rollFormula(expr, crit){
+  const s = String(expr??'').replace(/−/g,'-').replace(/\s+/g,'').toLowerCase(); if (!s || s.length>60) return null;
+  const re = /([+-]?)(\d+d\d+|\d+)/y; let m, fim = 0, mod = 0; const partes = [];
+  while (fim < s.length){
+    re.lastIndex = fim; m = re.exec(s); if (!m || (fim>0 && !m[1])) return null; fim = re.lastIndex;
+    const sinal = m[1]==='-' ? -1 : 1, d = /^(\d+)d(\d+)$/.exec(m[2]);
+    if (!d){ mod += sinal * +m[2]; continue; }
+    const n = +d[1]*(crit?2:1), f = +d[2]; if (+d[1]>100 || f<1 || f>1000) return null;
+    let dados = []; if (n>0){ const b = new Uint32Array(n); crypto.getRandomValues(b); dados = [...b].map(x=>1+(x%f)); }
+    partes.push({expr:d[1]+'d'+f, sinal, dados, total:dados.reduce((a,b)=>a+b,0)});
+  }
+  if (!partes.length) return null;
+  const total = Math.max(0, partes.reduce((t,p)=>t+p.sinal*p.total, 0) + mod);
+  return {total, partes, mod, dados:partes.flatMap(p=>p.dados)};
 }
 /* ===== motor único de rolagem: d20 + bônus, vantagem/desvantagem, CD, oculta ===== */
 const d20 = () => { const b=new Uint32Array(1); crypto.getRandomValues(b); return 1+(b[0]%20); };
@@ -3158,6 +3181,7 @@ const DZ_FORMA = {
   20:'<polygon class="f" points="50,3 92,26 92,74 50,97 8,74 8,26"/><polygon class="l" points="50,22 76,66 24,66"/><path class="l" d="M50,3 50,22 M92,26 76,66 M92,74 76,66 M50,97 76,66 M50,97 24,66 M8,74 24,66 M8,26 24,66 M8,26 50,22 M92,26 50,22"/>'
 };
 function dzFace(r){
+  if (r.formula){ const m = /d(\d+)/.exec(r.formula); return m ? +m[1] : 6; }
   if (r.livre){ const m = /d(\d+)/.exec(r.rot||''); return m ? +m[1] : 6; }
   if (r.nat != null) return 20;
   if (r.atrDados) return 6;
@@ -3179,7 +3203,7 @@ function dzDe(r){
     return {f, total:r.total, rot, det:partes.join(' · '), crit, fum, aviso:crit?'Crítico!':fum?'Falha crítica':''};
   }
   const ds = (r.dados||[]).map(t=>({t}));
-  return {f, total:r.total, rot, chips:ds.length>1?ds:null, det:ds.length>1?`${ds.length} dados`:''};
+  return {f, total:r.total, rot, chips:ds.length>1?ds:null, det:r.formula ? h(r.formula) : ds.length>1?`${ds.length} dados`:''};
 }
 function dzSvg(f){ return `<svg viewBox="0 0 100 100" aria-hidden="true">${DZ_FORMA[f]||DZ_FORMA[10]}</svg>`; }
 function dzRolagem(r, espera){
@@ -3262,7 +3286,7 @@ const rolLimpo = x => JSON.parse(JSON.stringify(x));
 function rolStart(db){
   ROL.db = db || null; if (!db) return;
   const toMap = sn => { const m={}; sn.docs.forEach(x=>{ if (x.exists) m[x.id]=clone(x.data()); }); return m; };
-  db.collection('rolagens').onSnapshot(sn=>{ ROL.pub = toMap(sn); ROL.leu = true; dzNovas(ROL.pub, false); render(true); }, falhouLeitura('rolagens'));
+  db.collection('rolagens').onSnapshot(sn=>{ ROL.pub = toMap(sn); ROL.leu = true; dzNovas(ROL.pub, false); if (window.MESA_CJ) MESA_CJ.vigiar(); render(true); }, falhouLeitura('rolagens'));
   db.collection('rolagensOcultas').onSnapshot(sn=>{ ROL.oc = toMap(sn); dzNovas(ROL.oc, true); render(true); }, falhouLeitura('rolagens ocultas')); /* jogador não tem permissão: fica vazio */
 }
 function rolGravar(r){
@@ -3284,7 +3308,7 @@ function rolFeed(){
   Object.values(ROL.pub).forEach(x=>rolArr(x && x.lista).forEach(add));
   return [...m.values()].filter(r=>r.id).sort((a,b)=>(b.at||0)-(a.at||0));
 }
-const ROL_TIPOS = [['','Todos os tipos'],['livre','Dados livres'],['pericia','Perícias'],['atributo','Atributos'],['resistencia','Resistências'],['ataque','Ataques'],['iniciativa','Iniciativa'],['atributos','Atributos (criação)']];
+const ROL_TIPOS = [['','Todos os tipos'],['livre','Dados livres'],['pericia','Perícias'],['atributo','Atributos'],['resistencia','Resistências'],['ataque','Ataques'],['iniciativa','Iniciativa'],['atributos','Atributos (criação)'],['magia','Magias'],['cura','Curas'],['recurso','Recursos'],['efeito','Efeitos']];
 function rolEscopo(esc, mid){ const hoje = hojeStr(); return r => esc==='tudo' || !mid || (r.mid===mid && (esc==='mas' || r.sessao===hoje)); }
 function rolHist(d){
   const F = S.rolF, mid = d && d.id || '', esc = mid ? (F.esc || 'sessao') : 'tudo';
@@ -3321,6 +3345,19 @@ function rolLivre(f){
   const n = Math.max(1, Math.min(20, S.rolQtd||1)), x = rollExpr(n+'d'+f);
   const minhas = S.chars.filter(c=>c.ownerId===S.myId), c = S.isMaster ? null : (minhas.find(y=>y.id===S.rolQuem) || minhas[0] || null);
   registrarRolagem({charId:c?c.id:null, nome:c ? c.nome : (S.isMaster ? 'Mestre' : nameOf(S.myId)||'Jogador'), rot:n+'d'+f, tipo:'livre', livre:true, dados:x.dados, total:x.total, oculta:S.isMaster && !!S.rolOculta, at:Date.now()});
+}
+/* dados clicáveis num texto (magias): "8d6", "1d4 + 1", "1d8+1d6" viram botões que rolam pela fórmula e vão para o histórico.
+   O texto é escapado antes; quebras de linha ficam como estão (quem chama decide se vira <p>). */
+const DADO_RE = /\b\d+d\d+(?:\s*[+−-]\s*\d+d\d+)*(?:\s*[+−-]\s*\d+(?![\dd]))?/g;
+function dadosHtml(txt, rot, charId){
+  return h(txt).replace(DADO_RE, s=>`<button type="button" class="dado-btn" data-act="dado-rolar" data-e="${h(s)}" data-rot="${h(rot||'')}" data-c="${h(charId||'')}" title="Rolar ${h(s)}">${s}</button>`);
+}
+function rolDado(t){
+  const e = t.dataset.e||'', F = rollFormula(e); if (!F){ toast('Não consegui rolar '+e+'.'); return null; }
+  const minhas = S.chars.filter(c=>c.ownerId===S.myId), c = S.chars.find(x=>x.id===t.dataset.c && (S.isMaster || x.ownerId===S.myId)) || (S.isMaster ? null : minhas[0] || null);
+  const r = {charId:c?c.id:null, nome:c ? c.nome : (S.isMaster ? 'Mestre' : nameOf(S.myId)||'Jogador'), rot:(t.dataset.rot ? t.dataset.rot+' · ' : '')+e, tipo:'magia', formula:e,
+    dados:F.dados, mod:F.mod, total:F.total, oculta:S.isMaster && !!S.rolOculta, at:Date.now()};
+  registrarRolagem(r); return r;
 }
 /* "Limpar histórico": só esconde da tela (marca com escopo e hora); as rolagens e o diário continuam guardados */
 function rolEscondida(r){
@@ -3579,6 +3616,7 @@ function rolLinha(r, hist){
   const quem = hist && r.nome ? `<b>${h(r.nome)}</b> · ` : '';
   if (r.livre && r.dados){ const f = +String(r.rot).split('d')[1], cor = x => x===f && f>1 ? 'n20' : x===1 ? 'n1' : '';
     return `<div>${r.oculta?'🔒 ':''}${quem}<b>${h(r.rot)}</b> <span class="muted">·</span> ${r.dados.length>1 ? `<span class="muted">[${r.dados.map(x=>cor(x)?`<span class="${cor(x)}">${x}</span>`:x).join(', ')}] =</span> ` : ''}<span class="t${r.dados.length===1&&cor(r.dados[0])?' '+cor(r.dados[0]):''}">${r.total}</span>${hora}</div>`; }
+  if (r.formula && r.dados) return `<div>${r.oculta?'🔒 ':''}${quem}<b>${h(r.rot)}</b> <span class="muted">· ${h(r.formula)} [${r.dados.join(', ')}]${r.mod?' '+sg(r.mod):''} =</span> <span class="t">${r.total}</span>${r.danoTipo?' '+h(r.danoTipo):''}${r.texto?' <span class="muted">· '+h(r.texto)+'</span>':''}${hora}${window.MESA_CJ ? MESA_CJ.curaBotao(r) : ''}${DANO.botao(r)}</div>`;
   if (r.oculta && !r.dados) return `<div>🎲 ${quem}${h(r.rot||'')} <span class="muted">· rolagem oculta</span>${hora}</div>`;
   if (!r.dados) return `<div>${quem}${h(r.texto||'')}${hora}${DANO.botao(r)}</div>`;
   const usado = r.dados.length>1 ? r.dados.indexOf(r.nat) : 0;
@@ -4236,7 +4274,7 @@ function popData(p){
     const m=SPELLS[ruleKey(p.n)];
     tipo = (m.circ===0?'Truque':m.circ+'º círculo')+' · '+m.escola;
     if (ruleKey(m.nome)!==ruleKey(p.n)) titulo = p.n+' ('+m.nome+')';
-    corpo += `<div class="pop-grid"><span>Conjuração</span><b>${h(m.tempo)}</b><span>Alcance</span><b>${h(m.alc)}</b><span>Componentes</span><b>${h(m.comp)}</b><span>Duração</span><b>${h(m.dur)}</b></div>` + para(m.txt);
+    corpo += `<div class="pop-grid"><span>Conjuração</span><b>${h(m.tempo)}</b><span>Alcance</span><b>${h(m.alc)}</b><span>Componentes</span><b>${h(m.comp)}</b><span>Duração</span><b>${h(m.dur)}</b></div>` + String(m.txt).split('\n').map(l=>`<p>${dadosHtml(l, m.nome, c ? c.id : '')}</p>`).join('');
     srd=true;
   } else if (p.ctx==='item' && hbAtual(p.n) && HB_ITEMF[hbAtual(p.n)]){
     const n = hbAtual(p.n); titulo = n; comp = n; tipo = 'Item do Homebrew'; corpo += para(HB_ITEMF[n].desc);
@@ -4297,12 +4335,13 @@ document.addEventListener('click', async e=>{
   const a=t.dataset.act;
   const mf = t.closest('.mas-ficha');
   /* a janela de regra (#pop) fica fora das mini abas: os botões dela (Fechar, Editar...) valem em qualquer aba */
-  if (!mf && !t.closest('#pop') && (MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='mundo' || S.aba==='magias' || S.aba==='loja' || S.aba==='diario') && a!=='aba' && a!=='ver-como' && a!=='sessao-entrar') return;
+  if (!mf && !t.closest('#pop') && (MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='mundo' || S.aba==='magias' || S.aba==='loja' || S.aba==='diario') && a!=='aba' && a!=='ver-como' && a!=='sessao-entrar' && a!=='dado-rolar') return;
   /* aviso "Sessão de hoje" (em qualquer aba): leva direto à masmorra marcada pelo mestre */
   if (a==='sessao-entrar'){ const k = S.isMaster ? 'masmorras' : 'masmorra'; if (S.aba!==k) entrarAba(k); MAS.entrarSessao(); render(true); window.scrollTo(0,0); return; }
   if (mf) S.charId = mf.dataset.ficha;
   if (a==='mini-abrir'){ entrarAba(S.isMaster ? 'fichas' : 'minha'); S.charId = t.dataset.id; S.tab = 'ficha'; render(true); window.scrollTo(0,0); return; }
   if (a==='regra'){ openPop(t); return; }
+  if (a==='dado-rolar'){ rolDado(t); return; }
   if (a==='pop-close'){ closePop(); return; }
   if (a==='pop-edit'){ S.pop.edit=true; renderPop(true); $('#pop-txt')?.focus(); return; }
   if (a==='pop-edit-cancel'){ S.pop.edit=false; S.delArm=null; renderPop(true); return; }
@@ -4384,6 +4423,11 @@ document.addEventListener('click', async e=>{
     const rc=rs.filter(r=>r.curto!=='nada');
     if (longo && condDe(c).l.includes('semcura')) setTimeout(()=>toast('Descanso longo feito, mas os PV não voltaram: '+c.nome+' está com Sem cura.'), 3900);
     toast(longo?`Descanso longo: PV, espaços de magia${rs.length?' e recursos da classe':''} restaurados${c.especie==='humano'?'; ganhou Inspiração Heroica (Engenhoso)':''}.`:`Descanso curto feito${rc.length?` (${rc.map(r=>r.curto==='todos'?r.nome+': todos':r.nome+': +1').join(', ')})`:''}. Gaste dados de vida curando pelo campo de PV.`); }
+  else if (a==='conj-abrir'){ const c=S.chars.find(x=>x.id===S.charId); if (c && window.MESA_CJ) MESA_CJ.abrir(c, t.dataset.n); return; }
+  else if (a==='conj-nao'){ S.conj=null; render(true); return; }
+  else if (a==='conj-ok'){ const c=S.chars.find(x=>x.id===(S.conj||{}).charId); if (c && window.MESA_CJ) await MESA_CJ.conjurar(c); return; }
+  else if (a==='conj-curar'){ if (window.MESA_CJ) await MESA_CJ.curar(t.dataset.id); return; }
+  else if (a==='res-rolar'){ const c=S.chars.find(x=>x.id===S.charId); if (c && window.MESA_CJ) await MESA_CJ.rolarRecurso(c, t.dataset.k); return; }
   else if (a==='slot'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const gastar=t.dataset.on==='1'; const i=t.dataset.i;
     await changeEstado(c,(e,d)=>{ if(i==='pacto'){ e.pacto=Math.max(0,Math.min(d.magia.pacto.qtd,e.pacto+(gastar?1:-1))); } else { const k=+i; const tot=d.magia.slots[k]||0; e.espacos[k]=Math.max(0,Math.min(tot,(e.espacos[k]||0)+(gastar?1:-1))); } }); }
   else if (a==='nome-rand'){ if(!S.draft) return; S.draft.nome=nomeAleatorio(S.draft.especie); (S.draft.tocou ||= {}).nome=true; rascSalvar(); const inp=document.querySelector('input[data-f="nome"]'); if(inp) inp.value=S.draft.nome; render(true); }
@@ -4603,7 +4647,7 @@ const MESA_API = {
   cmbPedir: (mid, p) => cmbPedir(mid, p), cmbPedido: mid => (CMB.docs[mid]||{}).pedido || null, cmbRespostas: (mid, id) => cmbRespostas(mid, id),
   notasMas: d => { const minhas = S.chars.filter(c=>c.ownerId===S.myId); if (!d || !d.id || !minhas.length) return '';
     return `<div class="panel"><h3>Minhas anotações</h3>${minhas.map(c=>notaMasCampo(c, d.id, d.nome, minhas.length>1 ? 'De '+h(c.nome) : 'De '+h(c.nome)+' · fica guardada na ficha')).join('')}</div>`; },
-  abaAv: () => S.aba==='aventuras', abaHb: () => S.aba==='homebrew', abaEv: () => S.aba==='eventos', abaMundo: () => S.aba==='mundo', abaMagias: () => S.aba==='magias', abaLoja: () => S.aba==='loja', magias: () => SPELL_DB,
+  abaAv: () => S.aba==='aventuras', abaHb: () => S.aba==='homebrew', abaEv: () => S.aba==='eventos', abaMundo: () => S.aba==='mundo', abaMagias: () => S.aba==='magias', abaLoja: () => S.aba==='loja', magias: () => SPELL_DB, dadosHtml: (t, rot, cid) => dadosHtml(t, rot, cid),
   loja: () => ({armas:WEAPONS, armaduras:ARMORS, resumo:armaResumo, itens:MAS.itens, desc:MAS.loja.desc, hb:MAS.loja.hb(), img:MAS.imgItem, hbAtual}),
   fichasMagia: () => (S.isMaster ? S.chars : S.chars.filter(c=>c.ownerId===S.myId)).map(c=>({id:c.id, nome:c.nome, classe:c.classe, classeNome:(CLASSES[c.classe]||{}).nome||''})),
   addMagia: (id, nome, circ) => { if (!S.chars.some(c=>c.id===id)) return; abrirFicha(id); S.actionType='magia_nova'; render(true);
@@ -4681,6 +4725,8 @@ const DANO = window.MESA_DANO ? window.MESA_DANO({h, sg, mestre:()=>S.isMaster, 
   rolarMon:(mid, nome, ab, bonus, cd)=>{ const r=testeD20({nome, rot:'Resistência de '+AB_NOME[ab], tipo:'resistencia', bonus, cd, oculta:true}); r.mid=mid; registrarRolagem(r, true); return r; },
   rollExpr:e=>rollExpr(e), pjResist, evento:o=>publicarEvento('dano', o), AB_NOME, DANO_TIPOS})
   : {botao:()=>'', painel:()=>'', area:()=>'', temResistencia:()=>false, areaDeMon:()=>false, temAtaque:()=>false, rolarAtaqueMon:()=>null, monHtml:()=>''};
+/* conjurar magias e rolar recursos com dado: módulo no arquivo mesa-conjurar.js (window.MESA_CJ) */
+window.MESA_CJ = window.MESA_CONJ ? window.MESA_CONJ() : null;
 
 /* ============ INICIALIZAÇÃO ============ */
 function subscribe(){

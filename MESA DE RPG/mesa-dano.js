@@ -86,10 +86,10 @@ function painel(r){
   const L = monsDe(mid);
   const topo = `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><b class="small">Dano de ${h(r.nome)}</b>
     <input type="number" min="0" data-dn-val="${h(r.id)}" value="${+base || 0}" style="width:72px" aria-label="Dano a aplicar">
-    <span class="small muted">${h((r.danoPartes || []).length > 1 ? r.danoPartes.map(p => p.n + ' ' + p.tipo).join(' + ') : tipo)}${r.nat === 20 ? ' · crítico' : ''} · ataque ${r.total}</span><button class="btn sm" data-dn="fechar">Fechar</button></div>`;
+    <span class="small muted">${h((r.danoPartes || []).length > 1 ? r.danoPartes.map(p => p.n + ' ' + p.tipo).join(' + ') : tipo)}${r.nat === 20 ? ' · crítico' : ''}${r.semAtaque ? ' · acerta sempre' : ' · ataque ' + r.total}</span><button class="btn sm" data-dn="fechar">Fechar</button></div>`;
   if (!L.length) return `<div class="dn-painel">${topo}<p class="small muted" style="margin:6px 0 0">${mid ? 'Nenhum monstro com token nesta masmorra. Ponha os monstros no mapa (botão dos tokens no encontro) para descontar o PV por aqui.' : 'Abra a masmorra do combate para aplicar o dano.'}</p></div>`;
   const linhas = L.map(t => {
-    const {def, ca} = fichaMon(t.en), acerta = r.nat === 20 ? true : r.nat === 1 ? false : ca != null ? r.total >= ca : null, dc = danoContra(r, def);
+    const {def, ca} = fichaMon(t.en), acerta = r.semAtaque ? true : r.nat === 20 ? true : r.nat === 1 ? false : ca != null ? r.total >= ca : null, dc = danoContra(r, def);
     return `<div class="dn-alvo${t.caido ? ' caido' : ''}${acerta === false ? ' erra' : ''}">
       <span class="dn-nome"><b>${h(t.nome)}</b>${t.vis ? '' : ' <span class="muted small">(escondido)</span>'} <span class="muted small">· CA ${ca != null ? ca : '?'} · PV ${t.pv}/${t.max}${t.caido ? ' · caído' : ''}</span></span>
       <span class="small">${acerta == null ? '' : acerta ? '<span class="n20">acerta</span>' : '<span class="n1">erra</span>'}${dc.notas.length ? ` · <span style="color:var(--orange)">${h(dc.notas.join('; '))}</span>` : ''}</span>
@@ -102,7 +102,7 @@ function painelMon(r, mid, base, tipo){
   const L = M.pjsAlvo(mid) || [];
   const topo = `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><b class="small">Dano de ${h(r.nome)}</b>
     <input type="number" min="0" data-dn-val="${h(r.id)}" value="${+base || 0}" style="width:72px" aria-label="Dano a aplicar">
-    <span class="small muted">${h((r.danoPartes || []).map(p => p.n + ' ' + p.tipo).join(' + ') || tipo)}${r.nat === 20 ? ' · crítico' : ''} · ataque ${r.total}</span><button class="btn sm" data-dn="fechar">Fechar</button></div>`;
+    <span class="small muted">${h((r.danoPartes || []).map(p => p.n + ' ' + p.tipo).join(' + ') || tipo)}${r.nat === 20 ? ' · crítico' : ''}${r.semAtaque ? ' · acerta sempre' : ' · ataque ' + r.total}</span><button class="btn sm" data-dn="fechar">Fechar</button></div>`;
   if (!L.length) return `<div class="dn-painel">${topo}<p class="small muted" style="margin:6px 0 0">Nenhum personagem ativo para receber o dano.</p></div>`;
   const linhas = L.map(c => {
     const def = defPj(c.id), acerta = r.nat === 20 ? true : r.nat === 1 ? false : r.total >= c.ca, dc = danoContra(r, def);
@@ -349,5 +349,5 @@ document.addEventListener('input', e => {
     b.textContent = 'Aplicar −' + ajusta(v, defDe(b.dataset.tipo || '', def)); });
 });
 
-return {botao, painel, area:areaHtml, lerAtaque, temAtaque, rolarAtaqueMon, monHtml, lerResistencia, temResistencia, areaDeMon, teste:{D, fichaMon, salvaMon, defDe, ajusta, rolarDano, alvosArea, lerAtaque, danoContra, lerResistencia, danoLinha}};
+return {botao, painel, area:areaHtml, abrirArea:abrirAreaDe, lerAtaque, temAtaque, rolarAtaqueMon, monHtml, lerResistencia, temResistencia, areaDeMon, teste:{D, fichaMon, salvaMon, defDe, ajusta, rolarDano, alvosArea, lerAtaque, danoContra, lerResistencia, danoLinha}};
 };

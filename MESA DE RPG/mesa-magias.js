@@ -76,7 +76,7 @@ function corpo(m){
   return `<div class="mg-corpo">
       <dl class="mg-kv"><dt>Conjuração</dt><dd>${h(m.tempo)}${m.ritual ? ' (ou ritual)' : ''}</dd><dt>Alcance</dt><dd>${h(m.alc)}</dd><dt>Componentes</dt><dd>${h(m.comp)}</dd><dt>Duração</dt><dd>${h(m.dur)}</dd>
       <dt>Classes</dt><dd>${m.cls.length ? h(m.cls.map(k => NOME_CLS[k] || k).join(', ')) : '—'}</dd></dl>
-      <div class="mg-txt">${h(m.txt)}</div>
+      <div class="mg-txt">${M.dadosHtml ? M.dadosHtml(m.txt, m.nome, fc ? fc.id : '') : h(m.txt)}</div>
       ${fc ? `<div class="mg-add"><button class="btn pri" data-mg="add" data-v="${h(m.nome)}" data-c="${m.circ}">Adicionar à ficha de ${h(fc.nome)}</button>${fc.classeNome && !m.cls.includes(fc.classe) && m.cls.length ? `<span class="small muted">Esta magia não é da lista de ${h(fc.classeNome)}.</span>` : ''}</div>` : ''}
     </div>`;
 }

@@ -23,3 +23,7 @@ por monstro, seções "## Traços/Ações/...", uma linha por traço). Nomes de 
 arquivos e são trocados pelo nome da Mesa na hora de montar.
 Os arquivos raw.txt, srd.json, magias.json, traducao.json e srd-line.js são temporários e não vão para o git.
 Histórico: estas ferramentas vieram do antigo Gerador de Masmorras (masmorras.html, apagado em 2026-11-24).
+
+magias-rolagem.js: gera "MESA DE RPG/dados-magias-rolagem.js" (window.MESA_SPELL_ROLL: como cada magia rola: ataque, resistência, cura, dano por círculo) lendo o texto do dados-magias.js.
+  Uso: node magias-rolagem.js "../../MESA DE RPG/dados-magias.js" "../../MESA DE RPG/dados-magias-rolagem.js"
+  As correções à mão ficam em AJUSTES dentro do arquivo (não editar o .js gerado). Rodar de novo depois de mudar o texto das magias.
