@@ -232,7 +232,7 @@ function passoOrigem(d, P){
       <div class="small"><b>Talento de origem:</b> ${h(bg.talento)}</div>
       ${principal && !combina(d.antecedente) ? `<div class="small" style="color:var(--orange);margin-top:4px">Este antecedente não aumenta ${h(D.AB_NOME[principal])}, o atributo principal de ${h(nomeCl)}. Dá para jogar assim, mas os marcados com ⭐ ajudam mais.</div>` : ''}</div>` : '';
   const nMais = outros.filter(combina).length;
-  return `<p class="small">O antecedente é a vida do personagem antes da aventura. <b>No D&D 5.5 os aumentos de atributo vêm do antecedente, não da espécie:</b> +2 num atributo e +1 em outro, ou +1 em três, sempre entre os atributos que o antecedente lista.${principal ? ` Os marcados com ⭐ aumentam <b>${h(D.AB_NOME[principal])}</b>, o atributo principal de ${h(nomeCl)}.` : ''}</p>
+  return `<p class="small">O antecedente é a vida do personagem antes da aventura. <b>Nas regras de 2024 (5E) os aumentos de atributo vêm do antecedente, não da espécie:</b> +2 num atributo e +1 em outro, ou +1 em três, sempre entre os atributos que o antecedente lista.${principal ? ` Os marcados com ⭐ aumentam <b>${h(D.AB_NOME[principal])}</b>, o atributo principal de ${h(nomeCl)}.` : ''}</p>
     <div class="guia-grade">${srd.map(card).join('')}</div>
     <details class="guia-mais"${outros.includes(d.antecedente) ? ' open' : ''}><summary>Mais opções da mesa (${outros.length})${nMais ? ` · ⭐ ${nMais} ${nMais === 1 ? 'combina' : 'combinam'} com ${h(nomeCl)}` : ''}</summary><div class="guia-grade">${outros.map(card).join('')}</div></details>
     ${det}

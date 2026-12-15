@@ -242,7 +242,7 @@ async function adicionarImport(){
     if (!t || !x){ erros.push('um evento marcado está sem título ou sem texto'); return; }
     str(e.m).split(/[,;]/).map(str).filter(Boolean).forEach(n => { const mo = monDeNome(n); if (mo){ if (!m.includes(mo.en)) m.push(mo.en); } else faltam.push(n); });
     if (faltam.length) erros.push('em "' + t + '", não achei ' + faltam.join(', ') + ' (use o nome da lista, em português ou inglês, ou apague)');
-    novos.push({id:'e' + base + k, t:t.slice(0, 80), x:x.slice(0, 2000), m, p:!!e.p});
+    novos.push({id:'e' + base + k, t:t.slice(0, 80), x:x.slice(0, 2000), m, p:!!e.p, ia:true});
   });
   if (erros.length){ I.erro = 'Antes de adicionar: ' + erros.join('; ') + '.'; render(); return; }
   const nc = copiaCat(c); nc.eventos.push(...novos);
@@ -311,7 +311,7 @@ function cartao(){
   const mons = arr(e.m).map(en => monEn(en)).filter(Boolean);
   return `<div class="panel ev-cartao" aria-live="polite">
     <div class="eyebrow">${h(c.nome)} · evento ${pos} de ${c.eventos.length}</div>
-    <h2>${h(e.t)}</h2>
+    <h2>${h(e.t)}${e.ia ? ' ' + (window.IA_TAG||'') : ''}</h2>
     <p class="ev-texto">${textoHtml(e.x, a.rol)}</p>
     ${alvo}
     ${testesHtml(e)}

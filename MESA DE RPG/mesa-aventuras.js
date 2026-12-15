@@ -430,6 +430,7 @@ function telaVer(A){
   return `${conf}${prog}
   <div class="panel titulo stack">
     <div class="row between"><span class="eyebrow">${ex ? 'Exemplo · ' : ''}${h(P.origem.slice(0, 90))}</span><div class="row">${acoes.join('')}</div></div>
+    <p class="small muted" style="margin:0">${(window.IA_TAG||'')} Aventura ${ex ? 'de exemplo ' : ''}escrita por IA (Claude) a partir da história informada. Confira antes de usar na mesa.</p>
     <h2>${h(P.titulo)}</h2>
     <dl class="meta">
       <div><dt>Cenário</dt><dd>${tx(P.cenario)}</dd></div>
@@ -459,7 +460,7 @@ function secVisao(A){
       ${P.antagonistas.map(a => `<tr><td>${h(a.nome)}</td><td>${tx(a.papel)}</td><td class="n">${h(a.nd)}</td><td class="num">${a.capitulos.join(', ')}</td><td class="small">${tx(a.foge) || '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody></table></div>
     <h3>Progressão</h3>
     <div class="tabwrap"><table><thead><tr><th>Capítulo</th><th class="n">Nível</th><th class="n">Moderado</th><th class="n">Alto</th><th>Combate principal</th><th class="n">XP real</th></tr></thead><tbody>${prog}</tbody></table></div>
-    <p class="muted small" style="margin:0">Orçamentos do grupo inteiro (${p.jogadores} jogadores), pelo Livro do Mestre 2024.</p>
+    <p class="muted small" style="margin:0">Orçamentos do grupo inteiro (${p.jogadores} jogadores), pelas regras de dificuldade de encontros da 5E.</p>
     <div class="prosa"><p><b>Marcos de nível.</b> ${tx(P.marcos)}</p>
     <p><b>Escolha moral, capítulo ${P.escolha.capitulo}.</b> ${tx(P.escolha.descricao)}</p><p><b>Consequência, capítulo ${P.escolha.consequencia_capitulo}.</b> ${tx(P.escolha.consequencia)}</p></div>
   </section>`;

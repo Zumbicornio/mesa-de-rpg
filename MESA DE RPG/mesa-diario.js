@@ -426,7 +426,7 @@ function fatoLinha(f){
 }
 function diarioHtml(d, m, mestre){
   const F = [...arr(d && d.fatos), ...(mestre ? arr(m && m.fatos) : [])];
-  return `<div class="dr-diario"><div class="prose">${paragrafos(d && d.resumo)}</div>
+  return `<div class="dr-diario">${d && d.ia ? `<p class="small muted" style="margin:0 0 4px">${(window.IA_TAG||'')} Resumo escrito com IA a partir dos eventos da sessão e revisado pelo mestre.</p>` : ''}<div class="prose">${paragrafos(d && d.resumo)}</div>
     ${F.length ? `<h4 style="margin:10px 0 4px">Fatos marcantes</h4><ul class="dr-fatos">${F.map(fatoLinha).join('')}</ul>` : ''}</div>`;
 }
 function rascHtml(){

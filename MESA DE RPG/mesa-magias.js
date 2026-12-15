@@ -114,6 +114,7 @@ function view(){
       <span class="mg-cont" id="mg-cont" aria-live="polite">${h(contagem())}</span>
     </div>
     <div id="mg-lista">${listaHtml()}</div>
+    <p class="small muted" style="margin-top:12px">Magias do SRD 5.2.1 (CC BY 4.0), em resumos próprios escritos com ajuda de IA. <button type="button" class="rl" data-act="regra" data-ctx="creditos" data-n="Créditos e licenças">Créditos e licenças</button></p>
   </div>`;
 }
 function campo(e){

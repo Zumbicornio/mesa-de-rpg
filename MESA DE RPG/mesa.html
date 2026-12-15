@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mesa de RPG</title>
-<meta name="claude:search" content="Mesa de RPG para D&amp;D 5.5: fichas de personagem, gerador de masmorras com mapa, aventuras, homebrew, loja e diário da sessão. Mestre e jogadores rolam dados, pedem testes e acompanham a campanha num só lugar, com abas no topo e visual de pergaminho escuro.">
+<meta name="claude:search" content="Mesa de RPG compatível com a 5ª edição (5E): fichas de personagem, gerador de masmorras com mapa, aventuras, homebrew, loja e diário da sessão. Mestre e jogadores rolam dados, pedem testes e acompanham a campanha num só lugar, com abas no topo e visual de pergaminho escuro.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -293,6 +293,11 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 .ev .ev-texto{font-size:15.5px;line-height:1.65;margin:0;max-width:70ch}
 .mas .mapwrap.mt-on #mapa{touch-action:none;cursor:crosshair}.mas .mt-sel{position:absolute;border:2px dashed var(--gold2);background:rgba(240,205,122,.15);pointer-events:none;z-index:3}.mas .mt-barra{margin-bottom:10px}
 .conj-q{border:1px solid var(--gold);border-radius:8px;padding:8px 10px;margin:4px 0 10px;display:flex;flex-direction:column;gap:6px;background:var(--panel2)}.conj-b{padding:0 6px;margin-left:6px}
+.ia-tag{display:inline-block;font-size:11px;font-weight:600;padding:0 6px;border:1px solid var(--blue);color:var(--blue);border-radius:99px;white-space:nowrap;vertical-align:middle}
+.rodape{color:var(--muted);font-size:12px;text-align:center;padding:18px 0 24px;border-top:1px solid var(--line);margin-top:24px}
+@media (max-width:720px){.rodape{padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}}
+.creditos h4{margin:12px 0 4px;color:var(--gold)}.creditos p{margin:0 0 6px}.creditos a{color:var(--gold2)}
+.hb-legal{margin:0}
 .dado-btn{background:var(--panel2);border:1px solid var(--gold);color:var(--gold2);border-radius:6px;padding:0 6px;font:inherit;cursor:pointer;line-height:1.35}.dado-btn:hover{background:var(--gold);color:#1a140c}
 .ev .ev-dado{background:var(--panel2);border:1px solid var(--gold);color:var(--gold2);border-radius:6px;padding:0 6px;font:inherit;cursor:pointer}
 .ev .ev-dado:hover{background:var(--gold);color:#1a140c}
@@ -503,12 +508,13 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <header class="gut">
   <div>
     <h1>Mesa de RPG</h1>
-    <div class="sub" id="sub">D&amp;D 5.5 · carregando…</div>
+    <div class="sub" id="sub">carregando…</div>
   </div>
   <div class="badges" id="badges"></div>
 </header>
 <nav id="nav" class="tabs gut" aria-label="Seções"></nav>
 <main id="app" class="gut"></main>
+<footer class="rodape gut" id="rodape">Mesa de RPG · compatível com a 5ª edição (5E) · produto independente, sem ligação com a Wizards of the Coast · <button type="button" class="rl" data-act="regra" data-ctx="creditos" data-n="Créditos e licenças">Créditos e licenças</button></footer>
 <div id="pop" hidden></div>
 <div id="toast"></div>
 <div id="prob" hidden></div>
@@ -612,6 +618,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && aberto){ aberto = false; caixa(); } });
 })();
 </script>
+<script>window.IA_TAG = '<span class="ia-tag" title="Texto gerado por inteligência artificial (Claude, da Anthropic). Confira antes de usar.">✨ IA</span>';</script>
 <script src="dados-srd.js"></script>
 <script src="dados-regras.js"></script>
 <script src="dados-magias.js"></script>
@@ -2666,7 +2673,7 @@ function render(force){
 function renderChrome(){
   normalizarAba();
   try { DIARIO.sync(); } catch(e){ falhou('diário (botão Anotar)', e); }
-  $('#sub').textContent = 'D&D 5.5 · ' + (S.mode==='carregando' ? 'carregando…' : S.isMaster ? 'visão do mestre' : 'visão do jogador');
+  $('#sub').textContent = (S.mode==='carregando' ? 'carregando…' : S.isMaster ? 'visão do mestre' : 'visão do jogador');
   const b=[];
   const vz = vozLinks();
   if (vz.convite || vz.canal){
@@ -2744,7 +2751,7 @@ function levelPanel(d, r, op){
     ${lv>1?`<div class="f"><label>Pontos de vida dos níveis 2 a ${lv}</label><select data-f="hpModo">${opt('media',`Média (${media} + CON por nível)`,d.hpModo)}${opt('rolado',`Rolados no d${cls.dado}`,d.hpModo)}</select></div>`:''}</div>
     ${lv===1?'<div class="small muted">Para começar acima do nível 1, escolha o nível: a ficha aplica cada subida de nível com as mesmas regras do pedido "Subir de nível".</div>':''}
     ${lv>1 && d.hpModo==='rolado'?`<div class="f"><label>Valor rolado em cada nível (1 a ${cls.dado})</label><div class="cols6">${Array.from({length:lv-1},(_,i)=>i+2).map(l=>`<div><div class="small muted">Nível ${l}</div><input type="number" min="1" max="${cls.dado}" data-f="hpRolls.${l}" data-live value="${h((d.hpRolls||{})[l]??'')}" aria-label="PV rolado no nível ${l}"></div>`).join('')}</div></div>`:''}
-    ${lv>=3?`<div class="f"><label>Subclasse (nível 3)</label><select data-f="subclasse">${subOpts(d.classe,d.subclasse)}</select>${d.subclasse==='__outra'?`<input data-f="subclasseOutra" data-live maxlength="60" value="${h(d.subclasseOutra||'')}" placeholder="Nome da subclasse combinada com o mestre" style="margin-top:6px">`:''}<div class="small muted">Subclasses do Livro do Jogador 2024 para ${h(cls.nome)}.</div></div>`:''}
+    ${lv>=3?`<div class="f"><label>Subclasse (nível 3)</label><select data-f="subclasse">${subOpts(d.classe,d.subclasse)}</select>${d.subclasse==='__outra'?`<input data-f="subclasseOutra" data-live maxlength="60" value="${h(d.subclasseOutra||'')}" placeholder="Nome da subclasse combinada com o mestre" style="margin-top:6px">`:''}<div class="small muted">Subclasses das regras de 2024 (5E) para ${h(cls.nome)}.</div></div>`:''}
     ${!(op&&op.semEstilo)&&estiloNivel(d.classe)&&lv>=estiloNivel(d.classe)?`<div class="f"><label>Estilo de Luta (nível ${estiloNivel(d.classe)})</label><select data-f="estilo">${estiloOptions({classe:d.classe, talentos:r.talentos.filter(t=>!ehEstilo(t))}, d.estilo||'')}</select></div>`:''}
     ${asis.map(l=>{ const m=(d.melhorias||{})[l]||{}; const modo=m.modo||'2';
       return `<div class="f"><label>Nível ${l}: ${l===19?'Dádiva épica ou Melhoria de Atributo':'Melhoria de Atributo ou talento'}</label>
@@ -2987,7 +2994,7 @@ function actionForm(c,d){
         <div class="small muted">Esse valor vale para o nível ${nl} e não pode ser rolado de novo. O mestre ainda pode ajustá-lo ao aprovar.</div></div>`;
         return `<div class="cols2"><div class="f"><label>Pontos de vida</label><select name="hp"><option value="media">Média (${media} + CON)</option><option value="rolado">Rolado no d${d.cls.dado}</option></select></div><div class="f"><label>Valor rolado</label><input name="rolado" type="number" min="1" max="${d.cls.dado}"></div></div>
         <div class="row" style="margin:-4px 0 12px;gap:8px"><button type="button" class="btn sm" data-act="lvl-roll">Rolar aqui (d${d.cls.dado})</button><span class="small muted">O app rola o dado e o mestre vê que o valor veio daqui. Só dá para rolar uma vez por nível.</span></div>`; })()}
-      ${nl===3?`<div class="f"><label>Subclasse</label><select name="subclasse" required data-sub-sel>${subOpts(c.classe,'')}</select><input name="subclasseOutra" data-sub-outra maxlength="60" placeholder="Nome da subclasse combinada com o mestre" style="margin-top:6px" hidden><div class="small muted">Subclasses do Livro do Jogador 2024 para ${h(d.cls.nome)}.</div></div>`:''}
+      ${nl===3?`<div class="f"><label>Subclasse</label><select name="subclasse" required data-sub-sel>${subOpts(c.classe,'')}</select><input name="subclasseOutra" data-sub-outra maxlength="60" placeholder="Nome da subclasse combinada com o mestre" style="margin-top:6px" hidden><div class="small muted">Subclasses das regras de 2024 (5E) para ${h(d.cls.nome)}.</div></div>`:''}
       ${nl===estiloNivel(c.classe)&&!(c.talentos||[]).some(ehEstilo)?`<div class="f"><label>Estilo de Luta</label><select name="estilo" required>${estiloOptions(c,'')}</select><div class="small muted">A característica Estilo de Luta dá um talento de estilo de luta.</div></div>`:''}
       ${asi?`<div class="f"><label>Melhoria</label><select name="asiModo"><option value="2">+2 em um atributo</option><option value="11">+1 em dois atributos</option><option value="talento">Talento</option></select></div>
       <div class="f"><label>Talento (se escolher "Talento")</label><select name="talento" data-feat-sel>${featOptions(c,nl,"")}</select><input name="talentoOutro" maxlength="80" placeholder="Nome do talento" style="margin-top:6px" hidden><select name="fatr" style="margin-top:6px" hidden aria-label="Atributo que recebe +1"></select><div class="small muted feat-hint" style="margin-top:4px"></div></div>
@@ -3032,7 +3039,7 @@ function hpPanel(c,d){
 function resPanel(c){
   const rs=classRes(c); if(!rs.length) return '';
   const sub = rs.some(r=>r.sub); const si=subInfo(c);
-  const subLinha = c.subclasse ? (si ? `<div class="small" style="margin-bottom:6px">Subclasse reconhecida: <b style="color:var(--gold2)">${h(si.n)}</b>${si.res.length?'':' <span class="muted">(sem recursos com usos)</span>'}</div>` : `<div class="small" style="margin-bottom:6px;color:var(--red)">Subclasse "${h(c.subclasse)}" não reconhecida: os recursos dela não aparecem. O app conhece as subclasses do Livro do Jogador 2024; confira o nome (ex.: Mestre de Batalha).</div>`) : '';
+  const subLinha = c.subclasse ? (si ? `<div class="small" style="margin-bottom:6px">Subclasse reconhecida: <b style="color:var(--gold2)">${h(si.n)}</b>${si.res.length?'':' <span class="muted">(sem recursos com usos)</span>'}</div>` : `<div class="small" style="margin-bottom:6px;color:var(--red)">Subclasse "${h(c.subclasse)}" não reconhecida: os recursos dela não aparecem. O app conhece as subclasses das regras de 2024 (5E); confira o nome (ex.: Mestre de Batalha).</div>`) : '';
   const e=est(c); const pode=isMine(c); const g=r=>Math.min(r.total, +(e.recursos||{})[r.k]||0);
   const esp = rs.some(r=>r.esp), soEsp = rs.every(r=>r.esp);
   return `<div class="panel"><h3>${soEsp?'Recursos da espécie':`Recursos da classe${sub?(esp?', subclasse':' e subclasse'):''}${esp?' e espécie':''}`}</h3>${subLinha}${pode?'<div class="small muted" style="margin-bottom:6px">Clique para gastar ou recuperar.</div>':''}<div class="list">${rs.map(r=>{ const left=r.total-g(r);
@@ -4014,7 +4021,7 @@ function conteudoMesa(p){
   if (SPECIES[p.especie] && SPECIES[p.especie].hb) out.push('Espécie '+SPECIES[p.especie].nome+' (Homebrew)');
   if (bg.hb) out.push('Antecedente '+bg.nome+' (Homebrew)'); else
   if (bg.custom) out.push('Antecedente personalizado'+(p.customTalento?' (talento de origem: '+p.customTalento+')':''));
-  else if (!(GD.ANTECEDENTES[p.antecedente]||{}).srd) out.push('Antecedente '+(bg.nome||p.antecedente)+' (Livro do Jogador)');
+  else if (!(GD.ANTECEDENTES[p.antecedente]||{}).srd) out.push('Antecedente '+(bg.nome||p.antecedente)+' (fora do SRD)');
   const tal=String(bg.custom ? (p.customTalento||'') : (bg.talento||'')).replace(/\s*\(.*\)\s*$/,'');
   if (tal && !SRD_ORIGEM.some(x=>ruleKey(x)===ruleKey(tal))) out.push('Talento de origem '+tal+((FEATS[ruleKey(tal)]||{}).hb?' (Homebrew)':''));
   if (p.especie==='humano' && p.talentoHumano && !SRD_ORIGEM.some(x=>ruleKey(x)===ruleKey(p.talentoHumano))) out.push('Talento de origem do Humano '+p.talentoHumano+((FEATS[ruleKey(p.talentoHumano)]||{}).hb?' (Homebrew)':''));
@@ -4191,7 +4198,7 @@ td{padding:2.5px 3px;border-bottom:1px solid #d3cbc1;font-size:9.5px;vertical-al
       </div>
     </div>
   </div>
-  <div class="foot">Fichas de Personagem · D&amp;D 5.5 · exportada em ${h(new Date().toLocaleString('pt-BR'))}</div>
+  <div class="foot">Mesa de RPG · compatível com 5E · exportada em ${h(new Date().toLocaleString('pt-BR'))}</div>
 </section>
 <section class="pg">
   <div class="row">
@@ -4271,6 +4278,8 @@ function popData(p){
       const v = c ? derive(c).skills.find(s=>s.k===sk[0]) : null;
       if (v) corpo += `<div class="pop-stats"><span>Bônus <b>${sg(v.v)}</b></span><span>${v.prof?'Com proficiência':'Sem proficiência'}</span></div>`;
       corpo += para(SKILL_TXT[sk[0]]) + para(`Teste: d20 ${v?sg(v.v):'+ mod. de '+AB_NOME[sk[2]]} contra a CD que o mestre definir.`); srd=true; }
+  } else if (p.ctx==='creditos'){
+    return {titulo:'Créditos e licenças', tipo:'Mesa de RPG', corpo:creditosHtml(), srd:false, comp:'', slug:'', semEdit:true};
   } else if (p.ctx==='magia' && SPELLS[ruleKey(p.n)]){
     const m=SPELLS[ruleKey(p.n)];
     tipo = (m.circ===0?'Truque':m.circ+'º círculo')+' · '+m.escola;
@@ -4287,6 +4296,30 @@ function popData(p){
   let src = ''; if (nomeImg){ try { src = MAS.imgItem(nomeImg); } catch(e){ falhou('imagem do item', e); } }
   if (src) corpo = `<figure class="pop-img"><img src="${h(src)}" alt="Imagem de ${h(nomeImg)}"></figure>` + corpo;
   return {titulo, tipo, corpo, srd, comp, slug:ruleSlug(comp)};
+}
+/* ===== créditos e licenças (pedido de 2026-12-15): SRD 5.2.1 (CC BY 4.0), ícones game-icons.net (CC BY 3.0), fontes (SIL OFL),
+   marcas, textos escritos com IA e o que é de cada mesa. Aberto pelo rodapé e pelos links "Créditos e licenças". ===== */
+const SRD_ATRIB = 'This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.';
+const CREDITOS_LINK = '<button type="button" class="rl" data-act="regra" data-ctx="creditos" data-n="Créditos e licenças">Créditos e licenças</button>';
+function creditosHtml(){
+  const I = (window.MESA_ICONES && window.MESA_ICONES.i) || [], autores = [...new Set(I.map(x=>x && x[0]).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  const lk = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${h(t||u)}</a>`;
+  return `<div class="creditos">
+    <h4>Regras: SRD 5.2.1</h4>
+    <p lang="en" class="small">${h(SRD_ATRIB)}</p>
+    <p class="small">Em português: esta obra inclui material do System Reference Document 5.2.1 (SRD 5.2.1), da Wizards of the Coast LLC, disponível em ${lk('https://www.dndbeyond.com/srd')}, licenciado sob a Creative Commons Atribuição 4.0 Internacional (${lk('https://creativecommons.org/licenses/by/4.0/legalcode', 'CC BY 4.0')}).
+      <b>Mudanças feitas pela Mesa de RPG:</b> o material foi traduzido para o português do Brasil, resumido e reorganizado (magias, monstros, condições, equipamento e regras), e os números foram transformados em cálculos da ficha, do combate e do gerador de masmorras.</p>
+    <h4>Marcas</h4>
+    <p class="small">A Mesa de RPG é um projeto independente, compatível com a 5ª edição (5E). Não é um produto oficial e não é afiliada, endossada nem patrocinada pela Wizards of the Coast. Dungeons &amp; Dragons e D&amp;D são marcas da Wizards of the Coast LLC, citadas aqui só para identificar a compatibilidade.</p>
+    <h4>Textos escritos com inteligência artificial</h4>
+    <p class="small">Os resumos de regras, magias, monstros e condições, os textos de ajuda e os modelos do gerador de masmorras foram escritos com ajuda de IA (Claude, da Anthropic), a partir do SRD 5.2.1 e sob a orientação do autor da Mesa. Textos criados na hora pela IA (aventuras, salas de masmorras de aventura, resumos e retomadas do diário, leitura de prints e PDFs, explicações da ficha guiada) aparecem marcados com ${window.IA_TAG||'✨ IA'}. Confira antes de usar na mesa.</p>
+    <h4>Ícones dos monstros</h4>
+    <p class="small">Ícones de ${lk('https://game-icons.net', 'game-icons.net')}, licença ${lk('https://creativecommons.org/licenses/by/3.0/', 'CC BY 3.0')}. Mudança feita pela Mesa: as cores (pelo tipo da criatura). Autores: ${autores.length ? autores.map(h).join(', ') : 'ver game-icons.net'}.</p>
+    <h4>Fontes</h4>
+    <p class="small">Cinzel (Natanael Gama) e Inter (Rasmus Andersson), pelo Google Fonts, sob a ${lk('https://openfontlicense.org', 'SIL Open Font License 1.1')}.</p>
+    <h4>Conteúdo da sua mesa</h4>
+    <p class="small">Fichas, homebrew, referências, masmorras, aventuras e anotações cadastradas pela mesa são de quem as cadastrou. Quem cadastra é responsável por ter o direito de usar o que cadastra: não cadastre nem compartilhe texto ou imagem de livros e PDFs protegidos sem permissão.</p>
+  </div>`;
 }
 function renderPop(force){
   const el=$('#pop'); if(!el) return;
@@ -4312,8 +4345,8 @@ function renderPop(force){
           ${g?`<button class="btn sm danger" data-act="pop-del">${S.delArm==='regra:'+r.slug?'Confirmar exclusão':'Excluir texto'}</button>`:''}</div></div>`:''}
       </div>
       <div class="row between" style="margin-top:12px">
-        <span class="small muted">${r.srd?'Resumo próprio, baseado no SRD 5.2 (CC BY 4.0) e nas regras do D&amp;D 5.5.':''}</span>
-        ${S.isMaster && !p.edit?`<button class="btn sm" data-act="pop-edit">${g?'Editar texto do mestre':r.corpo?'Acrescentar texto':'Escrever texto'}</button>`:''}
+        <span class="small muted">${r.srd?'Resumo próprio, escrito com ajuda de IA, baseado nas regras da 5E (SRD 5.2.1, CC BY 4.0). '+CREDITOS_LINK:''}</span>
+        ${S.isMaster && !p.edit && !r.semEdit?`<button class="btn sm" data-act="pop-edit">${g?'Editar texto do mestre':r.corpo?'Acrescentar texto':'Escrever texto'}</button>`:''}
       </div>
     </div>`;
   if (sc) el.querySelector('.pop-box').scrollTop = sc;
@@ -4336,7 +4369,7 @@ document.addEventListener('click', async e=>{
   const a=t.dataset.act;
   const mf = t.closest('.mas-ficha');
   /* a janela de regra (#pop) fica fora das mini abas: os botões dela (Fechar, Editar...) valem em qualquer aba */
-  if (!mf && !t.closest('#pop') && (MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='mundo' || S.aba==='magias' || S.aba==='loja' || S.aba==='diario') && a!=='aba' && a!=='ver-como' && a!=='sessao-entrar' && a!=='dado-rolar') return;
+  if (!mf && !t.closest('#pop') && (MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='mundo' || S.aba==='magias' || S.aba==='loja' || S.aba==='diario') && a!=='aba' && a!=='ver-como' && a!=='sessao-entrar' && a!=='dado-rolar' && !(a==='regra' && t.dataset.ctx==='creditos')) return;
   /* aviso "Sessão de hoje" (em qualquer aba): leva direto à masmorra marcada pelo mestre */
   if (a==='sessao-entrar'){ const k = S.isMaster ? 'masmorras' : 'masmorra'; if (S.aba!==k) entrarAba(k); MAS.entrarSessao(); render(true); window.scrollTo(0,0); return; }
   if (mf) S.charId = mf.dataset.ficha;

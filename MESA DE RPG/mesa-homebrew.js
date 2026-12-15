@@ -250,7 +250,7 @@ async function ler(){
       onText:({text}) => { if (S.ger){ S.ger.chars = text.length; const el = $('#hb-chars'); if (el) el.textContent = fmt(text.length) + ' caracteres recebidos'; } }};
     if (f.imgs.length) op.images = f.imgs.map(i => i.blob);
     const r = await S.sample.json(prompt(f), op);
-    S.rev = revDe(r, f); S.tela = 'revisar';
+    S.rev = revDe(r, f); S.rev.ia = true; S.tela = 'revisar';
     if (!S.rev.fonte.nome) S.rev.fonte.nome = str(f.link) ? siteDe(f.link) : 'Homebrew (fonte não identificada)';
   } catch (e){
     S.erro = msgErro(e);
@@ -430,7 +430,7 @@ async function salvar(){
   const m = montar(r); if (m.erro){ S.erro = m.erro; render(); return; }
   const antigo = r.id && S.lista[r.id];
   const id = r.id || ({item:'i-', armadilha:'a-', perigo:'p-', classe:'c-', subclasse:'s-', talento:'t-', antecedente:'b-', especie:'e-'}[r.tipo] || 'm-') + slug(nomeDe(m.doc)) + '-' + Math.random().toString(36).slice(2, 6);
-  const doc = {...m.doc, autor:(antigo && antigo.autor) || M.myId() || '', criado:(antigo && antigo.criado) || Date.now(), atualizado:Date.now()};
+  const doc = {...m.doc, autor:(antigo && antigo.autor) || M.myId() || '', criado:(antigo && antigo.criado) || Date.now(), atualizado:Date.now(), ...(r.ia || (antigo && antigo.ia) ? {ia:true} : {})};
   /* item renomeado: o nome antigo fica guardado, para fichas, masmorras e lojas que usavam o nome antigo acharem o item */
   if (doc.tipo === 'item' && antigo && antigo.tipo === 'item'){
     const ants = [...arr(antigo.antigos), antigo.nome].map(x => String(x || '').trim()).filter(x => x && x.toLowerCase() !== String(doc.nome).toLowerCase());
@@ -602,7 +602,7 @@ function catalogo(){
     if (x.tipo === 'item' && x.arma) chips.push('<span class="chip">Arma</span>');
     if (x.tipo === 'item') chips.push(x.tesouro !== false ? '<span class="chip">Nos tesouros</span>' : '<span class="chip">Fora dos tesouros</span>');
     return `<div class="panel hb-card" data-busca="${h(norm([nome, x.en, x.original, x.fonte && x.fonte.nome].join(' ')))}">
-      <div class="row between" style="align-items:flex-start"><div style="min-width:0"><h3>${h(nome)}</h3><p class="muted small" style="margin:2px 0 0">${linha2}</p></div></div>
+      <div class="row between" style="align-items:flex-start"><div style="min-width:0"><h3>${h(nome)}</h3><p class="muted small" style="margin:2px 0 0">${linha2}${x.ia ? ' ' + (window.IA_TAG||'') : ''}</p></div></div>
       ${chips.length ? `<div class="row" style="gap:6px">${chips.join('')}</div>` : ''}
       <p class="small" style="margin:0"><span class="muted">Fonte:</span> ${fonteHtml(x.fonte)}</p>
       ${aberto ? fichaHtml(x) : ''}
@@ -839,6 +839,8 @@ function view(){
   const n = Object.keys(S.lista).length;
   const corpo = S.tela === 'refs' ? refsView() : S.tela === 'novo' ? novo() : S.tela === 'revisar' && S.rev ? revisar() : catalogo();
   return `<div class="av hb">${sub(n)}<div class="stack">
+    <p class="small muted hb-legal">⚖️ O que você cadastra aqui é responsabilidade da sua mesa. Use material próprio ou com licença aberta (como o SRD 5.2.1); não cadastre nem compartilhe texto ou imagem de livros e PDFs protegidos sem permissão.</p>
+    ${S.tela === 'revisar' && S.rev && S.rev.ia ? `<p class="notice">${(window.IA_TAG||'')} Lido pela IA (Claude) a partir dos prints, do PDF ou do texto. Confira tudo antes de salvar.</p>` : ''}
     ${S.aviso ? `<p class="notice bad">${h(S.aviso)}</p>` : ''}${S.msg && S.tela === 'catalogo' ? `<p class="notice" role="status">${S.msg}</p>` : ''}${corpo}</div></div>`;
 }
 
@@ -979,7 +981,7 @@ function refsLista(){
     const ab = R.aberto === x.id, ap = R.apagar === x.id;
     return `<div class="panel hb-card hb-ref${ab ? ' aberto' : ''}">
       <div style="min-width:0"><h3>${marca(x.titulo || 'Sem título', termos)}</h3>
-        <p class="muted small" style="margin:2px 0 0">${x.fonte ? 'Fonte: ' + marca(x.fonte, termos) + ' · ' : ''}${fmt(String(x.texto || '').length)} caracteres${x.atualizado ? ' · ' + dataTxt(x.atualizado) : ''}</p></div>
+        <p class="muted small" style="margin:2px 0 0">${x.fonte ? 'Fonte: ' + marca(x.fonte, termos) + ' · ' : ''}${fmt(String(x.texto || '').length)} caracteres${x.atualizado ? ' · ' + dataTxt(x.atualizado) : ''}${x.ia ? ' · organizado por IA ' + (window.IA_TAG||'') : ''}</p></div>
       ${arr(x.tags).length ? `<div class="row" style="gap:6px">${arr(x.tags).map(t => `<button class="chip hb-tag" data-act="hb-ref-tag" data-t="${h(t)}" title="Buscar esta etiqueta">${marca(t, termos)}</button>`).join('')}</div>` : ''}
       ${ab ? `<div class="ficha hb-ref-texto">${refHtml(x.texto, termos)}</div>` : `<p class="small hb-trecho" style="margin:0">${trecho(x, termos)}</p>`}
       <div class="row"><button class="btn sm${ab ? '' : ' pri'}" data-act="hb-ref-ler" data-id="${h(x.id)}" aria-expanded="${ab}">${ab ? 'Fechar' : 'Ler'}</button><button class="btn sm" data-act="hb-ref-editar" data-id="${h(x.id)}">Editar</button>
@@ -1082,7 +1084,7 @@ ${texto}
     const novo = String((r && r.text) || '').replace(/^\s*"""\s*|\s*"""\s*$/g, '').trim();
     if (r && r.truncated) R.erro = 'A resposta veio cortada: o texto original foi mantido.';
     else if (!novo || novo.length < texto.length * .6) R.erro = 'A organização veio incompleta: o texto original foi mantido.';
-    else { e.texto = novo; if (!str(e.titulo)){ const m = novo.match(/^#\s+(.+)$/m); if (m) e.titulo = m[1].trim(); } }
+    else { e.texto = novo; e.ia = true; if (!str(e.titulo)){ const m = novo.match(/^#\s+(.+)$/m); if (m) e.titulo = m[1].trim(); } }
   } catch (err){
     R.erro = err && err.name === 'AbortError' ? 'Organização interrompida: o texto original foi mantido.' : msgErro(err);
     if (err && err.code === 'not_granted') S.negado = true;
