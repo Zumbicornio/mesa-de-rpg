@@ -19,7 +19,27 @@ const TERMOS = Object.entries({
   "Thieves' Cant": 'Gíria de Ladrão', 'Deep Speech': 'Dialeto Subterrâneo', Undercommon: 'Subcomum', Common: 'Comum', Draconic: 'Dracônico',
   Abyssal: 'Abissal', Elvish: 'Élfico', Dwarvish: 'Anão', Gnomish: 'Gnômico', Sylvan: 'Silvestre', Druidic: 'Druídico', Giant: 'Gigante',
   telepathy: 'telepatia', understands: 'entende', "but can't speak them": 'mas não os fala', "but can't speak it": 'mas não o fala', "but can't speak": 'mas não fala', "can't speak": 'não fala', None: 'Nenhum',
-  'the languages it knew in life': 'os idiomas que conhecia em vida', 'all languages': 'todos os idiomas', plus: 'mais', and: 'e', or: 'ou'
+  'the languages it knew in life': 'os idiomas que conhecia em vida', 'all languages': 'todos os idiomas', plus: 'mais', and: 'e', or: 'ou',
+  /* idiomas, sentidos e defesas que sobravam em inglês (2026-12-15) */
+  Understands: 'Entende', 'commands given in any language': 'ordens dadas em qualquer idioma',
+  'one other language': 'um outro idioma', 'two other languages': 'dois outros idiomas', 'three other languages': 'três outros idiomas',
+  'four other languages': 'quatro outros idiomas', 'five other languages': 'cinco outros idiomas',
+  'works only with creatures that understand': 'só funciona com criaturas que entendem',
+  "doesn't allow the receiving creature to respond telepathically": 'quem recebe não pode responder por telepatia',
+  'unimpeded by magical Darkness': 'não é impedida por Escuridão mágica',
+  'in bear form': 'na forma de urso', 'in boar form': 'na forma de javali', 'in rat form': 'na forma de rato',
+  'in tiger form': 'na forma de tigre', 'in wolf form': 'na forma de lobo',
+  'Damage type chosen for the Draconic Origin trait below': 'Tipo de dano escolhido no traço Origem Dracônica abaixo',
+  'with Mind Blank': 'com Limpar a Mente', 'except from its vampire master': 'exceto pelo seu mestre vampiro',
+  'damage from weapons wielded by creatures under the effect of a Bless spell': 'de armas empunhadas por criaturas sob o efeito da magia Bênção',
+  /* equipamento (Gear): nomes das armas e armaduras da Mesa */
+  'Studded Leather Armor': 'Couro batido', 'Leather Armor': 'Couro', 'Hide Armor': 'Gibão de peles', 'Chain Shirt': 'Camisão de malha',
+  'Chain Mail': 'Cota de malha', 'Splint Armor': 'Cota de talas', 'Half Plate Armor': 'Meia-armadura', 'Plate Armor': 'Placas', Breastplate: 'Peitoral',
+  Shield: 'Escudo', 'Light Crossbow': 'Besta leve', 'Heavy Crossbow': 'Besta pesada', 'Hand Crossbow': 'Besta de mão',
+  Shortsword: 'Espada curta', Longsword: 'Espada longa', Greatsword: 'Espada grande', Greataxe: 'Machado grande', Scimitar: 'Cimitarra',
+  Rapier: 'Rapieira', Shortbow: 'Arco curto', Longbow: 'Arco longo', Pike: 'Pique', Spears: 'Lanças', Spear: 'Lança', Javelins: 'Azagaias', Javelin: 'Azagaia',
+  Daggers: 'Adagas', Dagger: 'Adaga', Mace: 'Maça', Club: 'Clava', Sickle: 'Foice curta', Warhammer: 'Martelo de guerra', 'Light Hammers': 'Martelos leves',
+  Pistol: 'Pistola', 'Holy Symbol': 'Símbolo sagrado', "Thieves' Tools": 'Ferramentas de ladrão'
 }).sort((a, b) => b[0].length - a[0].length);
 const DESL = [['Burrow', 'escavação'], ['Climb', 'escalada'], ['Fly', 'voo'], ['Swim', 'natação'], ['hover', 'pairar']];
 const TIPO = Object.entries({

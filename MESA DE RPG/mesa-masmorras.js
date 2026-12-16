@@ -3043,6 +3043,7 @@ function viewJogador(){
 /* conteúdo das abas Masmorras (mestre) e Masmorra (jogador); a Mesa põe isto no <main> */
 function view(){
   const mestre = isMestre();
+  if (S.querExemplo){ S.querExemplo = false; if (mestre && !S.cur){ S.cur = genDungeon({...S.params, semente:'exemplo-cripta'}); S.dirty = true; } }
   if (S.cur) notarVisitas(S.cur, true);
   if (!mestre) S.tab = 'jogador'; else if (S.tab!=='gerar' && S.tab!=='salvas') S.tab = 'gerar';
   let body;
@@ -3205,7 +3206,7 @@ document.addEventListener('click', e=>{
   else if (a==='tst-achar'){ const e = S.cur && elem(S.cur, t.dataset.k); if (e){ e.o[e.flag] = true; mudouVisao(); } }
   else if (a==='cmb-come'){ const d = S.cur, sl = d && d.salas[+t.dataset.i]; if (!d || !d.id || !sl || !sl.encontro) return;
     const pjs = grupoTst(d).map(c=>({charId:c.id, nome:c.nome})), mons = [];
-    sl.encontro.grupos.forEach(g=>{ const b = monIni(g.en); if (S.cmbUm && g.qtd>1) for (let k=1;k<=g.qtd;k++) mons.push({nome:g.pt+' '+k, bonus:b}); else mons.push({nome:g.pt, bonus:b, qtd:g.qtd}); });
+    sl.encontro.grupos.forEach(g=>{ const b = monIni(g.en); if (S.cmbUm && g.qtd>1) for (let k=1;k<=g.qtd;k++) mons.push({nome:g.pt+' '+k, bonus:b, en:g.en}); else mons.push({nome:g.pt, bonus:b, qtd:g.qtd, en:g.en}); });
     M.cmbIniciar(d.id, pjs, mons, {ocultar:true}); }
   else if (a==='tst-esconder'){ const e = S.cur && elem(S.cur, t.dataset.k); if (e){ e.o[e.flag] = false; delete S.tst[t.dataset.k]; mudouVisao(); } }
   else if (a==='revelar'){ const sl = S.cur && S.cur.salas[+t.dataset.i]; if (!sl) return; sl.revelada = !sl.revelada; mudouVisao(); }
@@ -3290,7 +3291,8 @@ function papel(){
   const pode = podeMestrar();
   if (pode && !listaUnsub) listaUnsub = store.onLista(m=>{ Object.values(m).forEach(prepar); S.lista = m; carregarNomes(); render(); }, e=>{ S.notice = 'Não foi possível carregar as masmorras salvas ('+h(e && (e.code||e.message))+').'; render(); }) || (()=>{});
   if (!pode && listaUnsub){ try { listaUnsub(); } catch {} listaUnsub = null; S.lista = {}; }
-  if (pode && !S.cur){ S.cur = genDungeon({...S.params, semente:'exemplo-cripta'}); S.dirty = true; }
+  /* a masmorra de exemplo só é gerada quando o mestre abre a aba (gerar ao abrir a Mesa custava ~150 ms no celular) */
+  S.querExemplo = pode && !S.cur;
   if (!pode){ S.cur = null; S.dirty = false; }
   TOK.papel();
 }
@@ -3466,5 +3468,7 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, itens:
   /* imagem de um item do Homebrew (para a ficha): src ou '' */
   imgItem: nome => { const n = String(nome||'').trim().toLowerCase(), k = Object.keys(HB_ITEM).find(x=>x.toLowerCase()===n); const x = k && imgDe({item:k}); return x && (isMestre() || x.jogadores) ? imgSrc(x) : ''; },
   sessao: () => { const s = sessaoAtual(); return s ? {id:s.id, nome:s.nome} : null; }, entrarSessao,
+  /* ficha do monstro aberta de fora (nome do monstro na fila do combate) */
+  verMon: en => { if (!en || !MON_BY_EN[en]) return false; S.pop = en; S.popEdit = false; S.imgZoom = false; S.imgMsg = ''; render(); const c = document.getElementById('pop-close'); if (c) c.focus(); return true; },
   naSessao: () => { const s = sessaoAtual(), d = M.ativo() && mapaAtual(); return !!(s && d && d.id===s.id); }, pop: () => S.pop ? '<div class="mas">'+popView()+'</div>' : ''};
 };

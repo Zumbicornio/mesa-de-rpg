@@ -124,6 +124,7 @@ textarea{min-height:70px;resize:vertical}
 .cmb-chip.on{border-color:var(--gold);box-shadow:0 0 0 2px rgba(224,181,85,.35);background:rgba(224,181,85,.14)}.cmb-chip.pend{opacity:.85;border-style:dashed}
 .cmb-ico{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#7a3b33;color:#fff;font-weight:700;font-size:12px}.cmb-chip.pj .cmb-ico{background:#2f5d7a}
 .cmb-x{background:none;border:0;color:var(--muted);cursor:pointer;padding:0 2px;font-size:12px}.cmb-x:hover{color:var(--red)}
+.cmb-atq{margin:8px 0;padding:6px 8px;border:1px solid var(--gold);border-radius:var(--r);background:rgba(224,181,85,.06)}.cmb-atq .rol-lista{margin-top:4px}
 .cmb-emp{font-size:13px;margin:4px 0;padding:6px 8px;border:1px solid var(--line);border-radius:var(--r)}.cmb-mais{margin-top:8px}
 .cmb-alerta{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 14px;margin-bottom:10px;border:2px solid var(--gold);border-radius:var(--r);background:rgba(224,181,85,.12);font-size:16px}
 .rol-dados{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}.rol-dados .btn{font-weight:700}
@@ -2648,7 +2649,18 @@ function viewAba(){
 }
 
 /* ============ RENDERIZAÇÃO ============ */
+/* na abertura chegam muitos dados seguidos (fichas, masmorras, homebrew…), cada um pedindo um redesenho:
+   nesse intervalo eles se juntam em um por quadro de tela (eram 17 redesenhos da página inteira ao abrir) */
+let renderJuntar=false, renderMarcado=0, renderForca=false;
 function render(force){
+  if (renderJuntar){
+    if (force) renderForca=true;
+    if (!renderMarcado){ const f=()=>{ if (!renderMarcado) return; renderMarcado=0; const fo=renderForca; renderForca=false; render0(fo); }; renderMarcado=requestAnimationFrame(f); setTimeout(f, 100); }
+    return;
+  }
+  render0(force);
+}
+function render0(force){
   const a=document.activeElement;
   if (!force && a && a.closest && a.closest('#app') && /INPUT|TEXTAREA|SELECT/.test(a.tagName)){ S.deferred=true; renderChrome(); return; }
   S.deferred=false;
@@ -2690,11 +2702,18 @@ function renderChrome(){
   if (S.mode==='local') b.push('<span class="badge hide-cel">Demonstração: dados só nesta aba</span>');
   else if (S.mode==='db') b.push(`<span class="badge hide-cel">${S.loaded?'Sincronizado':'Conectando…'}</span>`);
   b.push(`<span id="prob-b">${window.MESA_PROB ? window.MESA_PROB.botao() : ''}</span>`);
-  $('#badges').innerHTML=b.join('');
-  const nav=$('#nav'), navX=nav.scrollLeft;
-  nav.innerHTML = abas().map(([k,l,ic,c])=>`<button class="${S.aba===k?'on':''}" data-act="aba" data-aba="${k}" ${S.aba===k?'aria-current="page"':''}>${icon(ic)}<span>${l}</span>${c?`<span class="count">${c}</span>`:''}</button>`).join('');
-  /* a barra é redesenhada a cada render: mantém a rolagem e mostra a aba aberta inteira quando ela muda */
-  nav.scrollLeft=navX;
+  /* só troca o que mudou: ler a rolagem da barra obriga o navegador a refazer o layout da página toda (era ~0,5 s ao abrir no celular) */
+  const bHtml=b.join('');
+  if (bHtml!==S.badgesHtml){ S.badgesHtml=bHtml; $('#badges').innerHTML=bHtml; }
+  const nav=$('#nav');
+  const navHtml = abas().map(([k,l,ic,c])=>`<button class="${S.aba===k?'on':''}" data-act="aba" data-aba="${k}" ${S.aba===k?'aria-current="page"':''}>${icon(ic)}<span>${l}</span>${c?`<span class="count">${c}</span>`:''}</button>`).join('');
+  if (navHtml!==S.navHtml || !nav.firstChild){
+    S.navHtml=navHtml;
+    /* a barra é redesenhada quando muda: mantém a rolagem e mostra a aba aberta inteira quando ela muda */
+    const navX=nav.scrollLeft;
+    nav.innerHTML=navHtml;
+    nav.scrollLeft=navX;
+  }
   if (S.aba!==S.abaNav){ S.abaNav=S.aba; const on=nav.querySelector('button.on'); if (on){ const a=on.getBoundingClientRect().left-nav.getBoundingClientRect().left+nav.scrollLeft, b=a+on.offsetWidth; if (a<nav.scrollLeft) nav.scrollLeft=a-8; else if (b>nav.scrollLeft+nav.clientWidth) nav.scrollLeft=b-nav.clientWidth+8; } }
 }
 /* Jogadores veem as próprias fichas e as dos outros jogadores, mas não as dos mestres (dono do app e lista de mestres). */
@@ -3418,7 +3437,7 @@ function cmbOrdem(doc, mid){
 /* monstros: em grupo (um valor por tipo) ou um por um; a rolagem entra no histórico (oculta se a iniciativa dos monstros estiver escondida) */
 function cmbRolarMons(mid, lista, oculta){
   return lista.map(m=>{ const r = testeD20({nome:m.nome, rot:'Iniciativa', tipo:'iniciativa', bonus:m.bonus, oculta}); r.mid = mid; registrarRolagem(r, true);
-    return {id:'m:'+rolId(), nome:m.nome, bonus:m.bonus, total:r.total, nat:r.nat, qtd:m.qtd||1, fora:false}; });
+    return {id:'m:'+rolId(), nome:m.nome, bonus:m.bonus, total:r.total, nat:r.nat, qtd:m.qtd||1, fora:false, ...(m.en ? {en:m.en} : {})}; });
 }
 function cmbIniciar(mid, pjs, mons, op){
   const velho = cmbDoc(mid);
@@ -3561,19 +3580,25 @@ function cmbBarra(d, grupo){
     if (L.length===1 && (x.qtd||1)===1) return pvLinha('mon:'+L[0].id, L[0].nome, L[0].pv, L[0].max, 0);
     return L.map(t=>`<div class="cmb-sub${t.caido?' caido':''}"><span class="small">${h(t.nome)}${t.vis?'':' <span class="muted">(escondido)</span>'}</span>${pvLinha('mon:'+t.id, t.nome, t.pv, t.max, 0)}</div>`).join('');
   };
+  /* mestre: o nome do monstro abre a ficha dele (ataques com 🎲); o nome em inglês vem do encontro ou do token com o mesmo nome */
+  const enDe = x => { if (!M_ || !x.mon) return ''; if (x.en) return x.en; const n = normNm(x.nome), t = toks.find(y=>y.en && (normNm(y.nome)===n || normNm(y.nome).startsWith(n+' '))); return t ? t.en : ''; };
+  const nomeHtml = x => { const en = enDe(x); return en ? `<button type="button" class="rl" data-act="cmb-mon" data-en="${h(en)}" title="Ficha de ${h(x.nome)}: ataques e defesas">${h(x.nome)}</button>` : h(x.nome); };
   const chip = (x, i) => { const on = x.id===doc.vez, val = x.mon && doc.ocultar && !M_ ? '' : `<b class="num cmb-ini" title="Iniciativa">${x.total}</b>`;
     const efs = x.pj ? EF.doAlvo('pj', x.charId) : EF.doAlvo('mon', x.tok||x.id), cc = x.pj ? EF.concDe(x.charId) : [];
     return `<div class="cmb-chip${on?' on':''}${x.pj?' pj':''}${efs.length?' com-ef':''}"${on?' aria-current="true"':''}><span class="cmb-ord" aria-hidden="true">${i+1}</span><span class="cmb-ico">${h((x.nome||'?').charAt(0).toUpperCase())}</span>
-      <div class="cmb-meio"><div class="cmb-top"><span class="cmb-nm">${h(x.nome)}${x.qtd>1?` <span class="muted">×${x.qtd}</span>`:''}${on?' <span class="badge gold">vez</span>':''}</span>${efs.length?`<span class="cmb-efs">${EF.chips(efs, {so:true})}</span>`:''}${cc.length?`<span class="cmb-conc" title="Concentrando em ${h(EF.concTxt(cc))}" aria-label="Concentrando em ${h(EF.concTxt(cc))}">🧠</span>`:''}
+      <div class="cmb-meio"><div class="cmb-top"><span class="cmb-nm">${nomeHtml(x)}${x.qtd>1?` <span class="muted">×${x.qtd}</span>`:''}${on?' <span class="badge gold">vez</span>':''}</span>${efs.length?`<span class="cmb-efs">${EF.chips(efs, {so:true})}</span>`:''}${cc.length?`<span class="cmb-conc" title="Concentrando em ${h(EF.concTxt(cc))}" aria-label="Concentrando em ${h(EF.concTxt(cc))}">🧠</span>`:''}
       <span class="cmb-dir">${val}${M_ ? `<button type="button" class="cmb-add-ef" data-efa="abrir" data-mid="${h(mid)}" data-foco="${h(x.pj ? x.charId : x.id)}" title="Aplicar condição ou efeito em ${h(x.nome)}" aria-label="Aplicar condição ou efeito em ${h(x.nome)}">+🩹</button>` : ''}
       ${M_ ? `<button class="cmb-x" data-act="cmb-tirar" data-mid="${h(mid)}" data-id="${h(x.id)}" title="${x.mon?'Derrotado: sai da fila':'Tirar do combate'}" aria-label="Tirar ${h(x.nome)} da fila">✕</button>` : ''}</span></div>${pvDe(x)}</div></div>`; };
   const pend = sem.map(x=>`<div class="cmb-chip pend"><span class="cmb-ord" aria-hidden="true">–</span><span class="cmb-ico">⏳</span><div class="cmb-meio"><div class="cmb-top"><span class="cmb-nm">${h(x.nome)} <span class="muted small">· sem iniciativa</span></span>${(efs=>efs.length?`<span class="cmb-efs">${EF.chips(efs, {so:true})}</span>`:'')(EF.doAlvo('pj', x.charId))}<span class="cmb-dir">${M_ ? `<button class="btn sm" data-act="cmb-rolar-por" data-mid="${h(mid)}" data-id="${h(x.charId)}">Rolar por ${h(x.nome)}</button><button class="cmb-x" data-act="cmb-tirar" data-mid="${h(mid)}" data-id="${h(x.id)}" aria-label="Tirar ${h(x.nome)} do combate">✕</button>` : ''}</span></div>${pvDe(x)}</div></div>`).join('');
   const quem = rolArr(doc.pjs).map(p=>{ const ok = com.some(x=>x.charId===p.charId); return `${ok?'✅':'⏳'} ${h(p.nome)}`; }).join(' · ');
   const fora = new Set(rolArr(doc.pjs).map(p=>p.charId)), add = (grupo||[]).filter(c=>!fora.has(c.id));
   const res = M_ ? EF.resistPend(mid) : [];
+  /* ataques deste combate com dano ainda não aplicado (dos jogadores e dos monstros): aparecem aqui, sem ir à aba Rolagens */
+  const atqs = !M_ ? [] : rolFeed().filter(r=>r.mid===mid && r.danoN>0 && !r.area && (r.at||0)>=(doc.inicio||0) && !DANO.feito(r.id)).slice(0, 3);
   const ctl = !M_ ? '' : `
     ${res.map(ef=>{ const r = efResRolou(ef); return `<div class="cmb-emp cmb-res">🎲 <b>${h(ef.alvo.nome)}</b>: resistência de ${h(ef.dur.atr)} CD ${h(ef.dur.cd)} contra ${h(ef.ico||'')} ${h(EF.nomeEf(ef))}${r ? ` · rolou <b>${r.total}</b> ${r.total>=ef.dur.cd?'✅':'❌'}` : ef.alvo.tipo==='pj' ? ' · esperando o jogador' : ''} ${EF.resBotoes(ef)}</div>`; }).join('')}
     ${emp.length ? emp.map(([a,b])=>`<div class="cmb-emp">⚖️ Empate: <b>${h(a.nome)}</b> × <b>${h(b.nome)}</b> (${a.total}) <button class="btn sm" data-act="cmb-trocar" data-mid="${h(mid)}" data-a="${h(a.id)}" data-b="${h(b.id)}">Trocar a ordem</button></div>`).join('') : ''}
+    ${atqs.length ? `<div class="cmb-atq"><div class="small muted">🎯 Dano para aplicar</div><div class="rol-lista">${atqs.map(r=>rolLinha(r)).join('')}</div></div>` : ''}
     <div class="row" style="gap:6px">
       <button class="btn sm pri" data-act="cmb-prox" data-mid="${h(mid)}" ${com.length?'':'disabled'}>${doc.vez ? 'Próximo turno' : 'Começar a 1ª rodada'}</button>
       <button class="btn sm" data-act="cmb-fim" data-mid="${h(mid)}">Encerrar combate</button>
@@ -4510,6 +4535,7 @@ document.addEventListener('click', async e=>{
     if (a==='cmb-pedido'){ const pd=(CMB.docs[mid]||{}).pedido; if (pd) rolPedir(c, {k:pd.chave}, {cd:pd.cd, oculta:pd.oculta, local:pd.local, sala:pd.sala, mid, pedido:pd.id}); }
     else rolPedir(c, {k:'ini'}, {mid}); }
   else if (a==='cmb-prox'){ if (S.isMaster) cmbProximo(t.dataset.mid); }
+  else if (a==='cmb-mon'){ if (S.isMaster && !MAS.verMon(t.dataset.en)) toast('A Mesa não tem a ficha deste monstro.'); }
   else if (a==='cmb-fim'){ if (S.isMaster){ try { EF.fimCombate(t.dataset.mid); } catch(e){ falhou('efeitos no fim do combate', e); } cmbMexer(t.dataset.mid, doc=>{ doc.ativo=false; }); } }
   else if (a==='conc-rolar'){ const c=S.chars.find(x=>x.id===t.dataset.id), p=c && est(c).concPend; if (c && p) rolPedir(c, {k:'res:CON'}, {cd:p.cd, pedido:concChave(c, p)}); }
   else if (a==='conc-ok' || a==='conc-perdeu'){ const c=S.chars.find(x=>x.id===t.dataset.id); if (!c || !S.isMaster) return;
@@ -4753,7 +4779,8 @@ const DANO = window.MESA_DANO ? window.MESA_DANO({h, sg, mestre:()=>S.isMaster, 
     return (ids ? ids.map(id=>S.chars.find(c=>c.id===id)).filter(Boolean) : elegiveis().filter(c=>!isMasterId(c.ownerId)))
       .map(c=>{ const dd=derive(efetiva(c)); return {id:c.id, nome:c.nome, ca:dd.ac, pv:pvAtual(c, dd), max:dd.max}; }); },
   monstro:en=>MAS.monstro(en), tok:()=>MAS.tok, combateMid:()=>Object.keys(CMB.docs).find(m=>cmbDoc(m))||'', sessaoMid:()=>{ const s=MAS.sessao(); return s ? s.id : ''; },
-  pjsCombate:mid=>{ const d=cmbDoc(mid); return d ? rolArr(d.pjs) : []; }, rolagem:id=>rolFeed().find(x=>x.id===id)||null,
+  pjsCombate:mid=>{ const d=cmbDoc(mid); return d ? rolArr(d.pjs) : []; },
+  monsCombate:mid=>{ const d=cmbDoc(mid); return d ? rolArr(d.mons).filter(m=>!m.fora && (m.qtd||1)>0).map(m=>({nome:m.nome, tok:m.tok||''})) : []; }, rolagem:id=>rolFeed().find(x=>x.id===id)||null,
   mudarPv:(id, n)=>{ const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, 'dano', n); }, teste:(id, k, o)=>MESA_API.teste(id, k, o),
   pedir:(mid, p)=>cmbPedir(mid, p), cmbAtivo:mid=>!!cmbDoc(mid), respostas:(mid, id)=>cmbRespostas(mid, id),
   rolarMon:(mid, nome, ab, bonus, cd)=>{ const r=testeD20({nome, rot:'Resistência de '+AB_NOME[ab], tipo:'resistencia', bonus, cd, oculta:true}); r.mid=mid; registrarRolagem(r, true); return r; },
@@ -4836,6 +4863,8 @@ async function init(){
     store=makeLocalStore();
   }
   rascCarregar();
+  /* até 1,5 s depois de ligar tudo, os redesenhos se juntam (ver render) */
+  renderJuntar=true; setTimeout(()=>{ renderJuntar=false; }, 1500);
   rolStart(S.mode==='db' ? db : null); cmbStart(S.mode==='db' ? db : null); EF.start(S.mode==='db' ? db : null);
   MAS.start(S.mode==='db' ? db : null);
   AV.start(S.mode==='db' ? db : null);

@@ -65,6 +65,17 @@ function monsDe(mid){
   return L.sort((a, b) => (+a.caido) - (+b.caido) || (a.andar - b.andar) || a.nome.localeCompare(b.nome, 'pt', {numeric:true}));
 }
 
+/* monstros da fila do combate primeiro (pelo token ou pelo nome, como a fila faz); os outros do mapa ficam à parte.
+   Sem monstros na fila (ou nenhum token casa), todos valem, como antes. */
+function separaFila(mid, L){
+  let F = []; try { F = M.monsCombate ? M.monsCombate(mid) || [] : []; } catch { F = []; }
+  if (!F.length) return {fila:L, outros:[]};
+  const toks = new Set(F.map(m => m.tok).filter(Boolean)), nomes = F.filter(m => !m.tok).map(m => sem(m.nome));
+  const naFila = t => toks.has(t.id) || nomes.some(n => { const x = sem(t.nome); return x === n || x.startsWith(n + ' '); });
+  const fila = L.filter(naFila);
+  return fila.length ? {fila, outros:L.filter(t => !naFila(t))} : {fila:L, outros:[]};
+}
+
 /* ---------- 1. ataque dos jogadores (e, na parte 3, dos monstros) ---------- */
 /* dano contra um alvo: cada parte com o seu tipo; se o mestre mudou o número, vale um só valor com o tipo principal */
 function partesDe(r){ const v = D.val[r.id]; return v != null && v !== r.danoN ? [{n:v, tipo:r.danoTipo || ''}] : (r.danoPartes && r.danoPartes.length ? r.danoPartes : [{n:r.danoN, tipo:r.danoTipo || ''}]); }
@@ -88,14 +99,16 @@ function painel(r){
     <input type="number" min="0" data-dn-val="${h(r.id)}" value="${+base || 0}" style="width:72px" aria-label="Dano a aplicar">
     <span class="small muted">${h((r.danoPartes || []).length > 1 ? r.danoPartes.map(p => p.n + ' ' + p.tipo).join(' + ') : tipo)}${r.nat === 20 ? ' · crítico' : ''}${r.semAtaque ? ' · acerta sempre' : ' · ataque ' + r.total}</span><button class="btn sm" data-dn="fechar">Fechar</button></div>`;
   if (!L.length) return `<div class="dn-painel">${topo}<p class="small muted" style="margin:6px 0 0">${mid ? 'Nenhum monstro com token nesta masmorra. Ponha os monstros no mapa (botão dos tokens no encontro) para descontar o PV por aqui.' : 'Abra a masmorra do combate para aplicar o dano.'}</p></div>`;
-  const linhas = L.map(t => {
+  const {fila, outros} = separaFila(mid, L);
+  const linha = t => {
     const {def, ca} = fichaMon(t.en), acerta = r.semAtaque ? true : r.nat === 20 ? true : r.nat === 1 ? false : ca != null ? r.total >= ca : null, dc = danoContra(r, def);
     return `<div class="dn-alvo${t.caido ? ' caido' : ''}${acerta === false ? ' erra' : ''}">
       <span class="dn-nome"><b>${h(t.nome)}</b>${t.vis ? '' : ' <span class="muted small">(escondido)</span>'} <span class="muted small">· CA ${ca != null ? ca : '?'} · PV ${t.pv}/${t.max}${t.caido ? ' · caído' : ''}</span></span>
       <span class="small">${acerta == null ? '' : acerta ? '<span class="n20">acerta</span>' : '<span class="n1">erra</span>'}${dc.notas.length ? ` · <span style="color:var(--orange)">${h(dc.notas.join('; '))}</span>` : ''}</span>
       <button class="btn sm${acerta === false || t.caido ? '' : ' pri'}" data-dn="aplicar" data-id="${h(r.id)}" data-t="${h(t.id)}" data-mid="${h(mid)}" data-tipo="${h(tipo)}" data-def="${defAttr(def)}">Aplicar −${dc.n}</button></div>`;
-  }).join('');
-  return `<div class="dn-painel">${topo}${linhas}</div>`;
+  };
+  const resto = outros.length ? `<details class="dn-outros"><summary class="small muted">Outros monstros do mapa, fora do combate (${outros.length})</summary>${outros.map(linha).join('')}</details>` : '';
+  return `<div class="dn-painel">${topo}${fila.map(linha).join('')}${resto}</div>`;
 }
 /* ataque de monstro: os alvos são os personagens (do combate; sem combate, os ativos) */
 function painelMon(r, mid, base, tipo){
@@ -210,7 +223,9 @@ function rolarDano(expr){
 }
 function alvosArea(mid){
   const pjs = (M.pjsCombate(mid) || []).map(p => ({key:'pj:' + p.charId, id:p.charId, nome:p.nome, pj:true}));
-  const mons = monsDe(mid).filter(t => !t.caido).map(t => ({key:'mon:' + t.id, id:t.id, nome:t.nome, en:t.en, vis:t.vis, mon:true}));
+  const {fila, outros} = separaFila(mid, monsDe(mid).filter(t => !t.caido));
+  const mons = [...fila.map(t => ({key:'mon:' + t.id, id:t.id, nome:t.nome, en:t.en, vis:t.vis, mon:true})),
+    ...outros.map(t => ({key:'mon:' + t.id, id:t.id, nome:t.nome, en:t.en, vis:t.vis, mon:true, outro:true}))];
   return [...pjs, ...mons];
 }
 function rolarArea(mid){
@@ -299,7 +314,8 @@ function areaHtml(mid){
     <div class="small muted" style="margin-top:6px">Quem está na área: <button class="btn sm" data-dn="sel-pj" data-mid="${h(mid)}">todos os personagens</button> <button class="btn sm" data-dn="sel-mon" data-mid="${h(mid)}">todos os monstros</button> <button class="btn sm" data-dn="sel-nada" data-mid="${h(mid)}">ninguém</button></div>
     ${A.partes ? `<div class="small" style="margin-top:6px">Da ficha${A.de ? ' (' + h(A.de) + ')' : ''}: ${A.partes.map(p => h(p.expr + ' ' + p.tipo)).join(' + ')}. Mudar o dano ou o tipo acima troca por um só.</div>` : A.de && !A.fixo ? `<div class="small muted" style="margin-top:6px">Da ficha: ${h(A.de)}</div>` : ''}
     ${A.fixo ? `<div class="small" style="margin-top:6px">🎲 Dano já rolado${A.de ? ' por ' + h(A.de) : ''}: <b>${A.fixo.total}</b> ${h(A.tipo)}${A.fixo.dados.length ? ' [' + A.fixo.dados.join(', ') + ']' : ''}. <button class="btn sm" data-dn="area-sem-fixo" data-mid="${h(mid)}">Rolar de novo aqui</button></div>` : ''}
-    <div class="dn-alvos">${L.length ? L.map(caixa).join('') : '<span class="small muted">Ninguém no combate. Ponha personagens na fila e monstros no mapa.</span>'}</div>
+    <div class="dn-alvos">${L.length ? L.filter(x => !x.outro).map(caixa).join('') : '<span class="small muted">Ninguém no combate. Ponha personagens na fila e monstros no mapa.</span>'}</div>
+    ${L.some(x => x.outro) ? `<details class="dn-outros"${L.some(x => x.outro && A.sel[x.key]) ? ' open' : ''}><summary class="small muted">Outros monstros do mapa, fora do combate (${L.filter(x => x.outro).length})</summary><div class="dn-alvos">${L.filter(x => x.outro).map(caixa).join('')}</div></details>` : ''}
     <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px">
       <select class="btn sm" data-dn-f="pjModo" data-mid="${h(mid)}" aria-label="Quem rola pelos personagens">${opt('pedir', 'Personagens: os jogadores rolam', A.pjModo)}${opt('rolar', 'Personagens: rolar por eles aqui', A.pjModo)}</select>
       <button class="btn sm pri" data-dn="area-rolar" data-mid="${h(mid)}">Rolar dano e resistências</button>
@@ -333,7 +349,7 @@ document.addEventListener('click', e => {
   else if (a === 'area-sem-fixo'){ const A = areaDe(mid); A.fixo = null; A.de = ''; M.render(); }
   else if (a === 'area-novo'){ const A = areaDe(mid); A.res = null; A.partes = null; A.de = ''; A.abrir = true; M.render(); }
   else if (a === 'sel-pj' || a === 'sel-mon' || a === 'sel-nada'){ const A = areaDe(mid); A.abrir = true;
-    alvosArea(mid).forEach(x => { if (a === 'sel-nada') A.sel[x.key] = false; else if ((a === 'sel-pj' && x.pj) || (a === 'sel-mon' && x.mon)) A.sel[x.key] = true; }); M.render(); }
+    alvosArea(mid).forEach(x => { if (a === 'sel-nada') A.sel[x.key] = false; else if ((a === 'sel-pj' && x.pj) || (a === 'sel-mon' && x.mon && !x.outro)) A.sel[x.key] = true; }); M.render(); }
 });
 document.addEventListener('change', e => {
   const el = e.target; if (!el.dataset || !M.mestre()) return;
@@ -349,5 +365,5 @@ document.addEventListener('input', e => {
     b.textContent = 'Aplicar −' + ajusta(v, defDe(b.dataset.tipo || '', def)); });
 });
 
-return {botao, painel, area:areaHtml, abrirArea:abrirAreaDe, lerAtaque, temAtaque, rolarAtaqueMon, monHtml, lerResistencia, temResistencia, areaDeMon, teste:{D, fichaMon, salvaMon, defDe, ajusta, rolarDano, alvosArea, lerAtaque, danoContra, lerResistencia, danoLinha}};
+return {feito:id => !!D.feito[id], botao, painel, area:areaHtml, abrirArea:abrirAreaDe, lerAtaque, temAtaque, rolarAtaqueMon, monHtml, lerResistencia, temResistencia, areaDeMon, teste:{D, fichaMon, salvaMon, defDe, ajusta, rolarDano, alvosArea, lerAtaque, danoContra, lerResistencia, danoLinha}};
 };
