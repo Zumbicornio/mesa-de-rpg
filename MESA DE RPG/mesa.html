@@ -3302,10 +3302,16 @@ function evMudanca(c, type, p, o){
   publicarEvento(tipo, {charId:c.id, charNome:c.nome, texto:`${c.nome}: ${txt||ACTIONS[type]||type}`, dados, autorId:o.autorId, aprovadoPor:o.aprovadoPor});
 }
 /* ===== histórico compartilhado =====
-   rolagens/<pessoa> {lista:[rolagens, mais nova primeiro, máx. ROL_MAX], at}: cada um grava o seu; mestres limpam todos.
+   rolagens/<pessoa> {lista:[rolagens, mais nova primeiro, ver rolCortar], at}: cada um grava o seu; mestres limpam todos.
+   rolCortar: as das últimas 12 horas ficam todas (até ROL_MAX), porque a iniciativa do combate e as respostas aos pedidos
+   são lidas do histórico; das mais antigas sobram só as que cabem em ROL_GUARDA, mais a iniciativa de combates ainda abertos.
+   O Diário guarda a sessão inteira.
    Rolagem oculta: na lista pública vai sem números nem local; a completa fica em rolagensOcultas/<pessoa> (só mestres leem). */
 const rolArr = x => Array.isArray(x) ? x : [];
-const ROL_MAX = 150, ROL = {db:null, pub:{}, oc:{}, leu:false, fila:Promise.resolve()};
+const ROL_MAX = 150, ROL_GUARDA = 50, ROL_JANELA = 12*3600e3, ROL = {db:null, pub:{}, oc:{}, leu:false, fila:Promise.resolve()};
+/* iniciativa de um combate ainda aberto nunca sai (combate pausado de uma sessão para outra: a fila lê a iniciativa do histórico) */
+const rolIniAtiva = x => { if (!x || x.tipo!=='iniciativa' || !x.mid) return false; const d = cmbDoc(x.mid); return !!d && (x.at||0)>=(d.inicio||0); };
+const rolCortar = (l, agora=Date.now(), fica=rolIniAtiva) => { let n=0; while (n<l.length && n<ROL_MAX && (l[n].at||0)>=agora-ROL_JANELA) n++; const k=Math.max(n, ROL_GUARDA); return [...l.slice(0, k), ...l.slice(k).filter(fica)]; };
 const rolId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
 const hojeStr = () => { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
 const rolPub = r => r.oculta ? {id:r.id, by:r.by, charId:r.charId, nome:r.nome, rot:r.rot, tipo:r.tipo, oculta:true, mid:r.mid||'', pedido:r.pedido||'', sessao:r.sessao, at:r.at} : r;
@@ -3322,10 +3328,10 @@ function rolGravar(r){
   ROL.fila = ROL.fila.catch(()=>{}).then(async ()=>{
     let atual = ROL.pub[me] ? rolArr(ROL.pub[me].lista) : null;
     if (!ROL.leu || !atual){ const sn = await ROL.db.doc('rolagens/'+me).get(); atual = sn.exists ? rolArr(sn.data().lista) : []; }
-    const lista = rolLimpo([rolPub(r), ...atual.filter(x=>x.id!==r.id)].slice(0, ROL_MAX));
+    const lista = rolLimpo(rolCortar([rolPub(r), ...atual.filter(x=>x.id!==r.id)]));
     ROL.pub[me] = {lista, at:Date.now()};
     await ROL.db.doc('rolagens/'+me).set({lista, at:Date.now()});
-    if (r.oculta){ const l2 = rolLimpo([r, ...rolArr(ROL.oc[me] && ROL.oc[me].lista)].slice(0, ROL_MAX)); ROL.oc[me] = {lista:l2}; await ROL.db.doc('rolagensOcultas/'+me).set({lista:l2, at:Date.now()}); }
+    if (r.oculta){ const l2 = rolLimpo(rolCortar([r, ...rolArr(ROL.oc[me] && ROL.oc[me].lista)])); ROL.oc[me] = {lista:l2}; await ROL.db.doc('rolagensOcultas/'+me).set({lista:l2, at:Date.now()}); }
   }).catch(err=>toast('Não foi possível guardar a rolagem no histórico ('+(err.code||'erro')+').'));
 }
 function rolFeed(){
