@@ -17,7 +17,7 @@ ok('pinça: a página só permite rolar', getComputedStyle(document.documentElem
 /* mestre: salva e mostra a masmorra aos jogadores; não abre focado */
 entrarAba('masmorras'); render(true); await w(500);
 [...document.querySelectorAll('button')].find(x => /^Salvar/.test(x.textContent.trim())).click(); await w(800);
-document.querySelector('[data-act="publicar"]').click(); await w(800);
+document.querySelector('[data-act="sessao"]').click(); await w(800); /* a aba Masmorra do jogador só aparece com a sessão marcada */
 ok('mestre abre a masmorra com o mapa inteiro', wrap() && !focado());
 
 /* jogador: abre focado no próprio token */

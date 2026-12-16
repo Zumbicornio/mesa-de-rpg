@@ -2580,7 +2580,9 @@ function abas(){
     if (S.isOwner && S.mode==='db') t.push(['mestres','Mestres','coroa',0]);
     return t;
   }
-  const j = [['minha','Minha ficha','ficha'],['grupo','Grupo','grupo'],['magias','Magias','magia'],['masmorra','Masmorra','masmorra']];
+  const j = [['minha','Minha ficha','ficha'],['grupo','Grupo','grupo'],['magias','Magias','magia']];
+  /* Masmorra só aparece com uma masmorra marcada como sessão de hoje; enquanto as masmorras não chegam, quem já estava na aba (página recarregada) não é tirado dela */
+  if (MAS.sessao() || (S.aba==='masmorra' && !MAS.pubLidas())) j.push(['masmorra','Masmorra','masmorra']);
   if (MUNDO.temPub()) j.push(['mundo','Mundo','mapa']);
   if (LOJA.temPub()) j.push(['loja','Loja','loja']);
   try { if (DIARIO.temDiario()) j.push(['diario','Diário','pena']); } catch(e){ falhou('diário (aba)', e); }

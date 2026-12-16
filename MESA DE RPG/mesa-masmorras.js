@@ -2969,7 +2969,7 @@ function viewMesa(d, edit){
         <button class="btn salvar-b ${S.dirty||!d.id?'pri':''}" data-act="salvar" ${S.saving?'disabled':''}>${S.saving?'Salvando…':'Salvar'}</button>
         ${!S.mt && mtPode(d) ? '<button class="btn" data-act="mt-abrir" title="Mexer nas salas, corredores e portas">✏️ Editar planta</button>' : ''}
         <button class="btn" data-act="publicar" ${S.saving?'disabled':''}>${d.publicada?'Ocultar dos jogadores':'Mostrar aos jogadores'}</button>
-        ${d.publicada?'<span class="badge gold">Visível aos jogadores</span>':'<span class="badge">Só o mestre vê</span>'}
+        ${d.publicada?(sessaoAtual()?'<span class="badge gold">Visível aos jogadores</span>':'<span class="badge" title="A aba Masmorra só aparece para os jogadores quando uma masmorra está marcada como sessão de hoje">Jogadores verão quando houver sessão</span>'):'<span class="badge">Só o mestre vê</span>'}
         <button class="btn${d.sessao?'':' pri'}" data-act="sessao" ${S.saving?'disabled':''}>${d.sessao?'Encerrar sessão':'🎲 Usar na sessão de hoje'}</button>
         ${d.sessao?'<span class="badge gold">🎲 Sessão de hoje</span>':''}
       </div></div>`
@@ -3223,11 +3223,12 @@ document.addEventListener('click', e=>{
   else if (a==='salvar') salvar();
   else if (a==='publicar'){ if (!S.cur) return; S.cur.publicada = !S.cur.publicada; if (!S.cur.publicada) S.cur.sessao = 0; S.dirty = true; salvar(); }
   else if (a==='sessao'){ const d = S.cur; if (!d) return;
-    if (d.sessao){ d.sessao = 0; M.toast('Sessão encerrada: o aviso some para os jogadores.'); }
+    if (d.sessao){ d.sessao = 0; M.toast('Sessão encerrada: a aba Masmorra some para os jogadores.'); }
     else { d.sessao = Date.now(); d.publicada = true;
-      /* só uma masmorra da sessão por vez: desmarca as outras */
-      Object.values(S.lista).forEach(x=>{ if (x.sessao && x.id!==d.id){ const y = clone(x); y.sessao = 0; store.save(y).catch(err=>{ S.notice='Não foi possível desmarcar "'+h(x.nome)+'" ('+h(err && (err.code||err.message))+').'; render(); }); } });
-      M.toast('Masmorra da sessão de hoje: os jogadores veem o aviso para entrar.'); }
+      S.dirty = true;
+      /* só uma masmorra da sessão por vez: desmarca as outras, depois de salvar esta (senão a aba Masmorra sumiria por um instante para os jogadores) */
+      salvar().then(()=>{ if (S.dirty) return; Object.values(S.lista).forEach(x=>{ if (x.sessao && x.id!==d.id){ const y = clone(x); y.sessao = 0; store.save(y).catch(err=>{ S.notice='Não foi possível desmarcar "'+h(x.nome)+'" ('+h(err && (err.code||err.message))+').'; render(); }); } }); });
+      M.toast('Masmorra da sessão de hoje: a aba Masmorra aparece para os jogadores, com o aviso para entrar.'); return; }
     S.dirty = true; salvar(); }
   else if (a==='reroll-sala' || a==='reroll-enc'){
     const i = +t.dataset.i, d = S.cur, rng = makeRng(d.semente+':'+i+':'+Date.now()+Math.random());
@@ -3303,7 +3304,7 @@ function start(db){
   S.dbMode = !!db;
   store.onImagens(m=>{ const n = {}; Object.entries(m||{}).forEach(([k,v])=>{ const {id, ...r} = v||{}; n[k] = r; }); S.imgs = n; if (!S.popEdit) render(); }, falhouLeitura('imagens dos monstros'));
   if (db && window.claude && typeof window.claude.use==='function') Promise.resolve(window.claude.use('assets')).then(a=>{ S.assets = a || null; render(); }, ()=>{});
-  store.onPublicas(m=>{ Object.values(m).forEach(prepar); S.publicas = m; if (S.openPub && !m[S.openPub]) S.openPub = null; render(); }, err('as masmorras visíveis'));
+  store.onPublicas(m=>{ Object.values(m).forEach(prepar); S.publicas = m; S.pubLidas = true; if (S.openPub && !m[S.openPub]) S.openPub = null; render(); }, err('as masmorras visíveis'));
   S.loaded = true; papel(); TOK.start(db);
 }
 function reset(){ S.sel = null; S.openPub = null; S.pop = null; S.popEdit = false; S.foco = 0; S.focoIni = null; /* troca de papel: mestre não abre no foco */ }
@@ -3467,7 +3468,7 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, itens:
   loja: {desc: k => ITEM_DESC[k] || ITEM_DESC[itemKey(k)] || null, hb: () => HB_ITEM},
   /* imagem de um item do Homebrew (para a ficha): src ou '' */
   imgItem: nome => { const n = String(nome||'').trim().toLowerCase(), k = Object.keys(HB_ITEM).find(x=>x.toLowerCase()===n); const x = k && imgDe({item:k}); return x && (isMestre() || x.jogadores) ? imgSrc(x) : ''; },
-  sessao: () => { const s = sessaoAtual(); return s ? {id:s.id, nome:s.nome} : null; }, entrarSessao,
+  sessao: () => { const s = sessaoAtual(); return s ? {id:s.id, nome:s.nome} : null; }, entrarSessao, pubLidas: () => !!S.pubLidas,
   /* ficha do monstro aberta de fora (nome do monstro na fila do combate) */
   verMon: en => { if (!en || !MON_BY_EN[en]) return false; S.pop = en; S.popEdit = false; S.imgZoom = false; S.imgMsg = ''; render(); const c = document.getElementById('pop-close'); if (c) c.focus(); return true; },
   naSessao: () => { const s = sessaoAtual(), d = M.ativo() && mapaAtual(); return !!(s && d && d.id===s.id); }, pop: () => S.pop ? '<div class="mas">'+popView()+'</div>' : ''};
