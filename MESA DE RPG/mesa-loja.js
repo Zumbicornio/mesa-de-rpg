@@ -362,7 +362,9 @@ function novaLoja(cidade, tipo, riqueza){
 
 /* ---------- estado e banco ---------- */
 const S = {db:null, lista:{}, pubs:{}, carregou:false, aviso:'', id:null, jid:null, cidadeJ:null, sujo:{}, abertos:new Set(),
-  novo:{cidade:'', riqueza:'modesta', tipo:'armazem'}, apagar:null, add:{n:'', r:'incomum'}};
+  novo:{cidade:'', riqueza:'modesta', tipo:'armazem'}, apagar:null, add:{n:'', r:'incomum'},
+  rasc:null}; /* nome, cidade ou preço em digitação: {id, k, n, v} (n = item, só no preço) */
+const rascDe = (l, k, n, v) => { const r = S.rasc; return r && r.id === l.id && r.k === k && r.n === n ? r.v : v; };
 let tSalvar = null;
 function paraDoc(l){ const o = {...l}; delete o.id; return o; }
 function copiaJog(l){ return {nome:l.nome, cidade:l.cidade, tipo:l.tipo, riqueza:l.riqueza, semente:l.semente, trab:l.trab || 0, at:l.at, destaques:arr(l.destaques).filter(d => !d.oc).map(d => { const o = {...d}; delete o.oc; delete o.fora; return o; })}; }
@@ -535,11 +537,12 @@ function descHtml(d){
   return out.join('');
 }
 function destaqueHtml(l, d, i, mestre){
+  const nOrig = d.n;
   if (d.hb){ const n = M.loja().hbAtual({hb:d.hbId, nome:d.n}); if (n && n !== d.n) d = {...d, n, k:n}; }
   const key = l.id + ':' + i + ':' + d.n;
   return `<details class="dq ${d.oc ? 'oc' : ''}" data-lj-d="${h(key)}" ${S.abertos.has(key) ? 'open' : ''}><summary><b>${h(d.n)}</b>${rarTag(d.r)}${d.oc ? '<span class="lj-tag">Escondido dos jogadores</span>' : ''}${mestre && d.fora ? '<span class="lj-tag" title="Não havia item desta raridade do tipo da loja">De outra loja</span>' : ''}<span class="preco">${po(d.p)}</span></summary>
     <div class="dq-corpo">${descHtml(d)}
-    ${mestre ? `<div class="dq-ed"><label class="small muted">Preço (PO) <input type="number" min="0" step="1" value="${d.p}" data-ljf="preco" data-i="${i}"></label>
+    ${mestre ? `<div class="dq-ed"><label class="small muted">Preço (PO) <input type="number" min="0" step="1" id="lj-preco-${i}" value="${h(rascDe(l, 'preco', nOrig, d.p))}" data-ljf="preco" data-i="${i}"></label>
       <button class="btn sm" data-lj="trocar" data-i="${i}" title="Sorteia outro item da mesma raridade">🎲 Trocar</button>
       <button class="btn sm" data-lj="preco" data-i="${i}" title="Sorteia outro preço dentro da faixa da raridade">Outro preço</button>
       <button class="btn sm" data-lj="oc" data-i="${i}">${d.oc ? 'Mostrar aos jogadores' : 'Esconder dos jogadores'}</button>
@@ -569,7 +572,7 @@ function servHtml(l, mestre){
 function addHtml(){
   const nomes = [...new Set(catalogo().filter(e => !/\{/.test(e.n)).map(e => e.n))].sort((a, b) => a.localeCompare(b));
   return `<div class="lj-sec"><h3>Pôr um item na loja</h3><div class="lj-add">
-    <label class="f">Item (da lista ou um nome qualquer)<input data-ljf="add-n" list="lj-itens" value="${h(S.add.n)}" placeholder="Ex.: Bolsa de Contenção" autocomplete="off"></label>
+    <label class="f">Item (da lista ou um nome qualquer)<input id="lj-add-n" data-ljf="add-n" list="lj-itens" value="${h(S.add.n)}" placeholder="Ex.: Bolsa de Contenção" autocomplete="off"></label>
     <datalist id="lj-itens">${nomes.map(n => `<option value="${h(n)}">`).join('')}</datalist>
     <label class="f" style="flex:0 1 160px">Raridade<select data-ljf="add-r">${RAR_ORD.map(r => opt(r, RAR[r], S.add.r)).join('')}</select></label>
     <button class="btn sm" data-lj="add">Pôr na loja</button>
@@ -585,8 +588,8 @@ function viewLoja(l){
       <button class="btn sm" data-lj="resortear" title="Troca todos os itens especiais">🎲 Sortear itens de novo</button>
       <button class="btn sm danger" data-lj="apagar" data-v="${h(l.id)}">${apagarArm ? 'Toque de novo para apagar' : 'Apagar loja'}</button></div></div>
     <div class="panel lj-campos">
-      <label class="f">Nome da loja<input data-ljf="nome" value="${h(l.nome)}" maxlength="60"></label>
-      <label class="f">Cidade<input data-ljf="cidade" value="${h(l.cidade)}" maxlength="60" list="lj-cidades"></label>
+      <label class="f">Nome da loja<input id="lj-nome" data-ljf="nome" value="${h(rascDe(l, 'nome', '', l.nome))}" maxlength="60"></label>
+      <label class="f">Cidade<input id="lj-cidade" data-ljf="cidade" value="${h(rascDe(l, 'cidade', '', l.cidade))}" maxlength="60" list="lj-cidades"></label>
       <label class="f">Tipo<select data-ljf="tipo">${Object.entries(TIPOS).map(([k, x]) => opt(k, x.nome, l.tipo)).join('')}</select></label>
       <label class="f">Riqueza<select data-ljf="riqueza">${RIQ_ORD.map(k => opt(k, '●'.repeat(riqIdx(k) + 1) + '○'.repeat(4 - riqIdx(k)) + ' ' + riqTxt(k), l.riqueza)).join('')}</select></label>
       <datalist id="lj-cidades">${cidades(Object.values(S.lista)).map(([c]) => `<option value="${h(c)}">`).join('')}</datalist>
@@ -601,7 +604,7 @@ function viewLista(){
   return `<div class="lj">
     <div class="panel"><h3 style="margin-bottom:10px">Sortear lojas</h3>
       <div class="lj-form">
-        <label class="f cid">Cidade<input data-ljf="n-cidade" value="${h(n.cidade)}" maxlength="60" list="lj-cidades" placeholder="Ex.: Hardby"></label>
+        <label class="f cid">Cidade<input id="lj-n-cidade" data-ljf="n-cidade" value="${h(n.cidade)}" maxlength="60" list="lj-cidades" placeholder="Ex.: Hardby"></label>
         <label class="f">Riqueza<select data-ljf="n-riqueza">${RIQ_ORD.map(k => opt(k, '●'.repeat(riqIdx(k) + 1) + '○'.repeat(4 - riqIdx(k)) + ' ' + riqTxt(k), n.riqueza)).join('')}</select></label>
         <label class="f">Tipo de loja<select data-ljf="n-tipo">${Object.entries(TIPOS).map(([k, x]) => opt(k, x.ic + ' ' + x.nome, n.tipo)).join('')}</select></label>
         <datalist id="lj-cidades">${C.map(([c]) => `<option value="${h(c)}">`).join('')}</datalist>
@@ -710,11 +713,23 @@ document.addEventListener('change', e => {
   if (k === 'add-n'){ S.add.n = v; return; }
   if (k === 'add-r'){ S.add.r = v; return; }
   if (!l || !M.isMestre()) return;
-  if (k === 'nome'){ l.nome = v.trim() || l.nome; marcar(l); render(); return; }
-  if (k === 'cidade'){ l.cidade = v.trim() || l.cidade; marcar(l); render(); return; }
+  if (CAMPOS_TXT.includes(k)){ S.rasc = rascCampo(f, l); gravarRasc(); return; }
   if (k === 'tipo' && TIPOS[v]){ l.tipo = v; marcar(l); render(); return; }
   if (k === 'riqueza' && RIQ[v]){ l.riqueza = v; marcar(l); render(); return; }
-  if (k === 'preco'){ const d = l.destaques[+f.dataset.i]; if (d){ d.p = Math.max(0, Math.round(+v || 0)); marcar(l); render(); } }
+});
+/* nome, cidade e preço: cada letra fica em S.rasc e só vai para a loja ao sair do campo. Se uma rolagem refaz a tela no
+   meio da digitação, o campo volta com o texto, mas o navegador pode não avisar a mudança: o focusout garante. */
+const CAMPOS_TXT = ['nome', 'cidade', 'preco'];
+function rascCampo(f, l){ const k = f.dataset.ljf, d = k === 'preco' ? l.destaques[+f.dataset.i] : null; return k === 'preco' && !d ? null : {id:l.id, k, n:d ? d.n : '', i:+f.dataset.i, v:f.value}; }
+function gravarRasc(){
+  const r = S.rasc; S.rasc = null; const l = r && S.lista[r.id]; if (!l || !M.isMestre()) return;
+  if (r.k === 'preco'){ const d = l.destaques[r.i] && l.destaques[r.i].n === r.n ? l.destaques[r.i] : l.destaques.find(x => x.n === r.n); if (!d) return; d.p = Math.max(0, Math.round(+r.v || 0)); }
+  else l[r.k] = r.v.trim() || l[r.k];
+  marcar(l); setTimeout(() => { if (M.abaLoja()) render(); }); /* depois que o campo perde o foco, para a tela nova não puxar o foco de volta */
+}
+document.addEventListener('focusout', e => {
+  if (!S.rasc || !e.target.dataset || !CAMPOS_TXT.includes(e.target.dataset.ljf)) return;
+  const id = e.target.id; setTimeout(() => { const a = document.activeElement; if (S.rasc && !(a && a.id === id)) gravarRasc(); });
 });
 /* o campo da cidade nova é lido também ao digitar (o botão pode ser clicado sem o campo perder o foco antes) */
 document.addEventListener('input', e => {
@@ -722,8 +737,9 @@ document.addEventListener('input', e => {
   const f = e.target.closest && e.target.closest('[data-ljf]'); if (!f) return;
   if (f.dataset.ljf === 'n-cidade') S.novo.cidade = f.value;
   if (f.dataset.ljf === 'add-n') S.add.n = f.value;
+  if (CAMPOS_TXT.includes(f.dataset.ljf)){ const l = atual(); if (l && M.isMestre()) S.rasc = rascCampo(f, l); }
 });
-window.addEventListener('beforeunload', () => { if (Object.keys(S.sujo).length) salvarTudo(); });
+window.addEventListener('beforeunload', () => { if (S.rasc) gravarRasc(); if (Object.keys(S.sujo).length) salvarTudo(); });
 
 /* ---------- banco ---------- */
 function papel(){

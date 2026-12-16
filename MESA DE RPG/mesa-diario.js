@@ -26,7 +26,8 @@ const ICO = {rolagem:'🎲', item_adicionado:'🎒', item_removido:'🗑️', sa
 
 const S = {db:null, dbAdm:null, demo:false, sessoes:{}, marcas:[], arq:{}, sec:{}, buf:{}, leuArq:false, leuBuf:false, leuSes:false,
   subM:false, fila:Promise.resolve(), ver:'', tipo:'', criando:null,
-  diarios:{}, diariosM:{}, rasc:null, ia:null, ultimoPrompt:'', ret:{}, retGerando:{}, lembra:[]};
+  diarios:{}, diariosM:{}, rasc:null, ia:null, ultimoPrompt:'', ret:{}, retGerando:{}, lembra:[],
+  nomeNovo:'', retRasc:null}; /* digitados e ainda não salvos: a tela pode ser redesenhada no meio da digitação */
 
 /* ---------- banco de mentira (demonstração): mesmas regras do banco de verdade ---------- */
 function bancoDemo(admin){
@@ -155,13 +156,13 @@ async function lerSessao(sid){
 /* ---------- sessões (mestre) ---------- */
 async function iniciar(nome){
   const a = sessaoAtiva(); if (a){ M.toast('Já há uma sessão aberta: ' + a.nome + '.'); return a; }
-  const s = await criarSessao(Date.now(), false, nome); M.toast('Sessão iniciada: ' + s.nome + '.'); render(); return s;
+  const s = await criarSessao(Date.now(), false, nome); S.nomeNovo = ''; M.toast('Sessão iniciada: ' + s.nome + '.'); render(); return s;
 }
 async function encerrar(){
   const a = sessaoAtiva(); if (!a) return null;
   const s = {...a, fim:Date.now()}; S.sessoes[s.id] = s;
   await (S.dbAdm || S.db).doc('sessoes/' + s.id).set(s);
-  M.toast('Sessão encerrada: ' + s.nome + '.'); render(); return s;
+  S.nomeNovo = ''; S.retRasc = null; M.toast('Sessão encerrada: ' + s.nome + '.'); render(); return s;
 }
 /* "Não precisa de diário": marca a sessão encerrada (s.semDiario); nada é apagado e valor false desfaz.
    semDiario() = sessões encerradas que ainda pedem diário (sem diário público nem só do mestre, e não dispensadas) */
@@ -471,7 +472,7 @@ function view(){
     ? `<div class="row" style="justify-content:space-between;gap:8px"><span>🎲 <b>${h(a.nome)}</b> <span class="muted small">· começou ${dataBr(a.inicio)} às ${horaBr(a.inicio)}${a.auto ? ' · aberta sozinha com o primeiro evento' : ''}</span></span>
         <span class="row" style="gap:6px"><button class="btn sm" data-dra="abrir">🖋️ Anotar</button><button class="btn sm" data-act="dr-encerrar">Encerrar sessão</button></span></div>`
     : `<div class="row" style="justify-content:space-between;gap:8px"><span class="muted">Nenhuma sessão aberta. Se algo acontecer na mesa (uma rolagem, um item), uma sessão se abre sozinha.</span>
-        <span class="row" style="gap:6px"><input id="dr-nome" maxlength="80" placeholder="Nome (opcional)" style="width:170px" aria-label="Nome da sessão"><button class="btn sm pri" data-act="dr-iniciar">Iniciar sessão</button><button class="btn sm" data-dra="abrir" title="Abre uma sessão sozinha">🖋️ Anotar</button></span></div>`;
+        <span class="row" style="gap:6px"><input id="dr-nome" value="${h(S.nomeNovo)}" maxlength="80" placeholder="Nome (opcional)" style="width:170px" aria-label="Nome da sessão"><button class="btn sm pri" data-act="dr-iniciar">Iniciar sessão</button><button class="btn sm" data-dra="abrir" title="Abre uma sessão sozinha">🖋️ Anotar</button></span></div>`;
   const sel = L.length ? `<select class="btn sm" data-drf="ver" aria-label="Sessão">${L.map(s => `<option value="${h(s.id)}"${s.id === ver ? ' selected' : ''}>${h(s.nome)}${s.fim ? (S.diarios[s.id] ? ' · com diário' : s.semDiario ? ' · não precisa de diário' : '') : ' (aberta)'}</option>`).join('')}</select>` : '';
   const selT = `<select class="btn sm" data-drf="tipo" aria-label="Tipo de evento"><option value="">Todos os tipos</option>${tipos.map(t => `<option value="${t}"${t === S.tipo ? ' selected' : ''}>${h(TIPOS[t])}</option>`).join('')}</select>`;
   const sv = S.sessoes[ver], dv = S.diarios[ver] || null, mv = S.diariosM[ver] || null;
@@ -516,6 +517,10 @@ const editaRasc = e => {
   guardarRasc();
 };
 document.addEventListener('input', editaRasc);
+document.addEventListener('input', e => {
+  if (e.target.id === 'dr-nome') S.nomeNovo = e.target.value;
+  else if (e.target.id === 'dr-ret'){ const a = sessaoAtiva(); if (a) S.retRasc = {sid:a.id, texto:e.target.value}; }
+});
 document.addEventListener('change', e => {
   editaRasc(e);
   const f = e.target; if (!f.dataset || !f.dataset.drf || !M.abaDiario()) return;
@@ -558,7 +563,7 @@ ${F || '- (nenhum)'}`;
   }
   if (!texto) texto = retomadaModelo(d);
   const doc = {tipo:'retomada', sid:s.id, de:d.sid, deNome:d.nome || '', texto, ia, at:Date.now(), ...(aviso ? {aviso} : {})};
-  S.ret[s.id] = doc; delete S.retGerando[s.id];
+  S.ret[s.id] = doc; S.retRasc = null; delete S.retGerando[s.id];
   try { await (S.dbAdm || S.db).doc('diariosMestre/r-' + s.id).set(limpo(doc)); } catch (err){ console.warn('Diário: retomada', err); }
   M.toast('📜 Retomada da última sessão pronta na aba Diário.'); render();
   return doc;
@@ -568,7 +573,9 @@ async function salvarRetomada(sid, texto){
   const r = S.ret[sid]; if (!r) return {ok:false, erro:'Não há retomada nesta sessão.'};
   const t = String(texto || '').trim(); if (!t) return {ok:false, erro:'O texto está vazio.'};
   const doc = {...r, texto:t.slice(0, 2000), editado:Date.now()}; S.ret[sid] = doc;
-  await (S.dbAdm || S.db).doc('diariosMestre/r-' + sid).set(limpo(doc)); render(); return {ok:true};
+  await (S.dbAdm || S.db).doc('diariosMestre/r-' + sid).set(limpo(doc));
+  if (S.retRasc && S.retRasc.sid === sid && S.retRasc.texto === texto) S.retRasc = null;
+  render(); return {ok:true};
 }
 function retomadaHtml(a){
   if (!a) return '';
@@ -577,7 +584,7 @@ function retomadaHtml(a){
   if (!r) return diarioAnterior(a) ? `<div class="row" style="margin-top:10px"><button class="btn sm" data-act="dr-ret-gerar">📜 Preparar a retomada da última sessão</button></div>` : '';
   return `<div class="dr-ret"><h4 style="margin:0 0 4px">📜 Para ler no começo · <span class="muted small">a partir de ${h(r.deNome || 'a última sessão')}${r.ia ? ', escrito pela IA' : ''}${r.editado ? ', editado' : ''}</span></h4>
     ${r.aviso ? `<div class="small muted" style="margin-bottom:4px">${h(r.aviso)}</div>` : ''}
-    <textarea id="dr-ret" rows="5" style="width:100%" aria-label="Texto de retomada">${h(r.texto)}</textarea>
+    <textarea id="dr-ret" rows="5" style="width:100%" aria-label="Texto de retomada">${h(S.retRasc && S.retRasc.sid === a.id ? S.retRasc.texto : r.texto)}</textarea>
     <div class="row" style="gap:6px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap"><button class="btn sm" data-act="dr-ret-copiar">Copiar</button>${S.ia ? `<button class="btn sm" data-act="dr-ret-gerar">Gerar de novo</button>` : ''}<button class="btn sm pri" data-act="dr-ret-salvar">Salvar alterações</button></div></div>`;
 }
 

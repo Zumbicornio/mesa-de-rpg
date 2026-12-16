@@ -1652,7 +1652,7 @@ const S = {
   params:{tema:'cripta', tamanho:'media', nivel:3, jogadores:4, ritmo:'padrao', itens:'normal', andares:1, semente:'', nome:''}, andarDe:{},
   cur:null, sel:null, objEdit:null, tst:{}, salvasF:(()=>{ try { return localStorage.getItem('mesa-salvas-f')||''; } catch { return ''; } })(), mini:(()=>{ try { return localStorage.getItem('mesa-mini')||'sala'; } catch { return 'sala'; } })(), miniM:'sala', miniFicha:'', dirty:false, genArm:false, zoom:false, foco:0, focoCentrar:false,
   lista:{}, publicas:{}, openPub:null, notice:'', saving:false, delArm:null, loaded:false,
-  monTxt:{}, pop:null, popEdit:false, popResetArm:false, imgs:{}, assets:null, dbMode:false, imgZoom:false, imgBusy:false, imgMsg:'', imgDelArm:false,
+  monTxt:{}, pop:null, popEdit:false, popRasc:{}, popResetArm:false, imgs:{}, assets:null, dbMode:false, imgZoom:false, imgBusy:false, imgMsg:'', imgDelArm:false,
   mestres:[], pessoas:[], nomes:{}, busca:'', achados:[], userApi:null
 };
 /* mestre = dono do app ou alguém que o dono pôs na lista (config/mestres) */
@@ -2647,6 +2647,13 @@ function statLinesHtml(lines, en){
   return lines.map(l=>{ const i = l.indexOf('. '); return (i>0 && i<70) ? `<p><b>${h(l.slice(0,i+1))}</b> ${h(l.slice(i+2))}${atk(l)}</p>` : `<p>${h(l)}${atk(l)}</p>`; }).join('');
 }
 /* textos do mestre de monstros e itens ficam na mesma coleção "monstros" (itens com prefixo "item-") */
+/* o que o mestre digita na ficha fica em S.popRasc {id do campo: texto}: rolagens e combate redesenham a tela no meio da edição */
+const rascPop = (id, v) => id in S.popRasc ? S.popRasc[id] : v;
+function manterRolagem(){
+  const ta = document.getElementById('mon-txt'), cx = ta && ta.closest('.mpop'); if (!ta) return;
+  const y = ta.scrollTop, yc = cx ? cx.scrollTop : 0, alt = ta.style.height;
+  queueMicrotask(() => { const t = document.getElementById('mon-txt'); if (!t || t === ta) return; if (alt) t.style.height = alt; t.scrollTop = y; const c = t.closest('.mpop'); if (c) c.scrollTop = yc; });
+}
 const isItemPop = () => typeof S.pop==='string' && S.pop.startsWith('item:');
 const popSlug = () => isItemPop() ? itemSlug(itemKey(S.pop.slice(5))) : monSlug(S.pop);
 function itemPopView(){
@@ -2654,7 +2661,7 @@ function itemPopView(){
   const [nome, rar] = txt.split(' · '), it = ITEM_DESC[k], slug = itemSlug(k);
   const custom = S.monTxt[slug] && typeof S.monTxt[slug].texto==='string' ? S.monTxt[slug].texto : null;
   const base = it.linhas.join('\n'), im = HB_ITEM[k] && !S.popEdit ? imgDe({item:k}) : null, verImg = im && (isMestre() || im.jogadores);
-  const body = S.popEdit ? `<textarea id="mon-txt" aria-label="Descrição do item">${h(custom ?? base)}</textarea>
+  const body = S.popEdit ? `<textarea id="mon-txt" aria-label="Descrição do item">${h(rascPop('mon-txt', custom ?? base))}</textarea>
       <p class="small muted" style="margin:0">Uma linha por item. O trecho até o primeiro ponto aparece em destaque.${k!==nome?' O texto vale para todos os itens "'+h(k)+'".':''}</p>
       <div class="row"><button class="btn pri" data-act="mon-save">Salvar texto</button><button class="btn" data-act="mon-cancel">Cancelar</button></div>`
     : statLinesHtml((custom ?? base).split('\n').filter(x=>x.trim()));
@@ -2893,6 +2900,7 @@ function jogPopView(){
 /* ações da janela de ficha (usadas também na aba Eventos, que abre as fichas dos monstros ligados aos eventos) */
 const POP_ACTS = new Set(['mon-area','mon-atk','mon','item','noop','pop-close','pop-bg','img-zoom','img-ver','img-jog','img-del','mon-edit','mon-cancel','mon-save','mon-reset','jog-ver','mon-jog']);
 function popView(){
+  if (S.popEdit) manterRolagem();
   if (typeof S.pop==='string' && S.pop.startsWith('img:')) return imgPopView();
   if (typeof S.pop==='string' && S.pop.startsWith('jog:')) return jogPopView();
   if (isItemPop()) return itemPopView();
@@ -2902,13 +2910,13 @@ function popView(){
   const temFicha = st.ca!=null || st.pv || st.desl || st.atr;
   let corpo;
   if (S.popEdit) corpo = `<div class="mon-form">
-      <label class="f">Classe de Armadura<input id="mf-ca" inputmode="numeric" value="${h(st.ca ?? '')}" placeholder="ex.: 15"></label>
-      <label class="f">Pontos de Vida<input id="mf-pv" value="${h(st.pv ?? '')}" placeholder="ex.: 45 (6d10+12)"></label>
-      <label class="f">Deslocamento<input id="mf-desl" value="${h(st.desl ?? '')}" placeholder="ex.: 9 m, voo 18 m"></label>
-      <label class="f">Página do livro<input id="mf-pag" value="${h(st.pag ?? '')}" placeholder="ex.: 213"></label>
+      <label class="f">Classe de Armadura<input id="mf-ca" inputmode="numeric" value="${h(rascPop('mf-ca', st.ca ?? ''))}" placeholder="ex.: 15"></label>
+      <label class="f">Pontos de Vida<input id="mf-pv" value="${h(rascPop('mf-pv', st.pv ?? ''))}" placeholder="ex.: 45 (6d10+12)"></label>
+      <label class="f">Deslocamento<input id="mf-desl" value="${h(rascPop('mf-desl', st.desl ?? ''))}" placeholder="ex.: 9 m, voo 18 m"></label>
+      <label class="f">Página do livro<input id="mf-pag" value="${h(rascPop('mf-pag', st.pag ?? ''))}" placeholder="ex.: 213"></label>
     </div>
-    <div class="atr atr-ed">${NOMES_ATR.map((n,i)=>`<label><b>${n}</b><input id="mf-a${i}" inputmode="numeric" value="${h(st.atr ? st.atr[i] : '')}" aria-label="${n}"></label>`).join('')}</div>
-    <label class="f">Traços, ações e o resto da ficha<textarea id="mon-txt" aria-label="Texto da ficha">${h(st.texto || (o ? oficialTexto(o) : ''))}</textarea></label>
+    <div class="atr atr-ed">${NOMES_ATR.map((n,i)=>`<label><b>${n}</b><input id="mf-a${i}" inputmode="numeric" value="${h(rascPop('mf-a'+i, st.atr ? st.atr[i] : ''))}" aria-label="${n}"></label>`).join('')}</div>
+    <label class="f">Traços, ações e o resto da ficha<textarea id="mon-txt" aria-label="Texto da ficha">${h(rascPop('mon-txt', st.texto || (o ? oficialTexto(o) : '')))}</textarea></label>
     <p class="small muted" style="margin:0">Uma linha por traço ou ação. O trecho até o primeiro ponto aparece em destaque, ex.: "Mordida. Corpo a corpo +5 (1,5 m). Acerto: 8 (1d10+3) Perfurante." Campos vazios ficam de fora.</p>
     <p id="mf-err" class="dirty" role="alert" style="margin:0"></p>
     <div class="row"><button class="btn pri" data-act="mon-save">Salvar ficha</button><button class="btn" data-act="mon-cancel">Cancelar</button></div>`;
@@ -3146,7 +3154,7 @@ document.addEventListener('click', e=>{
   if (a==='mon-jog' && typeof S.pop==='string' && MON_BY_EN[S.pop]){ fichaJogMudar(S.pop, !fichaJog(S.pop)).catch(err=>{ S.notice='Não foi possível mudar a ficha dos jogadores ('+h(err && (err.code||err.message))+').'; render(); }); render(); return; }
   if (a==='img-jog' && typeof S.pop==='string'){ const im = imgDe(S.pop); if (im) imgJogadores(S.pop, !im.jogadores).catch(e=>{ S.imgMsg = erroImg(e); render(); }); render(); return; }
   if (a==='img-del' && typeof S.pop==='string'){ if (!S.imgDelArm){ S.imgDelArm = true; render(); return; } S.imgDelArm = false; removerImg(S.pop).catch(e=>{ S.imgMsg = erroImg(e); render(); }); S.imgZoom = false; render(); return; }
-  if (a==='mon-edit'){ S.popEdit = true; render(); const ta=document.getElementById('mon-txt'); if (ta) ta.focus(); return; }
+  if (a==='mon-edit'){ S.popEdit = true; S.popRasc = {}; render(); const ta=document.getElementById('mon-txt'); if (ta) ta.focus(); return; }
   if (a==='mon-cancel'){ S.popEdit = false; render(); return; }
   if (a==='mon-save'){
     const slug = popSlug(); let dados;
@@ -3250,6 +3258,7 @@ document.addEventListener('click', e=>{
 let leaveArm = 0;
 function confirmLeave(){ if (Date.now()-leaveArm < 4000) return true; leaveArm = Date.now(); S.notice = 'A masmorra aberta no Gerador tem alterações não salvas. Clique de novo na masmorra para abri-la mesmo assim.'; render(); return false; }
 document.addEventListener('keydown', e=>{ if (!M.ativo() && !(M.abaEv() && e.key==='Escape')) return; if (e.key==='Escape' && S.pop){ S.pop = null; S.popEdit = false; render(); return; }if ((e.key==='Enter'||e.key===' ') && e.target.classList && e.target.classList.contains('card')){ e.preventDefault(); e.target.click(); } });
+document.addEventListener('input', e=>{ const t = e.target; if (S.popEdit && t.id && t.closest && t.closest('.mpop')) S.popRasc[t.id] = t.value; });
 document.addEventListener('input', e=>{
   const t = e.target; if (!M.ativo() || (t.closest && t.closest('.mas-ficha'))) return;
   if (t.dataset.p){ S.params[t.dataset.p] = t.value; return; }
