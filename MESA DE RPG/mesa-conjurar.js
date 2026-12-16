@@ -86,14 +86,14 @@ function painel(c, d){
     ? (ops.length ? `<label class="small">Círculo <select data-conj="slot">${ops.map(o=>`<option value="${o.v}"${op&&o.v===op.v?' selected':''}>${h(o.rot)}</option>`).join('')}</select></label>` : `<span class="err small">Sem espaço de ${m.circ}º círculo ou maior.</span>`)
     : `<label class="small">Círculo <select data-conj="circLivre">${[1,2,3,4,5,6,7,8,9].filter(k=>k>=m.circ).map(k=>`<option value="${k}"${k===circ?' selected':''}>${k}º</option>`).join('')}</select></label>`;
   const tipoSel = R && R.tipo==='escolha' ? `<label class="small">Tipo de dano <select data-conj="tipo">${TIPOS.map(t=>`<option${t===(Q.tipo||'fogo')?' selected':''}>${t}</option>`).join('')}</select></label>` : '';
-  return `<div class="conj-q" role="group" aria-label="Conjurar ${h(m.nome)}">
+  return `<div class="conj-fundo"><div class="conj-q" role="group" aria-label="Conjurar ${h(m.nome)}">
     <div class="row between" style="align-items:flex-start"><b>✨ Conjurar ${h(m.nome)}</b><span class="small muted">${truque?'Truque':m.circ+'º círculo'}${conc?' · Concentração':''}</span></div>
     <div class="small">${h(resumo(c, d, m, R, circ, Q.tipo||'fogo'))}${R && R.obs ? ` <span class="muted">(${h(R.obs)})</span>` : ''}</div>
     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">${circSel}${tipoSel}
       ${truque ? '' : `<label class="small row" style="gap:4px"><input type="checkbox" data-conj="gastar"${Q.gastar?' checked':''}> Gastar espaço</label>`}</div>
     ${!truque && !Q.gastar ? '<div class="small muted">Sem gastar espaço: para item, recurso de subclasse ou ritual que conjura de graça.</div>' : ''}
     ${velhos.length ? `<div class="small" style="color:var(--orange)">🧠 ${h(c.nome)} já mantém concentração em ${h(EF.concTxt(velhos))}: ela termina ao conjurar esta.</div>` : ''}
-    <div class="row" style="gap:6px"><button class="btn sm pri" data-act="conj-ok"${semEspaco?' disabled':''}>Conjurar</button><button class="btn sm" data-act="conj-nao">Cancelar</button></div></div>`;
+    <div class="row" style="gap:6px"><button class="btn sm pri" data-act="conj-ok"${semEspaco?' disabled':''}>Conjurar</button><button class="btn sm" data-act="conj-nao">Cancelar</button></div></div></div>`;
 }
 function abrir(c, nome){
   const d = derive(efetiva(c)), m = magia(nome); if (!m) return;
@@ -233,6 +233,20 @@ async function rolarRecurso(c, k){
 }
 
 /* ---------- eventos ---------- */
+/* no celular o quadro abre por cima da ficha (a lista de magias é longa e ele ficava fora da tela); no computador continua no lugar */
+(function(){
+  const c = document.createElement('style');
+  c.textContent = `.conj-fundo{display:contents}
+@media (max-width:720px){
+  .conj-fundo{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px 12px;overflow:auto;overscroll-behavior:contain}
+  .conj-fundo .conj-q{width:min(460px,100%);margin:auto;padding:14px;gap:12px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+  .conj-fundo .conj-q > .row:last-child .btn{flex:1;min-height:44px}
+}`;
+  document.head.appendChild(c);
+})();
+const fechar = () => { S.conj = null; render(true); };
+document.addEventListener('click', e=>{ if (S.conj && e.target.classList && e.target.classList.contains('conj-fundo')) fechar(); });
+document.addEventListener('keydown', e=>{ if (e.key==='Escape' && S.conj && !S.pop) fechar(); });
 document.addEventListener('change', e=>{ const k = e.target && e.target.dataset && e.target.dataset.conj; if (!k) return; mudar(k, k==='gastar' ? e.target.checked : e.target.value); });
 
 return {botao, painel, abrir, conjurar, curaBotao, curar, vigiar, recursoBotao, rolarRecurso, teste:{opcoes, somaDados, formula, durDe, regra, magia, aplicarConc}};

@@ -6,7 +6,9 @@
    junto com o perfil do Chrome, e tudo é apagado no fim (nada fica dentro do projeto).
    Cada caso é o corpo de uma função assíncrona que roda dentro da página e devolve um objeto
    {nome do teste: 'OK · detalhe' | 'FALHA · detalhe' | 'INFO · detalhe'}. Antes de cada caso a página é aberta do zero,
-   com os itens de exemplo do Homebrew (PREPARO abaixo). */
+   com os itens de exemplo do Homebrew (PREPARO abaixo).
+   Caso com "tela: 390x844" no texto roda numa tela de celular desse tamanho, com toque.
+   Variável FOTO=<arquivo.png>: guarda uma foto da tela no fim do caso (usar com um caso só). */
 'use strict';
 const {spawn} = require('child_process'), path = require('path'), fs = require('fs'), os = require('os');
 const MESA = path.join(__dirname, '..', 'MESA DE RPG');
@@ -55,11 +57,16 @@ return 'ok';`;
     return {ch, ws, cmd, rodarNaPagina, erros};
   }
   async function rodarCaso(C, f){
+    const codigo = fs.readFileSync(path.join(CASOS, f), 'utf8'), tela = /tela: (\d+)x(\d+)/.exec(codigo);
+    if (tela) await C.cmd('Emulation.setDeviceMetricsOverride', {width:+tela[1], height:+tela[2], deviceScaleFactor:2, mobile:true});
+    else await C.cmd('Emulation.clearDeviceMetricsOverride');
+    await C.cmd('Emulation.setTouchEmulationEnabled', {enabled:!!tela});
     await C.cmd('Page.navigate', {url}); await espera(3000);
     await C.rodarNaPagina(PREPARO);
     await C.cmd('Page.navigate', {url}); await espera(3500);
     C.erros.length = 0;
-    const res = await C.rodarNaPagina(fs.readFileSync(path.join(CASOS, f), 'utf8')) || {ERRO:'FALHA · o caso não devolveu resultado'};
+    const res = await C.rodarNaPagina(codigo) || {ERRO:'FALHA · o caso não devolveu resultado'};
+    if (process.env.FOTO){ const p = await C.cmd('Page.captureScreenshot', {format:'png'}); if (p.result) fs.writeFileSync(process.env.FOTO, Buffer.from(p.result.data, 'base64')); }
     C.erros.forEach((e, i) => { res['erro na página ' + (i + 1)] = 'FALHA · ' + e; });
     /* erros que a Mesa registrou em Problemas recentes (falhou): aparecem como INFO para ninguém deixar passar */
     const probs = await C.rodarNaPagina("return (JSON.parse(localStorage.getItem('mesa-problemas') || '[]') || []).map(x => x.onde + ': ' + x.msg + (x.n > 1 ? ' (' + x.n + 'x)' : ''));");
