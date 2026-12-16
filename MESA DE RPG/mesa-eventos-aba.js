@@ -14,7 +14,7 @@ const MAX_HIST = 12;
 
 const S = {tela:'sortear', db:null, docs:{}, carregou:false, aviso:'', erro:'',
   cat:'cidade', camp:'', atual:null, usados:{}, hist:[], aviso2:'',
-  quem:'', edEv:null, rasc:null, apagarEv:null, apagarCat:false, restaurar:false, salvando:false,
+  quem:'', edEv:null, rasc:null, rascCat:null, apagarEv:null, apagarCat:false, restaurar:false, salvando:false,
   /* importar de prints: imp = null (fechado) ou {imgs, dica, lendo, erro, rev}; sample/lim = Claude da página */
   imp:null, sample:null, lim:null, negado:false};
 
@@ -339,7 +339,7 @@ function telaSortear(){
       <p class="small muted" style="margin:6px 0 0">O histórico e os eventos já sorteados ficam guardados só neste navegador.</p></div>` : ''}`;
 }
 function formEvento(c, e){
-  const r = S.rasc; /* o que o mestre digitou continua no formulário quando aparece um erro */
+  const r = S.rasc; /* o que o mestre digitou continua no formulário quando a tela é redesenhada ou aparece um erro */
   const mons = r ? r.m : arr(e.m).map(en => { const m = monEn(en); return m ? m.pt : en; }).join(', ');
   if (r) e = {t:r.t, x:r.x, p:r.p};
   return `<div class="ev-form" data-ev-form>
@@ -357,12 +357,12 @@ function telaEditar(){
   const lista = `<datalist id="ev-mon-lista">${X.dados.MON.map(m => `<option value="${h(m.pt)}">`).join('')}</datalist>`;
   const topo = `${catBotoes('ev-cat')}<div class="row"><button class="btn sm" data-act="ev-nova-cat">+ Nova categoria</button></div>`;
   if (!c) return topo + lista;
-  const novo = S.edEv === '__novo';
+  const novo = S.edEv === '__novo', rc = S.rascCat && S.rascCat.id === c.id ? S.rascCat : c;
   return `${topo}${lista}
     <div class="panel stack">
       <div class="ev-catform">
-        <label class="f"><span class="small muted">Nome da categoria</span><input id="ev-cat-nome" value="${h(c.nome)}" maxlength="60"></label>
-        <label class="f"><span class="small muted">Fonte (de onde vieram os eventos)</span><input id="ev-cat-fonte" value="${h(c.fonte || '')}" maxlength="200"></label>
+        <label class="f"><span class="small muted">Nome da categoria</span><input id="ev-cat-nome" value="${h(rc.nome)}" maxlength="60"></label>
+        <label class="f"><span class="small muted">Fonte (de onde vieram os eventos)</span><input id="ev-cat-fonte" value="${h(rc.fonte || '')}" maxlength="200"></label>
         <div class="row"><button class="btn sm" data-act="ev-salvar-cat" ${S.salvando ? 'disabled' : ''}>Salvar nome e fonte</button>
           ${c.base && c.editada ? `<button class="btn sm" data-act="ev-restaurar">${S.restaurar ? 'Confirmar: voltar ao original' : 'Voltar à lista original'}</button>` : ''}
           <button class="btn sm danger" data-act="ev-apagar-cat">${S.apagarCat ? 'Confirmar: apagar a categoria' : 'Apagar categoria'}</button>
@@ -451,25 +451,25 @@ document.addEventListener('click', async e => {
     const c = catAtual(); if (!c) return; const nc = copiaCat(c);
     nc.nome = str($('#ev-cat-nome') && $('#ev-cat-nome').value) || c.nome; nc.fonte = str($('#ev-cat-fonte') && $('#ev-cat-fonte').value);
     S.salvando = true; render();
-    try { await salvarCat(nc); M.toast('Categoria salva.'); } catch (err){ M.toast(erroSalvar(err)); }
+    try { await salvarCat(nc); S.rascCat = null; M.toast('Categoria salva.'); } catch (err){ M.toast(erroSalvar(err)); }
     S.salvando = false; render(); return;
   }
   if (a === 'ev-nova-cat'){
     const id = 'k' + Date.now().toString(36), ordem = Math.max(0, ...categorias().map(c => c.ordem)) + 1;
-    try { await salvarCat({id, nome:'Nova categoria', fonte:'', ordem, eventos:[]}); S.cat = id; S.edEv = '__novo'; gravarLocal(); M.toast('Categoria criada. Dê um nome e adicione eventos.'); }
+    try { await salvarCat({id, nome:'Nova categoria', fonte:'', ordem, eventos:[]}); S.cat = id; S.edEv = '__novo'; S.rasc = null; S.erro = ''; gravarLocal(); M.toast('Categoria criada. Dê um nome e adicione eventos.'); }
     catch (err){ M.toast(erroSalvar(err)); }
     render(); const i = $('#ev-cat-nome'); if (i){ i.focus(); i.select(); } return;
   }
   if (a === 'ev-apagar-cat'){
     if (!S.apagarCat){ S.apagarCat = true; render(); return; }
     const c = catAtual(); S.apagarCat = false; if (!c) return;
-    try { await apagarDoc(c.id, c.base); delete S.usados[c.id]; S.cat = (categorias()[0] || {}).id || ''; gravarLocal(); M.toast('Categoria apagada.'); } catch (err){ M.toast(erroSalvar(err)); }
+    try { await apagarDoc(c.id, c.base); S.edEv = null; S.rasc = null; S.rascCat = null; S.erro = ''; delete S.usados[c.id]; S.cat = (categorias()[0] || {}).id || ''; gravarLocal(); M.toast('Categoria apagada.'); } catch (err){ M.toast(erroSalvar(err)); }
     render(); return;
   }
   if (a === 'ev-restaurar'){
     if (!S.restaurar){ S.restaurar = true; render(); return; }
     const c = catAtual(); S.restaurar = false; if (!c) return;
-    try { await apagarDoc(c.id, false); M.toast('A categoria voltou à lista original.'); } catch (err){ M.toast(erroSalvar(err)); }
+    try { await apagarDoc(c.id, false); S.rascCat = null; M.toast('A categoria voltou à lista original.'); } catch (err){ M.toast(erroSalvar(err)); }
     render(); return;
   }
 });
@@ -478,6 +478,13 @@ document.addEventListener('change', e => {
   if (e.target.hasAttribute('data-ev-camp')){ S.camp = e.target.value; if (S.atual && S.atual.alvo){ /* o personagem sorteado continua; o próximo sai do grupo novo */ } gravarLocal(); render(); }
   if (e.target.hasAttribute('data-ev-quem')){ S.quem = e.target.value; render(); }
   if (e.target.hasAttribute('data-ev-file')){ const fs = Array.from(e.target.files || []); e.target.value = ''; addImgs(fs); }
+});
+/* evento e nome/fonte da categoria: guarda cada letra, porque uma rolagem ou o combate redesenham a tela no meio da digitação */
+document.addEventListener('input', e => {
+  if (!M.abaEv() || S.tela !== 'editar') return;
+  const v = id => { const el = $(id); return el ? el.value : ''; };
+  if (e.target.closest('[data-ev-form]')) S.rasc = {t:v('#ev-t'), x:v('#ev-x'), m:v('#ev-m'), p:!!($('#ev-p') && $('#ev-p').checked)};
+  else if (e.target.id === 'ev-cat-nome' || e.target.id === 'ev-cat-fonte'){ const c = catAtual(); if (c) S.rascCat = {id:c.id, nome:v('#ev-cat-nome'), fonte:v('#ev-cat-fonte')}; }
 });
 /* o que o mestre digita na revisão fica guardado (a tela é redesenhada a cada mudança do banco) */
 document.addEventListener('input', e => {

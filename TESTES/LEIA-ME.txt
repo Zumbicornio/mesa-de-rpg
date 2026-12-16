@@ -26,6 +26,7 @@ e 34-ficha-antecedente-sugestao (ficha guiada: ⭐ nos antecedentes que aumentam
 e 35-dano-combate (dano em combate: ataque do jogador aplicado no token com CA, acerto e resistências; efeito em área com monstros, personagens rolados ou por pedido, aplicar em todos; ataques dos monstros pela ficha, com dano por partes e alvo personagem).
 e 36-item-acao (itens do Homebrew com ação de dano: preencher pelo texto e salvar, "Usar" na ficha gasta uso e rola, mestre aplica com 🎯 ou abre como efeito em área com o dano já rolado).
 e 37-fila-pv (fila de iniciativa em lista com PV: personagens para todos, tokens só para o mestre; dano e cura na linha; grupo com sublinhas).
+e 47-evento-digitando (aba Eventos: evento e nome da categoria não somem quando uma rolagem redesenha a tela no meio da digitação).
 e 14-desempenho (mapa da masmorra guardado entre redesenhos: igual ao desenho do zero em cada mudança; aba Magias leve).
 e 15-testes-eventos ("teste de Destreza (Acrobacia) CD 13" e "salvaguarda de ... CD N" no texto do evento viram botões que rolam pela ficha).
 e 16-toque-token (clique/toque no mapa: token tem prioridade sobre a sala, com folga de 14 px no toque).
