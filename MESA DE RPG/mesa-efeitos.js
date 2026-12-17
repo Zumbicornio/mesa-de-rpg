@@ -261,12 +261,16 @@ const donoDe = id => ((M.fichas()||[]).find(c=>c.id===id)||{}).ownerId;
 const mestre = () => M.isMestre();
 function todos(){ return Object.values(mestre() && U.prontoM ? U.mest : U.pub).filter(E.ativo); }
 /* o que quem está olhando pode ver */
+/* M.efVirtuais(): efeitos que não moram no banco de efeitos (a Fúria, em mesa-furia.js) */
 function lista(){
-  if (mestre()) return todos();
+  const T = M.efVirtuais ? [...todos(), ...M.efVirtuais()] : todos();
+  if (mestre()) return T;
   const eu = M.myId();
-  return todos().filter(ef=>ef.visivel || (eu && ((ef.alvo.tipo==='pj' && donoDe(ef.alvo.id)===eu) || (ef.conc && donoDe(ef.conc.charId)===eu))));
+  return T.filter(ef=>ef.visivel || (eu && ((ef.alvo.tipo==='pj' && donoDe(ef.alvo.id)===eu) || (ef.conc && donoDe(ef.conc.charId)===eu))));
 }
 const mesmoAlvo = (ef, tipo, id) => (tipo==='pj' ? ef.alvo.tipo==='pj' : ef.alvo.tipo!=='pj') && ef.alvo.id===id;
+/* nome da condição que deixa o personagem sem agir ('' = nenhuma); so = só conta Inconsciente. Não usa lista(): os virtuais dependem daqui */
+function incapaz(charId, so){ const ef = todos().find(x=>x.k && mesmoAlvo(x, 'pj', charId) && (so ? x.k==='inconsciente' : E.incapacita(x.k))); return ef ? ef.nome : ''; }
 const ordem = (a, b) => (a.criadoEm||0) - (b.criadoEm||0);
 function doAlvo(tipo, id){ return lista().filter(ef=>mesmoAlvo(ef, tipo, id)).sort(ordem); }
 /* para regras (aplicar, Exaustão): o mestre olha todos, inclusive os escondidos */
@@ -473,7 +477,7 @@ function durTxt(d){
     case 'ate_resistencia': return 'Até passar numa resistência de '+d.atr+' CD '+d.cd+' (no fim do turno)';
     case 'ate_descanso': return 'Até um descanso '+(d.descanso==='curto'?'curto ou longo':'longo');
     case 'minutos_horas': return minTxt(d.n)+(d.resta!=null && d.resta!==d.n ? ', faltam '+minTxt(d.resta) : '');
-    default: return 'Até o mestre tirar';
+    default: return d.txt || 'Até o mestre tirar';
   }
 }
 const nomeEf = ef => ef.nome + (ef.k==='exaustao' ? ' '+(ef.nivel||1) : '');
@@ -564,7 +568,8 @@ function detHtml(){
     ${inc.length ? `<div class="small"><b>Inclui:</b> ${inc.map(k=>E.COND[k].ico+' '+h(E.COND[k].nome)).join(', ')}</div>` : ''}
     ${c && c.contra ? `<div class="small muted">Ataques contra: ${h(c.contra)}</div>` : ''}
     ${ef.resPend ? `<div class="small" role="status">🎲 Resistência de ${h(ef.dur.atr)} CD ${h(ef.dur.cd)} pendente (fim do turno de ${h(ef.alvo.nome)}).</div>${m ? resBotoes(ef) : ''}` : ''}
-    ${m ? `<div class="row" style="gap:8px">${ef.k==='exaustao' ? `<button type="button" class="btn sm" data-efa="ex" data-id="${h(ef.id)}" data-d="-1">− 1 nível</button><button type="button" class="btn sm" data-efa="ex" data-id="${h(ef.id)}" data-d="1" ${ef.nivel>=6?'disabled':''}>+ 1 nível</button>` : ''}
+    ${ef.virtual && M.efVirtualBt ? `<div class="row" style="gap:8px">${M.efVirtualBt(ef)}</div>` : ''}
+    ${m && !ef.virtual ? `<div class="row" style="gap:8px">${ef.k==='exaustao' ? `<button type="button" class="btn sm" data-efa="ex" data-id="${h(ef.id)}" data-d="-1">− 1 nível</button><button type="button" class="btn sm" data-efa="ex" data-id="${h(ef.id)}" data-d="1" ${ef.nivel>=6?'disabled':''}>+ 1 nível</button>` : ''}
       <button type="button" class="btn sm" data-efa="remover" data-id="${h(ef.id)}">Remover</button>
       ${ef.conc ? `<button type="button" class="btn sm" data-efa="conc-fim" data-id="${h(ef.conc.charId)}">Encerrar concentração de ${h(ef.conc.nome)}</button>` : ''}
       ${mesmaOrigem>1 ? `<button type="button" class="btn sm" data-efa="remover-origem" data-id="${h(ef.origem.id)}">Remover tudo de ${h(ef.origem.nome)} (${mesmaOrigem})</button>` : ''}</div>` : ''}
@@ -611,7 +616,7 @@ document.addEventListener('keydown', e=>{ if (e.key==='Escape' && (U.form || U.d
   document.head.appendChild(c);
 })();
 
-return {start, lista, doAlvo, doAlvoTodos, resumo, icones, chips, aplicar, remover, removerOrigem, mudarExaustao, abrir, modal, durTxt,
+return {start, incapaz, lista, doAlvo, doAlvoTodos, resumo, icones, chips, aplicar, remover, removerOrigem, mudarExaustao, abrir, modal, durTxt,
   turno, fimCombate, resistPend, resDecidir, resBotoes, nomeEf, concDe, concTxt, encerrarConc, comTempo, passarTempo, descanso, minTxt,
   pronto: () => U.prontoM, aberto: () => !!(U.form || U.det), _U: U};
 };

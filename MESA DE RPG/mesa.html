@@ -647,6 +647,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-tokens.js"></script>
 <script src="mesa-efeitos.js"></script>
 <script src="mesa-conjurar.js"></script>
+<script src="mesa-furia.js"></script>
 <script src="dados-guia.js"></script>
 <script src="mesa-ficha-guiada.js"></script>
 <script>
@@ -1779,8 +1780,16 @@ function attacks(c,d){
     if (leve && twf) notas.push('Duas Armas: o ataque extra da propriedade Leve soma o modificador no dano');
     out.push({id:w.id, nome:w.nome, dist:w.dist, ab, prof, atk:d.m[ab]+(prof?d.P:0)+b+est, dado, vers:w.vers, mod, gwf:gw, modos, notas, dano:w.dano, props:w.props, alc:w.alc, obs:w.obs, bonus:b, base:w.base, cat:w.cat, ...maeInfo(c,d,w,ab)});
   });
+  /* Fúria: exceção à regra de só lembrar (mesa-furia.js). Soma no modificador de todo ataque com Força; não dobra no crítico */
+  const fu = c._semFuria ? null : furiaDe(c);
+  if (fu) out.forEach(a=>{
+    if (a.ab==='FOR'){ a.furia = fu.bonus; a.mod += fu.bonus; a.modos.forEach(m=>{ m.mod += fu.bonus; }); a.notas.push(`😡 Fúria +${fu.bonus} no dano`); }
+    else a.notas.push('Sem o dano da Fúria: este ataque usa Destreza'); });
   return out;
 }
+/* modificador do dano por extenso: com Fúria, "+3+2" em vez de "+5" */
+const modTxt = (mod, fu) => fu ? (mod-fu ? sg(mod-fu) : '')+sg(fu) : mod ? sg(mod) : '';
+const furiaDe = c => { try { return FURIA.ativa(c); } catch { return null; } }; /* FURIA ainda não montada (abertura da página) */
 function avgDie(e){ const m=/^(\d+)d(\d+)$/.exec(e||''); return m ? +m[1]*(+m[2]+1)/2 : +e||0; }
 function est(c){ const e=S.estado[c.ownerId]?.chars?.[c.id]; const base=ESTADO_PADRAO(); return e ? {...base, ...clone(e), morte:{...base.morte, ...(e.morte||{})}} : base; }
 /* rolagem do dado de vida feita no app para o próximo nível (fica no estado do personagem; uma por nível) */
@@ -2693,13 +2702,14 @@ function render0(force){
   const selStart = focusId && 'selectionStart' in a ? a.selectionStart : null;
   renderChrome();
   let html = S.notice ? `<div class="notice">${S.notice}</div>` : '';
-  if (S.mode!=='carregando') html += cmbAlerta() + concAlerta() + tempoBarra() + semCuraAlerta() + (S.aba==='inicio' ? '' : sessaoAlerta() + (S.isMaster ? BACKUP.alerta() : '')) + EF.modal() + rolEscolhaHtml();
+  if (S.mode!=='carregando') html += cmbAlerta() + concAlerta() + alertaHtml(FURIA.alertas()) + tempoBarra() + semCuraAlerta() + (S.aba==='inicio' ? '' : sessaoAlerta() + (S.isMaster ? BACKUP.alerta() : '')) + EF.modal() + rolEscolhaHtml();
   html += S.mode==='carregando' ? `<div class="empty">Carregando…</div>` : viewAba();
   const sc = window.scrollY;
   $('#app').innerHTML = html;
   if (MESA_API.ativo() && S.mode!=='carregando') MAS.depois();
   if (!efMigrou && S.isMaster) setTimeout(efMigrar);
   if (S.isMaster && S.mode!=='carregando'){ setTimeout(efConcVigia); setTimeout(efDescVigia); }
+  if (S.mode!=='carregando') setTimeout(FURIA.vigia);
   if (S.aba==='mundo' && S.mode!=='carregando') MUNDO.depois();
   window.scrollTo(0, sc);
   if (focusId){ const el=document.getElementById(focusId); if (el){ el.focus(); if (selStart!=null && el.setSelectionRange) try{ el.setSelectionRange(selStart,selStart); }catch{} } }
@@ -3111,7 +3121,7 @@ function resPanel(c){
   const esp = rs.some(r=>r.esp), soEsp = rs.every(r=>r.esp);
   return `<div class="panel"><h3>${soEsp?'Recursos da espécie':`Recursos da classe${sub?(esp?', subclasse':' e subclasse'):''}${esp?' e espécie':''}`}</h3>${subLinha}${pode?'<div class="small muted" style="margin-bottom:6px">Clique para gastar ou recuperar.</div>':''}<div class="list">${rs.map(r=>{ const left=r.total-g(r);
     if (r.total>20) return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>${h(r.nome)} <b style="margin-left:6px">${left}</b> <span class="muted small">de ${r.total}</span>${window.MESA_CJ ? MESA_CJ.recursoBotao(c, r, left) : ''}</span>${pode?`<span class="row" style="gap:4px"><input type="number" min="1" max="${r.total}" value="5" style="width:70px" data-res-n="${r.k}" aria-label="Quantidade de ${h(r.nome)}"><button class="btn sm danger" data-act="recurso" data-k="${r.k}" data-d="n" data-s="1" ${left?'':'disabled'}>Gastar</button><button class="btn sm ok" data-act="recurso" data-k="${r.k}" data-d="n" data-s="-1" ${left<r.total?'':'disabled'}>Recuperar</button></span>`:''}<div class="small muted" style="flex-basis:100%">${h(r.txt)}</div></div>`;
-    return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>${h(r.nome)} <b style="margin-left:6px">${left}</b> <span class="muted small">de ${r.total}</span>${window.MESA_CJ ? MESA_CJ.recursoBotao(c, r, left) : ''}</span><span class="pips" style="flex-wrap:wrap">${Array.from({length:r.total},(_,j)=>{ const on=j<left; return `<i class="pip ${on?'on':''}" ${pode?`data-act="recurso" data-k="${r.k}" data-d="${on?1:-1}" style="cursor:pointer" title="${on?'Gastar':'Recuperar'}"`:''}></i>`; }).join('')}</span><div class="small muted" style="flex-basis:100%">${h(r.txt)}</div></div>`; }).join('')}</div></div>`;
+    return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>${h(r.nome)} <b style="margin-left:6px">${left}</b> <span class="muted small">de ${r.total}</span>${window.MESA_CJ ? MESA_CJ.recursoBotao(c, r, left) : ''}${r.k==='furia' ? FURIA.linha(c) : ''}</span><span class="pips" style="flex-wrap:wrap">${Array.from({length:r.total},(_,j)=>{ const on=j<left; return `<i class="pip ${on?'on':''}" ${pode?`data-act="recurso" data-k="${r.k}" data-d="${on?1:-1}" style="cursor:pointer" title="${on?'Gastar':'Recuperar'}"`:''}></i>`; }).join('')}</span><div class="small muted" style="flex-basis:100%">${h(r.txt)}</div></div>`; }).join('')}</div></div>`;
 }
 function magicPanel(c){
   const its=(c.inventario||[]).filter(i=>i.magico); if(!its.length) return '';
@@ -3148,7 +3158,7 @@ function spellPanel(c,d){
   const tr=ms.filter(s=>+s.circ===0 && !s.extra).length, pr=ms.filter(s=>+s.circ>0 && s.prep && !s.extra).length;
   const grupos=[...new Set(ms.map(s=>+s.circ))].sort((a,b)=>a-b);
   const warns=spellWarnings(c);
-  return `<div class="panel"><h3>Magias</h3>
+  return `<div class="panel"><h3>Magias</h3>${furiaDe(c) ? '<div class="notice">😡 Em Fúria você não pode conjurar.</div>' : ''}
     ${d.magia?`<div class="small muted" style="margin-bottom:8px">${AB_NOME[d.magia.ab]} · CD ${d.magia.cd} · ataque ${sg(d.magia.atk)} · até ${d.magia.maxCirc}º círculo<br>Truques ${tr}/${d.magia.truques} · Preparadas ${pr}/${d.magia.preparadas}</div>
       ${warns.map(w=>`<div class="err">${h(w)}</div>`).join('')}
       <div class="small muted" style="margin:8px 0 4px">Espaços de magia${pode?' (clique para gastar ou recuperar)':''}</div><div class="list" style="margin-bottom:10px">${slots}</div>`:''}
@@ -3191,8 +3201,8 @@ function compPanel(c,d,ro){
 function attackPanel(c,d){
   const linhas = d.ataques.map(a=>`<div class="li" style="align-items:center">
       <span><b>${ruleLink(a.nome,'arma',` data-w="${h(a.id)}"`)}</b>${a.bonus?` <span class="muted small">+${a.bonus}</span>`:''}<br><span class="small muted">${[a.dist?'à distância':'', ...a.props.map(p=>ruleBuiltin(p,'prop')?ruleLink(p,'prop'):h(p))].filter(Boolean).join(', ')}${a.alc?` · ${h(pesM(a.alc))} m`:''}${a.mae?` · Maestria: ${ruleLink(MAESTRIAS[a.mae],'maestria')}${a.maeDet?` (${h(a.maeDet)})`:''}`:''}${a.notas.length?` · ${a.notas.map(h).join(' · ')}`:''}${a.obs?` · ${h(a.obs)}`:''}${!a.prof?' · <span style="color:#f0a492">sem proficiência</span>':''}</span></span>
-      <span class="row" style="gap:6px;flex-wrap:nowrap"><span class="small" style="text-align:right">${sg(a.atk)} · ${a.dado}${a.mod?sg(a.mod):''} ${h(a.dano)}</span>
-      <button class="btn sm" data-act="atk" data-id="${h(a.id)}">Rolar</button>${a.modos.map(m=>`<button class="btn sm" data-act="atk" data-id="${h(a.id)}" data-modo="${m.k}" title="${h(m.titulo)}: ${m.dado}${m.mod?sg(m.mod):''}">${h(m.rot)}</button>`).join('')}</span></div>`).join('');
+      <span class="row" style="gap:6px;flex-wrap:nowrap"><span class="small" style="text-align:right">${sg(a.atk)} · ${a.dado}${modTxt(a.mod, a.furia)} ${h(a.dano)}</span>
+      <button class="btn sm" data-act="atk" data-id="${h(a.id)}">Rolar</button>${a.modos.map(m=>`<button class="btn sm" data-act="atk" data-id="${h(a.id)}" data-modo="${m.k}" title="${h(m.titulo)}: ${m.dado}${modTxt(m.mod, a.furia)}">${h(m.rot)}</button>`).join('')}</span></div>`).join('');
   const reac = [];
   if (temTalento(c,'Interceptação')) reac.push(`<div class="li" style="align-items:center"><span><b>${ruleLink('Interceptação','talento')}</b><br><span class="small muted">Reação: reduz em 1d10${sg(d.P)} o dano de quem foi acertado a até 1,5 m de você (com escudo ou arma simples ou marcial)</span></span><button class="btn sm" data-act="atk" data-id="_intercept">Rolar</button></div>`);
   if (temTalento(c,'Proteção')) reac.push(`<div class="li"><span><b>${ruleLink('Proteção','talento')}</b><br><span class="small muted">Reação: desvantagem no ataque contra quem está a até 1,5 m de você (com escudo)</span></span></div>`);
@@ -3200,7 +3210,7 @@ function attackPanel(c,d){
   const magia = d.magia ? `<div class="li" style="align-items:center"><span><b>${ruleLink('Ataque com magia','regra')}</b><br><span class="small muted">${AB_NOME[d.magia.ab]}</span></span><span class="row" style="gap:6px;flex-wrap:nowrap"><span class="small">${sg(d.magia.atk)}</span><button class="btn sm" data-act="atk" data-id="_magia">Rolar</button></span></div>` : '';
   const mq = maeQtd(c), ml = maeLista(c), mf = Math.max(0, mq-ml.length), mpode = isMine(c);
   const maeBox = !mq ? '' : `<div class="${mf?'notice':'small'}" style="margin-bottom:8px">${ruleLink('Maestria em Armas','classe-'+c.classe)}: ${ml.length?ml.map(k=>`${h(WEAPONS[k].nome)} (${ruleLink(MAESTRIAS[MAESTRIA_ARMA[k]],'maestria')})`).join(', '):'nenhuma arma escolhida'}${mf?` · <b>falta escolher ${mf} ${mf>1?'tipos de arma':'tipo de arma'}</b>`:''}${mpode?` <button class="btn sm" data-act="maestria-open">${ml.length?'Escolher / trocar':'Escolher armas'}</button>`:''}</div>`;
-  return `<div class="panel"><h3>Ataques</h3>${maeBox}<div class="list">${linhas}${magia}${reac.join('')}</div>
+  return `<div class="panel"><h3>Ataques</h3>${maeBox}<div class="list">${linhas}${FURIA.extraHtml(c, d)}${magia}${reac.join('')}</div>
     <div class="small muted" style="margin-top:8px">O resultado aparece no quadro Rolagens.</div></div>`;
 }
 
@@ -3339,7 +3349,7 @@ function evRolagem(r){
   publicarEvento('rolagem', {charId:r.charId||'', charNome:r.nome||'', segredo:seg, texto:`${r.nome||'Alguém'} rolou ${r.rot||r.tipo||'dados'}${num}${r.oculta?' (oculta)':''}`,
     dados:semNum ? {rolagem:r.id, rot:r.rot||'', tipo:r.tipo||'', oculta:true, mid:r.mid||'', pedido:r.pedido||'', teste:EV_TESTE.id}
       : {rolagem:r.id, rot:r.rot||'', tipo:r.tipo||'', dados:r.dados||[], modo:r.modo||'', nat:r.nat??null, bonus:r.bonus??null, total:r.total??null, cd:r.cd??null, ok:r.ok??null,
-         oculta:!!r.oculta, mid:r.mid||'', sala:r.sala||'', local:r.local||'', pedido:r.pedido||'', teste:EV_TESTE.id, extra:r.extra||'', texto:r.texto||'', ...(r.lem ? {lembretes:r.lem, sugerido:r.sug||'', escolha:r.escolha||'', avisoFalha:r.avisoFalha||''} : {})}});
+         oculta:!!r.oculta, mid:r.mid||'', sala:r.sala||'', local:r.local||'', pedido:r.pedido||'', teste:EV_TESTE.id, extra:r.extra||'', texto:r.texto||'', ...(r.furia ? {furia:r.furia} : {}), ...(r.lem ? {lembretes:r.lem, sugerido:r.sug||'', escolha:r.escolha||'', avisoFalha:r.avisoFalha||''} : {})}});
 }
 /* mudança de ficha aplicada (pelo mestre, sem aprovação ou aprovada): item, subida de nível ou outra mudança */
 function evMudanca(c, type, p, o){
@@ -3666,6 +3676,7 @@ function cmbBarra(d, grupo){
   const atqs = !M_ ? [] : rolFeed().filter(r=>r.mid===mid && r.danoN>0 && !r.area && (r.at||0)>=(doc.inicio||0) && !DANO.feito(r.id)).slice(0, 3);
   const ctl = !M_ ? '' : `
     ${res.map(ef=>{ const r = efResRolou(ef); return `<div class="cmb-emp cmb-res">🎲 <b>${h(ef.alvo.nome)}</b>: resistência de ${h(ef.dur.atr)} CD ${h(ef.dur.cd)} contra ${h(ef.ico||'')} ${h(EF.nomeEf(ef))}${r ? ` · rolou <b>${r.total}</b> ${r.total>=ef.dur.cd?'✅':'❌'}` : ef.alvo.tipo==='pj' ? ' · esperando o jogador' : ''} ${EF.resBotoes(ef)}</div>`; }).join('')}
+    ${FURIA.fila(doc)}
     ${emp.length ? emp.map(([a,b])=>`<div class="cmb-emp">⚖️ Empate: <b>${h(a.nome)}</b> × <b>${h(b.nome)}</b> (${a.total}) <button class="btn sm" data-act="cmb-trocar" data-mid="${h(mid)}" data-a="${h(a.id)}" data-b="${h(b.id)}">Trocar a ordem</button></div>`).join('') : ''}
     ${atqs.length ? `<div class="cmb-atq"><div class="small muted">🎯 Dano para aplicar</div><div class="rol-lista">${atqs.map(r=>rolLinha(r)).join('')}</div></div>` : ''}
     <div class="row" style="gap:6px">
@@ -3731,7 +3742,7 @@ function rolLinha(r, hist){
   const atk = r.tipo==='ataque';
   const tag = r.nat===20 ? ` · <span class="n20">${atk?'CRÍTICO':'20 natural'}</span>` : r.nat===1 ? ` · <span class="n1">${atk?'falha automática':'1 natural'}</span>` : '';
   const cd = r.cd!=null ? ` vs CD ${r.cd} ${r.ok?'<span class="n20">✅ sucesso</span>':'<span class="n1">❌ falha</span>'}` : '';
-  return `<div>${r.oculta?'🔒 ':''}${quem}<b>${h(r.rot)}</b> <span class="muted">· d20${r.modo?` (${r.modo==='vant'?'vantagem':'desvantagem'})`:''} [${ds}] ${sg(r.bonus)} =</span> <span class="t">${r.total}</span>${cd}${tag}${r.auto?` · <span class="n1">falha automática (${h(r.auto)})</span>`:''}${r.cond?` <span class="muted small">· ${h(r.cond.join(', '))}</span>`:''}${r.lem?` <span class="muted small rol-lemh">· ${r.escolha!==r.sug?`escolheu ${r.escolha==='vant'?'vantagem':r.escolha==='desv'?'desvantagem':'normal'} (sugerida: ${r.sug==='vant'?'vantagem':r.sug==='desv'?'desvantagem':'normal'}) · `:''}lembretes: ${h(r.lem.join('; '))}${r.avisoFalha?' · ⚠ '+h(r.avisoFalha):''}</span>`:''}${r.extra?` <span class="muted">→</span> ${h(r.extra)}`:''}${r.local?` <span class="muted small">· ${h(r.local)}</span>`:''}${hora}${DANO.botao(r)}</div>${DANO.painel(r)}`;
+  return `<div>${r.oculta?'🔒 ':''}${quem}<b>${h(r.rot)}</b> <span class="muted">· d20${r.modo?` (${r.modo==='vant'?'vantagem':'desvantagem'})`:''} [${ds}] ${sg(r.bonus)} =</span> <span class="t">${r.total}</span>${cd}${tag}${r.auto?` · <span class="n1">falha automática (${h(r.auto)})</span>`:''}${r.cond?` <span class="muted small">· ${h(r.cond.join(', '))}</span>`:''}${r.lem?` <span class="muted small rol-lemh">· ${r.escolha!==r.sug?`escolheu ${r.escolha==='vant'?'vantagem':r.escolha==='desv'?'desvantagem':'normal'} (sugerida: ${r.sug==='vant'?'vantagem':r.sug==='desv'?'desvantagem':'normal'}) · `:''}lembretes: ${h(r.lem.join('; '))}${r.avisoFalha?' · ⚠ '+h(r.avisoFalha):''}</span>`:''}${r.extra?` <span class="muted">→</span> ${h(r.extra)}`:''}${r.furia?` <span class="muted small">· 😡 Fúria: ${h(r.furia)}</span>`:''}${r.local?` <span class="muted small">· ${h(r.local)}</span>`:''}${hora}${DANO.botao(r)}</div>${DANO.painel(r)}`;
 }
 function rolBox(c){
   const rs = rolFeed().filter(r=>r.charId===c.id && !rolEscondida(r)).slice(0,5), m = S.rolModo||'';
@@ -3742,29 +3753,32 @@ function rolBox(c){
 /* o que vai ser rolado: perícia (per:chave), atributo (atr:FOR), resistência (res:FOR), iniciativa (ini) ou ataque ({atk, forma}).
    fm = vantagem/desvantagem que vêm da própria ficha (traços, armadura...); tc/ab = tipo e atributo para os lembretes das condições */
 function rolAlvo(c, alvo){
-  c = efetiva(c); const d = derive(c);
+  c = efetiva(c); const d = derive(c), fu = furiaDe(c); /* fu:true no retorno = o último 'vant' de fm vem da Fúria */
   if (alvo.atk){
     if (alvo.atk==='_magia') return d.magia ? {c, d, o:{rot:'Ataque com magia', tipo:'ataque', bonus:d.magia.atk}, fm:[], tc:'atk'} : null;
     const a = d.ataques.find(x=>x.id===alvo.atk); if (!a) return null; const m = (a.modos||[]).find(x=>x.k===alvo.forma);
     return {c, d, a, m, o:{rot:a.nome+(m?` (${m.rot})`:''), tipo:'ataque', bonus:a.atk}, fm:[], tc:'atk'};
   }
   const [t,x] = String(alvo.k).split(':');
-  if (t==='per'){ const s=d.skills.find(y=>y.k===x); if (!s) return null; return {c, d, o:{rot:s.n, tipo:'pericia', bonus:s.v}, fm:[s.vant?'vant':'', s.desv?'desv':''].filter(Boolean), tc:'teste', ab:x}; }
-  if (t==='atr' && AB.includes(x)) return {c, d, o:{rot:'Teste de '+AB_NOME[x], tipo:'atributo', bonus:d.m[x]+(d.ief.teste||0)}, fm:[], tc:'teste', ab:x};
-  if (t==='res' && AB.includes(x)){ const s=d.saves.find(y=>y.a===x); return {c, d, o:{rot:'Resistência de '+AB_NOME[x], tipo:'resistencia', bonus:s.v}, fm:[], tc:'res', ab:x}; }
+  if (t==='per'){ const s=d.skills.find(y=>y.k===x); if (!s) return null; return {c, d, o:{rot:s.n, tipo:'pericia', bonus:s.v}, fm:[s.vant?'vant':'', s.desv?'desv':'', fu && s.a==='FOR'?'vant':''].filter(Boolean), tc:'teste', ab:x, fu:!!fu && s.a==='FOR'}; }
+  if (t==='atr' && AB.includes(x)) return {c, d, o:{rot:'Teste de '+AB_NOME[x], tipo:'atributo', bonus:d.m[x]+(d.ief.teste||0)}, fm:fu && x==='FOR'?['vant']:[], tc:'teste', ab:x, fu:!!fu && x==='FOR'};
+  if (t==='res' && AB.includes(x)){ const s=d.saves.find(y=>y.a===x); return {c, d, o:{rot:'Resistência de '+AB_NOME[x], tipo:'resistencia', bonus:s.v}, fm:fu && x==='FOR'?['vant']:[], tc:'res', ab:x, fu:!!fu && x==='FOR'}; }
   if (t==='ini') return {c, d, o:{rot:'Iniciativa', tipo:'iniciativa', bonus:d.init}, fm:d.initVant?['vant']:[], tc:'ini'};
   return null;
 }
 /* rola de fato. op.modo (escolhido na janela) manda; sem ele vale a próxima rolagem marcada + a ficha (como antes).
-   Condições e efeitos não mudam nada: só viram lembretes guardados na rolagem (Fase 5 da spec de condições). */
+   Condições e efeitos não mudam nada: só viram lembretes guardados na rolagem (Fase 5 da spec de condições).
+   Exceção: a Fúria (mesa-furia.js), que soma no dano (attacks) e dá vantagem em Força (rolAlvo). */
 function rolExec(c, alvo, op){
   op = op || {}; const A = rolAlvo(c, alvo); if (!A) return null;
-  const lem = rolLembretes(A.c, A.tc, A.ab, A.fm);
+  const lem = rolLembretes(A.c, A.tc, A.ab, A.fm, A.fu);
   const modo = op.modo!=null ? op.modo : modoJunto(S.rolModo, ...A.fm);
   const r = testeD20({c:A.c, ...A.o, modo, cd:op.cd, oculta:op.oculta});
   if (!lem.vazio){ r.lem = lem.textos; r.sug = lem.sug; r.escolha = modo; if (lem.falha) r.avisoFalha = lem.falha; }
+  if (A.fu) r.furia = modo==='vant' ? 'vantagem (FOR)' : op.modo!=null ? 'vantagem (FOR) não usada' : 'vantagem (FOR) anulada pela desvantagem';
+  if (A.a && A.a.furia){ r.furiaD = A.a.furia; r.furia = `+${A.a.furia} dano`; }
   if (A.a){ const crit=r.nat===20, dado=A.m?A.m.dado:A.a.dado, mod=A.m?A.m.mod:A.a.mod, x=rollExpr(dado,crit,A.m?!!A.m.gwf:!!A.a.gwf), dano=Math.max(1,x.total+mod);
-    r.extra = `dano ${x.dados.length?`${dado}${crit?' ×2':''} [${x.dados.join(', ')}]`:dado}${mod?sg(mod):''} = ${dano} ${A.a.dano}`; r.danoN = dano; r.danoTipo = A.a.dano||''; }
+    r.extra = `dano ${x.dados.length?`${dado}${crit?' ×2':''} [${x.dados.join(', ')}]`:dado}${modTxt(mod, A.a.furia)} = ${dano} ${A.a.dano}`; r.danoN = dano; r.danoTipo = A.a.dano||''; }
   if (op.local) r.local = op.local; if (op.sala) r.sala = op.sala; if (op.mid) r.mid = op.mid; if (op.pedido) r.pedido = op.pedido;
   registrarRolagem(r, op.quieto); return r;
 }
@@ -3796,20 +3810,20 @@ function doAttack(c, id, forma, op){
 function rolPedir(c, alvo, op){
   if (alvo.atk==='_intercept') return doAttack(c, '_intercept');
   const A = rolAlvo(c, alvo); if (!A) return null;
-  const lem = rolLembretes(A.c, A.tc, A.ab, A.fm);
+  const lem = rolLembretes(A.c, A.tc, A.ab, A.fm, A.fu);
   if (lem.vazio) return rolExec(c, alvo, op);
   S.rolEsc = {charId:c.id, alvo, op:op||{}}; render(true); return null;
 }
 function rolEscolhaHtml(){
   const E_ = S.rolEsc; if (!E_) return '';
   const c = S.chars.find(x=>x.id===E_.charId), A = c && rolAlvo(c, E_.alvo); if (!A){ S.rolEsc = null; return ''; }
-  const lem = rolLembretes(A.c, A.tc, A.ab, A.fm), nm = {'':'Normal', vant:'Vantagem', desv:'Desvantagem'};
+  const lem = rolLembretes(A.c, A.tc, A.ab, A.fm, A.fu), nm = {'':'Normal', vant:'Vantagem', desv:'Desvantagem'};
   const bt = ['', 'vant', 'desv'].map(m=>`<button type="button" class="btn${m===lem.sug?' pri rol-sug':''}" data-act="rolesc" data-m="${m}" aria-describedby="rolesc-lem"${m===lem.sug?' aria-label="'+nm[m]+' (sugerida)"':''}>${nm[m]}${m===lem.sug?' <span class="small">· sugerida</span>':''}</button>`).join('');
   return `<div class="ef-modal rol-esc" role="dialog" aria-modal="true" aria-label="Escolher como rolar"><div class="panel ef-form">
     <div class="row between"><h3 style="margin:0">🎲 ${h(A.c.nome)} · ${h(A.o.rot)}</h3><button type="button" class="btn sm" data-act="rolesc-x" aria-label="Cancelar">✕</button></div>
     ${lem.falha ? `<div class="cmb-alerta rol-falha" role="alert"><b>⚠ ${h(lem.falha)}</b> <span class="small">Você ainda pode rolar.</span></div>` : ''}
     <div id="rolesc-lem" class="small rol-lem">${lem.textos.map(t=>`<div>• ${h(t)}</div>`).join('')}${lem.anulam ? '<div><b>Vantagem e desvantagem se anulam: a sugestão é rolar Normal.</b></div>' : ''}</div>
-    <div class="small muted">Nada é somado nem aplicado sozinho: escolha como rolar e some os bônus lembrados você mesmo.</div>
+    <div class="small muted">${A.a && A.a.furia ? `O dano da Fúria (+${A.a.furia}) já entra. O resto não` : 'Nada'} é somado nem aplicado sozinho: escolha como rolar e some os bônus lembrados você mesmo.</div>
     <div class="row" style="gap:8px">${bt}</div>
   </div></div>`;
 }
@@ -3834,7 +3848,7 @@ function condDe(c){
 }
 /* lembretes das condições e efeitos de quem rola, para o tipo de rolagem: atk | teste | ini | res (ab = atributo).
    sug = opção sugerida (ficha + condições; as duas juntas se anulam e a sugestão é Normal). Nada é aplicado. */
-function rolLembretes(c, tipo, ab, fm){
+function rolLembretes(c, tipo, ab, fm, fu){
   const {l, ex, livres} = condDe(c), fontes = [], textos = []; let falha = '';
   const nmM = m => m==='vant' ? 'vantagem' : 'desvantagem';
   l.forEach(k=>{ const x = COND[k]; let m = '';
@@ -3844,7 +3858,7 @@ function rolLembretes(c, tipo, ab, fm){
   if (ex) textos.push(`😩 Exaustão ${ex}: −${2*ex} no d20 (subtraia do resultado)`);
   livres.forEach(ef=>{ if (ef.lembrete) textos.push(`${ef.ico||'✨'} ${ef.nome}: ${ef.lembrete}`); });
   const vazio = !textos.length && !falha;
-  const fichaM = (fm||[]).filter(Boolean); if (!vazio) fichaM.forEach(m=>textos.push(`📜 Pela ficha: ${nmM(m)}`));
+  const fichaM = (fm||[]).filter(Boolean); if (fu){ fichaM.pop(); fontes.push('vant'); if (!vazio) textos.push('😡 Fúria: vantagem'); } if (!vazio) fichaM.forEach(m=>textos.push(`📜 Pela ficha: ${nmM(m)}`));
   const todos = [...fontes, ...fichaM], anulam = todos.includes('vant') && todos.includes('desv');
   return {textos, falha, pen:2*ex, sug:modoJunto(...todos), anulam, vazio};
 }
@@ -3864,7 +3878,7 @@ function condBox(c){
   return `<div class="panel"><div class="row between"><h3 style="margin:0">Condições e efeitos</h3>${M_?`<button type="button" class="btn sm" data-efa="abrir" data-foco="${h(c.id)}">Aplicar condição ou efeito</button>`:''}</div>${conc}
     ${chips ? `<div class="row" style="gap:6px;margin-top:8px">${chips}</div>` : `<div class="small muted" style="margin-top:6px">Nenhuma condição.</div>`}
     ${resumo ? `<div class="cond-resumo small">${resumo}</div><details class="small muted" style="margin-top:4px"><summary>Fonte: SRD 5.2.1 (CC BY 4.0)</summary>${h(EFX.ATRIBUICAO)}</details>` : ''}
-    ${r.l.length||r.ex||r.livres.length ? '<div class="small muted" style="margin-top:6px">Ao rolar pela ficha, a Mesa lembra vantagem, desvantagem, falha automática, a penalidade da Exaustão e os bônus dos efeitos, e sugere como rolar. Quem rola escolhe; nada entra sozinho.</div>' : ''}
+    ${r.l.length||r.ex||r.livres.length ? '<div class="small muted" style="margin-top:6px">Ao rolar pela ficha, a Mesa lembra vantagem, desvantagem, falha automática, a penalidade da Exaustão e os bônus dos efeitos, e sugere como rolar. Quem rola escolhe; nada entra sozinho, menos a Fúria.</div>' : ''}
     ${!M_ ? '<div class="small muted" style="margin-top:4px">Só o mestre aplica e tira condições.</div>' : ''}</div>`;
 }
 /* ===== concentração (Fase 4): lembrete do teste de Constituição depois de dano; 0 PV encerra =====
@@ -3880,10 +3894,12 @@ function concAlertas(){
   return out;
 }
 function concAlerta(){ return alertaHtml(concAlertas()); }
-/* mestre: quem caiu a 0 PV perde a concentração (vale também para dano lançado pelo jogador) */
+/* mestre: quem entrou em Fúria ou caiu a 0 PV perde a concentração (vale também para dano lançado pelo jogador) */
 function efConcVigia(){
   if (!S.isMaster || !EF.pronto()) return;
-  S.chars.forEach(c=>{ if (!EF.concDe(c.id, true).length || pvAtual(c)>0) return;
+  S.chars.forEach(c=>{ if (!EF.concDe(c.id, true).length) return;
+    if (FURIA.emFuria(c)){ const r = EF.encerrarConc(c.id, c.nome+' entrou em Fúria'); if (r.n) toast(`🧠 ${c.nome} entrou em Fúria. Concentração terminou: ${r.txt}.`); return; }
+    if (pvAtual(c)>0) return;
     const r = EF.encerrarConc(c.id, c.nome+' caiu a 0 PV'); if (r.n) toast(`🧠 ${c.nome} caiu a 0 PV. Concentração terminou: ${r.txt}.`); });
 }
 /* mestre: descansos feitos pelos jogadores (estado.descPend) tiram os efeitos "até descanso" e a Exaustão */
@@ -4213,7 +4229,7 @@ function treinoArmas(c){
   return TREINO_ARMAS[k]||'';
 }
 function sheetHtml(c){
-  const d=derive(c), e=est(c), s=statusOf(c), pv=pvAtual(c,d);
+  const d=derive({...c, _semFuria:true}), e=est(c), s=statusOf(c), pv=pvAtual(c,d);
   const box=(label,val,cls='')=>`<div class="bx ${cls}"><div class="v">${val}</div><div class="l">${label}</div></div>`;
   const line=(label,val)=>`<div class="ln"><span class="lv">${val||'&nbsp;'}</span><span class="ll">${label}</span></div>`;
   const dot=on=>`<i class="d ${on?'on':''}"></i>`;
@@ -4556,7 +4572,7 @@ document.addEventListener('click', async e=>{
     if (S.isMaster){ const r = EF.descanso(longo?'longo':'curto', {tipo:'pj', id:c.id, nome:c.nome});
       if (r.acabou.length || r.ex) setTimeout(()=>toast(`Descanso ${longo?'longo':'curto'} de ${c.nome}: ${[r.acabou.length ? 'terminou '+r.acabou.map(x=>EF.nomeEf(x)).join(', ') : '', r.ex ? 'Exaustão '+r.ex+' → '+r.exDepois : ''].filter(Boolean).join('; ')}.`), 4200); }
     else if (pend) setTimeout(()=>toast(`Descanso anotado. ${[tira.length ? tira.map(x=>EF.nomeEf(x)).join(', ') : '', longo && exEf ? '1 nível de Exaustão' : ''].filter(Boolean).join(' e ')} sai assim que a Mesa do mestre estiver aberta.`), 4200);
-    await changeEstado(c,e=>{ if (pend) e.descPend = {tipo:longo?'longo':'curto', at:Date.now()}; e.pacto=0; e.recursos ||= {}; rs.forEach(r=>{ const g=+e.recursos[r.k]||0; e.recursos[r.k] = (longo||r.curto==='todos') ? 0 : r.curto==='um' ? Math.max(0,g-1) : g; }); if(longo){ if(+e.exaustao>0) e.exaustao=Math.max(0, Math.floor(+e.exaustao)-1); if(c.especie==='humano') e.inspiracao=true; if(!semCura) e.dano=0; e.temp=0; e.espacos=[0,0,0,0,0,0,0,0,0]; e.itemUsos ||= {}; Object.keys(e.itemUsos).forEach(k=>{ e.itemUsos[k]=0; }); } });
+    await changeEstado(c,e=>{ if (pend) e.descPend = {tipo:longo?'longo':'curto', at:Date.now()}; FURIA.descanso(e); e.pacto=0; e.recursos ||= {}; rs.forEach(r=>{ const g=+e.recursos[r.k]||0; e.recursos[r.k] = (longo||r.curto==='todos') ? 0 : r.curto==='um' ? Math.max(0,g-1) : g; }); if(longo){ if(+e.exaustao>0) e.exaustao=Math.max(0, Math.floor(+e.exaustao)-1); if(c.especie==='humano') e.inspiracao=true; if(!semCura) e.dano=0; e.temp=0; e.espacos=[0,0,0,0,0,0,0,0,0]; e.itemUsos ||= {}; Object.keys(e.itemUsos).forEach(k=>{ e.itemUsos[k]=0; }); } });
     const rc=rs.filter(r=>r.curto!=='nada');
     if (longo && condDe(c).l.includes('semcura')) setTimeout(()=>toast('Descanso longo feito, mas os PV não voltaram: '+c.nome+' está com Sem cura.'), 3900);
     toast(longo?`Descanso longo: PV, espaços de magia${rs.length?' e recursos da classe':''} restaurados${c.especie==='humano'?'; ganhou Inspiração Heroica (Engenhoso)':''}.`:`Descanso curto feito${rc.length?` (${rc.map(r=>r.curto==='todos'?r.nome+': todos':r.nome+': +1').join(', ')})`:''}. Gaste dados de vida curando pelo campo de PV.`); }
@@ -4601,7 +4617,7 @@ document.addEventListener('click', async e=>{
   else if (a==='atk'){ const c=S.chars.find(x=>x.id===S.charId); if(c) rolPedir(c, {atk:t.dataset.id, forma:t.dataset.modo||''}); }
   else if (a==='rol'){ const c=S.chars.find(x=>x.id===S.charId); if(c) rolPedir(c, {k:t.dataset.k}); }
   else if (a==='rolesc'){ const E_=S.rolEsc; S.rolEsc=null; const c=E_ && S.chars.find(x=>x.id===E_.charId); if (c) rolExec(c, E_.alvo, {...E_.op, modo:t.dataset.m||''}); else render(true); }
-  else if (a==='tempo'){ if (!S.isMaster) return; const m = t.dataset.min ? +t.dataset.min : Math.floor(+($('#tempo-min')?.value)||0); const r = EF.passarTempo(m); if (r.erro) toast(r.erro); }
+  else if (a==='tempo'){ if (!S.isMaster) return; const m = t.dataset.min ? +t.dataset.min : Math.floor(+($('#tempo-min')?.value)||0); const r = EF.passarTempo(m); if (r.erro) toast(r.erro); else FURIA.tempo(m); }
   else if (a==='rolesc-x'){ S.rolEsc=null; render(true); }
   else if (a==='rol-modo'){ S.rolModo=t.dataset.m||''; render(true); }
   else if (a==='rol-limpar'){ S.rolLimp=true; render(true); }
@@ -4615,7 +4631,7 @@ document.addEventListener('click', async e=>{
     else rolPedir(c, {k:'ini'}, {mid}); }
   else if (a==='cmb-prox'){ if (S.isMaster) cmbProximo(t.dataset.mid); }
   else if (a==='cmb-mon'){ if (S.isMaster && !MAS.verMon(t.dataset.en)) toast('A Mesa não tem a ficha deste monstro.'); }
-  else if (a==='cmb-fim'){ if (S.isMaster){ try { EF.fimCombate(t.dataset.mid); } catch(e){ falhou('efeitos no fim do combate', e); } cmbMexer(t.dataset.mid, doc=>{ doc.ativo=false; }); } }
+  else if (a==='cmb-fim'){ if (S.isMaster){ try { EF.fimCombate(t.dataset.mid); } catch(e){ falhou('efeitos no fim do combate', e); } FURIA.fimCombate(cmbDoc(t.dataset.mid)); cmbMexer(t.dataset.mid, doc=>{ doc.ativo=false; }); } }
   else if (a==='conc-rolar'){ const c=S.chars.find(x=>x.id===t.dataset.id), p=c && est(c).concPend; if (c && p) rolPedir(c, {k:'res:CON'}, {cd:p.cd, pedido:concChave(c, p)}); }
   else if (a==='conc-ok' || a==='conc-perdeu'){ const c=S.chars.find(x=>x.id===t.dataset.id); if (!c || !S.isMaster) return;
     if (a==='conc-perdeu'){ const r = EF.encerrarConc(c.id, 'falhou no teste de Constituição'); if (r.n) toast(`🧠 Concentração de ${c.nome} terminou: ${r.txt}.`); }
@@ -4801,8 +4817,17 @@ const MESA_API = {
 };
 /* condições e efeitos (mesa-efeitos.js): o mestre aplica na ficha, na fila de iniciativa e nos tokens */
 Object.assign(MESA_API, {efFila: mid => efFila(mid), efAncora: ef => efAncora(ef), efCandidatos: o => efCandidatos(o||{}), efResolver: (a, q) => efResolver(a, q),
-  efDoMon: id => EF.doAlvo('mon', id), efChips: (efs, op) => EF.chips(efs, op), efAbrir: o => EF.abrir(o||{})});
+  efDoMon: id => EF.doAlvo('mon', id), efChips: (efs, op) => EF.chips(efs, op), efAbrir: o => EF.abrir(o||{}),
+  efVirtuais: () => { try { return FURIA.virtuais(); } catch { return []; } }, efVirtualBt: ef => { const c = S.chars.find(x=>x.id===ef.alvo.id); return c && isMine(c) ? `<button type="button" class="btn sm" data-act="furia-fim" data-id="${h(c.id)}">Encerrar Fúria</button>` : ''; }});
 const EF = window.MESA_EFEITOS_UI(MESA_API);
+/* Fúria do Bárbaro, a única condição que entra sozinha nas jogadas: módulo no arquivo mesa-furia.js */
+const FURIA = window.MESA_FURIA ? window.MESA_FURIA({h, toast:m=>toast(m), render:()=>render(true), mestre:()=>S.isMaster, chars:()=>S.chars, isMine:c=>isMine(c), dono:c=>c.ownerId===S.myId, oculta:c=>fichaOculta(c),
+  bruto:c=>S.estado[c.ownerId]?.chars?.[c.id] || {}, efetiva:c=>efetiva(c), derive:c=>derive(c), maxPv:c=>hpMax(c, Math.max(+(c.atributos||{}).CON||0, itemEfeitos(c).fixa.CON||0)),
+  pesada:c=>(ARMOR_INFO[c.armadura]||{}).cat==='pesada', incapaz:(id, so)=>EF.incapaz(id, so), semCura:c=>condDe(c).l.includes('semcura'), sub:c=>(subInfo(c)||{}).n||'',
+  usos:c=>{ const r=classRes(c).find(x=>x.k==='furia'), g=+(est(c).recursos||{}).furia||0; return r ? {total:r.total, livres:Math.max(0, r.total-g)} : {total:0, livres:0}; },
+  conc:c=>{ const l=EF.concDe(c.id); return l.length ? EF.concTxt(l) : ''; }, combates:()=>CMB.docs, ordem:(doc, mid)=>cmbOrdem(doc, mid), mudar:(c, fn)=>changeEstado(c, fn), feed:()=>rolFeed(),
+  rollFormula:(f, crit)=>rollFormula(f, crit), registrar:r=>registrarRolagem(r), rolarCon:(c, cd)=>rolExec(c, {k:'res:CON'}, {cd}), evento:(t, o)=>publicarEvento(t, o)})
+  : {ativa:()=>null, emFuria:()=>false, descanso(){}, fimCombate(){}, tempo(){}, vigia(){}, virtuais:()=>[], linha:()=>'', agora:()=>null, alertas:()=>[], fila:()=>'', extraHtml:()=>''};
 const GUIA = window.MESA_GUIA({draft:()=>S.draft, render:()=>render(true), salvar:()=>rascSalvar(), levelPanel:(d, r, op)=>levelPanel(d, r, op), isMestre:()=>S.isMaster,
   set:(f, v)=>draftSet(f, v), toast:m=>toast(m), partes:d=>criarPartes(d),
   dados:()=>({CLASSES, SPECIES, BACKGROUNDS, ORDENS, LINHAGENS, SKILL_NOME, AB_NOME, magiasDaClasse,
@@ -4849,7 +4874,7 @@ const INICIO = window.MESA_INICIO ? window.MESA_INICIO({h, icon, pend:()=>pendin
   ir:(aba, tab)=>{ entrarAba(aba); if (tab) S.tab=tab; render(true); window.scrollTo(0,0); },
   abrirFicha:id=>abrirFicha(id)}) : {view:()=>'<div class="empty">O Início não carregou.</div>'};
 /* quadro "O que fazer agora" no topo da ficha do jogador: módulo no arquivo mesa-agora.js */
-const AGORA = window.MESA_AGORA ? window.MESA_AGORA({h, render:()=>render(true), alertas:c=>[...alertasJog(), ...concAlertas()].filter(x=>x.id===c.id),
+const AGORA = window.MESA_AGORA ? window.MESA_AGORA({h, render:()=>render(true), furia:c=>FURIA.agora(c), alertas:c=>[...alertasJog(), ...concAlertas(), ...FURIA.alertas()].filter(x=>x.id===c.id),
   combates:()=>CMB.docs, ordem:(doc, mid)=>cmbOrdem(doc, mid), semCura:c=>semCuraLista().some(x=>x.id===c.id), pedidos:c=>myRequests().filter(i=>i.charId===c.id),
   descrever:(i, c)=>describe(i.type, i.payload||{}, c), emLote:()=>emLote(), falhaLote:c=>!!(c._pendFalha && c._pendFalha.length),
   cond:c=>{ const r=condDe(c); return {efs:r.efs, velhas:[...r.velhas.map(k=>({k, ico:COND[k].ico, nome:COND[k].nome})), ...(r.exVelha && !r.efs.some(e=>e.k==='exaustao') ? [{k:'exaustao', ico:'😩', nome:'Exaustão '+r.exVelha}] : [])]}; },
@@ -4882,12 +4907,13 @@ function pendIr(id, t, f){
   S.actionType = t; S.magFiltro = f ? {id, modo:f} : null; render(true);
   document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'});
 }
-/* resistências a dano que vêm do texto dos traços da espécie e da linhagem (Anão: veneno; Tiefling: fogo...); usadas no dano em combate */
+/* resistências a dano que vêm do texto dos traços da espécie e da linhagem (Anão: veneno; Tiefling: fogo...); e as da Fúria; usadas no dano em combate */
 function pjResist(id){
   const c=S.chars.find(x=>x.id===id); if (!c) return [];
   const d=derive(efetiva(c)), op=((LINHAGENS[c.especie]||{}).ops||{})[c.linhagem];
   const txt=[...(d.tracos||[]), (op&&op.txt)||''].join(' . ').toLowerCase(), out=new Set();
   for (const m of txt.matchAll(/resist[êe]ncia a (?:dano )?(?:de |do |da )?([a-zçãâéêíóú]+)/g)) out.add(m[1]);
+  if (furiaDe(c)) FURIA.TIPOS.forEach(t=>out.add(t));
   for (const m of txt.matchAll(/resist[êe]ncia a dano do ancestral \(([^)]+)\)/g)) out.add(m[1]);
   return [...out];
 }

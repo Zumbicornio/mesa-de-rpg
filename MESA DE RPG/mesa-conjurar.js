@@ -23,6 +23,8 @@ const curaFeita = {};
 
 function magia(nome){ return SPELLS[ruleKey(nome)] || null; }
 function regra(m){ return m ? ROLL()[m.en] || null : null; }
+/* em Fúria (mesa-furia.js) não se conjura: nem abrir o quadro, nem confirmar um que já estava aberto */
+const FURIA_TXT = 'Em Fúria você não pode conjurar.', emFuria = c => !!furiaDe(c);
 const temConc = (m, R) => !!(R && R.conc) || /concentra/i.test(m && m.dur || '');
 
 /* círculos que dá para usar: [{v:'3' ou 'pacto', circ, livres, rot}] */
@@ -72,6 +74,7 @@ function botao(c, s){
   if (!isMine(c)) return '';
   const m = magia(s.nome); if (!m) return '';
   if (+s.circ>0 && !s.prep && !s.extra) return '';
+  if (emFuria(c)) return ` <button type="button" class="btn sm conj-b" disabled title="${FURIA_TXT}" aria-label="${FURIA_TXT}">✨</button>`;
   return ` <button type="button" class="btn sm conj-b" data-act="conj-abrir" data-n="${h(s.nome)}" title="Conjurar ${h(m.nome)}" aria-label="Conjurar ${h(m.nome)}">✨</button>`;
 }
 function painel(c, d){
@@ -96,6 +99,7 @@ function painel(c, d){
     <div class="row" style="gap:6px"><button class="btn sm pri" data-act="conj-ok"${semEspaco?' disabled':''}>Conjurar</button><button class="btn sm" data-act="conj-nao">Cancelar</button></div></div></div>`;
 }
 function abrir(c, nome){
+  if (emFuria(c)){ toast('😡 '+FURIA_TXT); return; }
   const d = derive(efetiva(c)), m = magia(nome); if (!m) return;
   const ops = opcoes(c, d, m);
   S.conj = {charId:c.id, nome, slot:ops[0] ? ops[0].v : '', gastar:true, tipo:'fogo', circLivre:+m.circ};
@@ -106,6 +110,7 @@ function mudar(campo, v){ if (!S.conj) return; if (campo==='gastar') S.conj.gast
 /* ---------- conjurar ---------- */
 async function conjurar(c){
   const Q = S.conj; if (!Q || !c || !isMine(c)) return null;
+  if (emFuria(c)){ S.conj = null; toast('😡 '+FURIA_TXT); render(true); return null; }
   const m = magia(Q.nome); if (!m) return null;
   const ce = efetiva(c), d = derive(ce), R = regra(m), truque = +m.circ===0;
   const ops = opcoes(c, d, m), op = ops.find(o=>o.v===Q.slot) || ops[0];

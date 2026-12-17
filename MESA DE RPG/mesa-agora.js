@@ -6,7 +6,7 @@
    Os alertas do topo da página (M.alertas) deste personagem entram aqui e saem de lá enquanto a ficha está aberta.
    4. "Completar a ficha" (quadro próprio): truques, preparadas, subclasse, estilo, Ordem, linhagem, maestrias, arma e munição; armadura e retrato como opcionais.
       Aberto na ficha do dono; recolhido para o mestre e na mini ficha da masmorra. O que já foi pedido aparece como "esperando o mestre".
-   M = {comPedidos(c) (ficha com os pedidos pendentes somados), derive(c), mae(c), falta(c), municoes(c), ir(id, tipo, filtro), h, alertas(c), combates(), ordem(doc, mid), semCura(c), pedidos(c), descrever(i, c), emLote(), falhaLote(c), cond(c), chips(efs), conc(c), magia(c), est(c), recursos(c), render} */
+   M = {comPedidos(c) (ficha com os pedidos pendentes somados), derive(c), mae(c), falta(c), municoes(c), ir(id, tipo, filtro), h, alertas(c), combates(), ordem(doc, mid), semCura(c), pedidos(c), descrever(i, c), emLote(), falhaLote(c), cond(c), chips(efs), conc(c), magia(c), est(c), recursos(c), render, furia(c) (convite para entrar em Fúria, em combate)} */
 window.MESA_AGORA = function(M){
 'use strict';
 const h = M.h, CH = 'mesa-recusa-vista', DIAS = 7, MAX_CEL = 3;
@@ -24,6 +24,7 @@ function itens(c){
     else if ((k + 1) % com.length === eu) prox.push({k:'proximo', ic:'⏭️', txt:`<b>Você é o próximo.</b> <span class="muted small">Agora é a vez de ${h(com[k].nome)}.</span>`});
   });
   const alertas = M.alertas(c).map(a=>({k:a.k, urg:true, ic:a.ic, txt:`<b>${a.txt}</b>`, btn:a.btn}));
+  const fu = M.furia && M.furia(c); if (fu) prox.push(fu);
   const semCura = M.semCura(c);
   if (semCura) alertas.push({k:'semcura', urg:true, ic:'🩸', txt:'<b>O mestre marcou Sem cura.</b> Você não recupera pontos de vida até o mestre tirar a condição.', btn:`<button class="btn sm" data-act="semcura-ok" data-id="${h(c.id)}">Entendi</button>`});
 
