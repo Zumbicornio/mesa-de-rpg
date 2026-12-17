@@ -12,7 +12,7 @@ await verComo('Jogador');
 const meus = S.chars.filter(c => c.ownerId === S.myId), a = meus.find(c => (derive(c).magia || {}).slots) || meus[0], b = meus.find(c => c !== a), mid = 'm-agora';
 if (!a || !b){ ok('0. duas fichas do jogador', false); return R; }
 await changeEstado(a, e => { e.espacos = []; e.recursos = {}; e.pacto = 0; }); await abre();
-ok('1. sem nada pendente: linha discreta', !!$('.agora.vazio') && /Nada pendente/.test($('.agora').textContent), ks());
+ok('1. sem nada para agora: quadro não aparece ou fica na linha discreta', !$('.agora li'), ks());
 
 /* combate */
 await verComo('Mestre');

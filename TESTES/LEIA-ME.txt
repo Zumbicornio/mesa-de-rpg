@@ -38,6 +38,7 @@ e 15-testes-eventos ("teste de Destreza (Acrobacia) CD 13" e "salvaguarda de ...
 e 16-toque-token (clique/toque no mapa: token tem prioridade sobre a sala, com folga de 14 px no toque).
 e 17-foco-jogador (jogador abre focado no token e o mapa acompanha; mestre abre normal; Ver mapa inteiro lembrado; pinça bloqueada).
 e 54-o-que-fazer-agora (quadro no topo da ficha do jogador: vez, testes pedidos, concentração, recusas, pendências, efeitos e recursos zerados; celular).
+e 55-completar-a-ficha (o que falta na ficha, botões que abrem o formulário certo, pedidos esperando o mestre, resumo no Início; celular).
 No fim de cada caso, os erros que a Mesa registrou em Problemas recentes aparecem como INFO ("problema registrado"): o esperado é não aparecer nenhum fora do caso 12.
   01-fichas-e-rolagens.js  rolagem de perícia, histórico e limpar, iniciativa e desempate,
                            arma do Homebrew vira ataque, PV sem aprovação, magia com aprovação

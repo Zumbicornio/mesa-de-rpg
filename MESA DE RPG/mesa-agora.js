@@ -4,7 +4,9 @@
    2. Pedidos recusados (com o motivo; "Entendi" guarda no aparelho) e pedidos esperando o mestre.
    3. Condições e efeitos ativos; espaços de magia e recursos zerados.
    Os alertas do topo da página (M.alertas) deste personagem entram aqui e saem de lá enquanto a ficha está aberta.
-   M = {h, alertas(c), combates(), ordem(doc, mid), semCura(c), pedidos(c), descrever(i, c), emLote(), falhaLote(c), cond(c), chips(efs), conc(c), magia(c), est(c), recursos(c), render} */
+   4. "Completar a ficha" (quadro próprio): truques, preparadas, subclasse, estilo, Ordem, linhagem, maestrias, arma e munição; armadura e retrato como opcionais.
+      Aberto na ficha do dono; recolhido para o mestre e na mini ficha da masmorra. O que já foi pedido aparece como "esperando o mestre".
+   M = {comPedidos(c) (ficha com os pedidos pendentes somados), derive(c), mae(c), falta(c), municoes(c), ir(id, tipo, filtro), h, alertas(c), combates(), ordem(doc, mid), semCura(c), pedidos(c), descrever(i, c), emLote(), falhaLote(c), cond(c), chips(efs), conc(c), magia(c), est(c), recursos(c), render} */
 window.MESA_AGORA = function(M){
 'use strict';
 const h = M.h, CH = 'mesa-recusa-vista', DIAS = 7, MAX_CEL = 3;
@@ -47,18 +49,72 @@ function itens(c){
   if (zero.length) fim.push({k:'zerado', ic:'🪫', txt:(s=>s.charAt(0).toUpperCase() + s.slice(1))(zero.join(' · ')) + '. <span class="muted small">Volta com descanso.</span>'});
   return [...vez, ...alertas, ...prox, ...fim];
 }
+/* ---------- completar a ficha ---------- */
+const pl = (n, um, varios) => n + ' ' + (n === 1 ? um : varios), falta = n => n === 1 ? 'Falta' : 'Faltam';
+const bt = (c, rot, tipo, filtro) => `<button type="button" class="btn sm" data-agora="ir" data-id="${h(c.id)}" data-t="${tipo}" data-f="${filtro || ''}">${rot}</button>`;
+/* o que falta numa ficha, sem olhar pedidos: [{k, n, tem, max, ...}] */
+function buracos(c){
+  const out = [], d = M.derive(c), mg = d.magia, ms = (c.magias || []).filter(s=>!s.extra), f = M.falta(c);
+  if (f.subclasse) out.push({k:'subclasse', n:1});
+  if (f.linhagem) out.push({k:'linhagem', n:1, nome:f.linhagem});
+  if (f.ordem) out.push({k:'ordem', n:1, nome:f.ordem});
+  if (f.estilo) out.push({k:'estilo', n:1});
+  if (mg){
+    const tr = ms.filter(s=>+s.circ === 0).length, pr = ms.filter(s=>+s.circ > 0 && s.prep);
+    if (tr < mg.truques) out.push({k:'truques', n:mg.truques - tr, tem:tr, max:mg.truques});
+    if (pr.length < mg.preparadas && mg.maxCirc > 0) out.push({k:'preparadas', n:mg.preparadas - pr.length, tem:pr.length, max:mg.preparadas, circ:mg.maxCirc,
+      conta:Array.from({length:mg.maxCirc}, (_, i)=>`${i + 1}º: ${pr.filter(s=>+s.circ === i + 1).length}`).join(' · '), soltas:ms.filter(s=>+s.circ > 0 && !s.prep).length});
+  }
+  const mae = M.mae(c); if (mae.falta) out.push({k:'maestria', n:mae.falta, tem:mae.total - mae.falta, max:mae.total});
+  if (!(c.armas || []).length && c.classe !== 'monge' && (!mg || mg.tipo === 'meia')) out.push({k:'arma', n:1});
+  M.municoes(c).forEach(m=>out.push({k:'municao:' + m.arma, n:1, nome:m.nome, arma:m.arma}));
+  if (f.armadura) out.push({k:'armadura', n:1, opc:true});
+  if (!c.retrato) out.push({k:'retrato', n:1, opc:true});
+  return out;
+}
+function pendencias(c){
+  const antes = buracos(c), com = M.comPedidos(c), depois = com === c ? antes : buracos(com);
+  return antes.map(a=>{ const b = depois.find(x=>x.k === a.k), n = b ? b.n : 0, esp = a.n - n, k = a.k.split(':')[0], tem = a.max ? ` (${a.tem}/${a.max}${esp > 0 && n ? `, ${esp} esperando o mestre` : ''})` : '';
+    const o = {k:a.k, n, opc:a.opc, esp:!n};
+    if (k === 'truques') Object.assign(o, {nome:'Truques', curto:pl(n, 'truque', 'truques'), txt:`<b>${falta(n)} ${pl(n, 'truque', 'truques')}</b>${tem}`, btn:bt(c, 'Escolher truque', 'magia_nova', 'truque')});
+    else if (k === 'preparadas') Object.assign(o, {nome:'Magias preparadas', curto:pl(n, 'magia', 'magias'), txt:`<b>${falta(n)} ${pl(n, 'magia preparada', 'magias preparadas')}</b>${tem}. Você pode escolher ${a.circ > 1 ? `do 1º ao ${a.circ}º círculo` : 'do 1º círculo'}.<br><span class="small muted">Preparadas em cada círculo: ${a.conta}. O limite é o total.${a.soltas ? ` Na ficha, sem preparar: ${a.soltas}.` : ''}</span>`,
+      btn:(a.soltas ? bt(c, 'Preparar', 'magia_prep') : '') + bt(c, 'Aprender magia', 'magia_nova', 'prep')});
+    else if (k === 'subclasse') Object.assign(o, {nome:'Subclasse', curto:'subclasse', txt:'<b>Falta escolher a subclasse</b>', btn:bt(c, 'Escolher', 'subclasse')});
+    else if (k === 'linhagem' || k === 'ordem') Object.assign(o, {nome:a.nome, curto:a.nome, txt:`<b>Falta escolher: ${h(a.nome)}</b>`, btn:bt(c, 'Escolher', k)});
+    else if (k === 'estilo') Object.assign(o, {nome:'Estilo de Luta', curto:'Estilo de Luta', txt:'<b>Falta escolher o Estilo de Luta</b>', btn:bt(c, 'Escolher', 'estilo')});
+    else if (k === 'maestria') Object.assign(o, {nome:'Maestria em Armas', curto:pl(n, 'maestria', 'maestrias'), txt:`<b>${falta(n)} ${pl(n, 'tipo de arma', 'tipos de arma')} na Maestria em Armas</b>${tem}`, btn:bt(c, 'Escolher armas', 'maestria')});
+    else if (k === 'arma') Object.assign(o, {nome:'Arma', curto:'arma', txt:'<b>Nenhuma arma na ficha</b>', btn:bt(c, 'Adicionar arma', 'arma_add')});
+    else if (k === 'municao') Object.assign(o, {nome:'Munição', curto:a.nome.toLowerCase(), txt:`<b>Sem ${h(a.nome.toLowerCase())}</b> para ${h(a.arma)}`, btn:bt(c, 'Adicionar item', 'item')});
+    else if (k === 'armadura') Object.assign(o, {nome:'Armadura', curto:'armadura', btn:bt(c, 'Vestir armadura', 'equip')});
+    else Object.assign(o, {nome:'Imagem', curto:'imagem', btn:bt(c, 'Pôr imagem', 'retrato')});
+    return o; });
+}
+/* uma linha para o Início do mestre: "faltam 2 truques e Estilo de Luta" */
+function resumo(c){ const L = pendencias(c).filter(x=>!x.opc && !x.esp); return L.length ? (L.length === 1 && L[0].n === 1 ? 'falta ' : 'faltam ') + juntar(L.map(x=>x.curto)) : ''; }
+const compAberto = {};
+function completar(c, onde){
+  const L = pendencias(c), P = L.filter(x=>!x.opc && !x.esp), E = L.filter(x=>!x.opc && x.esp), O = L.filter(x=>x.opc && !x.esp);
+  if (!P.length && !E.length && !(O.length && onde === 'dono')) return '';
+  const ch = onde + '|' + c.id, ab = ch in compAberto ? compAberto[ch] : onde === 'dono' && !!(P.length || E.length);
+  return `<details class="panel agora-comp"${ab ? ' open' : ''}><summary data-agora="comp" data-ch="${h(ch)}"><b>Completar a ficha</b> <span class="muted small">${P.length ? pl(P.length, 'pendência', 'pendências') : E.length ? 'esperando o mestre' : 'opcional'}</span></summary>
+    <ul class="ini-pend">${P.map(x=>`<li data-k="${h(x.k)}"><span class="ini-ic" aria-hidden="true">📝</span><span class="ini-txt">${x.txt}</span><span class="row" style="gap:6px">${x.btn}</span></li>`).join('')}
+    ${E.length ? `<li data-k="espera"><span class="ini-ic" aria-hidden="true">⏳</span><span class="ini-txt"><b>Esperando o mestre:</b> ${juntar(E.map(x=>h(x.nome)))}</span></li>` : ''}
+    ${O.length && onde !== 'mestre' ? `<li data-k="opcional" class="small muted"><span class="ini-ic" aria-hidden="true">·</span><span class="ini-txt">Opcional</span><span class="row" style="gap:6px">${O.map(x=>x.btn).join('')}</span></li>` : ''}</ul></details>`;
+}
 function view(c){
-  const L = itens(c), mais = aberto === c.id, resto = L.length - MAX_CEL;
-  if (!L.length) return '<div class="agora vazio small muted">✓ Nada pendente para você agora.</div>';
+  const L = itens(c), mais = aberto === c.id, resto = L.length - MAX_CEL, comp = completar(c, 'dono');
+  if (!L.length) return comp || '<div class="agora vazio small muted">✓ Nada pendente para você agora.</div>';
   return `<section class="panel agora${L[0].urg ? ' urg' : ''}${mais ? ' mais' : ''}" aria-label="O que fazer agora"><h3>O que fazer agora</h3>
     <ul class="ini-pend">${L.map(x=>`<li data-k="${x.k}"${x.urg ? ' class="urg"' : ''}><span class="ini-ic" aria-hidden="true">${x.ic}</span><span class="ini-txt">${x.txt}</span>${x.btn || ''}</li>`).join('')}</ul>
-    ${resto > 0 ? `<button type="button" class="btn sm agora-mais" data-agora="mais" data-id="${h(c.id)}" aria-expanded="${mais}">${mais ? 'Ver menos' : `Ver mais (${resto})`}</button>` : ''}</section>`;
+    ${resto > 0 ? `<button type="button" class="btn sm agora-mais" data-agora="mais" data-id="${h(c.id)}" aria-expanded="${mais}">${mais ? 'Ver menos' : `Ver mais (${resto})`}</button>` : ''}</section>${comp}`;
 }
 document.addEventListener('click', ev=>{
   const t = ev.target.closest && ev.target.closest('[data-agora]'); if (!t) return;
+  if (t.dataset.agora === 'comp'){ compAberto[t.dataset.ch] = !t.parentElement.open; return; }
+  if (t.dataset.agora === 'ir'){ M.ir(t.dataset.id, t.dataset.t, t.dataset.f); return; }
   if (t.dataset.agora === 'mais') aberto = aberto === t.dataset.id ? '' : t.dataset.id;
   else { try { localStorage.setItem(CH, JSON.stringify([...vistas(), t.dataset.id].slice(-100))); } catch (e){} }
   M.render();
 });
-return {view, itens};
+return {view, itens, completar, pendencias, resumo};
 };

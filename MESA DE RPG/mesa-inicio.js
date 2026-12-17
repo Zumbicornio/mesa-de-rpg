@@ -73,6 +73,7 @@ function cartao(g){
     <span class="ini-pj-nome">${h(g.nome)}</span><span class="muted small">${h(g.classe)} ${g.nivel} · CA ${g.ca}</span>
     <span class="hpbar" style="height:6px"><i style="width:${r * 100}%;background:${g.cor}"></i></span>
     <span class="small">${g.pv} / ${g.max} PV${g.temp ? ` <span style="color:var(--blue)">+${g.temp}</span>` : ''}${g.pv === 0 ? ' · <b style="color:var(--red)">caído</b>' : ''}</span>
+    ${g.falta ? `<span class="small ini-falta">📝 ${h(corte(g.falta, 70))}</span>` : ''}
     ${cond || g.conc ? `<span class="small ini-cond">${cond}${g.conc ? ` <span title="${h(g.conc)}">🔮</span>` : ''}</span>` : ''}</button>`;
 }
 function grupoHtml(){

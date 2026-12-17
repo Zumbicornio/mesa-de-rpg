@@ -199,6 +199,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 .ini-txt{flex:1;min-width:180px}
 /* O que fazer agora, na ficha do jogador (mesa-agora.js) */
 .agora{margin-bottom:14px}.agora.urg{border:2px solid var(--gold);background:rgba(224,181,85,.12)}.agora.vazio{margin-bottom:10px}.agora li.urg{font-size:16px}.agora-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.agora-mais{display:none}
+.agora-comp{margin-bottom:14px}.agora-comp summary{cursor:pointer;font-family:var(--display);color:var(--gold)}.agora-comp summary .small{font-family:var(--body,inherit)}.agora-comp[open] summary{margin-bottom:10px}.ini-falta{color:var(--gold2)}
 @media (max-width:720px){.agora-mais{display:block;width:100%;margin-top:8px}.agora:not(.mais) li:nth-child(n+4){display:none}}
 .ini-camp{margin:10px 0 6px;color:var(--gold2)}
 .ini-grupo{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
@@ -1722,6 +1723,7 @@ const maeQtd = c => { const f=MAE_QTD[c.classe]; const cls=(f?f(c.nivel):((CLASS
 const maeTrocaUma = c => c.classe==='barbaro' || c.classe==='guerreiro';
 const maeArmas = c => Object.keys(WEAPONS).filter(k=>MAESTRIA_ARMA[k] && weaponProf(c.classe, WEAPONS[k], c));
 const maeLista = c => (c.maestrias||[]).filter(k=>WEAPONS[k] && MAESTRIA_ARMA[k]);
+const faltaSub = c => c.nivel>=3 && !String(c.subclasse||'').trim();
 const maeFalta = c => Math.max(0, maeQtd(c) - maeLista(c).length);
 function maeInfo(c, d, w, ab){
   const k = MAESTRIA_ARMA[w.base]; if (!k || !maeLista(c).includes(w.base)) return {};
@@ -2007,7 +2009,7 @@ const atrPares = p => [[p.a1,p.v1,p.d1],[p.a2,p.v2,p.d2]].map(([a,v,d])=>{ let n
 const ACTIONS = {item:'Adicionar item', item_rem:'Remover item', moedas:'Dinheiro e tesouro', arma_add:'Adicionar arma', arma_rem:'Remover arma',
   magia_nova:'Aprender magia', magia_prep:'Preparar / despreparar magia', magia_rem:'Esquecer magia',
   maestria:'Maestria em Armas', sintonia:'Sintonização de item mágico', talento_add:'Adicionar talento', talento_rem:'Remover talento', estilo:'Escolher Estilo de Luta', linhagem:'Escolher linhagem da espécie', ordem:'Escolher Ordem (Divina ou Primal)', companheiro:'Companheiro Primal (Mestre das Feras)',
-  nivel:'Subir de nível', atributo:'Alterar atributo', equip:'Armadura e escudo', status:'Status e campanha', nota:'Anotação'};
+  subclasse:'Escolher subclasse', nivel:'Subir de nível', atributo:'Alterar atributo', equip:'Armadura e escudo', status:'Status e campanha', nota:'Anotação'};
 /* status do personagem na mesa; fichas antigas sem o campo contam como "Ativo" */
 const STATUS = {ativo:{nome:'Ativo'}, espera:{nome:'Em espera'}, aposentado:{nome:'Aposentado'}, falecido:{nome:'Falecido'}};
 function statusOf(c){ const s=c?.status||{}; return {tipo:STATUS[s.tipo]?s.tipo:'ativo', campanha:String(s.campanha||'')}; }
@@ -2029,6 +2031,7 @@ function describe(type,p,c){
     case 'estudo': { const a=ITEM_EF[normItem(p.ref)]?.estudo; return `Estudar ${p.ref}: +2 em ${AB_NOME[a]||a} e no máximo de ${AB_NOME[a]||a}`; }
     case 'sintonia': return `${p.acao==='on'?'Sintonizar com':'Encerrar a sintonização com'} ${p.ref}`;
     case 'talento_rem': return `Remover talento: ${p.ref}${p.desfaz==='on'&&talAtr(p.ref)?`, desfazendo o +1 ${talAtr(p.ref)}`:''}`;
+    case 'subclasse': return `Subclasse: ${subNome(p)}${p.subclasse==='__outra'?' (fora do livro)':''}`;
     case 'magia_nova': return `Aprender ${p.nome} (${circLabel(p.circ)})${+p.circ>0&&p.prep?', já preparada':''}${p.extra?', não conta no limite':''}`;
     case 'magia_prep': return `${p.prep==='1'?'Preparar':'Despreparar'} ${p.nomeRef||'?'}`;
     case 'magia_rem': return `Esquecer ${p.nomeRef||'?'}`;
@@ -2173,6 +2176,11 @@ function applyChange(c0, type, p){
       const i=c.armas.findIndex(w=>w.id===p.ref); if(i<0) throw new Error('Arma não encontrada na ficha.');
       c.armas.splice(i,1); break;
     }
+    case 'subclasse': {
+      if (!faltaSub(c)) throw new Error(c.subclasse ? 'Esta ficha já tem subclasse.' : 'A subclasse é escolhida no nível 3.');
+      if (!subNome(p)) throw new Error(p.subclasse==='__outra'?'Escreva o nome da subclasse combinada com o mestre.':'Escolha a subclasse.');
+      c.subclasse=subNome(p).slice(0,60); break;
+    }
     case 'magia_nova': {
       if (!cls.magia && !p.extra) throw new Error('Esta classe não conjura magias. Marque "não conta no limite" para magias vindas de talento ou item.');
       const nome=String(p.nome||'').trim().slice(0,60); if(!nome) throw new Error('Informe o nome da magia.');
@@ -2272,7 +2280,7 @@ const SEM_APROVACAO = (type, p) => type==='moedas' || (type==='item' && p.acao==
    o mestre vê a aprovada, e rolagens/ataques usam efetiva() dos dois lados. Pedidos de criar, clonar e imagem ficam de fora. */
 const LOTE_FORA = ['criar','clonar','retrato'];
 /* tipos que definem um estado (não somam): um pedido novo do mesmo campo substitui o anterior */
-const LOTE_ALVO = {magia_prep:p=>'prep:'+p.ref, equip:()=>'equip', status:()=>'status', estilo:()=>'estilo', ordem:()=>'ordem', linhagem:()=>'linhagem', sintonia:p=>'sint:'+p.ref, companheiro:()=>'comp'};
+const LOTE_ALVO = {magia_prep:p=>'prep:'+p.ref, equip:()=>'equip', status:()=>'status', estilo:()=>'estilo', ordem:()=>'ordem', linhagem:()=>'linhagem', subclasse:()=>'subclasse', sintonia:p=>'sint:'+p.ref, companheiro:()=>'comp'};
 const emLote = () => S.aprov==='sessao';
 function pendentesDe(c){
   if (!emLote() || !c) return [];
@@ -2949,6 +2957,20 @@ function itemCatMudou(sel){
   si.hidden = !(it && it.sint); fm.elements.catSint.disabled = si.hidden; if (si.hidden) fm.elements.catSint.checked = false;
   outro.hidden = v!=='outro'; nome.disabled = v!=='outro'; nome.required = v==='outro';
 }
+/* "Aprender magia" aberto pelo quadro "Completar a ficha": só truques, ou só círculos que o personagem pode usar, da lista da classe e que ainda não estão na ficha */
+const magFiltroDe = c => S.magFiltro && S.magFiltro.id===c.id ? S.magFiltro.modo : '';
+function magFiltroLista(c, d){
+  const m = magFiltroDe(c); if (!m || !d.magia) return [];
+  const CL = window.MESA_MAGIAS_CLASSES||{}, tem = new Set((comPedidos(c).magias||[]).map(s=>ruleKey(s.nome)));
+  const L = [...new Set(Object.values(SPELLS))].filter(s=>(m==='truque' ? +s.circ===0 : +s.circ>0 && +s.circ<=d.magia.maxCirc) && !tem.has(ruleKey(s.nome)));
+  const da = L.filter(s=>String(CL[s.en]||'').split(',').includes(c.classe));
+  return (da.length ? da : L).sort((a,b)=>a.circ-b.circ || a.nome.localeCompare(b.nome));
+}
+function magFiltroHtml(c, d){ const m = magFiltroDe(c); return !m || !d.magia ? '' : `<div class="small muted" style="margin-bottom:8px">Mostrando ${m==='truque' ? 'os truques' : d.magia.maxCirc>1 ? `as magias do 1º ao ${d.magia.maxCirc}º círculo` : 'as magias de 1º círculo'} de ${h(d.cls.nome)} que ainda não estão na ficha. <button type="button" class="btn sm" data-act="mag-todas">Digitar outra</button></div>`; }
+function magFiltroSel(c, d){
+  const L = magFiltroLista(c, d); if (!L.length) return '';
+  return `<select name="nome" required data-spell-name><option value="">Escolha…</option>${[...new Set(L.map(s=>+s.circ))].map(n=>`<optgroup label="${n ? n+'º círculo' : 'Truques'}">${L.filter(s=>+s.circ===n).map(s=>`<option value="${h(s.nome)}">${h(s.nome)}</option>`).join('')}</optgroup>`).join('')}</select>`;
+}
 function actionForm(c,d){
   const t=S.actionType; const btn=S.isMaster||t==='moedas'?'Aplicar':t==='item'?'Adicionar':t==='maestria'?'Salvar':'Enviar ao mestre';
   const motivo=`<div class="f"><label>Motivo (opcional)</label><input name="motivo" maxlength="200" placeholder="Ex.: recompensa da missão do moinho"></div>`;
@@ -3011,8 +3033,10 @@ function actionForm(c,d){
         ${chk('dist','À distância')}${chk('acuidade','Acuidade (usa Força ou Destreza)')}${chk('leve','Leve')}${chk('prof','Personagem é proficiente',true)}
       </details>`;
   else if (t==='arma_rem'){ if(!(c.armas||[]).length){ body='<div class="muted">Nenhuma arma na ficha.</div>'; bloqueia=true; } else body=`<div class="f"><label>Arma</label><select name="ref">${c.armas.map(w=>opt(w.id,w.nome,'')).join('')}</select></div>`; }
+  else if (t==='subclasse'){ if(!faltaSub(c)){ body='<div class="muted">Esta ficha já tem subclasse, ou ainda não chegou ao nível 3.</div>'; bloqueia=true; }
+    else body=`<div class="f"><label>Subclasse</label><select name="subclasse" required data-sub-sel>${subOpts(c.classe,'')}</select><input name="subclasseOutra" data-sub-outra maxlength="60" placeholder="Nome da subclasse combinada com o mestre" style="margin-top:6px" hidden></div>`; }
   else if (t==='magia_nova') body=`${!d.magia?'<div class="small muted" style="margin-bottom:8px">Esta classe não conjura. Use para magias vindas de talento, espécie ou item, marcando "não conta no limite".</div>':''}
-      <div class="cols2"><div class="f"><label>Nome da magia</label><input name="nome" maxlength="60" required placeholder="Ex.: Mísseis Mágicos" list="spell-list" data-spell-name><datalist id="spell-list">${SPELL_NAMES.map(n=>`<option value="${h(n)}">`).join('')}</datalist></div><div class="f"><label>Círculo</label><select name="circ">${[0,1,2,3,4,5,6,7,8,9].map(n=>opt(n,circLabel(n)+(d.magia&&n>d.magia.maxCirc?' (acima do seu máximo)':''),1)).join('')}</select></div></div>
+      ${magFiltroHtml(c,d)}<div class="cols2"><div class="f"><label>Nome da magia</label>${magFiltroSel(c,d)||`<input name="nome" maxlength="60" required placeholder="Ex.: Mísseis Mágicos" list="spell-list" data-spell-name><datalist id="spell-list">${SPELL_NAMES.map(n=>`<option value="${h(n)}">`).join('')}</datalist>`}</div><div class="f"><label>Círculo</label><select name="circ">${[0,1,2,3,4,5,6,7,8,9].map(n=>opt(n,circLabel(n)+(d.magia&&n>d.magia.maxCirc?' (acima do seu máximo)':''),magFiltroDe(c)==='truque'?0:1)).join('')}</select></div></div>
       <div class="f"><label>Observação</label><input name="obs" maxlength="120" placeholder="Ex.: concentração, ritual, fonte"></div>
       ${chk('prep','Já entra preparada',true)}${chk('extra','Não conta no limite (sempre preparada por característica, talento ou item)')}`;
   else if (t==='magia_prep'){ const ms=(c.magias||[]).filter(s=>+s.circ>0);
@@ -3958,7 +3982,7 @@ function fichaMini(aba, d, sel){
   let corpo;
   if (aba==='ficha') corpo = `<div class="panel"><div class="row" style="justify-content:space-between;gap:8px"><div><b style="color:var(--gold2)">${h(c.nome)}</b><div class="muted small">${h(dd.sp.nome)} · ${h(dd.cls.nome)}${c.subclasse?` (${h(c.subclasse)})`:''} · nível ${c.nivel}</div></div><button class="btn sm" data-act="mini-abrir" data-id="${h(c.id)}">Ficha completa</button></div>
       <div class="stats" style="margin:10px 0 0"><div class="stat"><div class="v">${dd.ac}</div><div class="l">CA</div></div><div class="stat"><div class="v"><button class="rbtn" data-act="rol" data-k="ini" title="Rolar iniciativa">${sg(dd.init)}</button></div><div class="l">Iniciativa${dd.initVant?' <span style="color:var(--green)">vant.</span>':''}</div></div><div class="stat"><div class="v">${pesM(dd.desl)}</div><div class="l">Desloc. (m)</div></div><div class="stat"><div class="v">+${dd.P}</div><div class="l">Proficiência</div></div><div class="stat"><div class="v">${dd.passiva}</div><div class="l">Perc. passiva</div></div></div></div>
-    ${hpPanel(c,dd)}${condBox(c)}<div class="panel"><h3>Atributos e resistências</h3>${abilPanel(c,dd)}</div>${resPanel(c)}`;
+    ${ro?'':AGORA.completar(c,'mini')}${hpPanel(c,dd)}${condBox(c)}<div class="panel"><h3>Atributos e resistências</h3>${abilPanel(c,dd)}</div>${resPanel(c)}`;
   else if (aba==='ataques') corpo = attackPanel(c,dd) + spellPanel(c,dd) + magicPanel(c) + ammoPanel(c);
   else corpo = periciasPanel(c,dd) + tracosPanel(c,dd,ro);
   return escolha + `<div class="mas-ficha" data-ficha="${h(c.id)}">${rolBox(c)}${corpo}</div>`;
@@ -3989,7 +4013,7 @@ function viewSheet(){
       ${S.isMaster&&isMasterId(c.ownerId)?`<div class="row" style="gap:6px"><span class="small">Ficha de mestre:</span><button class="btn sm${c.visivel===true?' ok':''}" data-act="vis" title="Escolha se os jogadores podem ver esta ficha">${c.visivel===true?'Visível para os jogadores':'Oculta dos jogadores'}</button></div>`:''}
       ${S.isMaster?`<button class="btn sm danger" data-act="del" data-id="${h(c.id)}">${S.delArm===c.id?'Clique de novo para excluir':'Excluir personagem'}</button>`:''}
     </div>
-    ${S.isMaster||ro ? avisoLote(c) : AGORA.view(c)}
+    ${S.isMaster||ro ? avisoLote(c)+(ro?'':AGORA.completar(c,'mestre')) : AGORA.view(c)}
     <div style="margin-bottom:14px"><div class="row" style="gap:12px"><h2 style="font-size:26px;color:var(--gold2)">${h(c.nome)}</h2>${statusChip(c)}</div>
       <div class="muted">${h(d.sp.nome)} · ${h(d.cls.nome)}${c.subclasse?` (${h(c.subclasse)})`:''} · nível ${c.nivel} · ${h(c.antecedenteNome)}${c.alinhamento?` · ${h(c.alinhamento)}`:''}${S.isMaster||ro?` · jogador: ${h(nameOf(c.ownerId))}`:''}</div></div>
     <div class="sheet">
@@ -4032,7 +4056,7 @@ function viewSheet(){
       </div>
       <div class="stack c3">${ro?`<div class="panel small muted">Esta ficha é de ${h(nameOf(c.ownerId))}. Você pode consultá-la, mas só o dono pede mudanças.</div>`:`
         <div class="panel"><h3>${S.isMaster?'Alterar ficha':'Propor mudança'}</h3>
-          <div class="f"><select data-act-type>${Object.entries(ACTIONS).filter(([k])=>(k!=='estilo'||faltaEstilo(c)||S.actionType==='estilo') && (k!=='maestria'||maeQtd(c)>0) && (k!=='linhagem'||LINHAGENS[c.especie]) && (k!=='ordem'||ORDENS[c.classe]) && (k!=='companheiro'||temCompanheiro(c))).map(([k,l])=>opt(k,l,S.actionType)).join('')}</select></div>
+          <div class="f"><select data-act-type>${Object.entries(ACTIONS).filter(([k])=>(k!=='estilo'||faltaEstilo(c)||S.actionType==='estilo') && (k!=='maestria'||maeQtd(c)>0) && (k!=='linhagem'||LINHAGENS[c.especie]) && (k!=='ordem'||ORDENS[c.classe]) && (k!=='subclasse'||faltaSub(c)) && (k!=='companheiro'||temCompanheiro(c))).map(([k,l])=>opt(k,l,S.actionType)).join('')}</select></div>
           ${actionForm(c,d)}
           ${!S.isMaster?`<div class="small muted" style="margin-top:8px">${S.actionType==='moedas'?'Dinheiro entra na ficha na hora, sem aprovação do mestre.':S.actionType==='item'?'Itens, inclusive os mágicos, entram na ficha na hora, sem aprovação do mestre.':emLote()?'A mudança já vale na ficha, marcada como pendente. O mestre revisa tudo no fim da sessão.':'Essas mudanças só entram na ficha depois que o mestre aprovar.'}</div>`:''}
         </div>
@@ -4541,6 +4565,7 @@ document.addEventListener('click', async e=>{
   else if (a==='companheiro-open'){ S.actionType='companheiro'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
   else if (a==='ordem-open'){ S.actionType='ordem'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
   else if (a==='maestria-open'){ S.actionType='maestria'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
+  else if (a==='mag-todas'){ S.magFiltro=null; render(true); }
   else if (a==='estilo-open'){ S.actionType='estilo'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
   else if (a==='estudo'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return;
     await enviarMudanca(c, 'estudo', {ref:t.dataset.ref}); }
@@ -4646,7 +4671,7 @@ document.addEventListener('change', async e=>{
     if (hint) hint.textContent = f ? (RULES[ruleKey(f.nome)+'|talento']||RULES[ruleKey(f.nome)]||['',''])[0] : '';
     return; }
   if (el.matches('[data-filter]')){ S.filtro[el.dataset.filter]=el.value; render(true); return; }
-  if (el.matches('[data-act-type]')){ S.actionType=el.value; render(true); return; }
+  if (el.matches('[data-act-type]')){ S.actionType=el.value; S.magFiltro=null; render(true); return; }
   if (!S.draft || !el.closest('form[data-form="criar"]')) return;
   if (el.dataset.skill){ const k=el.dataset.skill; const s=new Set(S.draft.classSkills); el.checked?s.add(k):s.delete(k); S.draft.classSkills=[...s];
     if (el.checked && S.draft.extraSkill===k){ S.draft.extraSkill=''; toast(`${SKILL_NOME[k]} agora vem da classe, então saiu da perícia extra. Escolha outra perícia extra.`); } (S.draft.tocou ||= {}).classSkills=true; rascSalvar(); render(true); return; }
@@ -4757,7 +4782,7 @@ const MESA_API = {
   abaAv: () => S.aba==='aventuras', abaHb: () => S.aba==='homebrew', abaEv: () => S.aba==='eventos', abaMundo: () => S.aba==='mundo', abaMagias: () => S.aba==='magias', abaLoja: () => S.aba==='loja', magias: () => SPELL_DB, dadosHtml: (t, rot, cid) => dadosHtml(t, rot, cid),
   loja: () => ({armas:WEAPONS, armaduras:ARMORS, resumo:armaResumo, itens:MAS.itens, desc:MAS.loja.desc, hb:MAS.loja.hb(), img:MAS.imgItem, hbAtual}),
   fichasMagia: () => (S.isMaster ? S.chars : S.chars.filter(c=>c.ownerId===S.myId)).map(c=>({id:c.id, nome:c.nome, classe:c.classe, classeNome:(CLASSES[c.classe]||{}).nome||''})),
-  addMagia: (id, nome, circ) => { if (!S.chars.some(c=>c.id===id)) return; abrirFicha(id); S.actionType='magia_nova'; render(true);
+  addMagia: (id, nome, circ) => { if (!S.chars.some(c=>c.id===id)) return; abrirFicha(id); S.actionType='magia_nova'; S.magFiltro=null; render(true);
     const f=document.querySelector('form[data-form="acao"]'); if (!f) return;
     if (f.elements.nome) f.elements.nome.value=nome; if (f.elements.circ) f.elements.circ.value=String(circ);
     f.scrollIntoView({behavior:'smooth',block:'center'}); toast('Confira e envie: '+nome); }, irAba: k => { entrarAba(k); render(true); window.scrollTo(0,0); }
@@ -4807,7 +4832,7 @@ const BACKUP = window.MESA_BACKUP ? window.MESA_BACKUP({render:()=>render(true),
   : {view:()=>'<div class="panel">O backup não carregou.</div>', alerta:()=>'', start(){}, papel(){}};
 const DIARIO = window.MESA_DIARIO ? window.MESA_DIARIO(MESA_API) : {view:()=>'<div class="empty">O diário não carregou.</div>', start(){}, papel(){}, publicar:()=>'', marcas:()=>[], esconder:async()=>{}};
 const INICIO = window.MESA_INICIO ? window.MESA_INICIO({h, icon, pend:()=>pendingList(), emLote:()=>emLote(), toast:m=>toast(m), render:()=>render(true),
-  grupo:()=>elegiveis().filter(c=>!isMasterId(c.ownerId)).map(c=>({...infoGrupo(c,false), campanha:statusOf(c).campanha})).sort((a,b)=>a.nome.localeCompare(b.nome)),
+  grupo:()=>elegiveis().filter(c=>!isMasterId(c.ownerId)).map(c=>({...infoGrupo(c,false), falta:AGORA.resumo ? AGORA.resumo(c) : '', campanha:statusOf(c).campanha})).sort((a,b)=>a.nome.localeCompare(b.nome)),
   diario:()=>DIARIO, sessaoMas:()=>MAS.sessao(), backup:()=>BACKUP.resumo ? BACKUP.resumo() : null, prob:()=>window.MESA_PROB ? window.MESA_PROB.total() : 0,
   ir:(aba, tab)=>{ entrarAba(aba); if (tab) S.tab=tab; render(true); window.scrollTo(0,0); },
   abrirFicha:id=>abrirFicha(id)}) : {view:()=>'<div class="empty">O Início não carregou.</div>'};
@@ -4817,7 +4842,34 @@ const AGORA = window.MESA_AGORA ? window.MESA_AGORA({h, render:()=>render(true),
   descrever:(i, c)=>describe(i.type, i.payload||{}, c), emLote:()=>emLote(), falhaLote:c=>!!(c._pendFalha && c._pendFalha.length),
   cond:c=>{ const r=condDe(c); return {efs:r.efs, velhas:[...r.velhas.map(k=>({k, ico:COND[k].ico, nome:COND[k].nome})), ...(r.exVelha && !r.efs.some(e=>e.k==='exaustao') ? [{k:'exaustao', ico:'😩', nome:'Exaustão '+r.exVelha}] : [])]}; },
   chips:efs=>EF.chips(efs), conc:c=>{ const l=EF.concDe(c.id); return l.length ? EF.concTxt(l) : ''; },
-  magia:c=>derive(c).magia, est:c=>est(c), recursos:c=>classRes(c)}) : {view:c=>avisoLote(c)};
+  magia:c=>derive(c).magia, est:c=>est(c), recursos:c=>classRes(c),
+  derive:c=>derive(c), mae:c=>({total:maeQtd(c), falta:maeFalta(c)}), municoes:c=>semMunicao(c), comPedidos:c=>comPedidos(c), ir:(id, t, f)=>pendIr(id, t, f),
+  falta:c=>{ const L=LINHAGENS[c.especie], o=ordemDe(c), tr=treinoArmadura(c); return {subclasse:faltaSub(c), linhagem:L && !L.ops[c.linhagem] ? L.rot : '', ordem:o && !o.op ? o.O.rot : '', estilo:faltaEstilo(c),
+    armadura:c.armadura==='nenhuma' && !(CLASSES[c.classe]||{}).sem && !!tr && tr!=='Nenhuma'}; }}) : {view:c=>avisoLote(c), completar:()=>''};
+/* ficha com os pedidos que esperam o mestre já somados (só para saber o que deixa de faltar quando ele aprovar) */
+function comPedidos(c){
+  if (c._efetiva) return c;
+  let n = c; Object.values(S.reqDocs[c.ownerId]?.items||{}).filter(i=>i.status==='pendente' && i.charId===c.id && !['criar','clonar'].includes(i.type)).sort((a,b)=>a.at<b.at?-1:1)
+    .forEach(i=>{ try { n = applyChange(n, i.type, i.payload||{}); } catch { /* pedido que não se aplica mais: o mestre vê o motivo na aprovação */ } });
+  return n;
+}
+/* armas que usam munição sem nenhuma na ficha (ou com tudo gasto) */
+const MUN_TIPO = [[/^arco/, /flecha|seta|arrow/i, 'Flechas'], [/^besta/, /virote|seta|bolt/i, 'Virotes'], [/^funda/, /bala|pedra|bullet/i, 'Balas de funda'], [/^zarabatana/, /agulha|dardo|needle/i, 'Agulhas'], [/^(mosquete|pistola)/, /bala|bullet/i, 'Balas']];
+function semMunicao(c){
+  const e = est(c), M_ = (c.inventario||[]).filter(isAmmo), vistos = new Set(), out = [];
+  (c.armas||[]).forEach(w=>{ if (!(w.props||[]).includes('munição')) return;
+    const t = MUN_TIPO.find(x=>x[0].test(w.base||'')); if (t && vistos.has(t[2])) return; if (t) vistos.add(t[2]);
+    if (!M_.some(i=>(!t || t[1].test(i.nome) || /^muni/i.test(i.nome)) && ammoLeft(i, e)>0)) out.push({arma:w.nome, nome:t ? t[2] : 'Munição'}); });
+  return out;
+}
+/* botão de uma pendência: abre a ficha (se preciso) no formulário certo */
+function pendIr(id, t, f){
+  const c = S.chars.find(x=>x.id===id); if (!c || !isMine(c)) return;
+  if (S.tab!=='ficha' || S.charId!==id || !['minha','fichas'].includes(S.aba)) abrirFicha(id);
+  if (t==='retrato'){ document.querySelector('[data-img="sheet"]')?.closest('.panel')?.scrollIntoView({behavior:'smooth',block:'center'}); return; }
+  S.actionType = t; S.magFiltro = f ? {id, modo:f} : null; render(true);
+  document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'});
+}
 /* resistências a dano que vêm do texto dos traços da espécie e da linhagem (Anão: veneno; Tiefling: fogo...); usadas no dano em combate */
 function pjResist(id){
   const c=S.chars.find(x=>x.id===id); if (!c) return [];
