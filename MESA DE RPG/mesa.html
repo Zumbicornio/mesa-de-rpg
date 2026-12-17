@@ -4401,8 +4401,8 @@ document.addEventListener('click', async e=>{
   const t=e.target.closest('[data-act]'); if(!t || t.tagName==='SELECT') return;
   const a=t.dataset.act;
   const mf = t.closest('.mas-ficha');
-  /* a janela de regra (#pop) fica fora das mini abas: os botões dela (Fechar, Editar...) valem em qualquer aba */
-  if (!mf && !t.closest('#pop') && (MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='mundo' || S.aba==='magias' || S.aba==='loja' || S.aba==='diario') && a!=='aba' && a!=='ver-como' && a!=='sessao-entrar' && a!=='dado-rolar' && !(a==='regra' && t.dataset.ctx==='creditos')) return;
+  /* a janela de regra (#pop) e a de escolher como rolar (.rol-esc) ficam fora das mini abas: os botões delas valem em qualquer aba */
+  if (!mf && !t.closest('#pop') && !t.closest('.rol-esc') && (MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='mundo' || S.aba==='magias' || S.aba==='loja' || S.aba==='diario') && a!=='aba' && a!=='ver-como' && a!=='sessao-entrar' && a!=='dado-rolar' && !(a==='regra' && t.dataset.ctx==='creditos')) return;
   /* aviso "Sessão de hoje" (em qualquer aba): leva direto à masmorra marcada pelo mestre */
   if (a==='sessao-entrar'){ const k = S.isMaster ? 'masmorras' : 'masmorra'; if (S.aba!==k) entrarAba(k); MAS.entrarSessao(); render(true); window.scrollTo(0,0); return; }
   if (mf) S.charId = mf.dataset.ficha;
@@ -4632,7 +4632,7 @@ document.addEventListener('input', async e=>{
 });
 ['pointerdown','focusin','keydown'].forEach(ev=>document.addEventListener(ev, e=>{ const mf = e.target.closest && e.target.closest('.mas-ficha'); if (mf) S.charId = mf.dataset.ficha; }, true));
 document.addEventListener('focusin', e=>{ if (e.target.matches && e.target.matches('[data-busca-mestre]') && !S.busca.trim() && !S.achados.length) buscar(''); });
-document.addEventListener('keydown', e=>{ if(e.key==='Escape' && S.pop) closePop(); });
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && S.pop) closePop(); else if(e.key==='Escape' && S.rolEsc){ S.rolEsc=null; render(true); } });
 document.addEventListener('focusout', ()=>setTimeout(()=>{ if(S.deferred) render(); },0));
 document.addEventListener('submit', async e=>{
   e.preventDefault(); const f=e.target;
