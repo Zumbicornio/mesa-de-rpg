@@ -4778,6 +4778,11 @@ const MESA_API = {
     return r; },
   lembrancas: txt => { try { return S.isMaster ? DIARIO.lembrancaHtml(DIARIO.lembrancas(txt)) : ''; } catch { return ''; } },
   evento: (tipo, o) => publicarEvento(tipo, o), abaDiario: () => S.aba==='diario',
+  /* movimento no mapa (mesa-tokens.js): deslocamento em quadrados e a fila do combate */
+  desloc: id => { const c=S.chars.find(x=>x.id===id); return c ? Math.floor(derive(efetiva(c)).desl/5) : 0; },
+  ehMestre: id => isMasterId(id),
+  filaMov: mid => { const doc=cmbDoc(mid); if (!doc) return null; const {com}=cmbOrdem(doc, mid), v=com.find(x=>x.id===doc.vez);
+    return {inicio:doc.inicio||0, rodada:doc.rodada||1, vez:v ? v.id : null, nome:v ? v.nome : '', fila:com.map(x=>x.id), pjs:rolArr(doc.pjs).map(p=>p.charId)}; },
   passiva: id => { const c=S.chars.find(x=>x.id===id); return c ? derive(efetiva(c)).passiva : null; },
   mudarPv: (id, modo, n) => { const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, modo, n); },
   abrirFicha: id => abrirFicha(id), toast: m => toast(m), fichas: () => S.chars, visaoEscuro: id => visaoEscuro(id),

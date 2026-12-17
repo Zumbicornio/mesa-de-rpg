@@ -143,15 +143,19 @@ function ver(d, toks, drag){
    cada aparelho refaz o caminho mais curto pelo chão (sem atravessar parede nem porta fechada) e junta o que o personagem
    veria em cada quadrado dele, com a luz que carrega. */
 const ULT = new Map();
+/* menor caminho pela grade em 8 direções, sem cortar quina, a partir de um quadrado (usado também pelos tokens): prev = de onde veio, dist = passos */
+function inundar(W, H, anda, x0, y0, fimN){
+  const ini = y0*W+x0, prev = new Int32Array(W*H).fill(-1), dist = new Int32Array(W*H).fill(-1), f = [ini]; prev[ini] = ini; dist[ini] = 0;
+  for (let q=0;q<f.length && !(fimN>=0 && prev[fimN]>=0);q++){ const c = f[q], x = c%W, y = (c-x)/W;
+    for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){ const i = x+dx, j = y+dy, k = j*W+i;
+      if (i<0 || j<0 || i>=W || j>=H || prev[k]>=0 || !anda(i, j)) continue; if (dx && dy && !(anda(x+dx, y) && anda(x, y+dy))) continue;
+      prev[k] = c; dist[k] = dist[c]+1; f.push(k); } }
+  return {W, ini, prev, dist, ate:(x, y)=>{ const k = y*W+x; if (!(prev[k]>=0)) return null; const out = []; for (let c=k; c!==ini; c=prev[c]) out.push([c%W, (c-c%W)/W]); out.push([x0, y0]); return out.reverse(); }};
+}
 function caminho(d, x0, y0, x1, y1){
   const m = d.mapa, W = m.w, H = m.h, ab = new Set(m.abertas||[]), portas = new Set((m.doors||[]).map(p=>p.y*W+p.x));
   const anda = (x, y) => x>=0 && y>=0 && x<W && y<H && m.grid[y*W+x]!=='0' && !(portas.has(y*W+x) && !ab.has(y*W+x));
-  const ini = y0*W+x0, fimN = y1*W+x1, prev = new Int32Array(W*H).fill(-1), f = [ini]; prev[ini] = ini;
-  for (let q=0;q<f.length && prev[fimN]<0;q++){ const c = f[q], x = c%W, y = (c-x)/W;
-    for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){ const i = x+dx, j = y+dy, k = j*W+i;
-      if (!anda(i, j) || prev[k]>=0) continue; if (dx && dy && !(anda(x+dx, y) && anda(x, y+dy))) continue; /* não corta quina */
-      prev[k] = c; f.push(k); } }
-  if (prev[fimN]>=0){ const out = []; for (let c=fimN; c!==ini; c=prev[c]) out.push([c%W, (c-c%W)/W]); out.push([x0, y0]); return out.reverse(); }
+  const cam = inundar(W, H, anda, x0, y0, y1*W+x1).ate(x1, y1); if (cam) return cam;
   /* sem caminho pelo chão (o mestre pôs mesmo assim): linha reta */
   const out = [], n = Math.max(Math.abs(x1-x0), Math.abs(y1-y0)); for (let k=0;k<=n;k++) out.push([Math.round(x0+(x1-x0)*k/n), Math.round(y0+(y1-y0)*k/n)]); return out;
 }
@@ -331,7 +335,7 @@ function mudou(el, d){
   X.mudou();
 }
 return {
-  ativa, pintar, filtrar, clique, controles, acao, mudou, passa, tochasPilar, tochasCorredor,
+  ativa, pintar, filtrar, clique, controles, acao, mudou, passa, inundar, tochasPilar, tochasCorredor,
   porTochas: () => L.por && X.mestre(),
   reset: () => { L.prev = false; L.por = false; L.cache = null; },
   ver: (d, toks) => ver(d, toks), fov, caminho, vistos: d => vistosDe(d, d.mapa.w*d.mapa.h) /* usados nos testes */

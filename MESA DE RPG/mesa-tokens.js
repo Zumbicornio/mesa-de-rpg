@@ -6,6 +6,8 @@
    - tokens/<masmorra>    (só mestres)  {at, mon:{<id>:{nome,en,n,x,y,andar,tam,vis,pv,max,caido,sala}}, pj:{<ficha>:{x,y,andar,at}}}
    - tokensPub/<masmorra> (todos leem)  a mesma coisa sem os monstros escondidos e sem os PV dos monstros
    - tokensJog/<pessoa>   (cada jogador grava o seu) {pos:{"<masmorra>__<ficha>":{x,y,andar,at}}}
+   Movimento (só limita o jogador): pos.mv = {k:'r<andar>' (fora de combate) ou 'c<início>.<zeradas>' (combate), n:rodada, g:quadrados andados}; gasto de rodada antiga vale zero.
+   Do mestre, em tokens/tokensPub: mov = {rod:{<andar>:n}, z:n (vezes que zerou em combate), disp:{<ficha>:'<k>|<n>'} (Disparada naquela rodada)}. Ver estadoMov.
    A posição de um personagem é a mais recente (at) entre a do mestre e a do dono da ficha. */
 window.MESA_TOKENS = function(M, X){
 'use strict';
@@ -58,7 +60,7 @@ function erro(e){ T.msg = 'Não foi possível salvar o token (' + h(e && (e.code
 function pubDe(doc){
   const mon = {};
   Object.entries(doc.mon||{}).forEach(([k,t])=>{ if (t.vis) mon[k] = {nome:t.nome, en:t.en||'', n:t.n||0, x:t.x, y:t.y, andar:t.andar||0, tam:t.tam||1, caido:!!t.caido || (t.max>0 && t.pv<=0), cond:Array.isArray(t.cond)?t.cond:[], ex:+t.ex||0}; });
-  return {at:doc.at||0, mon, pj:clone(doc.pj||{})};
+  return {at:doc.at||0, mon, pj:clone(doc.pj||{}), ...(doc.mov ? {mov:clone(doc.mov)} : {})};
 }
 function docMest(id){ return clone(T.mest[id] || {at:0, mon:{}, pj:{}}); }
 function gravarMest(id, doc){
@@ -89,6 +91,75 @@ function posPadrao(d, n){
 }
 let icoCache = null;
 const condIco = () => icoCache || (icoCache = Object.fromEntries((M.condLista ? M.condLista() : []).map(x=>[x.k, x.ico])));
+/* última posição gravada pelo próprio jogador (traz o gasto de movimento, mesmo que o mestre tenha mexido no token depois) */
+function posJog(id, cid){
+  const k = chave(id, cid); let p = null;
+  Object.values(T.jog).forEach(j=>{ const q = j && j.pos && j.pos[k]; if (q && (!p || (q.at||0)>(p.at||0))) p = q; });
+  const lq = T.jogLocal[k]; return lq && (!p || lq.at>(p.at||0)) ? lq : p;
+}
+/* ---------------- movimento dos jogadores ----------------
+   Combate: só na vez do personagem, até o deslocamento; cada rodada da fila começa do zero.
+   Fora de combate: cada um anda até o deslocamento; quando todos os personagens de jogador do andar se moveram (qualquer distância),
+   começa outra rodada. A conta sai dos dados que todos leem, então funciona mesmo com o mestre em outra tela.
+   Diagonal custa 1 quadrado, como as outras direções (regra padrão). O mestre não tem limite, e mover como mestre não gasta. */
+const MOV_VALE = 6*3600e3; /* gasto fora de combate esquecido de outra sessão não prende ninguém */
+function estadoMov(d){
+  if (!d || !d.id || !d.mapa) return null;
+  const andar = d.andar||0, doc = (X.mestre() ? T.mest[d.id] : T.pub[d.id]) || {}, mov = doc.mov||{}, F = M.filaMov ? M.filaMov(d.id) : null, agora = Date.now();
+  const toks = lista(d).filter(t=>t.pj), kr = 'r'+andar, mv = t => { const q = posJog(d.id, t.cid); return q && q.mv ? {...q.mv, at:q.at||0} : null; };
+  const fora = toks.filter(t=>t.dono && !(M.ehMestre && M.ehMestre(t.dono)) && !(F && F.pjs.includes(t.cid)));
+  const nDe = t => { const q = mv(t); return q && q.k===kr && q.g>0 && agora-q.at < MOV_VALE ? q.n : 0; };
+  const topo = Math.max(1, +(mov.rod||{})[andar]||1, ...fora.map(nDe)), todos = fora.length>0 && fora.every(t=>nDe(t)===topo), rod = todos ? topo+1 : topo;
+  const de = t => {
+    const emC = !!(F && F.pjs.includes(t.cid)), tid = 'pj:'+t.cid, vez = emC && F.vez===tid;
+    /* quem já jogou nesta rodada do combate: a Disparada marcada agora vale no próximo turno dele */
+    const passou = emC && !vez && F.vez && F.fila.indexOf(tid)>=0 && F.fila.indexOf(tid) < F.fila.indexOf(F.vez);
+    const k = emC ? 'c'+F.inicio+'.'+(mov.z||0) : kr, n = emC ? F.rodada + (passou ? 1 : 0) : rod, q = mv(t);
+    const gasto = q && q.k===k && q.n===n && (emC || agora-q.at < MOV_VALE) ? Math.max(0, +q.g||0) : 0, disp = (mov.disp||{})[t.cid]===k+'|'+n;
+    const lim = (M.desloc ? M.desloc(t.cid) : 0)*(disp ? 2 : 1);
+    return {k, n, emC, vez, disp, lim, gasto, resta:Math.max(0, lim-gasto),
+      bloq:!emC || vez ? '' : !F.vez || F.fila.indexOf(tid)<0 ? 'O combate está começando: role a iniciativa e espere a sua vez para mover.' : 'Espere a sua vez para mover. Agora é a vez de '+F.nome+'.'};
+  };
+  return {F, rod, andar, fora, faltam:todos ? fora : fora.filter(t=>nDe(t)!==topo), de};
+}
+/* tudo o que dá para alcançar a partir do token. Para o jogador, vis = só pelo que ele já vê; todo = também por trechos que ele não vê
+   (sem porta secreta escondida): nesse caso a régua mostra a distância, mas não desenha por onde passa. */
+function rotas(d, t){
+  if (!X.luz || !X.luz.inundar) return null;
+  const m = d.mapa, W = m.w, oc = X.mestre() ? null : (T.oc || X.ocultas(d)), ab = new Set(m.abertas||[]), fech = new Set();
+  (m.doors||[]).forEach(p=>{ const n = p.y*W+p.x; if (X.luz.ativa(d) ? !ab.has(n) : !!(oc && oc.has(n) && p.t==='secreta')) fech.add(n); });
+  const chao = (x, y) => m.grid[y*W+x]!=='0' && !fech.has(y*W+x);
+  const todo = X.luz.inundar(W, m.h, chao, t.x, t.y);
+  return {ch:(m.abertas||[]).join(','), todo, vis:oc ? X.luz.inundar(W, m.h, (x, y)=>chao(x, y) && !oc.has(y*W+x), t.x, t.y) : todo};
+}
+/* passos e desenho do caminho até um quadrado; null = sem caminho */
+function rotaAte(R, x, y){ if (!R) return null; const v = R.vis.ate(x, y); if (v) return {n:v.length-1, cam:v}; const a = R.todo.ate(x, y); return a ? {n:a.length-1, cam:null} : null; }
+const seuMov = v => `restam ${metros(v.resta)} de ${metros(v.lim)}${v.disp ? ' 💨' : ''}`;
+function movHtml(d){
+  const E = estadoMov(d); if (!E) return '';
+  const meus = lista(d).filter(t=>t.pj && t.dono===M.myId()), mestre = X.mestre(), F = E.F, out = [];
+  if (!mestre) meus.forEach(t=>{ const v = E.de(t); out.push(v.bloq ? `<b>${h(primeiroNome(t.nome))}:</b> ${h(v.bloq)}` : `<b>${h(primeiroNome(t.nome))}${v.emC ? ', é a sua vez' : ''}:</b> ${seuMov(v)}`); });
+  if (F){ if (mestre){ const t = F.vez && lista(d).find(x=>x.tid===F.vez); out.push(t ? `Vez de <b>${h(t.nome)}</b>: ${seuMov(E.de(t))}` : 'Em combate, cada jogador só anda na vez dele.'); } }
+  else if (E.fora.length>1 || mestre && E.fora.length) out.push(E.faltam.length===E.fora.length ? 'Ninguém se moveu nesta rodada.' : `Faltam mover: <b>${E.faltam.map(t=>h(primeiroNome(t.nome))).join(', ')}</b>`);
+  if (!out.length) return '';
+  return `<span>🏃 ${out.join(' · ')}</span>${mestre ? ` <button class="btn sm" data-act="tok-mov-zerar" title="Zera o movimento de todos os jogadores">Nova rodada de movimento</button>` : ''}`;
+}
+/* a linha do movimento muda sem redesenhar a página; avisa quando começa outra rodada fora de combate */
+function atualizarMov(d){
+  const el = document.getElementById('tok-mov'); if (el){ const n = movHtml(d); if (n!==el._mov){ el.innerHTML = n; el._mov = n; } }
+  const E = estadoMov(d); if (!E) return;
+  { const es = document.getElementById('tok-mov-sel'), t = es && lista(d).find(x=>x.tid===T.sel && x.pj); if (t){ const v = E.de(t); es.textContent = `🏃 andou ${metros(v.gasto)} de ${metros(v.lim)}`; } }
+  const k = d.id+'|'+E.andar;
+  if (!E.F && T.movUlt && T.movUlt.k===k && E.rod>T.movUlt.rod && E.fora.length>1) M.toast('🏃 Nova rodada de movimento: todos podem andar de novo.');
+  T.movUlt = {k, rod:E.F && T.movUlt && T.movUlt.k===k ? Math.max(E.rod, T.movUlt.rod) : E.rod};
+}
+/* jogador: por que não pode ir até ali ('' = pode); a mesma conta vale para arrastar e para as setas */
+function barrado(d, t, r, v){
+  if (v && v.bloq) return v.bloq;
+  if (!r) return X.luz && !X.luz.passa(d, t.x, t.y, t.nx, t.ny) ? 'Aí não dá: uma porta fechada está no caminho. Peça ao mestre para abrir.' : 'Aí não dá: não há caminho até esse lugar.';
+  if (v && r.n>v.resta) return v.resta ? `Longe demais: são ${metros(r.n)} e restam ${metros(v.resta)} de movimento.` : v.emC ? 'Você já usou todo o seu movimento neste turno.' : 'Você já usou todo o seu movimento. Espere os outros se moverem.';
+  return '';
+}
 function lista(d, todosAndares){
   if (!d || !d.mapa) return [];
   const mestre = X.mestre(), id = d.id, out = [];
@@ -96,8 +167,7 @@ function lista(d, todosAndares){
   const grupo = grupoDe(d), fichas = new Map((M.fichas()||[]).map(c=>[c.id, c])), pad = posPadrao(d, grupo.length);
   grupo.forEach((g, k)=>{
     let p = doc && doc.pj && doc.pj[g.id] || null;
-    if (id){ Object.values(T.jog).forEach(j=>{ const q = j && j.pos && j.pos[chave(id, g.id)]; if (q && (!p || (q.at||0)>(p.at||0))) p = q; });
-      const lq = T.jogLocal[chave(id, g.id)]; if (lq && (!p || lq.at>(p.at||0))) p = lq; }
+    { const q = id && posJog(id, g.id); if (q && (!p || (q.at||0)>(p.at||0))) p = q; }
     const pos = p || pad[k]; if (!pos) return;
     const f = fichas.get(g.id);
     out.push({tid:'pj:'+g.id, pj:true, cid:g.id, nome:g.nome, rot:(g.nome||'?').trim().charAt(0).toUpperCase(), x:pos.x, y:pos.y, andar:pos.andar||0, tam:1,
@@ -144,6 +214,7 @@ function desenhar(){
   G.mapa.style.touchAction = T.sel ? 'none' : '';
   const x = cv.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0); x.clearRect(0,0,cssW,cssH);
   const toks = lista(d), dr = T.drag && T.drag.moveu ? T.drag : null;
+  { const E = estadoMov(d); if (E) toks.forEach(t=>{ if (t.pj && E.de(t).disp) t.conds = [...t.conds, '💨']; }); } /* selo da Disparada */
   /* jogador: o token dele mudou de lugar (e não está sendo arrastado) -> o mapa no foco acompanha */
   if (!X.mestre() && X.seguir && !T.drag){ const meu = toks.find(t=>t.pj && t.dono && t.dono===M.myId()), k = (d.id||'') + '|' + (d.andar||0);
     if (meu){ const p = meu.x + ',' + meu.y; if (T.ultMeu && T.ultMeu.k===k && T.ultMeu.p!==p) X.seguir(meu); T.ultMeu = {k, p}; } }
@@ -154,9 +225,10 @@ function desenhar(){
     const t = dr.t, nx = dr.nx, ny = dr.ny, ok = dr.ok, ow = dr.obj ? dr.obj.w : t.tam, oh = dr.obj ? dr.obj.h : t.tam;
     x.fillStyle = ok ? 'rgba(90,190,110,.30)' : 'rgba(210,70,60,.30)'; x.strokeStyle = ok ? '#5abe6e' : '#d2463c'; x.lineWidth = 2;
     x.fillRect(nx*c, ny*c, ow*c, oh*c); x.strokeRect(nx*c+1, ny*c+1, ow*c-2, oh*c-2);
-    const ox = (t.x+ow/2)*c, oy = (t.y+oh/2)*c, tx = (nx+ow/2)*c, ty = (ny+oh/2)*c;
-    x.setLineDash([6,4]); x.strokeStyle = 'rgba(255,244,220,.85)'; x.beginPath(); x.moveTo(ox, oy); x.lineTo(tx, ty); x.stroke(); x.setLineDash([]);
-    const dist = metros(Math.max(Math.abs(nx-t.x), Math.abs(ny-t.y)));
+    const ox = (t.x+ow/2)*c, oy = (t.y+oh/2)*c, tx = (nx+ow/2)*c, ty = (ny+oh/2)*c, r = dr.rota, sem = !dr.obj && !X.mestre() && !r;
+    if (!sem){ x.setLineDash([6,4]); x.strokeStyle = 'rgba(255,244,220,.85)'; x.beginPath(); x.moveTo(ox, oy);
+      if (r && r.cam) r.cam.slice(1).forEach(([i, j])=>x.lineTo((i+ow/2)*c, (j+oh/2)*c)); else x.lineTo(tx, ty); x.stroke(); x.setLineDash([]); }
+    const reta = metros(r ? r.n : Math.max(Math.abs(nx-t.x), Math.abs(ny-t.y))), dist = T.regua = sem ? 'sem caminho' : dr.mv ? reta+' de '+metros(dr.mv.resta)+(dr.mv.disp ? ' 💨' : '') : reta;
     x.font = '700 13px system-ui, sans-serif'; const tw = x.measureText(dist).width + 12;
     const lx = Math.min(cssW - tw - 2, Math.max(2, tx + 14)), ly = Math.max(2, ty - 30);
     x.fillStyle = 'rgba(20,16,12,.85)'; x.fillRect(lx, ly, tw, 20); x.fillStyle = '#fff4dc'; x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillText(dist, lx+6, ly+10);
@@ -220,6 +292,7 @@ function desenhar(){
     if (t.pj && c >= ROT_MIN) nomes.push({t, cx, topo:cy - r - (t.conds && t.conds.length ? Math.max(10, r*.62)*.7 : 0), alfa:emDrag ? .85 : 1});
   });
   nomesPj(x, c, cssW, nomes);
+  if (!T.drag) atualizarMov(d);
 }
 /* primeiro nome dos personagens acima do token, por cima de tudo (a luz é pintada antes dos tokens e não o esconde).
    Quadrado menor que ROT_MIN px: fica só a inicial no centro. Etiquetas que se cobririam sobem uma linha. */
@@ -294,7 +367,8 @@ function mover(d, t, nx, ny){
     else if (doc.mon[t.mid]){ doc.mon[t.mid].x = nx; doc.mon[t.mid].y = ny; doc.mon[t.mid].andar = andar; }
     gravarMest(d.id, doc);
   } else {
-    const k = chave(d.id, t.cid), pos = {x:nx, y:ny, andar, at};
+    const E = estadoMov(d), v = E && E.de(t), r = rotaAte(rotas(d, t), nx, ny), mv = v ? {k:v.k, n:v.n, g:v.gasto + (r ? r.n : Math.max(Math.abs(nx-t.x), Math.abs(ny-t.y)))} : null;
+    const k = chave(d.id, t.cid), pos = {x:nx, y:ny, andar, at, ...(mv ? {mv} : {})};
     T.jogLocal[k] = pos; T.store.saveJog(M.myId(), k, pos).catch(erro);
   }
   desenhar();
@@ -358,6 +432,8 @@ function arrastar(cx, cy){
   const dr = T.drag; if (!dr) return;
   const G = geometria(); if (!G){ T.drag = null; return; }
   if (!dr.moveu && Math.hypot(cx-dr.sx, cy-dr.sy) < 8) return;
+  if (dr.pode && dr.mv===undefined && !dr.obj){ const E = X.mestre() ? null : estadoMov(G.d); dr.mv = E ? E.de(dr.t) : null; }
+  if (dr.pode && dr.mv && dr.mv.bloq){ if (!dr.avisou){ dr.avisou = true; M.toast(dr.mv.bloq); } return; }
   if (!dr.pode){ if (!dr.avisou){ dr.avisou = true; M.toast(!G.d.id ? 'Salve a masmorra para mover os tokens.' : 'Você só pode mover o token do seu personagem.'); } return; }
   dr.moveu = true; G.mapa.style.cursor = 'grabbing'; seguir(G, cx, cy);
   const {px, py} = noPonto(G, {clientX:cx, clientY:cy});
@@ -368,7 +444,9 @@ function arrastar(cx, cy){
   dr.obst = !cabe(G.d, dr.nx, dr.ny, dr.t.tam) && cabe(G.d, dr.nx, dr.ny, dr.t.tam, true);
   dr.ok = cabe(G.d, dr.nx, dr.ny, dr.t.tam) && !dr.ocupado;
   /* iluminação ligada: porta fechada no caminho barra o token */
-  dr.porta = false;
+  if (!dr.rotas || dr.rotas.ch!==(G.m.abertas||[]).join(',')) dr.rotas = rotas(G.d, dr.t);
+  dr.rota = rotaAte(dr.rotas, dr.nx, dr.ny); dr.porta = false; dr.nao = '';
+  if (!X.mestre()){ if (dr.ok && dr.rotas){ dr.nao = barrado(G.d, {...dr.t, nx:dr.nx, ny:dr.ny}, dr.rota, dr.mv); if (dr.nao) dr.ok = false; } desenhar(); return; }
   if ((dr.ok || dr.ocupado) && X.luz && !X.luz.passa(G.d, dr.t.x, dr.t.y, dr.nx, dr.ny)){ dr.porta = true; dr.ok = false; dr.ocupado = false; }
   desenhar();
 }
@@ -385,9 +463,11 @@ function soltar(id, cancelou){
     return;
   }
   if (dr.moveu){
+    /* a vez pode ter passado durante o arraste */
+    if (dr.ok && dr.mv){ const E = estadoMov(G.d), v = E && E.de(dr.t); if (v){ dr.nao = barrado(G.d, {...dr.t, nx:dr.nx, ny:dr.ny}, dr.rota, v); if (dr.nao) dr.ok = false; } }
     if (dr.ok && (dr.nx!==dr.t.x || dr.ny!==dr.t.y)) mover(G.d, dr.t, dr.nx, dr.ny);
     else if ((dr.ocupado || dr.obst || dr.porta) && X.mestre()){ T.pend = {tid:dr.t.tid, nx:dr.nx, ny:dr.ny, obj:!!dr.obst, porta:!!dr.porta}; T.sel = null; X.render(); }
-    else { if (!dr.ok) M.toast(dr.porta ? 'Aí não dá: uma porta fechada está no caminho. Peça ao mestre para abrir.' : dr.ocupado ? 'Aí não dá: esse espaço já tem outro token.' : dr.obst ? 'Aí não dá: tem um objeto nesse espaço (móvel, pilar, rocha…).' : X.mestre() ? 'Aí não dá: o token precisa ficar no chão.' : 'Aí não dá: o token precisa ficar no chão que vocês já veem.'); desenhar(); }
+    else { if (!dr.ok) M.toast(dr.nao ? dr.nao : dr.porta ? 'Aí não dá: uma porta fechada está no caminho. Peça ao mestre para abrir.' : dr.ocupado ? 'Aí não dá: esse espaço já tem outro token.' : dr.obst ? 'Aí não dá: tem um objeto nesse espaço (móvel, pilar, rocha…).' : X.mestre() ? 'Aí não dá: o token precisa ficar no chão.' : 'Aí não dá: o token precisa ficar no chão que vocês já veem.'); desenhar(); }
     return;
   }
   /* toque sem arrastar: seleciona (ou tira a seleção) */
@@ -451,7 +531,9 @@ document.addEventListener('keydown', ev=>{
   if (!dir) return;
   const d = X.mapa(), t = lista(d).find(x=>x.tid===T.sel); if (!t || !podeMover(d, t)) return;
   ev.preventDefault(); T.oc = null;
-  const nx = t.x+dir[0], ny = t.y+dir[1]; if (cabe(d, nx, ny, t.tam) && (!X.luz || X.luz.passa(d, t.x, t.y, nx, ny))) mover(d, t, nx, ny);
+  const nx = t.x+dir[0], ny = t.y+dir[1];
+  if (!X.mestre() && cabe(d, nx, ny, t.tam)){ const E = estadoMov(d), nao = barrado(d, {...t, nx, ny}, rotaAte(rotas(d, t), nx, ny), E && E.de(t)); if (nao){ M.toast(nao); return; } }
+  if (cabe(d, nx, ny, t.tam) && (!X.luz || X.luz.passa(d, t.x, t.y, nx, ny))) mover(d, t, nx, ny);
 });
 
 /* ---------------- painel e ações ---------------- */
@@ -467,11 +549,13 @@ function painel(d, edit){
   if (pt) sel = `<div class="tok-sel" role="alert">${T.pend.porta ? '<b>⚠ Uma porta fechada está no caminho.</b> <span class="small muted">Toque na porta no mapa para abrir, ou ponha mesmo assim.</span>' : T.pend.obj ? '<b>⚠ Esse espaço tem um objeto (móvel, pilar, rocha…).</b> <span class="small muted">Dá para pôr mesmo assim, por exemplo se a criatura subiu na mesa.</span>' : '<b>⚠ Esse espaço já tem outro token.</b> <span class="small muted">Alguns monstros podem dividir o espaço (enxames, criaturas que engolem ou atravessam).</span>'}
       <button class="btn sm pri" data-act="tok-pend-ok">Pôr ${h(pt.nome)} mesmo assim</button><button class="btn sm" data-act="tok-pend-x">Cancelar</button></div>`;
   else if (t && t.pj){
-    const meu = t.dono && t.dono===M.myId();
+    const meu = t.dono && t.dono===M.myId(), E = estadoMov(d), mv = E && (mestre || meu) ? E.de(t) : null;
     sel = `<div class="tok-sel"><span class="tok-dot" style="background:${t.cor}"></span><b>${h(t.nome)}</b>${t.segredo ? '' : `<span class="muted small num">PV ${t.pv}/${t.max}</span>`}
       ${t.padrao ? '<span class="muted small">(na sala do grupo)</span>' : ''}
       ${t.conds && t.conds.length ? `<span class="small">${t.conds.join(' ')}</span>` : ''}
       ${t.conc ? `<span class="small tok-conc">🧠 Concentrando em ${h(t.conc)}</span>` : ''}
+      ${mv ? `<span class="small num" id="tok-mov-sel">🏃 andou ${metros(mv.gasto)} de ${metros(mv.lim)}</span>` : ''}
+      ${mestre && mv ? `<button class="btn sm${mv.disp ? ' pri' : ''}" data-act="tok-disp" aria-pressed="${mv.disp}" title="Dobra o deslocamento ${mv.emC ? 'no turno dele' : 'nesta rodada de movimento'}">💨 Disparada</button>` : ''}
       ${(mestre || meu) && !t.segredo ? `<button class="btn sm" data-act="abrir-ficha" data-id="${h(t.cid)}">Abrir ficha</button>` : ''}
       <button class="btn sm" data-act="tok-sel-x" aria-label="Fechar">✕</button></div>`;
   } else if (t && t.mon){
@@ -497,8 +581,8 @@ function painel(d, edit){
       <button class="btn sm" data-act="tok-limpar-caidos">Tirar os derrubados</button>` : ''}</div>` : '';
   const dica = mestre
     ? 'Arraste os tokens para mover; toque num token para ver as opções. Monstros entram pelo botão "Pôr no mapa" do encontro de cada sala e ficam escondidos dos jogadores até você mostrar.'
-    : 'Arraste o token do seu personagem para mover. O mestre e os outros jogadores veem na hora.';
-  return {sel: sel || msg ? `<div class="tokbar">${sel}${msg}</div>` : '', ctl:`<div class="tokbar">${ctl}<span class="muted small">${dica}</span></div>`};
+    : 'Arraste o token do seu personagem para mover, até o deslocamento da ficha. O mestre e os outros jogadores veem na hora.';
+  return {sel: sel || msg ? `<div class="tokbar">${sel}${msg}</div>` : '', ctl:`<div class="tokbar"><div id="tok-mov" class="row small" style="gap:6px 10px;align-items:center;flex-wrap:wrap">${movHtml(d)}</div>${ctl}<span class="muted small">${dica}</span></div>`};
 }
 /* quadro do token selecionado (em cima do mapa) e controles + dica (embaixo) */
 function selecao(d, edit){ const p = painel(d, edit); return typeof p==='string' ? '' : p.sel; }
@@ -544,6 +628,11 @@ function acao(a, el, d){
   if (a==='tok-pend-x'){ T.pend = null; X.render(); return; }
   if (!X.mestre() || !d.id) return;
   if (a==='tok-pend-ok'){ const p = T.pend, pt = p && lista(d).find(x=>x.tid===p.tid); T.pend = null; if (pt && cabe(d, p.nx, p.ny, pt.tam, true)) mover(d, pt, p.nx, p.ny); X.render(); return; }
+  if (a==='tok-mov-zerar'){ const E = estadoMov(d), dz = docMest(d.id), mv = dz.mov = dz.mov||{}; if (!E) return;
+    if (E.F) mv.z = (mv.z||0) + 1; mv.rod = {...(mv.rod||{}), [E.andar]:E.rod+1}; gravarMest(d.id, dz); if (E.F || E.fora.length<2) M.toast('Movimento de todos zerado.'); X.render(); return; }
+  if (a==='tok-disp'){ const pj = lista(d).find(x=>x.tid===T.sel && x.pj), E = estadoMov(d); if (!pj || !E) return; const v = E.de(pj), dz = docMest(d.id); dz.mov = dz.mov||{}; dz.mov.disp = {...(dz.mov.disp||{})};
+    if (v.disp) delete dz.mov.disp[pj.cid]; else dz.mov.disp[pj.cid] = v.k+'|'+v.n;
+    gravarMest(d.id, dz); M.toast(v.disp ? 'Disparada cancelada: '+pj.nome+'.' : '💨 '+pj.nome+' pode andar o dobro '+(v.emC ? 'no turno dele.' : 'nesta rodada de movimento.')); X.render(); return; }
   const doc = docMest(d.id), mid = T.sel && T.sel.startsWith('mon:') ? T.sel.slice(4) : null, t = mid ? doc.mon[mid] : null;
   if (a==='tok-enc'){ porEncontro(d, +el.dataset.i); X.render(); return; }
   if (a==='tok-enc-tirar'){ const i = +el.dataset.i; Object.keys(doc.mon).forEach(k=>{ const x = doc.mon[k]; if (x.sala===i && (x.andar||0)===(d.andar||0)) delete doc.mon[k]; });
@@ -602,6 +691,8 @@ function papel(){
 return {
   start, papel, desenhar, ligar, selecao, controles, botaoEnc, acao, mudou, mostrarAuto,
   lista: () => lista(X.mapa()), /* usado nos testes */
+  mov: () => { const d = X.mapa(), E = estadoMov(d); return E ? {rod:E.rod, faltam:E.faltam.map(t=>t.cid), de:cid=>{ const t = lista(d).find(x=>x.cid===cid); return t ? E.de(t) : null; }} : null; },
+  arraste: () => T.drag ? {ok:T.drag.ok, nao:T.drag.nao||'', n:T.drag.rota ? T.drag.rota.n : null, cam:T.drag.rota ? T.drag.rota.cam : null, regua:T.regua} : null, mapaTeste: () => X.mapa(),
   nomesNoMapa: () => T.nomes || [], /* etiquetas desenhadas por último (testes) */
   /* monstros de uma masmorra (todos os andares), para ligar condições da fila de iniciativa aos tokens */
   /* dano em combate (mesa-dano.js, só o mestre): PV dos monstros e descontar dano */

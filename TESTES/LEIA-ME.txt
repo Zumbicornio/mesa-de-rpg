@@ -40,6 +40,7 @@ e 17-foco-jogador (jogador abre focado no token e o mapa acompanha; mestre abre 
 e 54-o-que-fazer-agora (quadro no topo da ficha do jogador: vez, testes pedidos, concentração, recusas, pendências, efeitos e recursos zerados; celular).
 e 55-completar-a-ficha (o que falta na ficha, botões que abrem o formulário certo, pedidos esperando o mestre, resumo no Início; celular).
 e 56-resumo-subclasses (texto curto embaixo da escolha da subclasse: subir de nível, ação própria, criação e Homebrew; celular).
+e 57-movimento (deslocamento, caminho pelas portas, rodada fora de combate, vez no combate, Disparada, mestre sem limite).
 No fim de cada caso, os erros que a Mesa registrou em Problemas recentes aparecem como INFO ("problema registrado"): o esperado é não aparecer nenhum fora do caso 12.
   01-fichas-e-rolagens.js  rolagem de perícia, histórico e limpar, iniciativa e desempate,
                            arma do Homebrew vira ataque, PV sem aprovação, magia com aprovação
