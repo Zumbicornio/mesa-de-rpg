@@ -1642,6 +1642,12 @@ function hpMax(c, con){
   const vigoroso = ((c.talentos||[]).some(t=>/vigoroso|tough/i.test(t)) ? 2*c.nivel : 0) + ((c.talentos||[]).some(t=>/fortitude/i.test(t)) ? 40 : 0);
   return Math.max(c.nivel, c.pvBase + c.nivel*mod(con ?? c.atributos.CON) + (sp.pvExtra ? sp.pvExtra*c.nivel : 0) + vigoroso);
 }
+/* nível de Exaustão: o efeito aplicado pelo mestre (mesa-efeitos.js) ou o campo antigo do estado, o que for maior */
+function exaustaoDe(c){
+  let n = Math.floor(+(S.estado[c.ownerId]?.chars?.[c.id]?.exaustao)||0);
+  if (c.id) try { n = Math.max(n, EF.resumo(EF.doAlvo('pj', c.id)).ex||0); } catch {} /* EF ainda não montado (abertura da página) */
+  return Math.max(0, Math.min(6, n));
+}
 function derive(c){
   const cls=CLASSES[c.classe], sp=SPECIES[c.especie];
   /* itens: atributo fixo (manoplas, cinto, amuleto) só sobe o valor, nunca baixa */
@@ -1686,11 +1692,13 @@ function derive(c){
   else if (c.classe==='monge' && c.nivel>=2) deslNota='Movimento sem Armadura desligado (armadura ou escudo)';
   if (c.classe==='barbaro' && c.nivel>=5 && ARMOR_INFO[c.armadura]?.cat!=='pesada'){ deslExtra += 10; deslNota='Movimento Rápido'; }
   else if (c.classe==='barbaro' && c.nivel>=5) deslNota='Movimento Rápido desligado (armadura pesada)';
+  /* talentos que somam deslocamento: Veloz (+3 m) e Dádiva da Velocidade (+9 m) */
+  [['Veloz',10],['Dádiva da Velocidade',30]].forEach(([n,v])=>{ if (temTalento(c,n)){ deslExtra += v; deslNota = deslNota ? deslNota+' · '+n : n; } });
   /* armadura pesada sem a Força mínima: −3 m (10 pés); armaduras com Furtividade em desvantagem */
   const arI = ARMOR_INFO[c.armadura]; let deslPen = 0, deslPenNota = '';
   if (arI?.for && (atr.FOR||0) < arI.for){ deslPen = 10; deslPenNota = `${semPar(ar.nome)} sem Força ${arI.for}: −${pesM(10)} m`; }
   /* Exaustão: −1,5 m (5 pés) por nível */
-  { const exN = Math.max(0, Math.min(6, Math.floor(+(S.estado[c.ownerId]?.chars?.[c.id]?.exaustao)||0)));
+  { const exN = exaustaoDe(c);
     if (exN){ deslPen += 5*exN; deslPenNota = [deslPenNota, `Exaustão ${exN}: −${pesM(5*exN)} m`].filter(Boolean).join(' · '); } }
   if (arI?.furt){ const sk = skills.find(x=>x.k==='furtividade'); if (sk) sk.desv = semPar(ar.nome); }
   /* itens que dão Vantagem (Escudo Sentinela): marca a perícia; Vantagem na Percepção soma 5 na passiva */

@@ -31,6 +31,7 @@ e 48-digitando-outros (o mesmo no Diário, na Loja e na ficha do monstro).
 e 49-conjurar-celular (tela de celular: conjurar abre como pop-up e a lista de magias não sai do lugar).
 e 50-rolar-na-masmorra (janela de vantagem e desvantagem aberta dentro da masmorra responde aos toques).
 e 51-paredes-grossas (plantas compactas: parede de um quadrado, igual por dentro e por fora, e nada da sala vizinha aparece ao jogador).
+e 52-nome-no-token (primeiro nome acima do token dos personagens; deslocamento com Exaustão, Veloz e Dádiva da Velocidade).
 e 14-desempenho (mapa da masmorra guardado entre redesenhos: igual ao desenho do zero em cada mudança; aba Magias leve).
 e 15-testes-eventos ("teste de Destreza (Acrobacia) CD 13" e "salvaguarda de ... CD N" no texto do evento viram botões que rolam pela ficha).
 e 16-toque-token (clique/toque no mapa: token tem prioridade sobre a sala, com folga de 14 px no toque).

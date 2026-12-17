@@ -170,6 +170,7 @@ function desenhar(){
   const sobre = (a, b) => a.x < b.x+b.tam && b.x < a.x+a.tam && a.y < b.y+b.tam && b.y < a.y+a.tam;
   const fixos = ordem.filter(t=>!(dr && dr.t.tid===t.tid));
   const pilha = new Map(fixos.map((t, i)=>[t.tid, {baixo:fixos.slice(i+1).some(o=>sobre(t, o)), n:1 + fixos.filter(o=>o!==t && sobre(t, o)).length}]));
+  const nomes = [];
   ordem.forEach(t=>{
     const emDrag = dr && dr.t.tid===t.tid, pl = pilha.get(t.tid);
     let cx = (t.x + t.tam/2)*c, cy = (t.y + t.tam/2)*c;
@@ -216,8 +217,28 @@ function desenhar(){
       x.beginPath(); x.arc(bx, by, br, 0, Math.PI*2); x.fillStyle = '#e0b555'; x.fill(); x.lineWidth = 1.5; x.strokeStyle = '#2a1d10'; x.stroke();
       x.fillStyle = '#2a1d10'; x.font = `800 ${Math.max(8, br*1.25)}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(pl.n), bx, by+.5); }
     x.restore();
+    if (t.pj && c >= ROT_MIN) nomes.push({t, cx, topo:cy - r - (t.conds && t.conds.length ? Math.max(10, r*.62)*.7 : 0), alfa:emDrag ? .85 : 1});
   });
+  nomesPj(x, c, cssW, nomes);
 }
+/* primeiro nome dos personagens acima do token, por cima de tudo (a luz é pintada antes dos tokens e não o esconde).
+   Quadrado menor que ROT_MIN px: fica só a inicial no centro. Etiquetas que se cobririam sobem uma linha. */
+const ROT_MIN = 18;
+function nomesPj(x, c, cssW, L){
+  const fs = Math.max(9, Math.min(13, c*.4)), alt = Math.round(fs + 5), max = Math.max(34, c*2), postos = [];
+  x.save(); x.font = `700 ${fs}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  L.forEach(({t, cx, topo, alfa})=>{
+    const nome = primeiroNome(t.nome); if (!nome) return;
+    let txt = nome; if (x.measureText(txt).width > max - 8){ let n = [...nome]; while (n.length>1 && x.measureText(n.join('')+'…').width > max - 8) n.pop(); txt = n.join('') + '…'; }
+    const w = x.measureText(txt).width + 8, lx = Math.max(1, Math.min(cssW - w - 1, cx - w/2)); let ly = topo - alt - 2;
+    for (let k=0; k<6; k++){ const b = postos.filter(p=>lx < p.x+p.w+1 && p.x < lx+w+1 && ly < p.y+p.h+1 && p.y < ly+alt+1); if (!b.length) break; ly = Math.min(...b.map(p=>p.y)) - alt - 2; }
+    ly = Math.max(1, ly); postos.push({x:lx, y:ly, w, h:alt, txt, cid:t.cid});
+    x.globalAlpha = alfa; x.fillStyle = 'rgba(20,16,12,.82)'; x.beginPath(); if (x.roundRect) x.roundRect(lx, ly, w, alt, 4); else x.rect(lx, ly, w, alt); x.fill();
+    x.fillStyle = '#fff4dc'; x.fillText(txt, lx + w/2, ly + alt/2 + .5);
+  });
+  x.restore(); T.nomes = postos;
+}
+const primeiroNome = n => String(n||'').trim().split(/\s+/)[0] || '';
 
 /* ---------------- monstros da masmorra no mapa por padrão ----------------
    Na primeira vez que o mestre abre um andar de uma masmorra salva, os encontros de todas as salas entram no mapa
@@ -581,6 +602,7 @@ function papel(){
 return {
   start, papel, desenhar, ligar, selecao, controles, botaoEnc, acao, mudou, mostrarAuto,
   lista: () => lista(X.mapa()), /* usado nos testes */
+  nomesNoMapa: () => T.nomes || [], /* etiquetas desenhadas por último (testes) */
   /* monstros de uma masmorra (todos os andares), para ligar condições da fila de iniciativa aos tokens */
   /* dano em combate (mesa-dano.js, só o mestre): PV dos monstros e descontar dano */
   monstrosPv: id => X.mestre() ? Object.entries((T.mest[id] || {}).mon || {}).map(([k, m])=>({id:k, nome:m.nome||'', en:m.en||'', pv:+m.pv||0, max:+m.max||0, vis:!!m.vis, andar:m.andar||0, caido:!!m.caido || (m.max>0 && m.pv<=0)})) : [],
