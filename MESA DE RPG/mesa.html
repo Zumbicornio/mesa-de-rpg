@@ -637,6 +637,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-backup.js"></script>
 <script src="mesa-inicio.js"></script>
 <script src="mesa-dano.js"></script>
+<script src="mesa-som.js"></script>
 <script src="mesa-luz.js"></script>
 <script src="mesa-tokens.js"></script>
 <script src="mesa-efeitos.js"></script>
@@ -2551,6 +2552,7 @@ function viewVoz(){
     <div style="margin-top:10px"><button class="btn pri" data-act="voz-salvar">Salvar</button></div></div>`;
 }
 document.addEventListener('click', e=>{
+  if (e.target.closest('[data-som]')){ MESA_SOM.mudar(!MESA_SOM.ligado()); renderChrome(); return; }
   if (e.target.closest('[data-voz]')){ S.vozAberta=!S.vozAberta; renderChrome(); return; }
   if (!S.vozAberta) return;
   if (e.target.closest('.voz-menu a')){ S.vozAberta=false; setTimeout(renderChrome); }
@@ -2706,6 +2708,7 @@ function renderChrome(){
       <span class="small" style="color:var(--gold2)"><b>No celular:</b> a voz só funciona no app do Discord, não pelo navegador. Instale o app e entre no canal por ele.</span></div>` : '';
     b.push(`<span class="voz"><button class="btn sm" data-voz="1" aria-expanded="${S.vozAberta}">🎙️ Voz</button>${menu}</span>`);
   }
+  if (window.MESA_SOM) b.push(MESA_SOM.botao());
   if (podeMestrar() && S.mode!=='carregando'){
     b.push(`<span class="muted small hide-cel">Ver como:</span><button class="btn sm ${S.viewAs==='mestre'?'pri':''}" data-act="ver-como" data-v="mestre" aria-pressed="${S.viewAs==='mestre'}">Mestre</button><button class="btn sm ${S.viewAs==='jogador'?'pri':''}" data-act="ver-como" data-v="jogador" aria-pressed="${S.viewAs==='jogador'}">Jogador</button>`);
   } else if (S.mode!=='carregando') b.push('<span class="badge">Jogador</span>');
@@ -3246,6 +3249,8 @@ function dzSvg(f){ return `<svg viewBox="0 0 100 100" aria-hidden="true">${DZ_FO
 function dzRolagem(r, espera){
   if (typeof document==='undefined' || !document.body) return;
   const x = r.oculta && r.total==null ? dzSegredo(r) : dzDe(r); if (!x || x.total==null) return;
+  /* som: dado, crítico e falha só para quem rolou (espera = chegou dos outros); ataque à vista com 20 ou 1 natural já se sabe que acertou ou errou */
+  x.som = !espera ? (x.crit ? 'critico' : x.fum ? 'falha' : 'dado') : r.tipo==='ataque' && !r.oculta ? (x.crit ? 'acerto' : x.fum ? 'erro' : '') : '';
   DZ.fila.push(x); clearTimeout(DZ.timer); DZ.timer = setTimeout(dzMostrar, espera || 60); /* junta rolagens feitas no mesmo clique */
 }
 /* rolagem oculta do mestre vista por um jogador: o dado aparece com "?" e sem nenhum número */
@@ -3269,6 +3274,7 @@ function dzNovas(mapa, oc){
 }
 function dzMostrar(){
   const l = DZ.fila.splice(0); if (!l.length) return;
+  { const s = ['critico','falha','dado','acerto','erro'].find(k=>l.some(x=>x.som===k)); if (s && window.MESA_SOM) MESA_SOM.tocar(s); } /* um som por leva de rolagens */
   if (DZ.el) DZ.el.remove();
   const el = document.createElement('div'); el.className = 'dz'; el.setAttribute('role','status'); el.setAttribute('aria-live','polite');
   const dado = (x, mini, i) => `<div class="dz-dado${mini?' mini':''}${x.crit?' crit':x.fum?' fumble':''}" style="animation-delay:${(i||0)*70}ms">${dzSvg(x.f)}<div class="dz-num" data-dzf="${x.f}" data-dzt="${h(String(x.total))}">?</div><div class="dz-tipo">${x.f===100?'d100':'d'+x.f}</div></div>`;
@@ -3424,14 +3430,26 @@ async function rolLimpar(esc, mid){
   toast('Histórico limpo.'); render(true);
 }
 /* ===== iniciativa e pedidos de teste: combate/<masmorra> (só mestres gravam; todos leem)
-   {ativo, inicio, rodada, vez, pjs:[{charId,nome,bonus}], mons:[{id,nome,bonus,total,nat,qtd,fora}], ocultar, regraBonus, desemp:[ids],
+   {ativo, inicio, rodada, vez, pjs:[{charId,nome,bonus}], mons:[{id,nome,bonus,total,nat,qtd,fora}], ocultar, regraBonus, desemp:[ids], som:{id,ok,at} (último acerto ou erro, ver somResultado),
     pedido:{id,chave,rot,cd,oculta,local,sala,alvos:[charIds],at}|null}
    A iniciativa dos personagens vem do histórico de rolagens (tipo iniciativa desta masmorra, depois do início do combate). */
-const CMB = {db:null, docs:{}};
+const CMB = {db:null, docs:{}, sons:null};
+/* som de acerto ou erro para a mesa toda: o mestre diz o resultado (aplicou o dano ou marcou "Errou") e ele vai em combate/<masmorra>.som {id, ok, at}.
+   visto = false: o alvo ou a rolagem está escondido dos jogadores, só o mestre ouve. */
+function somResultado(mid, acertou, visto){
+  const s = {id:rolId(), ok:!!acertou, at:Date.now()}; (CMB.sons ||= new Set()).add(s.id);
+  if (window.MESA_SOM) MESA_SOM.tocar(acertou ? 'acerto' : 'erro');
+  if (mid && visto && S.isMaster){ const doc = clone(CMB.docs[mid] || {ativo:false}); doc.som = s; cmbSalvar(mid, doc); }
+}
+function somChegou(docs){
+  const primeira = !CMB.sons; CMB.sons ||= new Set();
+  Object.values(docs||{}).forEach(d=>{ const s = d && d.som; if (!s || !s.id || CMB.sons.has(s.id)) return; CMB.sons.add(s.id);
+    if (!primeira && Date.now()-(s.at||0) < 60000 && window.MESA_SOM) MESA_SOM.tocar(s.ok ? 'acerto' : 'erro'); });
+}
 const cmbDoc = mid => mid && CMB.docs[mid] && CMB.docs[mid].ativo ? CMB.docs[mid] : null;
 function cmbStart(db){
   CMB.db = db || null; if (!db) return;
-  db.collection('combate').onSnapshot(sn=>{ const m={}; sn.docs.forEach(x=>{ if (x.exists) m[x.id]=clone(x.data()); }); CMB.docs=m; render(true); }, falhouLeitura('combate'));
+  db.collection('combate').onSnapshot(sn=>{ const m={}; sn.docs.forEach(x=>{ if (x.exists) m[x.id]=clone(x.data()); }); CMB.docs=m; somChegou(m); render(true); }, falhouLeitura('combate'));
 }
 async function cmbSalvar(mid, doc){
   CMB.docs[mid] = doc; render(true);
@@ -4800,7 +4818,7 @@ const DANO = window.MESA_DANO ? window.MESA_DANO({h, sg, mestre:()=>S.isMaster, 
   mudarPv:(id, n)=>{ const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, 'dano', n); }, teste:(id, k, o)=>MESA_API.teste(id, k, o),
   pedir:(mid, p)=>cmbPedir(mid, p), cmbAtivo:mid=>!!cmbDoc(mid), respostas:(mid, id)=>cmbRespostas(mid, id),
   rolarMon:(mid, nome, ab, bonus, cd)=>{ const r=testeD20({nome, rot:'Resistência de '+AB_NOME[ab], tipo:'resistencia', bonus, cd, oculta:true}); r.mid=mid; registrarRolagem(r, true); return r; },
-  rollExpr:e=>rollExpr(e), pjResist, evento:o=>publicarEvento('dano', o), AB_NOME, DANO_TIPOS})
+  rollExpr:e=>rollExpr(e), pjResist, som:(mid, ok, visto)=>somResultado(mid, ok, visto), evento:o=>publicarEvento('dano', o), AB_NOME, DANO_TIPOS})
   : {botao:()=>'', painel:()=>'', area:()=>'', temResistencia:()=>false, areaDeMon:()=>false, temAtaque:()=>false, rolarAtaqueMon:()=>null, monHtml:()=>''};
 /* conjurar magias e rolar recursos com dado: módulo no arquivo mesa-conjurar.js (window.MESA_CJ) */
 window.MESA_CJ = window.MESA_CONJ ? window.MESA_CONJ() : null;

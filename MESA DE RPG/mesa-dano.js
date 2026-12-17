@@ -12,7 +12,7 @@
    O que já foi aplicado fica lembrado nesta aba (sessionStorage), para não aplicar duas vezes.
    M = {h, sg, mestre, ctxMid(), pjsAlvo(mid), d20(o), registrar(r), rolLinha(r), render, toast, monstro(en), tok(), combateMid(), sessaoMid(), pjsCombate(mid), rolagem(id),
         mudarPv(id, n), teste(id, chave, op), pedir(mid, p), respostas(mid, id), rolarMon(mid, nome, ab, bonus, cd),
-        rollExpr(expr), pjResist(id), evento(o), AB_NOME, DANO_TIPOS} */
+        rollExpr(expr), pjResist(id), som(mid, acertou, visto), evento(o), AB_NOME, DANO_TIPOS} */
 window.MESA_DANO = function(M){
 'use strict';
 const h = M.h;
@@ -87,8 +87,8 @@ function botao(r){
     : ` <button class="btn sm" data-dn="area-de" data-id="${h(r.id)}">💥 Abrir como efeito em área</button>`;
   if (!M.mestre() || r.tipo !== 'ataque' || !(r.danoN > 0)) return '';
   const f = D.feito[r.id];
-  return f ? ` <span class="dn-feito small">✓ ${f.map(x => '−' + x.n + ' em ' + h(x.nome)).join(', ')}</span> <button class="btn sm" data-dn="abrir" data-id="${h(r.id)}" title="Aplicar em outro alvo">+ alvo</button>`
-    : ` <button class="btn sm" data-dn="abrir" data-id="${h(r.id)}">🎯 Aplicar dano</button>`;
+  return f ? ` <span class="dn-feito small">✓ ${f.map(x => x.errou ? 'errou' : '−' + x.n + ' em ' + h(x.nome)).join(', ')}</span> <button class="btn sm" data-dn="abrir" data-id="${h(r.id)}" title="Aplicar em outro alvo">+ alvo</button>`
+    : ` <button class="btn sm" data-dn="abrir" data-id="${h(r.id)}">🎯 Aplicar dano</button>${r.semAtaque || r.nat === 20 ? '' : ` <button class="btn sm" data-dn="errou" data-id="${h(r.id)}" title="O ataque errou: sai da lista e a mesa ouve o som de erro">❌ Errou</button>`}`;
 }
 function painel(r){
   if (!M.mestre() || D.aberto !== r.id) return '';
@@ -126,12 +126,29 @@ function painelMon(r, mid, base, tipo){
   }).join('');
   return `<div class="dn-painel">${topo}${linhas}</div>`;
 }
+/* acerto e erro têm som para a mesa toda. 20 e 1 natural já tocaram quando o dado apareceu: não repete */
+const jaTocou = r => !r.semAtaque && (r.nat === 20 || r.nat === 1);
+function errou(rid){
+  const r = M.rolagem(rid); if (!r || D.feito[rid]) return;
+  D.feito[rid] = [{nome:'', n:0, errou:true}]; guardarFeito(); if (D.aberto === rid) D.aberto = '';
+  if (!jaTocou(r)) M.som(midDe(r), false, !r.oculta);
+  M.render();
+}
+/* efeito em área: um som só, quando todos os testes à vista dos jogadores saíram (acerto = alguém falhou na resistência) */
+function somArea(mid){
+  const R = areaDe(mid).res; if (!R || R.som) return;
+  const L = Object.values(R.lin); if (L.some(x => x.espera)) return;
+  R.som = true; const vis = L.filter(x => !x.mon || x.vis), U = vis.length ? vis : L;
+  setTimeout(() => M.som(mid, U.some(x => !x.ok), vis.length > 0), 750); /* depois do som dos dados */
+}
 function aplicarAtaque(rid, tid, mid){
   const r = M.rolagem(rid); if (!r) return;
+  if (D.feito[rid]) D.feito[rid] = D.feito[rid].filter(x => !x.errou);
   if (r.mon){ const c = (M.pjsAlvo(mid) || []).find(x => x.id === tid); if (!c) return;
     const n = danoContra(r, defPj(c.id)).n;
     M.mudarPv(c.id, n); (D.feito[rid] ||= []).push({nome:c.nome, n}); guardarFeito(); D.aberto = '';
     M.evento({texto:`${r.nome || 'Um monstro'} acertou ${c.nome}: ${n} de dano${r.danoTipo ? ' ' + r.danoTipo : ''}`, charId:c.id, charNome:c.nome, dados:{mid, de:r.nome || '', n, tipo:r.danoTipo || ''}});
+    if (!jaTocou(r)) M.som(mid, true, !r.oculta);
     M.toast(`${c.nome}: −${n} PV.`); M.render(); return; }
   const t = monsDe(mid).find(x => x.id === tid); if (!t) return;
   const n = danoContra(r, fichaMon(t.en).def).n;
@@ -139,6 +156,7 @@ function aplicarAtaque(rid, tid, mid){
   (D.feito[rid] ||= []).push({nome:t.nome, n}); guardarFeito(); D.aberto = '';
   M.evento({texto:`${r.nome || 'Alguém'} causou ${n} de dano${r.danoTipo ? ' ' + r.danoTipo : ''} em ${t.nome}${res.pv <= 0 ? ' (caiu)' : ''}`, segredo:!t.vis,
     charId:r.charId || '', charNome:r.nome || '', dados:{mid, alvo:t.nome, n, tipo:r.danoTipo || ''}});
+  if (!jaTocou(r)) M.som(mid, true, !!t.vis && !r.oculta);
   M.toast(`${t.nome}: −${n} PV (${res.pv}/${res.max})${res.pv <= 0 ? ' · caiu' : ''}.`); M.render();
 }
 
@@ -300,7 +318,7 @@ function abrirAreaDe(rid){
 function areaHtml(mid){
   if (!M.mestre() || !mid) return '';
   const A = areaDe(mid), L = alvosArea(mid);
-  atualizar(mid);
+  atualizar(mid); somArea(mid);
   const opt = (v, t, cur) => `<option value="${h(v)}"${v === cur ? ' selected' : ''}>${h(t)}</option>`;
   const caixa = x => `<label class="small row" style="gap:4px"><input type="checkbox" data-dn-sel="${h(x.key)}" data-mid="${h(mid)}"${A.sel[x.key] ? ' checked' : ''}> ${h(x.nome)}${x.mon && !x.vis ? ' <span class="muted">(escondido)</span>' : ''}</label>`;
   const form = `<div class="dn-area-f">
@@ -341,6 +359,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest && e.target.closest('[data-dn]'); if (!t || !M.mestre()) return;
   const a = t.dataset.dn, mid = t.dataset.mid;
   if (a === 'abrir'){ D.aberto = D.aberto === t.dataset.id ? '' : t.dataset.id; M.render(); }
+  else if (a === 'errou') errou(t.dataset.id);
   else if (a === 'fechar'){ D.aberto = ''; M.render(); }
   else if (a === 'aplicar') aplicarAtaque(t.dataset.id, t.dataset.t, mid);
   else if (a === 'area-rolar') rolarArea(mid);

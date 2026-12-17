@@ -132,6 +132,7 @@ Regras:
   - **20 natural:** chocalhar + acorde brilhante subindo;
   - **1 natural:** chocalhar + nota grave descendo.
 - Tocar junto com a animação `.dz`, **só para quem rolou** (não tocar para a mesa toda a cada rolagem de outro).
+- **Acréscimo do usuário (17/12):** nos ataques e magias à vista dos jogadores, um som quando **acerta** e outro quando **erra**, para a mesa toda. O resultado sai quando o mestre aplica o dano ou marca "❌ Errou" (botão novo); 20 e 1 natural tocam na hora; efeito em área toca uma vez, quando todos rolaram (acerto = alguém falhou). Alvo escondido: só o mestre ouve. Vai em `combate/<masmorra>.som`. No item 8, com o alvo já escolhido, o resultado passa a sair sozinho.
 - Crítico e falha crítica valem só para o d20 natural (ataque, teste, resistência, iniciativa), não para dados de dano.
 - Botão de som (🔊/🔇) no topo, salvo no `localStorage` do aparelho. Começa ligado.
 - Respeitar `prefers-reduced-motion` não é preciso, mas o volume deve ser moderado.
