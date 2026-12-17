@@ -31,6 +31,8 @@
         {"path": "rolagens/{self}", "write": "interact"},
         {"path": "rolagensOcultas", "read": "admin", "write": "admin"},
         {"path": "combate", "read": "view", "write": "admin"},
+        {"path": "pedidosJogo", "read": "view", "write": "admin"},
+        {"path": "pedidosJogo/{self}", "write": "interact"},
         {"path": "lojas", "read": "admin", "write": "admin"},
         {"path": "lojasPub", "read": "view", "write": "admin"},
         {"path": "sessoes", "read": "view", "write": "admin"},

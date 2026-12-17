@@ -648,6 +648,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-efeitos.js"></script>
 <script src="mesa-conjurar.js"></script>
 <script src="mesa-furia.js"></script>
+<script src="mesa-jogada.js"></script>
 <script src="dados-guia.js"></script>
 <script src="mesa-ficha-guiada.js"></script>
 <script>
@@ -2702,7 +2703,7 @@ function render0(force){
   const selStart = focusId && 'selectionStart' in a ? a.selectionStart : null;
   renderChrome();
   let html = S.notice ? `<div class="notice">${S.notice}</div>` : '';
-  if (S.mode!=='carregando') html += cmbAlerta() + concAlerta() + alertaHtml(FURIA.alertas()) + tempoBarra() + semCuraAlerta() + (S.aba==='inicio' ? '' : sessaoAlerta() + (S.isMaster ? BACKUP.alerta() : '')) + EF.modal() + rolEscolhaHtml();
+  if (S.mode!=='carregando') html += JOGADA.doMestre() + cmbAlerta() + concAlerta() + alertaHtml([...FURIA.alertas(), ...JOGADA.alertas()]) + tempoBarra() + semCuraAlerta() + (S.aba==='inicio' ? '' : sessaoAlerta() + (S.isMaster ? BACKUP.alerta() : '')) + EF.modal() + rolEscolhaHtml() + JOGADA.painel();
   html += S.mode==='carregando' ? `<div class="empty">Carregando…</div>` : viewAba();
   const sc = window.scrollY;
   $('#app').innerHTML = html;
@@ -3163,7 +3164,7 @@ function spellPanel(c,d){
       ${warns.map(w=>`<div class="err">${h(w)}</div>`).join('')}
       <div class="small muted" style="margin:8px 0 4px">Espaços de magia${pode?' (clique para gastar ou recuperar)':''}</div><div class="list" style="margin-bottom:10px">${slots}</div>`:''}
     ${window.MESA_CJ ? MESA_CJ.painel(c, d) : ''}
-    ${ms.length?grupos.map(g=>`<div class="small" style="margin-top:6px;color:var(--gold)">${g===0?'Truques':g+'º círculo'}</div>${ms.filter(s=>+s.circ===g).map(s=>`<div class="li small"><span>${g>0?`<span class="dot ${s.prep?'on':''}" title="${s.prep?'Preparada':'Não preparada'}"></span>`:''}${ruleLink(s.nome,'magia')}${s.extra?' <span class="muted">(fora do limite)</span>':''}${s.obs?` <span class="muted">· ${h(s.obs)}</span>`:''}</span>${window.MESA_CJ ? MESA_CJ.botao(c, s) : ''}</div>`).join('')}`).join('')
+    ${ms.length?grupos.map(g=>`<div class="small" style="margin-top:6px;color:var(--gold)">${g===0?'Truques':g+'º círculo'}</div>${ms.filter(s=>+s.circ===g).map(s=>`<div class="li small"><span>${g>0?`<span class="dot ${s.prep?'on':''}" title="${s.prep?'Preparada':'Não preparada'}"></span>`:''}${ruleLink(s.nome,'magia')}${s.extra?' <span class="muted">(fora do limite)</span>':''}${(m=>m?` <span class="muted">· ${h(m.alc)}</span>`:'')(SPELLS[ruleKey(s.nome)])}${s.obs?` <span class="muted">· ${h(s.obs)}</span>`:''}</span>${window.MESA_CJ ? MESA_CJ.botao(c, s) : ''}</div>`).join('')}`).join('')
       :'<div class="muted small">Nenhuma magia registrada. Use "Aprender magia" ao lado.</div>'}
   </div>`;
 }
@@ -3199,10 +3200,11 @@ function compPanel(c,d,ro){
     <div class="small">${linhas.map(([t,x])=>`<div style="margin-bottom:4px">• <b>${h(t)}.</b> ${h(x)}</div>`).join('')}</div></div>`;
 }
 function attackPanel(c,d){
+  const pede = JOGADA.usa(c); /* na sessão, o jogador escolhe o alvo e o mestre aprova (mesa-jogada.js) */
   const linhas = d.ataques.map(a=>`<div class="li" style="align-items:center">
-      <span><b>${ruleLink(a.nome,'arma',` data-w="${h(a.id)}"`)}</b>${a.bonus?` <span class="muted small">+${a.bonus}</span>`:''}<br><span class="small muted">${[a.dist?'à distância':'', ...a.props.map(p=>ruleBuiltin(p,'prop')?ruleLink(p,'prop'):h(p))].filter(Boolean).join(', ')}${a.alc?` · ${h(pesM(a.alc))} m`:''}${a.mae?` · Maestria: ${ruleLink(MAESTRIAS[a.mae],'maestria')}${a.maeDet?` (${h(a.maeDet)})`:''}`:''}${a.notas.length?` · ${a.notas.map(h).join(' · ')}`:''}${a.obs?` · ${h(a.obs)}`:''}${!a.prof?' · <span style="color:#f0a492">sem proficiência</span>':''}</span></span>
+      <span><b>${ruleLink(a.nome,'arma',` data-w="${h(a.id)}"`)}</b>${a.bonus?` <span class="muted small">+${a.bonus}</span>`:''}<br><span class="small muted">${[a.dist?'à distância':'', ...a.props.map(p=>ruleBuiltin(p,'prop')?ruleLink(p,'prop'):h(p))].filter(Boolean).join(', ')}${(x=>x?` · ${h(x)}`:'')(JOGADA.alcTxt(a))}${a.mae?` · Maestria: ${ruleLink(MAESTRIAS[a.mae],'maestria')}${a.maeDet?` (${h(a.maeDet)})`:''}`:''}${a.notas.length?` · ${a.notas.map(h).join(' · ')}`:''}${a.obs?` · ${h(a.obs)}`:''}${!a.prof?' · <span style="color:#f0a492">sem proficiência</span>':''}</span></span>
       <span class="row" style="gap:6px;flex-wrap:nowrap"><span class="small" style="text-align:right">${sg(a.atk)} · ${a.dado}${modTxt(a.mod, a.furia)} ${h(a.dano)}</span>
-      <button class="btn sm" data-act="atk" data-id="${h(a.id)}">Rolar</button>${a.modos.map(m=>`<button class="btn sm" data-act="atk" data-id="${h(a.id)}" data-modo="${m.k}" title="${h(m.titulo)}: ${m.dado}${modTxt(m.mod, a.furia)}">${h(m.rot)}</button>`).join('')}</span></div>`).join('');
+      <button class="btn sm" data-act="atk" data-id="${h(a.id)}">${pede?'Atacar':'Rolar'}</button>${a.modos.map(m=>`<button class="btn sm" data-act="atk" data-id="${h(a.id)}" data-modo="${m.k}" title="${h(m.titulo)}: ${m.dado}${modTxt(m.mod, a.furia)}">${h(m.rot)}</button>`).join('')}</span></div>`).join('');
   const reac = [];
   if (temTalento(c,'Interceptação')) reac.push(`<div class="li" style="align-items:center"><span><b>${ruleLink('Interceptação','talento')}</b><br><span class="small muted">Reação: reduz em 1d10${sg(d.P)} o dano de quem foi acertado a até 1,5 m de você (com escudo ou arma simples ou marcial)</span></span><button class="btn sm" data-act="atk" data-id="_intercept">Rolar</button></div>`);
   if (temTalento(c,'Proteção')) reac.push(`<div class="li"><span><b>${ruleLink('Proteção','talento')}</b><br><span class="small muted">Reação: desvantagem no ataque contra quem está a até 1,5 m de você (com escudo)</span></span></div>`);
@@ -3211,7 +3213,7 @@ function attackPanel(c,d){
   const mq = maeQtd(c), ml = maeLista(c), mf = Math.max(0, mq-ml.length), mpode = isMine(c);
   const maeBox = !mq ? '' : `<div class="${mf?'notice':'small'}" style="margin-bottom:8px">${ruleLink('Maestria em Armas','classe-'+c.classe)}: ${ml.length?ml.map(k=>`${h(WEAPONS[k].nome)} (${ruleLink(MAESTRIAS[MAESTRIA_ARMA[k]],'maestria')})`).join(', '):'nenhuma arma escolhida'}${mf?` · <b>falta escolher ${mf} ${mf>1?'tipos de arma':'tipo de arma'}</b>`:''}${mpode?` <button class="btn sm" data-act="maestria-open">${ml.length?'Escolher / trocar':'Escolher armas'}</button>`:''}</div>`;
   return `<div class="panel"><h3>Ataques</h3>${maeBox}<div class="list">${linhas}${FURIA.extraHtml(c, d)}${magia}${reac.join('')}</div>
-    <div class="small muted" style="margin-top:8px">O resultado aparece no quadro Rolagens.</div></div>`;
+    <div class="small muted" style="margin-top:8px">${pede ? 'Você escolhe o alvo, o mestre aprova e a Mesa rola.' : 'O resultado aparece no quadro Rolagens.'}</div></div>`;
 }
 
 function rollExpr(expr, crit, min3){
@@ -3285,17 +3287,18 @@ function dzDe(r){
     const partes = [`d20 <b>${r.nat}</b>${dois?` <span class="small muted">(${r.modo==='vant'?'vantagem':'desvantagem'}: ${r.dados.join(' e ')})</span>`:''}${r.bonus?` ${sg(r.bonus)}`:''}`];
     if (r.cd != null) partes.push(`CD ${r.cd}: <span class="${r.ok?'ok':'no'}">${r.ok?'sucesso':'falha'}</span>`);
     if (r.danoN != null) partes.push(`dano <b>${r.danoN}</b>${r.danoTipo?' '+h(r.danoTipo):''}`);
+    if (r.alvo && r.acertou!=null) partes.push(`<span class="${r.acertou?'ok':'no'}">${r.acertou?'acertou':'errou'}</span> ${h(r.alvo.nome)}`);
     return {f, total:r.total, rot, det:partes.join(' · '), crit, fum, aviso:crit?'Crítico!':fum?'Falha crítica':''};
   }
   const ds = (r.dados||[]).map(t=>({t}));
   return {f, total:r.total, rot, chips:ds.length>1?ds:null, det:r.formula ? h(r.formula) : ds.length>1?`${ds.length} dados`:''};
 }
 function dzSvg(f){ return `<svg viewBox="0 0 100 100" aria-hidden="true">${DZ_FORMA[f]||DZ_FORMA[10]}</svg>`; }
-function dzRolagem(r, espera){
+function dzRolagem(r, espera, meu){
   if (typeof document==='undefined' || !document.body) return;
   const x = r.oculta && r.total==null ? dzSegredo(r) : dzDe(r); if (!x || x.total==null) return;
   /* som: dado, crítico e falha só para quem rolou (espera = chegou dos outros); ataque à vista com 20 ou 1 natural já se sabe que acertou ou errou */
-  x.som = !espera ? (x.crit ? 'critico' : x.fum ? 'falha' : 'dado') : r.tipo==='ataque' && !r.oculta ? (x.crit ? 'acerto' : x.fum ? 'erro' : '') : '';
+  x.som = !espera || meu ? (x.crit ? 'critico' : x.fum ? 'falha' : 'dado') : r.tipo==='ataque' && !r.oculta ? (x.crit ? 'acerto' : x.fum ? 'erro' : '') : '';
   DZ.fila.push(x); clearTimeout(DZ.timer); DZ.timer = setTimeout(dzMostrar, espera || 60); /* junta rolagens feitas no mesmo clique */
 }
 /* rolagem oculta do mestre vista por um jogador: o dado aparece com "?" e sem nenhum número */
@@ -3315,7 +3318,7 @@ function dzNovas(mapa, oc){
     if (!oc && r.oculta && S.isMaster) return;
     if (Date.now() - (r.at||0) > 60000) return;
     novas.push(r); }));
-  novas.sort((a,b)=>(a.at||0)-(b.at||0)).forEach(r=>{ try { dzRolagem(r, 250); } catch(e){ console.warn('dado animado', e); } });
+  novas.sort((a,b)=>(a.at||0)-(b.at||0)).forEach(r=>{ try { dzRolagem(r, 250, !!r.para && r.para===S.myId); } /* para = jogada dele que o mestre aprovou: som de quem rolou */ catch(e){ console.warn('dado animado', e); } });
 }
 function dzMostrar(){
   const l = DZ.fila.splice(0); if (!l.length) return;
@@ -3346,7 +3349,7 @@ function publicarEvento(tipo, o){ try { return DIARIO.publicar(tipo, o); } catch
 function evRolagem(r){
   const seg = !!r.oculta && S.isMaster, semNum = !!r.oculta && !S.isMaster;
   const num = r.dados && !semNum ? (r.livre ? ` = ${r.total}` : `: ${r.total}${r.cd!=null ? ` vs CD ${r.cd} (${r.ok?'sucesso':'falha'})` : ''}`) : '';
-  publicarEvento('rolagem', {charId:r.charId||'', charNome:r.nome||'', segredo:seg, texto:`${r.nome||'Alguém'} rolou ${r.rot||r.tipo||'dados'}${num}${r.oculta?' (oculta)':''}`,
+  publicarEvento('rolagem', {charId:r.charId||'', charNome:r.nome||'', segredo:seg, texto:`${r.nome||'Alguém'} rolou ${r.rot||r.tipo||'dados'}${num}${r.oculta?' (oculta)':''}${r.alvo && r.alvo.nome && !r.oculta ? (r.acertou==null ? ' em ' : r.acertou ? ', acertou ' : ', errou ')+r.alvo.nome : ''}`,
     dados:semNum ? {rolagem:r.id, rot:r.rot||'', tipo:r.tipo||'', oculta:true, mid:r.mid||'', pedido:r.pedido||'', teste:EV_TESTE.id}
       : {rolagem:r.id, rot:r.rot||'', tipo:r.tipo||'', dados:r.dados||[], modo:r.modo||'', nat:r.nat??null, bonus:r.bonus??null, total:r.total??null, cd:r.cd??null, ok:r.ok??null,
          oculta:!!r.oculta, mid:r.mid||'', sala:r.sala||'', local:r.local||'', pedido:r.pedido||'', teste:EV_TESTE.id, extra:r.extra||'', texto:r.texto||'', ...(r.furia ? {furia:r.furia} : {}), ...(r.lem ? {lembretes:r.lem, sugerido:r.sug||'', escolha:r.escolha||'', avisoFalha:r.avisoFalha||''} : {})}});
@@ -3673,7 +3676,7 @@ function cmbBarra(d, grupo){
   const fora = new Set(rolArr(doc.pjs).map(p=>p.charId)), add = (grupo||[]).filter(c=>!fora.has(c.id));
   const res = M_ ? EF.resistPend(mid) : [];
   /* ataques deste combate com dano ainda não aplicado (dos jogadores e dos monstros): aparecem aqui, sem ir à aba Rolagens */
-  const atqs = !M_ ? [] : rolFeed().filter(r=>r.mid===mid && r.danoN>0 && !r.area && (r.at||0)>=(doc.inicio||0) && !DANO.feito(r.id)).slice(0, 3);
+  const atqs = !M_ ? [] : rolFeed().filter(r=>r.mid===mid && r.danoN>0 && !r.area && (r.at||0)>=(doc.inicio||0) && !DANO.feito(r.id) && !JOGADA.mostra(r.id)).slice(0, 3);
   const ctl = !M_ ? '' : `
     ${res.map(ef=>{ const r = efResRolou(ef); return `<div class="cmb-emp cmb-res">🎲 <b>${h(ef.alvo.nome)}</b>: resistência de ${h(ef.dur.atr)} CD ${h(ef.dur.cd)} contra ${h(ef.ico||'')} ${h(EF.nomeEf(ef))}${r ? ` · rolou <b>${r.total}</b> ${r.total>=ef.dur.cd?'✅':'❌'}` : ef.alvo.tipo==='pj' ? ' · esperando o jogador' : ''} ${EF.resBotoes(ef)}</div>`; }).join('')}
     ${FURIA.fila(doc)}
@@ -3729,20 +3732,21 @@ function cmbPedir(mid, p){ const doc = clone(CMB.docs[mid] || {ativo:false}); do
     dados:{pedido:doc.pedido.id, chave:p.chave||'', rot:p.rot||'', cd:p.cd??null, alvos:rolArr(p.alvos), oculta:!!p.oculta, local:p.local||'', sala:p.sala||'', mid}});
   return doc.pedido.id; }
 function cmbRespostas(mid, id){ return rolFeed().filter(r=>r.pedido===id && r.mid===mid); }
+const alvoTxt = r => r.alvo && r.alvo.nome ? ` · ${r.acertou==null ? 'em <b>'+h(r.alvo.nome)+'</b>' : (r.acertou ? '<span class="n20">acertou</span>' : '<span class="n1">errou</span>')+' <b>'+h(r.alvo.nome)+'</b>'}` : '';
 function rolLinha(r, hist){
   const hora = hist && r.at ? (()=>{ const t=new Date(r.at), hj=r.sessao===hojeStr(); return ` <span class="muted small">· ${hj?'':t.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' '}${t.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>`; })() : '';
   const quem = hist && r.nome ? `<b>${h(r.nome)}</b> · ` : '';
   if (r.livre && r.dados){ const f = +String(r.rot).split('d')[1], cor = x => x===f && f>1 ? 'n20' : x===1 ? 'n1' : '';
     return `<div>${r.oculta?'🔒 ':''}${quem}<b>${h(r.rot)}</b> <span class="muted">·</span> ${r.dados.length>1 ? `<span class="muted">[${r.dados.map(x=>cor(x)?`<span class="${cor(x)}">${x}</span>`:x).join(', ')}] =</span> ` : ''}<span class="t${r.dados.length===1&&cor(r.dados[0])?' '+cor(r.dados[0]):''}">${r.total}</span>${hora}</div>`; }
-  if (r.formula && r.dados) return `<div>${r.oculta?'🔒 ':''}${quem}<b>${h(r.rot)}</b> <span class="muted">· ${h(r.formula)} [${r.dados.join(', ')}]${r.mod?' '+sg(r.mod):''} =</span> <span class="t">${r.total}</span>${r.danoTipo?' '+h(r.danoTipo):''}${r.texto?' <span class="muted">· '+h(r.texto)+'</span>':''}${hora}${window.MESA_CJ ? MESA_CJ.curaBotao(r) : ''}${DANO.botao(r)}</div>`;
+  if (r.formula && r.dados) return `<div>${r.oculta?'🔒 ':''}${quem}<b>${h(r.rot)}</b> <span class="muted">· ${h(r.formula)} [${r.dados.join(', ')}]${r.mod?' '+sg(r.mod):''} =</span> <span class="t">${r.total}</span>${r.danoTipo?' '+h(r.danoTipo):''}${alvoTxt(r)}${r.texto?' <span class="muted">· '+h(r.texto)+'</span>':''}${hora}${window.MESA_CJ ? MESA_CJ.curaBotao(r) : ''}${DANO.botao(r)}</div>`;
   if (r.oculta && !r.dados) return `<div>🎲 ${quem}${h(r.rot||'')} <span class="muted">· rolagem oculta</span>${hora}</div>`;
   if (!r.dados) return `<div>${quem}${h(r.texto||'')}${hora}${DANO.botao(r)}</div>`;
   const usado = r.dados.length>1 ? r.dados.indexOf(r.nat) : 0;
   const ds = r.dados.map((x,i)=>{ const cl = i!==usado ? 'x' : x===20 ? 'n20' : x===1 ? 'n1' : ''; return cl ? `<span class="${cl}">${x}</span>` : x; }).join(', ');
   const atk = r.tipo==='ataque';
-  const tag = r.nat===20 ? ` · <span class="n20">${atk?'CRÍTICO':'20 natural'}</span>` : r.nat===1 ? ` · <span class="n1">${atk?'falha automática':'1 natural'}</span>` : '';
+  const al = alvoTxt(r), tag = r.nat===20 ? ` · <span class="n20">${atk?'CRÍTICO':'20 natural'}</span>` : r.nat===1 ? ` · <span class="n1">${atk?'falha automática':'1 natural'}</span>` : '';
   const cd = r.cd!=null ? ` vs CD ${r.cd} ${r.ok?'<span class="n20">✅ sucesso</span>':'<span class="n1">❌ falha</span>'}` : '';
-  return `<div>${r.oculta?'🔒 ':''}${quem}<b>${h(r.rot)}</b> <span class="muted">· d20${r.modo?` (${r.modo==='vant'?'vantagem':'desvantagem'})`:''} [${ds}] ${sg(r.bonus)} =</span> <span class="t">${r.total}</span>${cd}${tag}${r.auto?` · <span class="n1">falha automática (${h(r.auto)})</span>`:''}${r.cond?` <span class="muted small">· ${h(r.cond.join(', '))}</span>`:''}${r.lem?` <span class="muted small rol-lemh">· ${r.escolha!==r.sug?`escolheu ${r.escolha==='vant'?'vantagem':r.escolha==='desv'?'desvantagem':'normal'} (sugerida: ${r.sug==='vant'?'vantagem':r.sug==='desv'?'desvantagem':'normal'}) · `:''}lembretes: ${h(r.lem.join('; '))}${r.avisoFalha?' · ⚠ '+h(r.avisoFalha):''}</span>`:''}${r.extra?` <span class="muted">→</span> ${h(r.extra)}`:''}${r.furia?` <span class="muted small">· 😡 Fúria: ${h(r.furia)}</span>`:''}${r.local?` <span class="muted small">· ${h(r.local)}</span>`:''}${hora}${DANO.botao(r)}</div>${DANO.painel(r)}`;
+  return `<div>${r.oculta?'🔒 ':''}${quem}<b>${h(r.rot)}</b> <span class="muted">· d20${r.modo?` (${r.modo==='vant'?'vantagem':'desvantagem'})`:''} [${ds}] ${sg(r.bonus)} =</span> <span class="t">${r.total}</span>${cd}${al}${tag}${r.auto?` · <span class="n1">falha automática (${h(r.auto)})</span>`:''}${r.cond?` <span class="muted small">· ${h(r.cond.join(', '))}</span>`:''}${r.lem?` <span class="muted small rol-lemh">· ${r.escolha!==r.sug?`escolheu ${r.escolha==='vant'?'vantagem':r.escolha==='desv'?'desvantagem':'normal'} (sugerida: ${r.sug==='vant'?'vantagem':r.sug==='desv'?'desvantagem':'normal'}) · `:''}lembretes: ${h(r.lem.join('; '))}${r.avisoFalha?' · ⚠ '+h(r.avisoFalha):''}</span>`:''}${r.extra?` <span class="muted">→</span> ${h(r.extra)}`:''}${r.furia?` <span class="muted small">· 😡 Fúria: ${h(r.furia)}</span>`:''}${r.local?` <span class="muted small">· ${h(r.local)}</span>`:''}${hora}${DANO.botao(r)}</div>${DANO.painel(r)}`;
 }
 function rolBox(c){
   const rs = rolFeed().filter(r=>r.charId===c.id && !rolEscondida(r)).slice(0,5), m = S.rolModo||'';
@@ -3779,6 +3783,10 @@ function rolExec(c, alvo, op){
   if (A.a && A.a.furia){ r.furiaD = A.a.furia; r.furia = `+${A.a.furia} dano`; }
   if (A.a){ const crit=r.nat===20, dado=A.m?A.m.dado:A.a.dado, mod=A.m?A.m.mod:A.a.mod, x=rollExpr(dado,crit,A.m?!!A.m.gwf:!!A.a.gwf), dano=Math.max(1,x.total+mod);
     r.extra = `dano ${x.dados.length?`${dado}${crit?' ×2':''} [${x.dados.join(', ')}]`:dado}${modTxt(mod, A.a.furia)} = ${dano} ${A.a.dano}`; r.danoN = dano; r.danoTipo = A.a.dano||''; }
+  /* pedido aprovado (mesa-jogada.js): lembretes do jogador, dono da rolagem e resultado contra a CA do alvo */
+  if (op.lem && op.lem.length){ r.lem = [...new Set([...(r.lem||[]), ...op.lem])]; r.sug = op.sug||''; r.escolha = modo; }
+  if (op.para) r.para = op.para;
+  if (op.resolver) op.resolver(r, A.a && A.a.mae==='raspao' && !A.a.dist && alvo.forma!=='arremesso' ? Math.max(0, A.d.m[A.a.ab]) : 0);
   if (op.local) r.local = op.local; if (op.sala) r.sala = op.sala; if (op.mid) r.mid = op.mid; if (op.pedido) r.pedido = op.pedido;
   registrarRolagem(r, op.quieto); return r;
 }
@@ -4096,7 +4104,7 @@ function aprovModoHtml(){
   const sess = emLote(), dono = S.isOwner;
   return `<div class="panel lote-modo"><div class="row between" style="gap:10px;flex-wrap:wrap"><div><b>Aprovação das mudanças da ficha</b>
     <div class="small muted">${sess ? 'No fim da sessão: o jogador muda a ficha na hora (fica pendente) e o mestre revisa tudo de uma vez.' : 'Imediata: o jogador espera o mestre aprovar cada mudança.'}</div></div>
-    ${dono ? `<div class="row" style="gap:6px"><button class="btn sm${sess?'':' ok'}" data-act="aprov-modo" data-v="imediata" aria-pressed="${!sess}">Imediata</button><button class="btn sm${sess?' ok':''}" data-act="aprov-modo" data-v="sessao" aria-pressed="${sess}">No fim da sessão</button></div>` : '<span class="small muted">Só o dono da mesa muda esta opção.</span>'}</div></div>`;
+    ${dono ? `<div class="row" style="gap:6px"><button class="btn sm${sess?'':' ok'}" data-act="aprov-modo" data-v="imediata" aria-pressed="${!sess}">Imediata</button><button class="btn sm${sess?' ok':''}" data-act="aprov-modo" data-v="sessao" aria-pressed="${sess}">No fim da sessão</button></div>` : '<span class="small muted">Só o dono da mesa muda esta opção.</span>'}</div></div>` + JOGADA.opcao();
 }
 function viewApprovals(){
   const list=pendingList();
@@ -4578,7 +4586,9 @@ document.addEventListener('click', async e=>{
     toast(longo?`Descanso longo: PV, espaços de magia${rs.length?' e recursos da classe':''} restaurados${c.especie==='humano'?'; ganhou Inspiração Heroica (Engenhoso)':''}.`:`Descanso curto feito${rc.length?` (${rc.map(r=>r.curto==='todos'?r.nome+': todos':r.nome+': +1').join(', ')})`:''}. Gaste dados de vida curando pelo campo de PV.`); }
   else if (a==='conj-abrir'){ const c=S.chars.find(x=>x.id===S.charId); if (c && window.MESA_CJ) MESA_CJ.abrir(c, t.dataset.n); return; }
   else if (a==='conj-nao'){ S.conj=null; render(true); return; }
-  else if (a==='conj-ok'){ const c=S.chars.find(x=>x.id===(S.conj||{}).charId); if (c && window.MESA_CJ) await MESA_CJ.conjurar(c); return; }
+  else if (a==='conj-ok'){ const c=S.chars.find(x=>x.id===(S.conj||{}).charId); if (!c || !window.MESA_CJ) return;
+    if (JOGADA.usa(c)){ const Q=S.conj; S.conj=null; JOGADA.iniciar(c, {tipo:'magia', ref:Q.nome, slot:Q.slot, gastar:Q.gastar, circLivre:Q.circLivre, tipoDano:Q.tipo}); return; }
+    await MESA_CJ.conjurar(c); return; }
   else if (a==='conj-curar'){ if (window.MESA_CJ) await MESA_CJ.curar(t.dataset.id); return; }
   else if (a==='res-rolar'){ const c=S.chars.find(x=>x.id===S.charId); if (c && window.MESA_CJ) await MESA_CJ.rolarRecurso(c, t.dataset.k); return; }
   else if (a==='slot'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const gastar=t.dataset.on==='1'; const i=t.dataset.i;
@@ -4614,7 +4624,7 @@ document.addEventListener('click', async e=>{
     if (dd==='metade') toast('Metade das munições gastas recuperada.'); }
   else if (a==='ds'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const k=t.dataset.k, n=+t.dataset.n;
     await changeEstado(c,e=>{ e.morte[k] = e.morte[k]===n ? n-1 : n; }); }
-  else if (a==='atk'){ const c=S.chars.find(x=>x.id===S.charId); if(c) rolPedir(c, {atk:t.dataset.id, forma:t.dataset.modo||''}); }
+  else if (a==='atk'){ const c=S.chars.find(x=>x.id===S.charId); if (c && t.dataset.id!=='_intercept' && JOGADA.iniciar(c, {tipo:'arma', ref:t.dataset.id, forma:t.dataset.modo||''})) return; if(c) rolPedir(c, {atk:t.dataset.id, forma:t.dataset.modo||''}); }
   else if (a==='rol'){ const c=S.chars.find(x=>x.id===S.charId); if(c) rolPedir(c, {k:t.dataset.k}); }
   else if (a==='rolesc'){ const E_=S.rolEsc; S.rolEsc=null; const c=E_ && S.chars.find(x=>x.id===E_.charId); if (c) rolExec(c, E_.alvo, {...E_.op, modo:t.dataset.m||''}); else render(true); }
   else if (a==='tempo'){ if (!S.isMaster) return; const m = t.dataset.min ? +t.dataset.min : Math.floor(+($('#tempo-min')?.value)||0); const r = EF.passarTempo(m); if (r.erro) toast(r.erro); else FURIA.tempo(m); }
@@ -4818,6 +4828,7 @@ const MESA_API = {
 /* condições e efeitos (mesa-efeitos.js): o mestre aplica na ficha, na fila de iniciativa e nos tokens */
 Object.assign(MESA_API, {efFila: mid => efFila(mid), efAncora: ef => efAncora(ef), efCandidatos: o => efCandidatos(o||{}), efResolver: (a, q) => efResolver(a, q),
   efDoMon: id => EF.doAlvo('mon', id), efChips: (efs, op) => EF.chips(efs, op), efAbrir: o => EF.abrir(o||{}),
+  alvoToque: tid => JOGADA.toque(tid), alvoMarcas: () => JOGADA.marcas(), incapacita: k => EFX.incapacita(k), condsPj: id => { const c=S.chars.find(x=>x.id===id); return c ? condDe(c).l : []; },
   efVirtuais: () => { try { return FURIA.virtuais(); } catch { return []; } }, efVirtualBt: ef => { const c = S.chars.find(x=>x.id===ef.alvo.id); return c && isMine(c) ? `<button type="button" class="btn sm" data-act="furia-fim" data-id="${h(c.id)}">Encerrar Fúria</button>` : ''; }});
 const EF = window.MESA_EFEITOS_UI(MESA_API);
 /* Fúria do Bárbaro, a única condição que entra sozinha nas jogadas: módulo no arquivo mesa-furia.js */
@@ -4874,7 +4885,7 @@ const INICIO = window.MESA_INICIO ? window.MESA_INICIO({h, icon, pend:()=>pendin
   ir:(aba, tab)=>{ entrarAba(aba); if (tab) S.tab=tab; render(true); window.scrollTo(0,0); },
   abrirFicha:id=>abrirFicha(id)}) : {view:()=>'<div class="empty">O Início não carregou.</div>'};
 /* quadro "O que fazer agora" no topo da ficha do jogador: módulo no arquivo mesa-agora.js */
-const AGORA = window.MESA_AGORA ? window.MESA_AGORA({h, render:()=>render(true), furia:c=>FURIA.agora(c), alertas:c=>[...alertasJog(), ...concAlertas(), ...FURIA.alertas()].filter(x=>x.id===c.id),
+const AGORA = window.MESA_AGORA ? window.MESA_AGORA({h, render:()=>render(true), furia:c=>FURIA.agora(c), alertas:c=>[...alertasJog(), ...concAlertas(), ...FURIA.alertas(), ...JOGADA.alertas()].filter(x=>x.id===c.id),
   combates:()=>CMB.docs, ordem:(doc, mid)=>cmbOrdem(doc, mid), semCura:c=>semCuraLista().some(x=>x.id===c.id), pedidos:c=>myRequests().filter(i=>i.charId===c.id),
   descrever:(i, c)=>describe(i.type, i.payload||{}, c), emLote:()=>emLote(), falhaLote:c=>!!(c._pendFalha && c._pendFalha.length),
   cond:c=>{ const r=condDe(c); return {efs:r.efs, velhas:[...r.velhas.map(k=>({k, ico:COND[k].ico, nome:COND[k].nome})), ...(r.exVelha && !r.efs.some(e=>e.k==='exaustao') ? [{k:'exaustao', ico:'😩', nome:'Exaustão '+r.exVelha}] : [])]}; },
@@ -4932,6 +4943,13 @@ const DANO = window.MESA_DANO ? window.MESA_DANO({h, sg, mestre:()=>S.isMaster, 
   : {botao:()=>'', painel:()=>'', area:()=>'', temResistencia:()=>false, areaDeMon:()=>false, temAtaque:()=>false, rolarAtaqueMon:()=>null, monHtml:()=>''};
 /* conjurar magias e rolar recursos com dado: módulo no arquivo mesa-conjurar.js (window.MESA_CJ) */
 window.MESA_CJ = window.MESA_CONJ ? window.MESA_CONJ() : null;
+/* ataque e magia com alvo, aprovados pelo mestre antes de rolar: módulo no arquivo mesa-jogada.js */
+const JOGADA = window.MESA_JOGADA ? window.MESA_JOGADA({h, toast:m=>toast(m), render:()=>render(true), mestre:()=>S.isMaster, myId:()=>S.myId, dono:()=>S.isOwner, chars:()=>S.chars, isMine:c=>isMine(c),
+  ativo:c=>statusOf(c).tipo==='ativo', derive:c=>derive(c), efetiva:c=>efetiva(c), rolAlvo:(c, a)=>rolAlvo(c, a), modoJunto:(...m)=>modoJunto(...m), talento:(c, n)=>temTalento(c, n), emFuria:c=>!!furiaDe(efetiva(c)),
+  lembretes:c=>rolLembretes(efetiva(c), 'atk', undefined, []), cond:k=>EFX.COND[k], rolModo:()=>S.rolModo||'', limparModo:()=>{ S.rolModo=''; }, cj:()=>window.MESA_CJ, tok:()=>MAS.tok, ca:en=>DANO.ca ? DANO.ca(en) : null,
+  sessao:()=>MAS.sessao(), naSessao:()=>MAS.naSessao(), entrar:()=>{ if (S.aba!=='masmorra') entrarAba('masmorra'); MAS.entrarSessao(); }, combates:()=>CMB.docs, ordem:(doc, mid)=>cmbOrdem(doc, mid),
+  atacar:(c, p, o)=>rolExec(c, {atk:p.ref, forma:p.forma}, o), feed:()=>rolFeed(), rolLinha:r=>rolLinha(r), som:(mid, ok, visto)=>somResultado(mid, ok, visto), falhou:(o, e)=>falhou(o, e), falhouLeitura:o=>falhouLeitura(o)})
+  : {start(){}, usa:()=>false, iniciar:()=>false, painel:()=>'', toque:()=>false, marcas:()=>null, alertas:()=>[], doMestre:()=>'', mostra:()=>false, opcao:()=>'', alcTxt:a=>a.alc ? pesM(a.alc)+' m' : ''};
 
 /* ============ INICIALIZAÇÃO ============ */
 function subscribe(){
@@ -5009,7 +5027,7 @@ async function init(){
   rascCarregar();
   /* até 1,5 s depois de ligar tudo, os redesenhos se juntam (ver render) */
   renderJuntar=true; setTimeout(()=>{ renderJuntar=false; }, 1500);
-  rolStart(S.mode==='db' ? db : null); cmbStart(S.mode==='db' ? db : null); EF.start(S.mode==='db' ? db : null);
+  rolStart(S.mode==='db' ? db : null); cmbStart(S.mode==='db' ? db : null); EF.start(S.mode==='db' ? db : null); JOGADA.start(S.mode==='db' ? db : null);
   MAS.start(S.mode==='db' ? db : null);
   AV.start(S.mode==='db' ? db : null);
   HB.start(S.mode==='db' ? db : null);

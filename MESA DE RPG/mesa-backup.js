@@ -20,7 +20,7 @@ const COLECOES = [
   ['characters', 'Fichas'], ['estado', 'Estado das fichas (PV, recursos, extras)'], ['requests', 'Pedidos dos jogadores'], ['regras', 'Textos de regras editados'],
   ['config', 'Configuração (mestres, voz, aprovação)'], ['pessoas', 'Pessoas que abriram a Mesa'],
   ['masmorras', 'Masmorras'], ['publicas', 'Masmorras visíveis aos jogadores'], ['monstros', 'Textos dos monstros'], ['imagens', 'Imagens (referências)'],
-  ['tokens', 'Tokens do mestre'], ['tokensPub', 'Tokens visíveis'], ['tokensJog', 'Tokens dos jogadores'], ['combate', 'Combate e iniciativa'],
+  ['tokens', 'Tokens do mestre'], ['tokensPub', 'Tokens visíveis'], ['tokensJog', 'Tokens dos jogadores'], ['combate', 'Combate e iniciativa'], ['pedidosJogo', 'Pedidos de ataque e magia'],
   ['rolagens', 'Rolagens'], ['rolagensOcultas', 'Rolagens ocultas'],
   ['aventuras', 'Aventuras'], ['capitulos', 'Capítulos das aventuras'], ['homebrew', 'Homebrew e eventos editados'], ['referencias', 'Referências'],
   ['mundos', 'Mapas do mundo'], ['mundosPub', 'Mapas visíveis'], ['lojas', 'Lojas'], ['lojasPub', 'Lojas visíveis'],

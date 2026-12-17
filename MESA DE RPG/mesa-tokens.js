@@ -185,6 +185,35 @@ function lista(d, todosAndares){
   const res = todosAndares ? out : out.filter(t=>t.andar===(d.andar||0));
   return X.luz ? X.luz.filtrar(d, res) : res; /* iluminação: monstros no escuro somem para os jogadores */
 }
+/* alvos para uma jogada do personagem (mesa-jogada.js), só com o que ele vê no andar aberto: {L:[{tid, nome, pj, dist, livre, caido, ks}], perto} ou {aviso}.
+   dist em quadrados, de borda a borda, diagonal = 1; livre = há uma linha reta sem parede nem porta fechada; perto = monstro que pode agir a 1,5 m. */
+function alvosDe(cid){
+  const d = X.ativo() && X.mapa(); if (!d || !d.id || !d.mapa) return {aviso:'Abra a masmorra para escolher no mapa.'};
+  const L = lista(d), eu = L.find(t=>t.cid===cid); if (!eu) return {aviso:'Seu personagem não está neste andar do mapa: a Mesa não mede a distância.'};
+  const out = L.filter(t=>t!==eu).map(t=>{
+    const eixo = (a, ta, b, tb) => Math.max(0, b-(a+ta-1), a-(b+tb-1)), dist = Math.max(eixo(eu.x, eu.tam, t.x, t.tam), eixo(eu.y, eu.tam, t.y, t.tam));
+    const ks = [...new Set([...(t.mon ? [...(t.cond||[]), ...(M.efDoMon ? M.efDoMon(t.mid).map(e=>e.k) : [])] : M.condsPj ? M.condsPj(t.cid) : [])].filter(Boolean))];
+    return {tid:t.tid, nome:t.nome, pj:!!t.pj, dist, livre:linhaLivre(d, eu, t), caido:!!t.caido, ks}; });
+  return {L:out, perto:out.some(t=>!t.pj && !t.caido && t.dist<=1 && !t.ks.some(k=>M.incapacita && M.incapacita(k)))};
+}
+/* alguma linha reta do centro do atacante até um quadrado do alvo sem passar por parede ou porta fechada? */
+function linhaLivre(d, a, b){
+  const m = d.mapa, ab = new Set(m.abertas||[]), fech = new Set(X.luz && X.luz.ativa(d) ? (m.doors||[]).map(p=>p.y*m.w+p.x).filter(n=>!ab.has(n)) : []);
+  for (let j=0;j<b.tam;j++) for (let i=0;i<b.tam;i++){
+    const x0 = a.x+a.tam/2, y0 = a.y+a.tam/2, x1 = b.x+i+.5, y1 = b.y+j+.5, n = Math.ceil(Math.max(Math.abs(x1-x0), Math.abs(y1-y0))*6); let ok = true;
+    for (let k=1;k<n && ok;k++){ const q = Math.floor(y0+(y1-y0)*k/n)*m.w + Math.floor(x0+(x1-x0)*k/n); if (m.grid[q]==='0' || fech.has(q)) ok = false; }
+    if (ok) return true; }
+  return false;
+}
+/* jogador escolhendo o alvo: anel dourado em quem foi escolhido (com a conta, se for mais de um) e véu em quem está fora de alcance */
+function pintarAlvos(x, c, toks){
+  const A = M.alvoMarcas && M.alvoMarcas(); if (!A) return;
+  toks.forEach(t=>{ const cx = (t.x+t.tam/2)*c, cy = (t.y+t.tam/2)*c, r = raio(c, t.tam), n = A.sel[t.tid]||0;
+    if (A.fora.has(t.tid)){ x.beginPath(); x.arc(cx, cy, r, 0, Math.PI*2); x.fillStyle = 'rgba(20,16,12,.6)'; x.fill(); }
+    if (!n) return;
+    x.beginPath(); x.arc(cx, cy, r+4, 0, Math.PI*2); x.lineWidth = 3; x.strokeStyle = '#ffd257'; x.stroke();
+    if (n>1){ const br = Math.max(8, r*.5); x.beginPath(); x.arc(cx+r*.8, cy+r*.8, br, 0, Math.PI*2); x.fillStyle = '#ffd257'; x.fill(); x.fillStyle = '#2a1d10'; x.font = `800 ${Math.round(br*1.2)}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(n), cx+r*.8, cy+r*.8); } });
+}
 const podeMover = (d, t) => !!(d && d.id) && (X.mestre() || (t.pj && t.dono && t.dono===M.myId()));
 
 /* ---------------- desenho (canvas por cima do mapa) ---------------- */
@@ -292,6 +321,7 @@ function desenhar(){
     if (t.pj && c >= ROT_MIN) nomes.push({t, cx, topo:cy - r - (t.conds && t.conds.length ? Math.max(10, r*.62)*.7 : 0), alfa:emDrag ? .85 : 1});
   });
   nomesPj(x, c, cssW, nomes);
+  if (!X.mestre()) pintarAlvos(x, c, toks);
   if (!T.drag) atualizarMov(d);
 }
 /* primeiro nome dos personagens acima do token, por cima de tudo (a luz é pintada antes dos tokens e não o esconde).
@@ -411,6 +441,7 @@ function tocou(ev){
   const toque = ev.pointerType==='touch' || !!(window.matchMedia && matchMedia('(pointer:coarse)').matches);
   const {px, py} = noPonto(G, ev), t = acertou(G, px, py, toque ? 14 : 0);
   if (!t) return false;
+  if (M.alvoToque && M.alvoToque(t.tid)) return true;
   T.sel = T.sel===t.tid ? null : t.tid; T.msg = ''; T.pend = null; X.render(); return true;
 }
 /* mestre arrastando um objeto da sala (modo Mover no mapa) */
@@ -470,6 +501,7 @@ function soltar(id, cancelou){
     else { if (!dr.ok) M.toast(dr.nao ? dr.nao : dr.porta ? 'Aí não dá: uma porta fechada está no caminho. Peça ao mestre para abrir.' : dr.ocupado ? 'Aí não dá: esse espaço já tem outro token.' : dr.obst ? 'Aí não dá: tem um objeto nesse espaço (móvel, pilar, rocha…).' : X.mestre() ? 'Aí não dá: o token precisa ficar no chão.' : 'Aí não dá: o token precisa ficar no chão que vocês já veem.'); desenhar(); }
     return;
   }
+  if (M.alvoToque && M.alvoToque(dr.t.tid)) return; /* escolhendo o alvo de um ataque ou magia */
   /* toque sem arrastar: seleciona (ou tira a seleção) */
   T.sel = T.sel===dr.t.tid ? null : dr.t.tid; T.msg = ''; X.render();
 }
@@ -690,7 +722,7 @@ function papel(){
 }
 return {
   start, papel, desenhar, ligar, selecao, controles, botaoEnc, acao, mudou, mostrarAuto,
-  lista: () => lista(X.mapa()), /* usado nos testes */
+  lista: () => lista(X.mapa()), /* usado nos testes */ alvosDe,
   mov: () => { const d = X.mapa(), E = estadoMov(d); return E ? {rod:E.rod, faltam:E.faltam.map(t=>t.cid), de:cid=>{ const t = lista(d).find(x=>x.cid===cid); return t ? E.de(t) : null; }} : null; },
   arraste: () => T.drag ? {ok:T.drag.ok, nao:T.drag.nao||'', n:T.drag.rota ? T.drag.rota.n : null, cam:T.drag.rota ? T.drag.rota.cam : null, regua:T.regua} : null, mapaTeste: () => X.mapa(),
   nomesNoMapa: () => T.nomes || [], /* etiquetas desenhadas por último (testes) */

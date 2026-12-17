@@ -1,0 +1,343 @@
+/* ================= JOGADA COM ALVO: o jogador escolhe o ataque ou a magia e o alvo; o mestre aprova antes de qualquer dado =================
+   Quando vale: jogador, aprovação ligada (config/jogadas, padrão ligada, só o dono muda) e masmorra da sessão aberta ou combate com o personagem.
+   Fora disso (ou com a aprovação desligada) "Rolar" e "Conjurar" rolam na hora, como sempre.
+   Banco: pedidosJogo/<pessoa> {itens:{<id>: pedido}} (cada um grava o seu; mestres gravam o resultado em qualquer um).
+     pedido {id, by, charId, nome, mid, at, tipo:'arma'|'magia', ref (id do ataque ou nome da magia), forma, slot, gastar, circLivre, tipoDano,
+             rot, det, alvos:[{tid, nome, pj, n, dist (quadrados), sug, lem:[]}], sug, lem:[] (gerais), turno, fora (fora da vez), status, motivo}
+     status: pendente -> feito | recusado (-> visto) | cancelado. Pendente com mais de 1 hora some (VALE).
+   tid = 'mon:<token>', 'pj:<ficha>' ou 'fila:<entrada>' (monstro da fila sem token: sem distância nem CA).
+   Quem rola é o aparelho do mestre, ao aprovar: a CA não sai de lá. A rolagem leva r.para (dono da ficha: dado e som de quem rolou),
+   r.alvo {tid, nome} e r.acertou; "🎯 Aplicar" (mesa-dano.js) já vem com o alvo. Nada é gasto antes da aprovação.
+   Alcance (item 7): corpo a corpo 1,5 m (3 m com a propriedade Alcance); à distância e arremesso normal/longo (longo = lembrete de desvantagem);
+   magia lê o texto do alcance. Fora do alcance não dá para pedir, menos nas magias de área e de efeito, em que só avisa (a área pode alcançar). */
+window.MESA_JOGADA = function(M){
+'use strict';
+const h = M.h, VALE = 3600e3, MAX = 4, Q15 = 1.5;
+const J = {db:null, docs:{}, ligada:true, q:null, ed:{}, res:[], ocup:new Set(), vistos:null};
+const metros = n => String(Math.round(n * Q15 * 10) / 10).replace('.', ',') + ' m';
+const junta = L => L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' e ' + L[L.length - 1];
+const modoNome = m => m === 'vant' ? 'vantagem' : m === 'desv' ? 'desvantagem' : 'normal';
+const ficha = id => M.chars().find(c => c.id === id);
+
+/* ---------- banco ---------- */
+let mem = {docs:{}, ligada:true}; const K = 'mesa-jogadas-demo';
+const lerDemo = () => { try { mem = JSON.parse(localStorage.getItem(K) || 'null') || {docs:{}, ligada:true}; } catch { mem = {docs:{}, ligada:true}; } J.docs = mem.docs; J.ligada = mem.ligada !== false; };
+const guardarDemo = () => { try { localStorage.setItem(K, JSON.stringify(mem)); } catch {} J.docs = mem.docs; J.ligada = mem.ligada; };
+function start(db){
+  J.db = db || null;
+  if (!db){ lerDemo(); window.addEventListener('storage', e => { if (e.key === K){ lerDemo(); chegou(); M.render(); } }); return; }
+  db.collection('pedidosJogo').onSnapshot(s => { const m = {}; s.docs.forEach(x => { if (x.exists) m[x.id] = JSON.parse(JSON.stringify(x.data())); }); J.docs = m; chegou(); M.render(); }, M.falhouLeitura('pedidos de jogada'));
+  db.doc('config/jogadas').onSnapshot(d => { J.ligada = !(d.exists && d.data().aprovar === false); M.render(); }, M.falhouLeitura('aprovação das jogadas'));
+}
+async function ligar(v){
+  if (!M.dono()) return;
+  if (!J.db){ mem.ligada = !!v; guardarDemo(); M.render(); return; }
+  try { await J.db.doc('config/jogadas').set({aprovar:!!v}); } catch (e){ M.toast('Não foi possível salvar (' + (e.code || 'erro') + ').'); }
+}
+let fila = Promise.resolve();
+async function gravar(uid, id, patch, novo){
+  const limpo = JSON.parse(JSON.stringify(patch));
+  if (!J.db){ lerDemo(); const d = mem.docs[uid] ||= {itens:{}}; d.itens[id] = {...(d.itens[id] || {}), ...limpo}; if (novo) d.itens = enxugar(d.itens); guardarDemo(); return; }
+  fila = fila.catch(() => {}).then(async () => {
+    const ref = J.db.doc('pedidosJogo/' + uid), sn = novo ? await ref.get() : null;
+    if (novo && (!sn.exists || Object.keys(sn.data().itens || {}).length > 30)) return ref.set({itens:enxugar({...(sn.exists ? sn.data().itens || {} : {}), [id]:limpo})});
+    return ref.update({itens:{[id]:limpo}}); });
+  return fila;
+}
+/* ficam os pendentes e os 10 últimos resolvidos */
+function enxugar(it){ const L = Object.values(it).sort((a, b) => (b.at || 0) - (a.at || 0)); let n = 0; return Object.fromEntries(L.filter(p => vivo(p) || n++ < 10).map(p => [p.id, p])); }
+const vivo = p => !!p && p.status === 'pendente' && Date.now() - (p.at || 0) < VALE;
+const todos = () => Object.values(J.docs).flatMap(d => Object.values(d && d.itens || {}));
+const pendentes = () => todos().filter(vivo).filter(p => ficha(p.charId)).sort((a, b) => a.at - b.at);
+function chegou(){
+  if (J.vistos && M.mestre()) pendentes().filter(p => !J.vistos.has(p.id)).forEach(p => M.toast(`⚔️ ${p.nome} pede: ${p.rot}${emTxt(p)}.`));
+  J.vistos = new Set([...(J.vistos || []), ...todos().map(p => p.id)]);
+}
+
+/* ---------- quando vale ---------- */
+function combateDe(id){ for (const [mid, doc] of Object.entries(M.combates())) if (doc && doc.ativo && (doc.pjs || []).some(p => p.charId === id)) return {mid, doc}; return null; }
+const usa = c => !!c && J.ligada && !M.mestre() && M.isMine(c) && !!(M.sessao() || combateDe(c.id));
+
+/* ---------- alcance ---------- */
+/* arma: {n, l (quadrados), dist (à distância ou arremesso)} */
+function alcArma(a, forma){
+  const p = (String(a.alc || '').match(/\d+(?:[.,]\d+)?/g) || []).map(x => parseFloat(x.replace(',', '.')) / 5);
+  if (a.dist || forma === 'arremesso') return {n:p[0] || 0, l:p[1] || p[0] || 0, dist:true};
+  const n = (a.props || []).includes('alcance') ? 2 : 1; return {n, l:n, dist:false};
+}
+/* linha da arma na ficha: "corpo a corpo 1,5 m · arremesso 6/18 m" */
+function alcTxt(a){
+  const par = x => x.n ? (x.l > x.n ? metros(x.n).replace(' m', '') + '/' : '') + metros(x.l) : '';
+  if (a.dist) return par(alcArma(a)) ? 'alcance ' + par(alcArma(a)) : '';
+  return 'corpo a corpo ' + metros(alcArma(a).n) + (a.alc && (a.props || []).includes('arremesso') ? ' · arremesso ' + par(alcArma(a, 'arremesso')) : '');
+}
+/* magia: n = 0 quando não há limite conhecido; corpo = ataque corpo a corpo (não sofre com inimigo perto) */
+function alcMagia(c, m, R){
+  const t = String(m.alc || ''), atk = !!R && R.modo === 'atk', corpo = /corpo a corpo/i.test(m.txt || '');
+  let n = 0; const x = /^([\d.,]+)\s*(k?)m/i.exec(t);
+  if (/^toque/i.test(t)) n = 1; else if (x) n = Math.round(parseFloat(x[1].replace(',', '.')) * (x[2] ? 1000 : 1) / Q15);
+  else if (/^pessoal/i.test(t) && atk){ const y = /a até ([\d,]+) m/i.exec(m.txt || ''); n = corpo ? 1 : y ? Math.round(parseFloat(y[1].replace(',', '.')) / Q15) : 0; }
+  if (atk && n >= 2 && M.talento(c, 'Atirador Mágico')) n += 12;
+  if (atk && corpo && n > 1) n += 1; /* a arma ou mão conjurada surge no alcance e ataca quem está ao lado */
+  return {n, l:n, pessoal:/^pessoal/i.test(t), corpo, dist:!corpo};
+}
+
+/* ---------- o que vai ser feito ---------- */
+function plano(q){
+  const c = ficha(q.charId); if (!c) return null;
+  if (q.tipo === 'arma'){
+    const A = M.rolAlvo(c, {atk:q.ref, forma:q.forma}); if (!A) return null;
+    if (!A.a) return {c, A, rot:'Ataque com magia', atk:true, max:1, alc:{n:0, l:0, dist:true}, trava:false};
+    return {c, A, a:A.a, rot:A.o.rot, atk:true, max:1, alc:alcArma(A.a, q.forma), trava:true, formas:[{k:'', rot:A.a.dist ? 'Normal' : 'Corpo a corpo'}, ...(A.a.modos || [])]};
+  }
+  const I = M.cj().info(c, q); if (!I) return null;
+  const modo = I.R ? I.R.modo : 'nada', varios = (modo === 'atk' || modo === 'auto') && I.n > 1;
+  return {c, I, rot:I.rot, atk:modo === 'atk', modo, alc:alcMagia(c, I.m, I.R), det:I.gasto, max:modo === 'atk' || modo === 'auto' ? I.n : modo === 'cura' ? (I.R.alvos || 1) : 99, reparte:varios,
+    trava:modo === 'atk' || modo === 'auto' || modo === 'cura', livre:['nada', 'extra', 'res', 'temp'].includes(modo)};
+}
+/* quem dá para escolher: {L, perto (inimigo a 1,5 m que age), aviso} */
+function cena(c){
+  const T = M.tok(), x = T && T.alvosDe ? T.alvosDe(c.id) : null;
+  if (x && x.L) return x;
+  const cb = combateDe(c.id), L = [];
+  if (cb){ const {com, sem} = M.ordem(cb.doc, cb.mid);
+    [...com, ...sem].forEach(y => { if (y.pj){ if (y.charId !== c.id) L.push({tid:'pj:' + y.charId, nome:y.nome, pj:true, dist:null, ks:[]}); }
+      else L.push({tid:y.tok ? 'mon:' + y.tok : 'fila:' + y.id, nome:y.nome + (y.qtd > 1 ? ' ×' + y.qtd : ''), dist:null, ks:[]}); }); }
+  return {L, perto:false, aviso:x && x.aviso || (L.length ? 'Sem o mapa, a Mesa não mede a distância.' : '')};
+}
+/* um alvo: se dá para pedir (nao = motivo) e o que lembrar */
+function avalia(P, t, perto){
+  const al = P.alc, lem = [], ms = []; let nao = '';
+  if (t.dist != null && al.n){
+    const d = Math.max(1, t.dist);
+    if (d > al.l){ if (P.trava) nao = `fora de alcance (até ${metros(al.l)})`; else lem.push(`A ${metros(d)}: além do alcance de ${metros(al.l)}. Só vale se a área chegar lá`); }
+    else if (d > al.n){ if (M.talento(P.c, 'Atirador de Elite') && P.a && P.a.dist) lem.push('Alcance longo, sem desvantagem (Atirador de Elite)'); else { lem.push(`Alcance longo (${metros(d)}): desvantagem`); ms.push('desv'); } }
+  }
+  if (P.atk){
+    if (al.dist && perto){ const livre = P.a ? (P.a.dist && M.talento(P.c, 'Atirador de Elite')) || (/^besta/.test(P.a.base || '') && M.talento(P.c, 'Especialista em Besta')) : M.talento(P.c, 'Atirador Mágico');
+      if (!livre){ lem.push('Inimigo a 1,5 m: desvantagem no ataque à distância'); ms.push('desv'); } }
+    (t.ks || []).forEach(k => { const x = M.cond(k), s = x && x.contra; if (!s) return;
+      const m = k === 'caido' ? (t.dist == null ? '' : t.dist <= 1 ? 'vant' : 'desv') : /^Vantagem/.test(s) ? 'vant' : /^Desvantagem/.test(s) ? 'desv' : '';
+      lem.push(`Alvo ${x.nome}: ${s.charAt(0).toLowerCase() + s.slice(1)}`); if (m) ms.push(m); });
+  }
+  if (t.livre === false) lem.push('Sem linha de visão: o mestre decide');
+  return {nao, lem, ms};
+}
+function gerais(P){
+  if (!P.atk) return {lem:[], ms:[]};
+  const r = M.lembretes(P.c); return {lem:[...r.textos], ms:r.sug ? [r.sug] : []};
+}
+
+/* ---------- escolha do alvo (jogador) ---------- */
+function iniciar(c, o){
+  if (!usa(c)) return false;
+  if (o.tipo === 'magia' && M.emFuria(c)){ M.toast('😡 Em Fúria você não pode conjurar.'); return true; }
+  if (pendentes().filter(p => p.charId === c.id).length >= MAX){ M.toast('Já há ' + MAX + ' pedidos esperando o mestre. Cancele um antes.'); return true; }
+  J.q = {charId:c.id, forma:'', ...o, sel:{}, modo:M.rolModo()};
+  const P = plano(J.q); if (!P){ J.q = null; return true; }
+  /* magia no próprio conjurador que não mira ninguém: vai direto */
+  if (P.alc.pessoal && (P.modo === 'nada' || P.modo === 'temp')){ enviar(true); return true; }
+  if (M.sessao() && !M.naSessao()) M.entrar();
+  M.render(); setTimeout(mostrarMapa, 60);
+  return true;
+}
+/* o mapa sobe para o topo da tela: a lista de alvos fica embaixo dele, sem cobrir */
+function mostrarMapa(){ const m = document.querySelector('.mapwrap'); if (m && J.q) window.scrollTo(0, Math.max(0, m.getBoundingClientRect().top + window.scrollY - 8)); }
+const somaSel = q => Object.values(q.sel).reduce((a, b) => a + b, 0);
+function tocar(tid, d){
+  const q = J.q, P = q && plano(q); if (!P) return false;
+  const C = cena(P.c), t = C.L.find(x => x.tid === tid);
+  if (!t){
+    if (tid === 'pj:' + q.charId && (P.modo === 'cura' || P.livre)) return tocarN(q, P, tid, d);
+    M.toast(tid === 'pj:' + q.charId ? 'Escolha outro alvo: esse é o seu personagem.' : 'Esse não dá para escolher.'); return true;
+  }
+  const v = avalia(P, t, C.perto); if (v.nao && !q.sel[tid]){ M.toast(`${t.nome}: ${v.nao}.${sugereArremesso(P, q, t)}`); return true; }
+  return tocarN(q, P, tid, d);
+}
+function tocarN(q, P, tid, d){
+  const n = q.sel[tid] || 0;
+  if (P.max === 1) q.sel = n ? {} : {[tid]:1};
+  else if (d){ const x = Math.max(0, n + d); if (d > 0 && somaSel(q) >= P.max){ M.toast(`São ${P.max} no total.`); return true; } if (x) q.sel[tid] = x; else delete q.sel[tid]; }
+  else if (n) delete q.sel[tid];
+  else if (somaSel(q) >= P.max){ M.toast(`No máximo ${P.max}.`); return true; }
+  else q.sel[tid] = 1;
+  M.render(); return true;
+}
+const sugereArremesso = (P, q, t) => P.a && q.forma !== 'arremesso' && (P.a.modos || []).some(m => m.k === 'arremesso') && Math.max(1, t.dist) <= alcArma(P.a, 'arremesso').l ? ' Dá para arremessar.' : '';
+const passoToque = () => J.q && (plano(J.q) || {}).reparte ? 1 : 0;
+/* toque num token do mapa enquanto escolhe (mesa-tokens.js): true = o toque é nosso */
+const toque = tid => !!J.q && !M.mestre() && tocar(tid, passoToque());
+/* para o desenho no mapa: {sel:{tid:quantos}, fora:Set dos que estão fora do alcance, quem} */
+function marcas(){
+  if (!J.q) return null; const P = plano(J.q); if (!P) return null; const C = cena(P.c);
+  return {sel:J.q.sel, fora:new Set(C.L.filter(t => avalia(P, t, false).nao).map(t => t.tid)), quem:'pj:' + J.q.charId};
+}
+async function enviar(sem){
+  const q = J.q, P = q && plano(q); if (!P) return;
+  const C = cena(P.c), G = gerais(P), alvos = [], eu = 'pj:' + q.charId;
+  if (!sem){
+    for (const [tid, n] of Object.entries(q.sel)){
+      const t = tid === eu ? {tid, nome:P.c.nome, pj:true, dist:null, ks:[]} : C.L.find(x => x.tid === tid); if (!t){ M.toast('Um dos alvos saiu de vista. Escolha de novo.'); delete q.sel[tid]; M.render(); return; }
+      const v = avalia(P, t, C.perto); if (v.nao){ M.toast(`${t.nome}: ${v.nao}.`); M.render(); return; }
+      alvos.push({tid, nome:t.nome, pj:!!t.pj, n, dist:t.dist == null ? null : Math.max(1, t.dist), sug:M.modoJunto(...G.ms, ...v.ms, q.modo), lem:v.lem}); }
+    if (!alvos.length){ M.toast('Escolha o alvo no mapa ou na lista.'); return; }
+    if (P.reparte && somaSel(q) < P.max){ M.toast(`Faltam ${P.max - somaSel(q)} de ${P.max}: toque de novo num alvo para mandar mais de um nele.`); return; }
+  }
+  if (P.I && P.I.falta){ M.toast(P.I.falta); return; }
+  const F = combateDe(q.charId), vez = F ? F.doc.vez : '';
+  const p = {id:'j' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), by:M.myId(), charId:q.charId, nome:P.c.nome, mid:(F && F.mid) || (M.sessao() || {}).id || '', at:Date.now(), tipo:q.tipo, ref:q.ref, forma:q.forma || '',
+    ...(q.tipo === 'magia' ? {slot:P.I.slot || '', gastar:q.gastar !== false, circLivre:+q.circLivre || 0, tipoDano:q.tipoDano || ''} : {}),
+    rot:P.rot, det:P.det || '', atk:!!P.atk, modo:P.modo || '', alvos, sug:M.modoJunto(...G.ms, q.modo), lem:[...G.lem, ...(P.atk && q.modo ? [`Marcado pelo jogador: ${modoNome(q.modo)}`] : [])],
+    turno:F ? F.mid + '|' + (F.doc.inicio || 0) + '|' + (F.doc.rodada || 1) + '|' + (vez || '') : '', fora:!!(F && vez && vez !== eu), status:'pendente', motivo:''};
+  J.q = null; M.limparModo();
+  try { await gravar(p.by, p.id, p, true); M.toast(`Pedido enviado: ${p.rot}${emTxt(p)}. Esperando o mestre.`); }
+  catch (e){ M.toast('Não foi possível enviar o pedido (' + (e && e.code || 'erro') + '). Tente de novo.'); }
+  M.render();
+}
+const emTxt = p => p.alvos && p.alvos.length ? (p.modo === 'cura' ? ' para ' : ' em ') + junta(p.alvos.map(a => a.nome + (a.n > 1 ? ' ×' + a.n : ''))) : '';
+
+function painel(){
+  const q = J.q; if (!q) return '';
+  if (M.mestre()){ J.q = null; return ''; }
+  const P = plano(q); if (!P){ J.q = null; return ''; }
+  const C = cena(P.c), G = gerais(P), eu = 'pj:' + q.charId, cura = P.modo === 'cura';
+  const L = C.L.map(t => ({t, v:avalia(P, t, C.perto)})); if (cura || P.livre) L.push({t:{tid:eu, nome:P.c.nome + ' (você)', pj:true, dist:null}, v:{nao:'', lem:[], ms:[]}});
+  const ord = x => (x.v.nao ? 10 : 0) + (!!x.t.pj !== cura ? 5 : 0) + (x.t.caido ? 20 : 0); L.sort((a, b) => ord(a) - ord(b) || (a.t.dist ?? 99) - (b.t.dist ?? 99) || a.t.nome.localeCompare(b.t.nome, 'pt', {numeric:true}));
+  const linha = ({t, v}) => { const n = q.sel[t.tid] || 0, arr = v.nao && sugereArremesso(P, q, t);
+    return `<li class="jog-a${n ? ' on' : ''}${v.nao ? ' fora' : ''}"><button type="button" class="jog-t" data-jog="alvo" data-tid="${h(t.tid)}" aria-pressed="${!!n}"${v.nao ? ' aria-disabled="true"' : ''}><span>${t.pj ? '🧝' : '👹'} <b>${h(t.nome)}</b>${t.caido ? ' <span class="muted">(caído)</span>' : ''}${P.reparte && n ? ` <b>×${n}</b>` : ''}</span><span class="small num">${t.dist != null ? metros(Math.max(1, t.dist)) : ''}</span></button>${P.reparte && n ? `<button type="button" class="btn sm" data-jog="menos" data-tid="${h(t.tid)}" aria-label="Menos um em ${h(t.nome)}">−</button><button type="button" class="btn sm" data-jog="mais" data-tid="${h(t.tid)}" aria-label="Mais um em ${h(t.nome)}">+</button>` : ''}
+      ${v.nao || v.lem.length ? `<div class="small jog-l">${v.nao ? '⛔ ' + h(v.nao) : '⚠ ' + v.lem.map(h).join(' · ')}${arr ? ' <button type="button" class="btn sm" data-jog="forma" data-k="arremesso">Arremessar</button>' : ''}</div>` : ''}</li>`; };
+  const tot = somaSel(q);
+  return `<section class="jog-p" role="dialog" aria-label="Escolher o alvo"><div class="row between" style="gap:8px;flex-wrap:nowrap"><b>🎯 ${h(P.rot)}${P.det ? ` <span class="muted small">${h(P.det)}</span>` : ''}</b><button type="button" class="btn sm" data-jog="fechar" aria-label="Cancelar">✕</button></div>
+    <div class="small muted">${P.reparte ? `Toque nos alvos: ${tot} de ${P.max}. Tocar de novo manda mais um.` : P.max > 1 ? `Toque nos alvos no mapa ou na lista${P.max < 99 ? ` (até ${P.max})` : ''}.` : 'Toque no alvo no mapa ou na lista.'}${P.alc.n ? ` Alcance ${P.alc.l > P.alc.n ? metros(P.alc.n) + ', longo ' + metros(P.alc.l) : metros(P.alc.n)}.` : ''}${C.aviso ? ' ' + h(C.aviso) : ''}</div>
+    ${P.formas && P.formas.length > 1 ? `<div class="row" style="gap:6px">${P.formas.map(f => `<button type="button" class="btn sm${(q.forma || '') === f.k ? ' pri' : ''}" data-jog="forma" data-k="${h(f.k)}" aria-pressed="${(q.forma || '') === f.k}">${h(f.rot)}</button>`).join('')}</div>` : ''}
+    ${P.atk ? `<label class="small">Você tem <select id="jog-modo" class="btn sm" style="width:auto" data-jogm><option value="">nada a mais</option><option value="vant"${q.modo === 'vant' ? ' selected' : ''}>vantagem</option><option value="desv"${q.modo === 'desv' ? ' selected' : ''}>desvantagem</option></select></label>` : ''}
+    ${G.lem.length ? `<div class="small jog-l">${G.lem.map(h).join(' · ')}</div>` : ''}
+    <ul class="jog-lista">${L.map(linha).join('') || '<li class="small muted">Ninguém à vista. Você pode pedir sem alvo e dizer ao mestre quem é.</li>'}</ul>
+    <div class="row" style="gap:6px"><button type="button" class="btn pri" data-jog="enviar"${tot ? '' : ' disabled'}>Pedir ao mestre</button><button type="button" class="btn sm" data-jog="sem">Pedir sem alvo</button></div></section>`;
+}
+
+/* ---------- avisos do jogador (topo da tela e "O que fazer agora") ---------- */
+function alertas(){
+  if (M.mestre() || J.q) return []; /* escolhendo o alvo: a tela é do mapa */
+  const out = [], meus = todos().filter(p => p.by === M.myId() && ficha(p.charId));
+  meus.filter(vivo).sort((a, b) => a.at - b.at).forEach(p => out.push({id:p.charId, k:'jogada', cls:' jog-al', ic:'⏳', txt:`Esperando o mestre: ${h(p.rot)}${h(emTxt(p))}`, btn:`<button type="button" class="btn sm" data-jog="cancelar" data-id="${h(p.id)}">Cancelar</button>`}));
+  meus.filter(p => p.status === 'recusado' && Date.now() - (p.resAt || 0) < VALE).forEach(p => out.push({id:p.charId, k:'jogada-nao', cls:' jog-al', ic:'❌', txt:`O mestre recusou: ${h(p.rot)}${h(emTxt(p))}.${p.motivo ? ` <span class="small">Motivo: ${h(p.motivo)}</span>` : ''} <span class="small">Nada foi gasto.</span>`, btn:`<button type="button" class="btn sm" data-jog="visto" data-id="${h(p.id)}">Entendi</button>`}));
+  return out;
+}
+
+/* ---------- mestre ---------- */
+const mons = mid => { try { return M.tok().monstrosPv(mid) || []; } catch { return []; } };
+/* CA e nome de um alvo (só no aparelho do mestre) */
+function dados(mid, a){
+  if (!a || !a.tid) return null;
+  if (a.tid.startsWith('pj:')){ const c = ficha(a.tid.slice(3)); return c ? {tid:a.tid, nome:c.nome, pj:true, ca:M.derive(M.efetiva(c)).ac, vis:true} : null; }
+  const t = a.tid.startsWith('mon:') && mons(mid).find(x => 'mon:' + x.id === a.tid);
+  return t ? {tid:a.tid, nome:t.nome, ca:M.ca(t.en), vis:t.vis} : {tid:'', nome:a.nome, ca:null, vis:true};
+}
+const edDe = p => J.ed[p.id] ||= {modo:'sug', alvos:{}, motivo:'', rec:false};
+/* alvos do pedido com as trocas do mestre (alvo trocado perde a distância e os lembretes do antigo) */
+function alvosFinais(p){
+  const E = edDe(p), base = p.alvos && p.alvos.length ? p.alvos : [{tid:'', nome:'', n:1, sug:p.sug, lem:[]}];
+  return base.map((a, i) => { const t = E.alvos[i]; if (t == null || t === a.tid) return a; const d = dados(p.mid, {tid:t, nome:''}); return {tid:t, nome:t && d ? d.nome : '', pj:!!(d && d.pj), n:a.n, dist:null, sug:p.sug, lem:[]}; }).filter(a => a.tid || a.nome);
+}
+/* o d20 contra o alvo: acerto pela CA; errou = sem dano (menos a maestria Raspão). Chamado antes de registrar a rolagem */
+function resolver(r, a, mid, raspao){
+  const d = dados(mid, a); if (!d) return;
+  r.alvo = {tid:d.tid, nome:d.nome}; if (d.pj) r.mon = 'pj';
+  if (r.semAtaque || r.nat == null || d.ca == null) return;
+  r.acertou = r.nat === 20 || (r.nat !== 1 && r.total >= d.ca);
+  if (!r.acertou){ const tipo = r.danoTipo; delete r.danoN; delete r.danoTipo; delete r.danoPartes; delete r.extra; delete r.furiaD; if (/dano/.test(r.furia || '')) delete r.furia;
+    if (raspao > 0){ r.danoN = raspao; r.danoTipo = tipo; r.extra = `Raspão: ${raspao} de dano ${tipo} mesmo errando`; } }
+  /* 20 e 1 natural já têm som quando o dado aparece; os outros tocam aqui, e não de novo ao aplicar */
+  r.somJa = true; if (r.nat !== 20 && r.nat !== 1) setTimeout(() => M.som(mid, r.acertou, d.vis), 750);
+}
+async function aprovar(id){
+  const p = pendentes().find(x => x.id === id); if (!p || !M.mestre() || J.ocup.has(id)) return null;
+  const c = ficha(p.charId), E = edDe(p), alvos = alvosFinais(p), dono = c.ownerId;
+  J.ocup.add(id);
+  const modo = a => E.modo === 'sug' ? (a ? a.sug : p.sug) || '' : E.modo === 'n' ? '' : E.modo;
+  let rs = null;
+  try {
+    if (p.tipo === 'arma'){ const a = alvos[0], r = M.atacar(c, p, {modo:modo(a), mid:p.mid, para:dono, lem:[...(p.lem || []), ...(a ? a.lem || [] : [])], sug:a ? a.sug || '' : p.sug || '', resolver:(r, rasp) => { if (a) resolver(r, a, p.mid, rasp); }}); rs = r ? [r] : null; }
+    else rs = await M.cj().conjurar(c, {Q:{nome:p.ref, slot:p.slot, gastar:p.gastar, circLivre:p.circLivre, tipo:p.tipoDano}, modo, alvos, mid:p.mid, para:dono, resolver:(r, a) => resolver(r, a, p.mid, 0)});
+  } catch (e){ M.falhou('jogada aprovada', e); }
+  if (!rs || !rs.length){ J.ocup.delete(id); if (p.tipo === 'arma') M.toast('Não deu para rolar: o ataque não está mais na ficha. Recuse o pedido.'); return null; }
+  J.res = [...rs.map(r => r.id), ...J.res].slice(0, 8); delete J.ed[id];
+  try { await gravar(p.by, id, {...p, status:'feito', resAt:Date.now()}); } catch (e){ M.toast('A jogada foi rolada, mas o pedido não saiu da lista (' + (e && e.code || 'erro') + '). Não aprove de novo.'); }
+  M.render(); return rs;
+}
+async function recusar(id){
+  const p = pendentes().find(x => x.id === id); if (!p || !M.mestre() || J.ocup.has(id)) return; J.ocup.add(id);
+  const motivo = String(edDe(p).motivo || '').trim().slice(0, 200);
+  try { await gravar(p.by, id, {...p, status:'recusado', motivo, resAt:Date.now()}); delete J.ed[id]; M.toast('Pedido recusado.'); } catch (e){ J.ocup.delete(id); M.toast('Não foi possível recusar (' + (e && e.code || 'erro') + ').'); }
+  M.render();
+}
+/* a vez em que o pedido foi feito já passou? */
+function velho(p){ if (!p.turno) return false; const [mid, ini, rod, ...v] = p.turno.split('|'), d = M.combates()[mid]; return !d || !d.ativo || String(d.inicio || 0) !== ini || String(d.rodada || 1) !== rod || (d.vez || '') !== v.join('|'); }
+function cartao(p){
+  const E = edDe(p), A = p.alvos && p.alvos.length ? p.alvos : [{tid:'', nome:''}], fixo = p.tipo === 'magia' && !p.atk && p.modo !== 'auto', ms = fixo ? [] : mons(p.mid).filter(t => !t.caido);
+  const pjs = fixo ? [] : M.chars().filter(c => c.id !== p.charId && M.ativo(c));
+  const sel = (a, i) => { const v = E.alvos[i] ?? a.tid, tem = !v || ms.some(t => 'mon:' + t.id === v) || pjs.some(c => 'pj:' + c.id === v);
+    return `<select class="btn sm" id="jog-al-${h(p.id)}-${i}" data-jogal="${h(p.id)}" data-i="${i}" aria-label="Alvo${A.length > 1 ? ' ' + (i + 1) : ''}">${a.tid ? '' : `<option value=""${v ? '' : ' selected'}>sem alvo</option>`}${tem ? '' : `<option value="${h(v)}" selected>${h(a.nome)}</option>`}${ms.map(t => `<option value="mon:${h(t.id)}"${v === 'mon:' + t.id ? ' selected' : ''}>${h(t.nome)}${t.vis ? '' : ' (escondido)'}</option>`).join('')}${pjs.map(c => `<option value="pj:${h(c.id)}"${v === 'pj:' + c.id ? ' selected' : ''}>${h(c.nome)}</option>`).join('')}</select>${a.n > 1 ? ' ×' + a.n : ''}${a.dist && v === a.tid ? ` <span class="small muted">a ${metros(a.dist)}</span>` : ''}`; };
+  const fin = alvosFinais(p), sugs = [...new Set((fin.length ? fin : [{sug:p.sug}]).map(a => a.sug || ''))], lem = [...(p.lem || []), ...fin.flatMap(a => (a.lem || []).map(x => fin.length > 1 ? a.nome + ': ' + x : x))];
+  return `<div class="cmb-alerta jog-c" role="group" aria-label="Pedido de ${h(p.nome)}"><div class="jog-ct"><b>⚔️ ${h(p.nome)}: ${h(p.rot)}</b>${p.det ? ` <span class="small muted">${h(p.det)}</span>` : ''}${fixo ? (A[0].nome ? ` <span>${h(emTxt(p).trim())}</span>` : '') : ` → ${A.map(sel).join(' · ')}`}
+      ${p.fora ? '<span class="small muted">· fora da vez (reação?)</span>' : ''}${velho(p) ? ' <span class="small n1">· de um turno que já passou</span>' : ''}${lem.length ? `<div class="small jog-l">⚠ ${lem.map(h).join(' · ')}</div>` : ''}</div>
+    <span class="row" style="gap:6px">${p.atk ? `<select class="btn sm" id="jog-mo-${h(p.id)}" data-jogmo="${h(p.id)}" aria-label="Como rolar"><option value="sug">${sugs.length > 1 ? 'Cada alvo como sugerido' : 'Sugerida: ' + modoNome(sugs[0])}</option>${[['n', 'Normal'], ['vant', 'Vantagem'], ['desv', 'Desvantagem']].map(([k, t]) => `<option value="${k}"${E.modo === k ? ' selected' : ''}>${t}</option>`).join('')}</select>` : ''}
+      ${E.rec ? `<input id="jog-mt-${h(p.id)}" data-jogmt="${h(p.id)}" maxlength="200" placeholder="Motivo (opcional)" value="${h(E.motivo)}" aria-label="Motivo da recusa"><button type="button" class="btn sm danger" data-jog="recusar" data-id="${h(p.id)}">Recusar</button><button type="button" class="btn sm" data-jog="rec-x" data-id="${h(p.id)}">Voltar</button>`
+      : `<button type="button" class="btn pri" data-jog="aprovar" data-id="${h(p.id)}">Aprovar e rolar</button><button type="button" class="btn sm" data-jog="rec" data-id="${h(p.id)}">Recusar…</button>`}</span></div>`;
+}
+/* no topo de qualquer aba do mestre: pedidos e o resultado das últimas jogadas aprovadas, com o botão de aplicar o dano */
+function doMestre(){
+  if (!M.mestre()) return '';
+  const P = pendentes().filter(p => !J.ocup.has(p.id)), feed = J.res.length ? M.feed() : [], R = J.res.map(id => feed.find(r => r.id === id)).filter(Boolean);
+  if (!P.length && !R.length) return '';
+  return `<div class="jog-m">${P.map(cartao).join('')}${R.length ? `<div class="panel jog-r"><div class="row between"><b class="small">Jogadas aprovadas</b><button type="button" class="btn sm" data-jog="limpar">Fechar</button></div><div class="rol-lista">${R.map(r => M.rolLinha(r)).join('')}</div></div>` : ''}</div>`;
+}
+const mostra = id => J.res.includes(id);
+
+/* ---------- preferência da mesa (aba Aprovações) ---------- */
+function opcao(){
+  const on = J.ligada;
+  return `<div class="panel lote-modo"><div class="row between" style="gap:10px;flex-wrap:wrap"><div><b>Aprovação das jogadas</b>
+    <div class="small muted">${on ? 'Ligada: na sessão, o jogador escolhe o ataque ou a magia e o alvo, e nada rola antes de o mestre aprovar.' : 'Desligada: os ataques e as magias dos jogadores rolam na hora, sem escolher o alvo.'}</div></div>
+    ${M.dono() ? `<div class="row" style="gap:6px"><button type="button" class="btn sm${on ? ' ok' : ''}" data-jog="ligar" data-v="1" aria-pressed="${on}">Ligada</button><button type="button" class="btn sm${on ? '' : ' ok'}" data-jog="ligar" data-v="" aria-pressed="${!on}">Desligada</button></div>` : '<span class="small muted">Só o dono da mesa muda esta opção.</span>'}</div></div>`;
+}
+
+/* ---------- eventos ---------- */
+document.addEventListener('click', ev => {
+  const t = ev.target.closest && ev.target.closest('[data-jog]'); if (!t || t.disabled) return;
+  const a = t.dataset.jog, id = t.dataset.id, meu = id && todos().find(p => p.id === id);
+  if (a === 'alvo') tocar(t.dataset.tid, passoToque());
+  else if (a === 'mais' || a === 'menos') tocar(t.dataset.tid, a === 'mais' ? 1 : -1);
+  else if (a === 'forma'){ if (J.q){ J.q.forma = t.dataset.k; const P = plano(J.q), C = P && cena(P.c); if (C) C.L.forEach(x => { if (J.q.sel[x.tid] && avalia(P, x, false).nao) delete J.q.sel[x.tid]; }); M.render(); } }
+  else if (a === 'fechar'){ J.q = null; M.render(); }
+  else if (a === 'enviar' || a === 'sem') enviar(a === 'sem');
+  else if (a === 'cancelar' || a === 'visto'){ if (meu && meu.by === M.myId() && (a === 'visto' || meu.status === 'pendente')) gravar(meu.by, id, {...meu, status:a === 'visto' ? 'visto' : 'cancelado'}).then(() => M.render()).catch(e => M.toast('Não foi possível salvar (' + (e && e.code || 'erro') + ').')); }
+  else if (a === 'aprovar') aprovar(id);
+  else if (a === 'recusar') recusar(id);
+  else if (a === 'rec' || a === 'rec-x'){ if (meu){ edDe(meu).rec = a === 'rec'; M.render(); const i = document.getElementById('jog-mt-' + id); if (i) i.focus(); } }
+  else if (a === 'limpar'){ J.res = []; M.render(); }
+  else if (a === 'ligar') ligar(!!t.dataset.v);
+});
+document.addEventListener('change', ev => {
+  const d = ev.target.dataset || {}, de = id => todos().find(p => p.id === id);
+  if ('jogm' in d && J.q){ J.q.modo = ev.target.value; M.render(); }
+  else if (d.jogal && de(d.jogal)){ edDe(de(d.jogal)).alvos[+d.i] = ev.target.value; M.render(); }
+  else if (d.jogmo && de(d.jogmo)) edDe(de(d.jogmo)).modo = ev.target.value;
+});
+document.addEventListener('input', ev => { const id = ev.target.dataset && ev.target.dataset.jogmt, p = id && todos().find(x => x.id === id); if (p) edDe(p).motivo = ev.target.value; });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && J.q){ J.q = null; M.render(); } });
+(function(){
+  const c = document.createElement('style');
+  c.textContent = `.jog-p{position:fixed;right:18px;bottom:18px;z-index:7;width:min(380px,calc(100vw - 24px));max-height:70vh;display:flex;flex-direction:column;gap:8px;padding:12px;background:var(--panel);border:1px solid var(--gold);border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+.jog-lista{list-style:none;margin:0;padding:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:4px;min-height:60px}
+.jog-a{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.jog-t{flex:1;display:flex;justify-content:space-between;gap:8px;align-items:center;min-height:40px;padding:6px 10px;font:inherit;text-align:left;color:inherit;background:none;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.jog-a.on .jog-t{border-color:var(--gold);background:rgba(224,181,85,.16)}.jog-a.fora .jog-t{opacity:.55}.jog-l{flex-basis:100%;color:var(--orange)}
+.jog-m{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}.jog-m .cmb-alerta{margin:0}.jog-ct{flex:1;min-width:220px}.jog-r{margin:0}
+@media (max-width:720px){.jog-p{left:8px;right:8px;width:auto;bottom:calc(64px + env(safe-area-inset-bottom,0px));max-height:calc(58vh - 72px);padding:10px}}`;
+  document.head.appendChild(c);
+})();
+
+return {start, usa, iniciar, painel, toque, marcas, alertas, doMestre, mostra, opcao, alcTxt, alcArma, alcMagia, aprovar, recusar, ligada:() => J.ligada, escolhendo:() => !!J.q,
+  teste:{J, plano, cena, avalia, pendentes, enviar, tocar, ligar:v => { mem.ligada = !!v; guardarDemo(); }, vivo}};
+};

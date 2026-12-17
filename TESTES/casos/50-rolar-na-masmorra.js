@@ -4,6 +4,7 @@ const R = {}, w = ms => new Promise(r => setTimeout(r, ms));
 const ok = (k, v, obs) => { R[k] = (v ? 'OK' : 'FALHA') + (obs ? ' · ' + obs : ''); };
 const $ = s => document.querySelector(s);
 const verComo = async q => { [...document.querySelectorAll('button')].find(x => x.textContent.trim() === q).click(); await w(500); };
+JOGADA.teste.ligar(false); /* com a aprovação ligada o ataque vira pedido (caso 59); aqui vale a rolagem na hora */
 await verComo('Mestre');
 entrarAba('masmorras'); render(true); await w(500);
 [...document.querySelectorAll('button')].find(x => /^Salvar/.test(x.textContent.trim())).click(); await w(800);

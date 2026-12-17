@@ -130,6 +130,7 @@ async function rolarExtra(c, tipo){
   const F = M.rollFormula(x.f, x.crit), t = turno(c);
   if (t) await M.mudar(c, e => { e.furia = {...e.furia, ext:t.chave + '|' + t.rod + '|' + t.vez}; });
   const r = {charId:c.id, nome:c.nome, rot:x.nome + (x.crit ? ' (crítico: dados em dobro)' : ''), tipo:'ataque', semAtaque:true, furiaExtra:true, formula:x.f, dados:F.dados, mod:F.mod, total:F.total, danoN:F.total, danoTipo:x.tipos.includes(tipo) ? tipo : x.tipos[0], at:Date.now()};
+  { const u = ultimo(c, x.nome === 'Frenesi'); if (u && u.alvo){ r.alvo = u.alvo; r.mid = u.mid || ''; if (u.mon) r.mon = u.mon; } } /* mesmo alvo do ataque que acertou */
   M.registrar(r); return r;
 }
 function extraHtml(c, d){

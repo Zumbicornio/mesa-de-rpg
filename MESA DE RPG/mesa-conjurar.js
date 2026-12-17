@@ -107,30 +107,43 @@ function abrir(c, nome){
 }
 function mudar(campo, v){ if (!S.conj) return; if (campo==='gastar') S.conj.gastar = !!v; else S.conj[campo] = v; render(true); }
 
-/* ---------- conjurar ---------- */
-async function conjurar(c){
-  const Q = S.conj; if (!Q || !c || !isMine(c)) return null;
+/* para o pedido com alvo (mesa-jogada.js): a magia como vai ser conjurada. n = raios ou dardos; falta = por que não dá */
+function info(c, q){
+  const m = magia(q.ref); if (!m) return null;
+  const ce = efetiva(c), d = derive(ce), R = regra(m), truque = +m.circ===0, gasta = !truque && q.gastar!==false;
+  const ops = opcoes(c, d, m), op = ops.find(o=>o.v===q.slot) || ops[0], circ = truque ? 0 : gasta ? (op ? op.circ : +m.circ) : Math.max(+m.circ, +q.circLivre||+m.circ);
+  return {m, R, circ, n:formula(c, d, m, R, circ).n, slot:gasta && op ? op.v : '', rot:m.nome + (circ > +m.circ ? ' ('+circ+'º círculo)' : ''),
+    gasto:truque ? 'truque' : !gasta ? 'sem gastar espaço' : op ? (op.v==='pacto' ? '1 espaço de pacto' : '1 espaço de '+circ+'º círculo') : '', falta:gasta && !op ? 'Sem espaço de '+m.circ+'º círculo ou maior para '+m.nome+'.' : ''};
+}
+
+/* ---------- conjurar ----------
+   o (pedido aprovado pelo mestre) = {Q, modo(alvo), alvos:[{tid, nome, n}], mid, para, resolver(r, alvo)}; sem o, vale o quadro aberto (S.conj) */
+async function conjurar(c, o){
+  const Q = o ? o.Q : S.conj; if (!Q || !c || !isMine(c)) return null;
   if (emFuria(c)){ S.conj = null; toast('😡 '+FURIA_TXT); render(true); return null; }
   const m = magia(Q.nome); if (!m) return null;
   const ce = efetiva(c), d = derive(ce), R = regra(m), truque = +m.circ===0;
   const ops = opcoes(c, d, m), op = ops.find(o=>o.v===Q.slot) || ops[0];
   if (!truque && Q.gastar && !op){ toast('Sem espaço de '+m.circ+'º círculo ou maior para '+m.nome+'.'); return null; }
+  if (o && !truque && Q.gastar && Q.slot && op.v!==Q.slot){ toast('O espaço pedido para '+m.nome+' já foi gasto. Recuse para o jogador escolher outro círculo.'); return null; }
   const circ = truque ? 0 : Q.gastar ? op.circ : Math.max(+m.circ, +Q.circLivre||+m.circ);
   if (!truque && Q.gastar){
     await changeEstado(c, (e, dd)=>{ if (op.v==='pacto') e.pacto = Math.min(dd.magia.pacto.qtd, (e.pacto||0)+1); else { const i = op.circ-1; e.espacos[i] = Math.min(dd.magia.slots[i]||0, (e.espacos[i]||0)+1); } });
   }
-  S.conj = null;
+  if (!o) S.conj = null;
+  const alvos = o ? o.alvos : [], extra = o ? {mid:o.mid||'', para:o.para||''} : {}, nomes = alvos.map(a=>a.nome).join(', '), cada = alvos.flatMap(a=>Array.from({length:a.n||1}, ()=>a));
   const rot = m.nome + (circ > +m.circ ? ' ('+circ+'º círculo)' : ''), f = formula(c, d, m, R, circ);
   const tipo = R && R.tipo==='escolha' ? (Q.tipo||'fogo') : R ? R.tipo : '';
-  const base = {charId:c.id, nome:c.nome, rot, magia:m.nome, circ, at:Date.now()};
+  const base = {charId:c.id, nome:c.nome, rot, magia:m.nome, circ, at:Date.now(), ...extra};
   const conc = temConc(m, R) ? {magia:m.nome, dur:m.dur} : null;
   const rs = [];
   const modo = R ? R.modo : 'nada';
   if (modo==='atk' && d.magia){
     for (let i=0; i<f.n; i++){
-      const r = testeD20({c:ce, rot:rot+(f.n>1?' · '+(i+1)+'/'+f.n:''), tipo:'ataque', bonus:d.magia.atk, modo:modoJunto(S.rolModo)});
+      const r = testeD20({c:ce, rot:rot+(f.n>1?' · '+(i+1)+'/'+f.n:''), tipo:'ataque', bonus:d.magia.atk, modo:o ? o.modo(cada[i]) : modoJunto(S.rolModo)});
       const crit = r.nat===20, x = rollFormula(f.dano, crit) || {total:0, dados:[]};
       Object.assign(r, {magia:m.nome, circ, danoN:x.total, danoTipo:tipo, extra:`dano ${f.dano}${crit?' (dados ×2)':''} [${x.dados.join(', ')}] = ${x.total} ${tipo}`});
+      Object.assign(r, extra); if (cada[i]) o.resolver(r, cada[i]);
       if (i===0 && conc) r.conc = conc;
       registrarRolagem(r, i<f.n-1); rs.push(r);
     }
@@ -139,22 +152,28 @@ async function conjurar(c){
     const r = {...base, tipo:'efeito', texto:`conjurou ${rot}: dano ${f.dano} [${x.dados.join(', ')}] = ${x.total} ${tipo} · resistência de ${AB_NOME[R.ab]} CD ${d.magia.cd} (sucesso: ${R.metade?'metade':'nada'})`,
       area:{ab:R.ab, cd:+d.magia.cd, tipo, metade:!!R.metade, dano:{expr:f.dano, total:x.total, dados:x.dados}}};
     if (conc) r.conc = conc;
+    if (alvos.length){ r.alvos = alvos.map(a=>a.tid); r.texto += ' · em '+nomes; }
     registrarRolagem(r); rs.push(r);
     if (S.isMaster && DANO && DANO.abrirArea) DANO.abrirArea(r.id);
   } else if (modo==='auto'){
-    const xs = Array.from({length:f.n}, ()=>rollFormula(f.dano) || {total:0, dados:[], mod:0});
+    const grupos = alvos.length ? alvos : [null];
+    grupos.forEach((g, gi)=>{
+    const k = g && f.n>1 ? g.n||1 : f.n;
+    const xs = Array.from({length:k}, ()=>rollFormula(f.dano) || {total:0, dados:[], mod:0});
     const total = xs.reduce((t,x)=>t+x.total, 0);
-    const r = {...base, tipo:'ataque', semAtaque:true, formula:(f.n>1?f.n+'× ':'')+f.dano, dados:xs.flatMap(x=>x.dados), mod:xs.reduce((t,x)=>t+(x.mod||0),0), total, danoN:total, danoTipo:tipo};
-    if (conc) r.conc = conc;
-    registrarRolagem(r); rs.push(r);
+    const r = {...base, tipo:'ataque', semAtaque:true, formula:(k>1?k+'× ':'')+f.dano, dados:xs.flatMap(x=>x.dados), mod:xs.reduce((t,x)=>t+(x.mod||0),0), total, danoN:total, danoTipo:tipo};
+    if (g) o.resolver(r, g);
+    if (conc && !gi) r.conc = conc;
+    registrarRolagem(r, gi<grupos.length-1); rs.push(r); });
   } else if (modo==='cura' || modo==='temp'){
     const F = rollFormula(f.cura), total = F ? F.total : (+f.cura||0);
-    const r = {...base, tipo:'cura', formula:f.cura, dados:F?F.dados:[], mod:F?F.mod:0, total, cura:{n:total, temp:modo==='temp', alvos:R.alvos||1}};
+    const r = {...base, tipo:'cura', formula:f.cura, dados:F?F.dados:[], mod:F?F.mod:0, total, cura:{n:total, temp:modo==='temp', alvos:R.alvos||1, ...(alvos.length ? {quem:alvos.filter(a=>a.pj).map(a=>a.tid.slice(3))} : {})}};
+    if (nomes && modo==='cura') r.texto = 'em '+nomes;
     if (conc) r.conc = conc;
     registrarRolagem(r); rs.push(r);
     if (modo==='temp') await aplicarPv(c, 'temp', total);
   } else {
-    const r = {...base, tipo:'magia', texto:`conjurou ${rot}${modo==='extra' ? `: +${f.dano} de dano ${tipo} nos acertos` : ''}`};
+    const r = {...base, tipo:'magia', texto:`conjurou ${rot}${modo==='extra' ? `: +${f.dano} de dano ${tipo} nos acertos` : ''}${nomes ? ' · em '+nomes : ''}`};
     if (conc) r.conc = conc;
     registrarRolagem(r); rs.push(r);
   }
@@ -206,12 +225,16 @@ function vigiar(){
 function curaBotao(r){
   if (!r.cura || r.cura.temp || !(r.cura.n>0)) return '';
   if (curaFeita[r.id]) return ` <span class="small dn-feito">✓ ${h(curaFeita[r.id].join(', '))}</span>`;
+  const quem = (r.cura.quem||[]).map(id=>S.chars.find(c=>c.id===id)).filter(c=>c && isMine(c));
+  if (quem.length) return ` <button class="btn sm" data-act="conj-curar" data-id="${h(r.id)}">💚 Curar ${r.cura.n} em ${h(quem.map(c=>c.nome).join(', '))}</button>`;
   const alvos = S.chars.filter(c=>isMine(c) && (!c.status || c.status.tipo==='ativo' || !c.status.tipo));
   if (!alvos.length) return '';
   return ` <span class="row" style="gap:4px;display:inline-flex"><select class="btn sm" data-cura-alvo="${h(r.id)}" aria-label="Quem recebe a cura">${alvos.map(c=>`<option value="${h(c.id)}"${c.id===r.charId?' selected':''}>${h(c.nome)}</option>`).join('')}</select><button class="btn sm" data-act="conj-curar" data-id="${h(r.id)}">💚 Curar ${r.cura.n}</button></span>`;
 }
 async function curar(rid){
   const r = rolFeed().find(x=>x.id===rid); if (!r || !r.cura) return;
+  const quem = (r.cura.quem||[]).map(id=>S.chars.find(c=>c.id===id)).filter(c=>c && isMine(c));
+  if (quem.length){ if (curaFeita[rid]) return; curaFeita[rid] = quem.map(c=>c.nome); for (const c of quem) await aplicarPv(c, 'cura', r.cura.n); render(true); return; }
   const sel = document.querySelector(`[data-cura-alvo="${rid}"]`), c = S.chars.find(x=>x.id===(sel ? sel.value : r.charId)); if (!c || !isMine(c)) return;
   await aplicarPv(c, 'cura', r.cura.n);
   (curaFeita[rid] ||= []).push(c.nome); render(true);
@@ -254,5 +277,5 @@ document.addEventListener('click', e=>{ if (S.conj && e.target.classList && e.ta
 document.addEventListener('keydown', e=>{ if (e.key==='Escape' && S.conj && !S.pop) fechar(); });
 document.addEventListener('change', e=>{ const k = e.target && e.target.dataset && e.target.dataset.conj; if (!k) return; mudar(k, k==='gastar' ? e.target.checked : e.target.value); });
 
-return {botao, painel, abrir, conjurar, curaBotao, curar, vigiar, recursoBotao, rolarRecurso, teste:{opcoes, somaDados, formula, durDe, regra, magia, aplicarConc}};
+return {botao, painel, abrir, info, conjurar, curaBotao, curar, vigiar, recursoBotao, rolarRecurso, teste:{opcoes, somaDados, formula, durDe, regra, magia, aplicarConc}};
 };

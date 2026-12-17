@@ -81,12 +81,19 @@ function separaFila(mid, L){
 function partesDe(r){ const v = D.val[r.id]; return v != null && v !== r.danoN ? [{n:v, tipo:r.danoTipo || ''}] : (r.danoPartes && r.danoPartes.length ? r.danoPartes : [{n:r.danoN, tipo:r.danoTipo || ''}]); }
 function danoContra(r, def){ const ps = partesDe(r); return {n:ps.reduce((s, p) => s + ajusta(Math.max(0, +p.n || 0), defDe(p.tipo, def)), 0),
   notas:ps.map(p => notaDef(defDe(p.tipo, def), p.tipo)).filter(Boolean)}; }
+/* jogada com alvo escolhido (mesa-jogada.js): o botão já aplica nele, com resistência e imunidade contadas */
+function alvoDe(r){
+  const mid = midDe(r), tid = String(r.alvo.tid || ''), id = tid.slice(tid.indexOf(':') + 1);
+  const x = tid.startsWith('pj:') ? (M.pjsAlvo(mid) || []).find(c => c.id === id) : tid.startsWith('mon:') ? monsDe(mid).find(t => t.id === id) : null; if (!x) return null;
+  const dc = danoContra(r, tid.startsWith('pj:') ? defPj(id) : fichaMon(x.en).def); return {id, mid, nome:x.nome, n:dc.n, notas:dc.notas};
+}
 const defAttr = def => h(JSON.stringify(def));
 function botao(r){
   if (M.mestre() && r.area) return D.feito[r.id] ? ' <span class="dn-feito small">✓ aberto no efeito em área</span>'
     : ` <button class="btn sm" data-dn="area-de" data-id="${h(r.id)}">💥 Abrir como efeito em área</button>`;
   if (!M.mestre() || r.tipo !== 'ataque' || !(r.danoN > 0)) return '';
-  const f = D.feito[r.id];
+  const f = D.feito[r.id], a = !f && r.alvo && alvoDe(r);
+  if (a) return ` <button class="btn sm pri" data-dn="aplicar" data-id="${h(r.id)}" data-t="${h(a.id)}" data-mid="${h(a.mid)}">🎯 Aplicar −${a.n} em ${h(a.nome)}</button>${a.notas.length ? ` <span class="small" style="color:var(--orange)">${h(a.notas.join('; '))}</span>` : ''} <button class="btn sm" data-dn="abrir" data-id="${h(r.id)}">Outro alvo ou valor</button>${r.semAtaque || r.acertou === false ? '' : ` <button class="btn sm" data-dn="errou" data-id="${h(r.id)}" title="O ataque acabou errando (ex.: magia Escudo)">❌ Errou</button>`}`;
   return f ? ` <span class="dn-feito small">✓ ${f.map(x => x.errou ? 'errou' : '−' + x.n + ' em ' + h(x.nome)).join(', ')}</span> <button class="btn sm" data-dn="abrir" data-id="${h(r.id)}" title="Aplicar em outro alvo">+ alvo</button>`
     : ` <button class="btn sm" data-dn="abrir" data-id="${h(r.id)}">🎯 Aplicar dano</button>${r.semAtaque || r.nat === 20 ? '' : ` <button class="btn sm" data-dn="errou" data-id="${h(r.id)}" title="O ataque errou: sai da lista e a mesa ouve o som de erro">❌ Errou</button>`}`;
 }
@@ -127,7 +134,7 @@ function painelMon(r, mid, base, tipo){
   return `<div class="dn-painel">${topo}${linhas}</div>`;
 }
 /* acerto e erro têm som para a mesa toda. 20 e 1 natural já tocaram quando o dado apareceu: não repete */
-const jaTocou = r => !r.semAtaque && (r.nat === 20 || r.nat === 1);
+const jaTocou = r => !!r.somJa || (!r.semAtaque && (r.nat === 20 || r.nat === 1));
 function errou(rid){
   const r = M.rolagem(rid); if (!r || D.feito[rid]) return;
   D.feito[rid] = [{nome:'', n:0, errou:true}]; guardarFeito(); if (D.aberto === rid) D.aberto = '';
@@ -312,8 +319,9 @@ function abrirAreaDe(rid){
   if (!mid || !M.cmbAtivo(mid)){ M.toast('Comece o combate (rolar iniciativa) na masmorra para usar o efeito em área.'); return; }
   const A = areaDe(mid), x = r.area;
   Object.assign(A, {ab:x.ab, cd:x.cd, tipo:x.tipo, metade:x.metade !== false, expr:x.dano.expr, fixo:{expr:x.dano.expr, total:x.dano.total, dados:x.dano.dados || []}, de:(r.nome || '') + ' · ' + (r.rot || ''), res:null, abrir:true});
+  if (r.alvos && r.alvos.length){ A.sel = {}; r.alvos.forEach(k => { A.sel[k] = true; }); } /* alvos que o jogador marcou */
   D.feito[rid] = [{nome:'efeito em área', n:x.dano.total}]; guardarFeito();
-  M.toast('Efeito em área preenchido na barra do combate: marque quem está na área e role as resistências.'); M.render();
+  M.toast('Efeito em área preenchido na barra do combate: ' + (r.alvos && r.alvos.length ? 'confira' : 'marque') + ' quem está na área e role as resistências.'); M.render();
 }
 function areaHtml(mid){
   if (!M.mestre() || !mid) return '';
@@ -384,5 +392,5 @@ document.addEventListener('input', e => {
     b.textContent = 'Aplicar −' + ajusta(v, defDe(b.dataset.tipo || '', def)); });
 });
 
-return {feito:id => !!D.feito[id], botao, painel, area:areaHtml, abrirArea:abrirAreaDe, lerAtaque, temAtaque, rolarAtaqueMon, monHtml, lerResistencia, temResistencia, areaDeMon, teste:{D, fichaMon, salvaMon, defDe, ajusta, rolarDano, alvosArea, lerAtaque, danoContra, lerResistencia, danoLinha}};
+return {feito:id => !!D.feito[id], botao, painel, area:areaHtml, abrirArea:abrirAreaDe, lerAtaque, temAtaque, rolarAtaqueMon, monHtml, ca:en => fichaMon(en).ca, lerResistencia, temResistencia, areaDeMon, teste:{D, fichaMon, salvaMon, defDe, ajusta, rolarDano, alvosArea, lerAtaque, danoContra, lerResistencia, danoLinha}};
 };
