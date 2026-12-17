@@ -197,6 +197,9 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 .ini-pend li{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .ini-ic{width:22px;text-align:center}
 .ini-txt{flex:1;min-width:180px}
+/* O que fazer agora, na ficha do jogador (mesa-agora.js) */
+.agora{margin-bottom:14px}.agora.urg{border:2px solid var(--gold);background:rgba(224,181,85,.12)}.agora.vazio{margin-bottom:10px}.agora li.urg{font-size:16px}.agora-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.agora-mais{display:none}
+@media (max-width:720px){.agora-mais{display:block;width:100%;margin-top:8px}.agora:not(.mais) li:nth-child(n+4){display:none}}
 .ini-camp{margin:10px 0 6px;color:var(--gold2)}
 .ini-grupo{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
 .ini-pj{display:flex;flex-direction:column;gap:4px;text-align:left;padding:10px;border:1px solid var(--line2);border-radius:var(--r);background:transparent;color:inherit;font:inherit;cursor:pointer}
@@ -636,6 +639,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-diario.js"></script>
 <script src="mesa-backup.js"></script>
 <script src="mesa-inicio.js"></script>
+<script src="mesa-agora.js"></script>
 <script src="mesa-dano.js"></script>
 <script src="mesa-som.js"></script>
 <script src="mesa-luz.js"></script>
@@ -3654,23 +3658,28 @@ function sessaoAlerta(){
   const s = MAS.sessao(); if (!s || MAS.naSessao()) return '';
   return `<div class="cmb-alerta"><b>🎲 Sessão de hoje: ${h(s.nome)}</b><button class="btn pri" data-act="sessao-entrar">${S.isMaster ? 'Abrir a masmorra' : 'Entrar'}</button></div>`;
 }
-function cmbAlerta(){
-  if (S.isMaster) return '';
-  const minhas = S.chars.filter(c=>c.ownerId===S.myId); if (!minhas.length) return '';
+/* ficha do próprio jogador aberta: os alertas desse personagem ficam no quadro "O que fazer agora", não no topo da página */
+const agoraId = () => { if (S.isMaster || S.aba!=='minha' || S.tab!=='ficha') return ''; const c = S.chars.find(x=>x.id===S.charId); return c && c.ownerId===S.myId ? c.id : ''; };
+function alertasJog(){
+  if (S.isMaster) return [];
+  const minhas = S.chars.filter(c=>c.ownerId===S.myId); if (!minhas.length) return [];
   const out = [];
   Object.entries(CMB.docs).forEach(([mid, doc])=>{
     if (!doc) return;
     if (doc.ativo) rolArr(doc.pjs).forEach(p=>{ const c = minhas.find(x=>x.id===p.charId); if (!c || iniPj(doc, mid, c.id)) return;
-      out.push(`<div class="cmb-alerta" role="alert"><b>⚔️ Combate! Role iniciativa</b><button class="btn pri" data-act="cmb-ini" data-mid="${h(mid)}" data-id="${h(c.id)}">🎲 ${h(c.nome)} (${sg(derive(c).init)})</button></div>`); });
+      out.push({id:c.id, k:'iniciativa', ic:'⚔️', txt:'Combate! Role iniciativa', btn:`<button class="btn pri" data-act="cmb-ini" data-mid="${h(mid)}" data-id="${h(c.id)}">🎲 ${h(c.nome)} (${sg(derive(c).init)})</button>`}); });
     const pd = doc.pedido;
     if (pd && Date.now()-(pd.at||0) < 3*3600e3) rolArr(pd.alvos).forEach(id=>{ const c = minhas.find(x=>x.id===id); if (!c) return;
       if (rolFeed().some(r=>r.pedido===pd.id && r.charId===id)) return;
-      out.push(`<div class="cmb-alerta" role="alert"><b>🎲 O mestre pede: ${h(pd.rot)}</b><button class="btn pri" data-act="cmb-pedido" data-mid="${h(mid)}" data-id="${h(c.id)}">Rolar com ${h(c.nome)}</button></div>`); });
+      out.push({id:c.id, k:'pedido', ic:'🎲', txt:`O mestre pede: ${h(pd.rot)}`, btn:`<button class="btn pri" data-act="cmb-pedido" data-mid="${h(mid)}" data-id="${h(c.id)}">Rolar com ${h(c.nome)}</button>`}); });
   });
   EF.resistPend().forEach(ef=>{ const c = minhas.find(x=>x.id===ef.alvo.id); if (ef.alvo.tipo!=='pj' || !c || efResRolou(ef)) return;
-    out.push(`<div class="cmb-alerta ef-res" role="alert"><b>🎲 Fim do turno de ${h(c.nome)}: role resistência de ${h(AB_NOME[ef.dur.atr]||ef.dur.atr)} (CD ${h(ef.dur.cd)}) para tentar sair de ${h(EF.nomeEf(ef))}</b><button class="btn pri" data-act="ef-res-rolar" data-id="${h(c.id)}" data-atr="${h(ef.dur.atr)}" data-cd="${h(ef.dur.cd)}" data-mid="${h((ef.cmb||{}).mid||'')}" data-chave="${h(efResChave(ef))}">Rolar resistência</button></div>`); });
-  return out.length ? `<div class="mas-ficha" data-ficha="">${out.join('')}</div>` : '';
+    out.push({id:c.id, k:'resistencia', cls:' ef-res', ic:'🎲', txt:`Fim do turno de ${h(c.nome)}: role resistência de ${h(AB_NOME[ef.dur.atr]||ef.dur.atr)} (CD ${h(ef.dur.cd)}) para tentar sair de ${h(EF.nomeEf(ef))}`, btn:`<button class="btn pri" data-act="ef-res-rolar" data-id="${h(c.id)}" data-atr="${h(ef.dur.atr)}" data-cd="${h(ef.dur.cd)}" data-mid="${h((ef.cmb||{}).mid||'')}" data-chave="${h(efResChave(ef))}">Rolar resistência</button>`}); });
+  return out;
 }
+function alertaHtml(L){ const f = agoraId(); L = L.filter(x=>x.id!==f);
+  return L.length ? `<div class="mas-ficha" data-ficha="">${L.map(x=>`<div class="cmb-alerta${x.cls||''}" role="alert"><b>${x.ic} ${x.txt}</b>${x.btn}</div>`).join('')}</div>` : ''; }
+function cmbAlerta(){ return alertaHtml(alertasJog()); }
 function cmbPedir(mid, p){ const doc = clone(CMB.docs[mid] || {ativo:false}); doc.pedido = {...p, id:rolId(), at:Date.now()}; cmbSalvar(mid, doc);
   const nomes = rolArr(p.alvos).map(id=>(S.chars.find(c=>c.id===id)||{}).nome).filter(Boolean);
   publicarEvento('teste_solicitado', {charId:rolArr(p.alvos).length===1 ? p.alvos[0] : '', charNome:nomes.length===1 ? nomes[0] : '', segredo:!!p.oculta,
@@ -3830,15 +3839,16 @@ function condBox(c){
 /* ===== concentração (Fase 4): lembrete do teste de Constituição depois de dano; 0 PV encerra =====
    estado.concPend = {cd, dano, at} (o dono ou o mestre grava ao aplicar o dano); o jogador rola, o mestre decide (manteve/perdeu). */
 const concChave = (c, p) => 'conc:'+c.id+':'+(p.at||0);
-function concAlerta(){
+function concAlertas(){
   const out = [];
   S.chars.forEach(c=>{ const p = est(c).concPend; if (!p || !p.cd) return; const l = EF.concDe(c.id); if (!l.length) return;
-    const rol = rolFeed().find(r=>r.pedido===concChave(c, p)), txt = `🧠 ${h(c.nome)} sofreu ${h(p.dano)} de dano: resistência de Constituição CD ${h(p.cd)} para manter ${h(EF.concTxt(l))}`;
-    if (S.isMaster) out.push(`<div class="cmb-alerta conc-alerta" role="alert"><b>${txt}${rol ? ` · rolou ${rol.total} ${rol.total>=p.cd?'✅':'❌'}` : c.ownerId!==S.myId ? ' · esperando o jogador' : ''}</b><span class="row" style="gap:6px"><button class="btn sm" data-act="conc-rolar" data-id="${h(c.id)}">Rolar por ${h(c.nome)}</button><button class="btn sm pri" data-act="conc-ok" data-id="${h(c.id)}">Manteve</button><button class="btn sm" data-act="conc-perdeu" data-id="${h(c.id)}">Perdeu: encerrar</button></span></div>`);
-    else if (c.ownerId===S.myId && !rol) out.push(`<div class="cmb-alerta conc-alerta" role="alert"><b>${txt}</b><button class="btn pri" data-act="conc-rolar" data-id="${h(c.id)}">Rolar Constituição</button></div>`);
+    const rol = rolFeed().find(r=>r.pedido===concChave(c, p)), txt = `${h(c.nome)} sofreu ${h(p.dano)} de dano: resistência de Constituição CD ${h(p.cd)} para manter ${h(EF.concTxt(l))}`;
+    if (S.isMaster) out.push({id:c.id, k:'conc', cls:' conc-alerta', ic:'🧠', txt:`${txt}${rol ? ` · rolou ${rol.total} ${rol.total>=p.cd?'✅':'❌'}` : c.ownerId!==S.myId ? ' · esperando o jogador' : ''}`, btn:`<span class="row" style="gap:6px"><button class="btn sm" data-act="conc-rolar" data-id="${h(c.id)}">Rolar por ${h(c.nome)}</button><button class="btn sm pri" data-act="conc-ok" data-id="${h(c.id)}">Manteve</button><button class="btn sm" data-act="conc-perdeu" data-id="${h(c.id)}">Perdeu: encerrar</button></span>`});
+    else if (c.ownerId===S.myId && !rol) out.push({id:c.id, k:'conc', cls:' conc-alerta', ic:'🧠', txt, btn:`<button class="btn pri" data-act="conc-rolar" data-id="${h(c.id)}">Rolar Constituição</button>`});
   });
-  return out.length ? `<div class="mas-ficha" data-ficha="">${out.join('')}</div>` : '';
+  return out;
 }
+function concAlerta(){ return alertaHtml(concAlertas()); }
 /* mestre: quem caiu a 0 PV perde a concentração (vale também para dano lançado pelo jogador) */
 function efConcVigia(){
   if (!S.isMaster || !EF.pronto()) return;
@@ -3869,10 +3879,13 @@ function concLinha(c){
 }
 /* alerta do jogador quando o mestre marca Sem cura num personagem dele; fechar guarda no aparelho até a próxima marcação */
 function semCuraVisto(){ try { return JSON.parse(localStorage.getItem('mesa-semcura-visto')||'{}') || {}; } catch { return {}; } }
-function semCuraAlerta(){
-  if (S.isMaster) return '';
+function semCuraLista(){
+  if (S.isMaster) return [];
   const visto = semCuraVisto();
-  const l = S.chars.filter(c=>c.ownerId===S.myId).filter(c=>{ const e = est(c), ef = condDe(c).efs.find(x=>x.k==='semcura'); const at = ef ? ef.criadoEm : e.cond && e.cond.semcura ? (+e.semcuraAt||1) : 0; return at && at > (+visto[c.id]||0); });
+  return S.chars.filter(c=>c.ownerId===S.myId).filter(c=>{ const e = est(c), ef = condDe(c).efs.find(x=>x.k==='semcura'); const at = ef ? ef.criadoEm : e.cond && e.cond.semcura ? (+e.semcuraAt||1) : 0; return at && at > (+visto[c.id]||0); });
+}
+function semCuraAlerta(){
+  const f = agoraId(), l = semCuraLista().filter(c=>c.id!==f);
   return l.length ? `<div class="mas-ficha" data-ficha="">${l.map(c=>`<div class="cmb-alerta semcura-alerta" role="alert"><span>🩸 <b>O mestre marcou Sem cura em ${h(c.nome)}.</b> Ele não recupera pontos de vida até o mestre tirar a condição.</span><button class="btn sm" data-act="semcura-ok" data-id="${h(c.id)}">Entendi</button></div>`).join('')}</div>` : '';
 }
 /* condições marcadas no jeito antigo (antes da conversão em efeitos): só o mestre tira */
@@ -3976,7 +3989,7 @@ function viewSheet(){
       ${S.isMaster&&isMasterId(c.ownerId)?`<div class="row" style="gap:6px"><span class="small">Ficha de mestre:</span><button class="btn sm${c.visivel===true?' ok':''}" data-act="vis" title="Escolha se os jogadores podem ver esta ficha">${c.visivel===true?'Visível para os jogadores':'Oculta dos jogadores'}</button></div>`:''}
       ${S.isMaster?`<button class="btn sm danger" data-act="del" data-id="${h(c.id)}">${S.delArm===c.id?'Clique de novo para excluir':'Excluir personagem'}</button>`:''}
     </div>
-    ${avisoLote(c)}
+    ${S.isMaster||ro ? avisoLote(c) : AGORA.view(c)}
     <div style="margin-bottom:14px"><div class="row" style="gap:12px"><h2 style="font-size:26px;color:var(--gold2)">${h(c.nome)}</h2>${statusChip(c)}</div>
       <div class="muted">${h(d.sp.nome)} · ${h(d.cls.nome)}${c.subclasse?` (${h(c.subclasse)})`:''} · nível ${c.nivel} · ${h(c.antecedenteNome)}${c.alinhamento?` · ${h(c.alinhamento)}`:''}${S.isMaster||ro?` · jogador: ${h(nameOf(c.ownerId))}`:''}</div></div>
     <div class="sheet">
@@ -4023,7 +4036,7 @@ function viewSheet(){
           ${actionForm(c,d)}
           ${!S.isMaster?`<div class="small muted" style="margin-top:8px">${S.actionType==='moedas'?'Dinheiro entra na ficha na hora, sem aprovação do mestre.':S.actionType==='item'?'Itens, inclusive os mágicos, entram na ficha na hora, sem aprovação do mestre.':emLote()?'A mudança já vale na ficha, marcada como pendente. O mestre revisa tudo no fim da sessão.':'Essas mudanças só entram na ficha depois que o mestre aprovar.'}</div>`:''}
         </div>
-        ${mine.length?`<div class="panel"><h3>Aguardando aprovação</h3>${mine.map(m=>`<div class="small" style="margin-bottom:6px">• ${h(describe(m.type,m.payload,c))}</div>`).join('')}${S.isMaster?`<button class="btn sm" data-act="tab" data-tab="aprovacoes">Ver aprovações</button>`:''}</div>`:''}
+        ${S.isMaster&&mine.length?`<div class="panel"><h3>Aguardando aprovação</h3>${mine.map(m=>`<div class="small" style="margin-bottom:6px">• ${h(describe(m.type,m.payload,c))}</div>`).join('')}${S.isMaster?`<button class="btn sm" data-act="tab" data-tab="aprovacoes">Ver aprovações</button>`:''}</div>`:''}
         <div class="panel"><h3>Anotações</h3>${S.isMaster?`<form data-form="notas"><textarea name="notas" maxlength="4000" style="min-height:110px">${h(c.notas)}</textarea><button class="btn sm" style="margin-top:8px">Salvar anotações</button></form>`:`<div class="small" style="white-space:pre-wrap">${h(c.notas)||'<span class="muted">Sem anotações.</span>'}</div>`}</div>
         ${notasMasFicha(c)}
 `}
@@ -4798,6 +4811,13 @@ const INICIO = window.MESA_INICIO ? window.MESA_INICIO({h, icon, pend:()=>pendin
   diario:()=>DIARIO, sessaoMas:()=>MAS.sessao(), backup:()=>BACKUP.resumo ? BACKUP.resumo() : null, prob:()=>window.MESA_PROB ? window.MESA_PROB.total() : 0,
   ir:(aba, tab)=>{ entrarAba(aba); if (tab) S.tab=tab; render(true); window.scrollTo(0,0); },
   abrirFicha:id=>abrirFicha(id)}) : {view:()=>'<div class="empty">O Início não carregou.</div>'};
+/* quadro "O que fazer agora" no topo da ficha do jogador: módulo no arquivo mesa-agora.js */
+const AGORA = window.MESA_AGORA ? window.MESA_AGORA({h, render:()=>render(true), alertas:c=>[...alertasJog(), ...concAlertas()].filter(x=>x.id===c.id),
+  combates:()=>CMB.docs, ordem:(doc, mid)=>cmbOrdem(doc, mid), semCura:c=>semCuraLista().some(x=>x.id===c.id), pedidos:c=>myRequests().filter(i=>i.charId===c.id),
+  descrever:(i, c)=>describe(i.type, i.payload||{}, c), emLote:()=>emLote(), falhaLote:c=>!!(c._pendFalha && c._pendFalha.length),
+  cond:c=>{ const r=condDe(c); return {efs:r.efs, velhas:[...r.velhas.map(k=>({k, ico:COND[k].ico, nome:COND[k].nome})), ...(r.exVelha && !r.efs.some(e=>e.k==='exaustao') ? [{k:'exaustao', ico:'😩', nome:'Exaustão '+r.exVelha}] : [])]}; },
+  chips:efs=>EF.chips(efs), conc:c=>{ const l=EF.concDe(c.id); return l.length ? EF.concTxt(l) : ''; },
+  magia:c=>derive(c).magia, est:c=>est(c), recursos:c=>classRes(c)}) : {view:c=>avisoLote(c)};
 /* resistências a dano que vêm do texto dos traços da espécie e da linhagem (Anão: veneno; Tiefling: fogo...); usadas no dano em combate */
 function pjResist(id){
   const c=S.chars.find(x=>x.id===id); if (!c) return [];
