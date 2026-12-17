@@ -211,6 +211,17 @@ function pintar(x, c, cssW, cssH, d, toks, drag){
   }
   ox.putImageData(img, 0, 0);
   x.save(); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(off, 0, 0, W, H, 0, 0, cssW, cssH); x.restore();
+  /* o escuro é suavizado entre os quadrados; atrás de parede ou porta fechada isso deixava ver um pouco da sala vizinha:
+     o quadrado não visto que só encosta em parede ou porta vistas fica todo preto */
+  if (modo==='jog'){
+    const G = d.mapa.grid, ab = new Set(d.mapa.abertas||[]), fech = new Set((d.mapa.doors||[]).map(p=>p.y*W+p.x).filter(n=>!ab.has(n)));
+    const visto = n => vis[n] || vist[n];
+    x.fillStyle = 'rgb(6,5,4)';
+    for (let j=0;j<H;j++) for (let i=0;i<W;i++){ const n = j*W+i; if (visto(n)) continue;
+      let toca = false, chao = false;
+      for (let b=-1;b<=1;b++) for (let a=-1;a<=1;a++){ const u = i+a, v = j+b, k = v*W+u; if ((!a && !b) || u<0 || v<0 || u>=W || v>=H || !visto(k)) continue; toca = true; if ((!a || !b) && G[k]!=='0' && !fech.has(k)) chao = true; }
+      if (toca && !chao) x.fillRect(i*c, j*c, c+.5, c+.5); }
+  }
   /* tochas da parede: chama pequena (jogador só vê as que estão à vista) */
   [...(d.mapa.luzes||[]), ...tochasFixas(d)].forEach(l=>{ const n = l.y*W+l.x; if (modo!=='mestre' && !vis[n] && !(vist && vist[n])) return;
     const cx = (l.x+.5)*c, cy = (l.y+.5)*c, rr = Math.max(4, c*.3);

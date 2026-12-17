@@ -1885,8 +1885,8 @@ function texCelula(x, c, i, j, T, v){
       break;
   }
 }
-/* planta de prédio: chão em tudo o que é do prédio; paredes internas viram uma linha no meio do quadrado de parede
-   (os cômodos parecem encostados), e a parede de fora fica cheia. Com névoa, só aparece a parede junto de um quadrado visível. */
+/* planta de prédio: toda parede, de dentro ou de fora, ocupa o quadrado inteiro e tem o mesmo desenho, e o que ainda está escondido
+   do jogador fica igual ao lado de fora do prédio: nada entrega que há um cômodo atrás. Só aparece a parede junto de um quadrado visível. */
 function desenhaPlanta(x, c, m, at, TX, cor, col){
   const W=m.w, H=m.h, P=m.planta, G=m.grid;
   const dentro = (i,j) => i>=0 && j>=0 && i<W && j<H && P[j*W+i]==='1';
@@ -1894,15 +1894,8 @@ function desenhaPlanta(x, c, m, at, TX, cor, col){
   const portasM = new Set(m.doors.map(d=>d.y*W+d.x));
   /* parede: quadrado de parede do prédio junto de algo visível; porta escondida do jogador (secreta) conta como parede */
   const parede = (i,j) => dentro(i,j) && (G[j*W+i]==='0' || (portasM.has(j*W+i) && !(at(i,j)>0))) && V8.some(([dx,dy])=>at(i+dx,j+dy)>0);
-  const externa = (i,j) => parede(i,j) && V8.some(([dx,dy])=>!dentro(i+dx,j+dy));
-  const porta = (i,j) => i>=0 && j>=0 && i<W && j<H && portasM.has(j*W+i) && at(i,j)>0;
-  /* fim de parede: o quadrado ao lado é passagem aberta e do outro lado a parede continua (corredor que encontra corredor) */
-  const fimParede = (i,j,dx,dy) => at(i+dx,j+dy)>0 && !porta(i+dx,j+dy) && dentro(i-dx,j-dy) && G[(j-dy)*W+(i-dx)]==='0' && at(i+dy,j+dx)>0 && at(i-dy,j-dx)>0;
   /* faixa do ambiente em volta do prédio (por fora da parede externa) */
   if (TX && TX.borda) texBorda(x, c, m, (i,j) => dentro(i,j) && (at(i,j)>0 || parede(i,j)) ? 1 : 0, TX.borda);
-  /* jogador: dentro do prédio, o que ainda está escondido fica liso (sem a faixa de fora) */
-  x.fillStyle = cor('--rock');
-  for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (dentro(i,j) && !(at(i,j)>0) && !parede(i,j)) x.fillRect(i*c, j*c, c+.5, c+.5);
   /* água (docas): por cima da faixa, com marolas */
   const agua = (i,j) => i>=0 && j>=0 && i<W && j<H && P[j*W+i]==='2';
   if (P.includes('2')){
@@ -1912,25 +1905,18 @@ function desenhaPlanta(x, c, m, at, TX, cor, col){
     x.stroke();
   }
   x.fillStyle = col('--floor');
-  const chao = (i,j) => at(i,j)>0 || (parede(i,j) && !externa(i,j));
+  const chao = (i,j) => at(i,j)>0;
   for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (chao(i,j)){ if (TX) texCelula(x, c, i, j, TX, 1); else x.fillRect(i*c, j*c, c+.5, c+.5); }
   x.strokeStyle = cor('--floorgrid'); x.lineWidth = 1; x.beginPath();
   if (c >= 5) for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (chao(i,j)) x.rect(i*c+.5, j*c+.5, c-1, c-1);
   x.stroke();
-  /* paredes internas: linha de centro a centro entre quadrados de parede; perto de porta, até a borda da porta */
-  x.strokeStyle = cor('--wall'); x.lineWidth = Math.max(2, c*.3); x.lineCap='square'; x.beginPath();
-  for (let j=0;j<H;j++) for (let i=0;i<W;i++){
-    if (!parede(i,j) || externa(i,j)) continue; const cx=(i+.5)*c, cy=(j+.5)*c;
-    for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
-      if (parede(i+dx,j+dy) && (dx>0 || dy>0 || externa(i+dx,j+dy))){ x.moveTo(cx,cy); x.lineTo(cx+dx*c, cy+dy*c); }
-      else if (porta(i+dx,j+dy)){ x.moveTo(cx,cy); x.lineTo(cx+dx*c*.57, cy+dy*c*.57); }
-      else if (fimParede(i,j,dx,dy)){ x.moveTo(cx,cy); x.lineTo(cx+dx*c*.5, cy+dy*c*.5); }
-    }
-  }
-  x.stroke();
-  /* parede de fora, cheia */
+  /* paredes: quadrado cheio e liso; o filete claro fica no chão, encostado nela (na parede, apareceria também do outro lado) */
   x.fillStyle = cor('--wall');
-  for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (externa(i,j)) x.fillRect(i*c, j*c, c+.5, c+.5);
+  for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (parede(i,j)) x.fillRect(i*c, j*c, c+.5, c+.5);
+  if (c >= 5){ const k = Math.max(1, c*.08); x.fillStyle = (TX && TX.borda && TX.borda.cor) || cor('--hatch');
+    for (let j=0;j<H;j++) for (let i=0;i<W;i++){ if (!(at(i,j)>0)) continue; const px=i*c, py=j*c;
+      if (parede(i,j-1)) x.fillRect(px, py+.5, c, k); if (parede(i,j+1)) x.fillRect(px, py+c-k, c, k);
+      if (parede(i-1,j)) x.fillRect(px+.5, py, k, c); if (parede(i+1,j)) x.fillRect(px+c-k, py, k, c); } }
   /* píeres: borda escura do tablado onde encosta na água, com estacas */
   if (P.includes('2')){
     const borda = [];
@@ -2244,9 +2230,10 @@ function drawMap(d){
     const revelada = !showSecret && dr.t==='secreta' && (m.secretas||[]).some(x=>x.x===dr.x&&x.y===dr.y);
     const cx=dr.x*c+c/2, cy=dr.y*c+c/2, horiz = dr.o==='h'; const dw = horiz? c*.32 : c*.86, dh = horiz? c*.86 : c*.32;
     if (dr.t==='secreta' && !revelada){
-      x.strokeStyle = cor('--wall'); x.lineWidth = Math.max(2,c*(m.planta?.3:.18)); x.beginPath();
+      if (m.planta){ x.fillStyle = cor('--wall'); x.fillRect(dr.x*c, dr.y*c, c+.5, c+.5); } /* parede cheia, como as vizinhas */
+      x.strokeStyle = cor('--wall'); x.lineWidth = Math.max(2,c*.18); x.beginPath();
       if (horiz){ x.moveTo(cx,dr.y*c); x.lineTo(cx,dr.y*c+c); } else { x.moveTo(dr.x*c,cy); x.lineTo(dr.x*c+c,cy); } x.stroke();
-      if (showSecret){ x.fillStyle = col('--sel'); x.font = `700 ${Math.max(8,c*.7)}px ${col('--display')}`; x.textAlign='center'; x.textBaseline='middle'; x.fillText('S', cx + (horiz? c*.32:0), cy + (horiz?0:-c*.32)); }
+      if (showSecret){ x.fillStyle = col('--sel'); x.font = `700 ${Math.max(8,c*.7)}px ${col('--display')}`; x.textAlign='center'; x.textBaseline='middle'; x.fillText('S', cx + (horiz && !m.planta ? c*.32:0), cy + (horiz || m.planta ? 0:-c*.32)); }
       return;
     }
     x.fillStyle = TX && TX.tons ? TX.tons[0] : col('--floor');
@@ -2287,14 +2274,10 @@ function drawMap(d){
     m.rooms.forEach((r,i)=>{ if (d.salas[i] && d.salas[i].perigo && salaVisivel(d,i)) dia(r.x, r.y); });
   }
   /* névoa: para o mestre, as salas que os jogadores ainda não veem ficam escurecidas */
-  const fo = m.planta ? .5 : 0; /* planta: a névoa cobre até o meio da parede */
-  if (isMestre() && d.nevoa===true) m.rooms.forEach((r,i)=>{ if (!reveladaJog(d,i)){ x.fillStyle = 'rgba(12,10,8,.5)'; x.fillRect((r.x-fo)*c, (r.y-fo)*c, (r.w+2*fo)*c, (r.h+2*fo)*c); } });
+  if (isMestre() && d.nevoa===true) m.rooms.forEach((r,i)=>{ if (!reveladaJog(d,i)){ x.fillStyle = 'rgba(12,10,8,.5)'; x.fillRect(r.x*c, r.y*c, r.w*c, r.h*c); } });
   /* corredores ainda escondidos dos jogadores também ficam escurecidos para o mestre */
   if (isMestre() && d.nevoa===true && m.planta){ const cp = corredoresPlanta(m).comp, rev = new Set(m.corrRev||[]); x.fillStyle = 'rgba(12,10,8,.5)';
-    const pw = (i,j) => i<0||j<0||i>=m.w||j>=m.h||m.grid[j*m.w+i]==='0'; /* até o meio da parede, como nas salas */
-    for (let n=0;n<m.w*m.h;n++) if (cp[n]>=0 && !rev.has(cp[n])){ const i=n%m.w, j=(n-i)/m.w;
-      const l = pw(i-1,j)?.5:0, r = pw(i+1,j)?.5:0, t = pw(i,j-1)?.5:0, b = pw(i,j+1)?.5:0;
-      x.fillRect((i-l)*c, (j-t)*c, (1+l+r)*c, (1+t+b)*c); } }
+    for (let n=0;n<m.w*m.h;n++) if (cp[n]>=0 && !rev.has(cp[n])) x.fillRect((n%m.w)*c, Math.floor(n/m.w)*c, c, c); }
   /* números das salas */
   x.textAlign='center'; x.textBaseline='middle';
   m.rooms.forEach((r,i)=>{
@@ -3291,6 +3274,9 @@ document.addEventListener('change', e=>{
   }
 });
 let rzT; window.addEventListener('resize', ()=>{ clearTimeout(rzT); rzT = setTimeout(()=>{ if (M.ativo()) drawMap(mapaAtual()); }, 120); });
+/* o navegador pode descartar o desenho (celular que trocou de aplicativo, placa de vídeo reiniciada): o mapa ficaria vazio */
+document.addEventListener('contextlost', e=>{ if (e.target && (e.target.id==='mapa' || e.target.id==='tokens')) MAPA_CACHE = null; }, true);
+document.addEventListener('contextrestored', e=>{ if (!e.target || (e.target.id!=='mapa' && e.target.id!=='tokens') || !M.ativo()) return; MAPA_CACHE = null; const d = mapaAtual(); if (d) drawMap(d); }, true);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(()=>{ MAPA_CACHE = null; /* desenho guardado pode ter a fonte provisória */ if (M.ativo()) drawMap(mapaAtual()); });
 
 /* ================= início (chamado pela Mesa) ================= */
