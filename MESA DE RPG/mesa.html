@@ -199,7 +199,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 .ini-txt{flex:1;min-width:180px}
 /* O que fazer agora, na ficha do jogador (mesa-agora.js) */
 .agora{margin-bottom:14px}.agora.urg{border:2px solid var(--gold);background:rgba(224,181,85,.12)}.agora.vazio{margin-bottom:10px}.agora li.urg{font-size:16px}.agora-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.agora-mais{display:none}
-.agora-comp{margin-bottom:14px}.agora-comp summary{cursor:pointer;font-family:var(--display);color:var(--gold)}.agora-comp summary .small{font-family:var(--body,inherit)}.agora-comp[open] summary{margin-bottom:10px}.ini-falta{color:var(--gold2)}
+.guia-det[hidden]{display:none}.agora-comp{margin-bottom:14px}.agora-comp summary{cursor:pointer;font-family:var(--display);color:var(--gold)}.agora-comp summary .small{font-family:var(--body,inherit)}.agora-comp[open] summary{margin-bottom:10px}.ini-falta{color:var(--gold2)}
 @media (max-width:720px){.agora-mais{display:block;width:100%;margin-top:8px}.agora:not(.mais) li:nth-child(n+4){display:none}}
 .ini-camp{margin:10px 0 6px;color:var(--gold2)}
 .ini-grupo{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
@@ -2778,6 +2778,13 @@ function viewList(){
 
 function opt(v,l,sel){ return `<option value="${h(v)}" ${String(sel)===String(v)?'selected':''}>${h(l)}</option>`; }
 function subOpts(classe,cur){ cur=cur||''; const l=(SUB_RES[classe]||[]).map(x=>x.n); const extra=cur&&cur!=='__outra'&&!l.includes(cur)?[cur]:[]; return `<option value="">— escolha a subclasse —</option>`+l.map(n=>opt(n,n,cur)).join('')+extra.map(n=>opt(n,n+' (atual)',cur)).join('')+opt('__outra','Outra (combinada com o mestre)',cur); }
+/* resumo embaixo da escolha da subclasse: texto do guia (ou a descrição simples do Homebrew) e o que ela dá no nível 3 */
+function subDet(nome){
+  if (!nome || nome==='__outra') return '';
+  const g = (window.MESA_GUIA_DADOS||{}).SUBCLASSES||{}, txt = g[nome] || HB_DESC['subclasse:'+nome] || '', n3 = (SUB_FEATS[nome]||[]).filter(x=>+x[0]===3).map(x=>x[1]);
+  return txt || n3.length ? `${txt ? `<p>${h(txt)}</p>` : ''}${n3.length ? `<p class="small muted">No nível 3: ${n3.map(h).join(', ')}.</p>` : ''}` : '';
+}
+const subDetBox = nome => { const x = subDet(nome); return `<div class="guia-det" data-sub-det aria-live="polite"${x ? '' : ' hidden'}>${x}</div>`; };
 function subNome(p){ return String((p.subclasse==='__outra' ? p.subclasseOutra : p.subclasse)||'').trim(); }
 function weaponOptions(classe,sel,c){
   const grp=(cat,dist,label)=>`<optgroup label="${label}">${Object.entries(WEAPONS).filter(([k,w])=>w.cat===cat&&w.dist===dist).map(([k,w])=>opt(k,`${w.nome} (${w.dado} ${w.dano})${weaponProf(classe,w,c)?'':' · sem proficiência'}`,sel)).join('')}</optgroup>`;
@@ -2795,7 +2802,7 @@ function levelPanel(d, r, op){
     ${lv>1?`<div class="f"><label>Pontos de vida dos níveis 2 a ${lv}</label><select data-f="hpModo">${opt('media',`Média (${media} + CON por nível)`,d.hpModo)}${opt('rolado',`Rolados no d${cls.dado}`,d.hpModo)}</select></div>`:''}</div>
     ${lv===1?'<div class="small muted">Para começar acima do nível 1, escolha o nível: a ficha aplica cada subida de nível com as mesmas regras do pedido "Subir de nível".</div>':''}
     ${lv>1 && d.hpModo==='rolado'?`<div class="f"><label>Valor rolado em cada nível (1 a ${cls.dado})</label><div class="cols6">${Array.from({length:lv-1},(_,i)=>i+2).map(l=>`<div><div class="small muted">Nível ${l}</div><input type="number" min="1" max="${cls.dado}" data-f="hpRolls.${l}" data-live value="${h((d.hpRolls||{})[l]??'')}" aria-label="PV rolado no nível ${l}"></div>`).join('')}</div></div>`:''}
-    ${lv>=3?`<div class="f"><label>Subclasse (nível 3)</label><select data-f="subclasse">${subOpts(d.classe,d.subclasse)}</select>${d.subclasse==='__outra'?`<input data-f="subclasseOutra" data-live maxlength="60" value="${h(d.subclasseOutra||'')}" placeholder="Nome da subclasse combinada com o mestre" style="margin-top:6px">`:''}<div class="small muted">Subclasses das regras de 2024 (5E) para ${h(cls.nome)}.</div></div>`:''}
+    ${lv>=3?`<div class="f"><label>Subclasse (nível 3)</label><select data-f="subclasse">${subOpts(d.classe,d.subclasse)}</select>${d.subclasse==='__outra'?`<input data-f="subclasseOutra" data-live maxlength="60" value="${h(d.subclasseOutra||'')}" placeholder="Nome da subclasse combinada com o mestre" style="margin-top:6px">`:''}${subDetBox(d.subclasse)}<div class="small muted">Subclasses das regras de 2024 (5E) para ${h(cls.nome)}.</div></div>`:''}
     ${!(op&&op.semEstilo)&&estiloNivel(d.classe)&&lv>=estiloNivel(d.classe)?`<div class="f"><label>Estilo de Luta (nível ${estiloNivel(d.classe)})</label><select data-f="estilo">${estiloOptions({classe:d.classe, talentos:r.talentos.filter(t=>!ehEstilo(t))}, d.estilo||'')}</select></div>`:''}
     ${asis.map(l=>{ const m=(d.melhorias||{})[l]||{}; const modo=m.modo||'2';
       return `<div class="f"><label>Nível ${l}: ${l===19?'Dádiva épica ou Melhoria de Atributo':'Melhoria de Atributo ou talento'}</label>
@@ -3034,7 +3041,7 @@ function actionForm(c,d){
       </details>`;
   else if (t==='arma_rem'){ if(!(c.armas||[]).length){ body='<div class="muted">Nenhuma arma na ficha.</div>'; bloqueia=true; } else body=`<div class="f"><label>Arma</label><select name="ref">${c.armas.map(w=>opt(w.id,w.nome,'')).join('')}</select></div>`; }
   else if (t==='subclasse'){ if(!faltaSub(c)){ body='<div class="muted">Esta ficha já tem subclasse, ou ainda não chegou ao nível 3.</div>'; bloqueia=true; }
-    else body=`<div class="f"><label>Subclasse</label><select name="subclasse" required data-sub-sel>${subOpts(c.classe,'')}</select><input name="subclasseOutra" data-sub-outra maxlength="60" placeholder="Nome da subclasse combinada com o mestre" style="margin-top:6px" hidden></div>`; }
+    else body=`<div class="f"><label>Subclasse</label><select name="subclasse" required data-sub-sel>${subOpts(c.classe,'')}</select><input name="subclasseOutra" data-sub-outra maxlength="60" placeholder="Nome da subclasse combinada com o mestre" style="margin-top:6px" hidden>${subDetBox('')}</div>`; }
   else if (t==='magia_nova') body=`${!d.magia?'<div class="small muted" style="margin-bottom:8px">Esta classe não conjura. Use para magias vindas de talento, espécie ou item, marcando "não conta no limite".</div>':''}
       ${magFiltroHtml(c,d)}<div class="cols2"><div class="f"><label>Nome da magia</label>${magFiltroSel(c,d)||`<input name="nome" maxlength="60" required placeholder="Ex.: Mísseis Mágicos" list="spell-list" data-spell-name><datalist id="spell-list">${SPELL_NAMES.map(n=>`<option value="${h(n)}">`).join('')}</datalist>`}</div><div class="f"><label>Círculo</label><select name="circ">${[0,1,2,3,4,5,6,7,8,9].map(n=>opt(n,circLabel(n)+(d.magia&&n>d.magia.maxCirc?' (acima do seu máximo)':''),magFiltroDe(c)==='truque'?0:1)).join('')}</select></div></div>
       <div class="f"><label>Observação</label><input name="obs" maxlength="120" placeholder="Ex.: concentração, ritual, fonte"></div>
@@ -3054,7 +3061,7 @@ function actionForm(c,d){
         <div class="small muted">Esse valor vale para o nível ${nl} e não pode ser rolado de novo. O mestre ainda pode ajustá-lo ao aprovar.</div></div>`;
         return `<div class="cols2"><div class="f"><label>Pontos de vida</label><select name="hp"><option value="media">Média (${media} + CON)</option><option value="rolado">Rolado no d${d.cls.dado}</option></select></div><div class="f"><label>Valor rolado</label><input name="rolado" type="number" min="1" max="${d.cls.dado}"></div></div>
         <div class="row" style="margin:-4px 0 12px;gap:8px"><button type="button" class="btn sm" data-act="lvl-roll">Rolar aqui (d${d.cls.dado})</button><span class="small muted">O app rola o dado e o mestre vê que o valor veio daqui. Só dá para rolar uma vez por nível.</span></div>`; })()}
-      ${nl===3?`<div class="f"><label>Subclasse</label><select name="subclasse" required data-sub-sel>${subOpts(c.classe,'')}</select><input name="subclasseOutra" data-sub-outra maxlength="60" placeholder="Nome da subclasse combinada com o mestre" style="margin-top:6px" hidden><div class="small muted">Subclasses das regras de 2024 (5E) para ${h(d.cls.nome)}.</div></div>`:''}
+      ${nl===3?`<div class="f"><label>Subclasse</label><select name="subclasse" required data-sub-sel>${subOpts(c.classe,'')}</select><input name="subclasseOutra" data-sub-outra maxlength="60" placeholder="Nome da subclasse combinada com o mestre" style="margin-top:6px" hidden>${subDetBox('')}<div class="small muted">Subclasses das regras de 2024 (5E) para ${h(d.cls.nome)}.</div></div>`:''}
       ${nl===estiloNivel(c.classe)&&!(c.talentos||[]).some(ehEstilo)?`<div class="f"><label>Estilo de Luta</label><select name="estilo" required>${estiloOptions(c,'')}</select><div class="small muted">A característica Estilo de Luta dá um talento de estilo de luta.</div></div>`:''}
       ${asi?`<div class="f"><label>Melhoria</label><select name="asiModo"><option value="2">+2 em um atributo</option><option value="11">+1 em dois atributos</option><option value="talento">Talento</option></select></div>
       <div class="f"><label>Talento (se escolher "Talento")</label><select name="talento" data-feat-sel>${featOptions(c,nl,"")}</select><input name="talentoOutro" maxlength="80" placeholder="Nome do talento" style="margin-top:6px" hidden><select name="fatr" style="margin-top:6px" hidden aria-label="Atributo que recebe +1"></select><div class="small muted feat-hint" style="margin-top:4px"></div></div>
@@ -4648,7 +4655,7 @@ document.addEventListener('change', async e=>{
   if (el.dataset && el.dataset.rolquem!==undefined){ S.rolQuem = el.value; return; }
   if (el.dataset && el.dataset.roloculta!==undefined){ S.rolOculta = el.checked; return; }
   if (el.dataset && el.dataset.rolf){ S.rolF = {...S.rolF, [el.dataset.rolf]:el.value}; if (el.dataset.rolf==='esc') S.rolF.sala=''; S.rolLimp=false; render(true); return; }
-  if (el.matches('[data-sub-sel]')){ const i=el.form&&el.form.querySelector('[data-sub-outra]'); if(i){ i.hidden=el.value!=='__outra'; i.required=!i.hidden; if(!i.hidden) i.focus(); } return; }
+  if (el.matches('[data-sub-sel]')){ const bx=el.form&&el.form.querySelector('[data-sub-det]'); if(bx){ bx.innerHTML=subDet(el.value); bx.hidden=!bx.innerHTML; } const i=el.form&&el.form.querySelector('[data-sub-outra]'); if(i){ i.hidden=el.value!=='__outra'; i.required=!i.hidden; if(!i.hidden) i.focus(); } return; }
   if (el.matches('input[type=file][data-img]')){
     const file=el.files&&el.files[0]; el.value=''; if(!file) return;
     let img; try { img=await fileToPortrait(file); } catch(err){ toast(err.message); return; }

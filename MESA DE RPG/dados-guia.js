@@ -279,5 +279,57 @@ function fraseMagia(en, txt){
   return s.length > 140 ? s.slice(0, 137) + '…' : s;
 }
 
-return {ESTILO, DIFS, CLASSES, ESPECIES, ANTECEDENTES, ATRIBUTOS, MAGIA_FRASE, EXPLICA, fraseMagia};
+/* subclasses na hora da escolha (nível 3): estilo de jogo em 1 ou 2 frases, textos próprios. As características do nível 3 vêm de window.MESA_SUBCLASSES */
+const SUBCLASSES = {
+  'Caminho do Berserker':'Pura agressão: quanto mais você arrisca, mais dano causa. Em Fúria, o Ataque Imprudente bate ainda mais forte. Simples de jogar.',
+  'Caminho do Coração Selvagem':'Guerreiro ligado aos animais. A cada Fúria você escolhe um espírito: aguentar mais dano, se mover com agilidade ou ajudar os aliados.',
+  'Caminho da Árvore do Mundo':'Protetor do grupo. Sua Fúria dá pontos de vida temporários a você e aos aliados próximos. Bom para quem quer ser o escudo da equipe.',
+  'Caminho do Fanático':'Lutador movido por fé. Em Fúria causa dano divino extra e tem uma reserva de dados para se curar sozinho no meio da luta.',
+  'Colégio da Dança':'Luta dançando, sem armadura e com golpes desarmados. Bom para quem quer um Bardo ágil, sempre em movimento.',
+  'Colégio do Glamour':'Encanta plateias e inimigos com magia das fadas. Protege os aliados com vida temporária e ajuda todos a se reposicionar.',
+  'Colégio do Conhecimento':'O Bardo que sabe de tudo: três perícias a mais e palavras que atrapalham ataques e testes dos inimigos. Ótimo fora e dentro do combate.',
+  'Colégio da Bravura':'Bardo de linha de frente, com armas marciais, armadura média e escudo. Sua inspiração também ajuda a causar dano e a se defender.',
+  'Domínio da Vida':'O melhor curandeiro: suas magias de cura recuperam mais vida e você pode curar vários feridos de uma vez. Simples e sempre útil.',
+  'Domínio da Luz':'Clérigo de fogo e luz, com magias de ataque em área. Também ofusca inimigos para proteger a si e aos amigos.',
+  'Domínio da Trapaça':'Ilusões, disfarces e furtividade. Você cria uma cópia sua para confundir os inimigos e conjurar de longe.',
+  'Domínio da Guerra':'Clérigo guerreiro: ataca mais vezes com a arma e transforma erros em acertos, seus ou dos aliados.',
+  'Círculo da Terra':'O Druida mais focado em magia. Você escolhe um tipo de terreno a cada dia e ganha magias dele, e sua natureza fere inimigos e cura um aliado.',
+  'Círculo da Lua':'O mestre das transformações: vira feras mais fortes e luta corpo a corpo nessa forma. Para quem quer brigar como urso ou lobo.',
+  'Círculo do Mar':'Druida das tempestades. Uma aura de água e frio à sua volta machuca os inimigos próximos, então você luta perto deles.',
+  'Círculo das Estrelas':'Lê o céu e assume uma forma luminosa que muda o seu papel: atacar, curar mais ou manter magias com firmeza. Versátil.',
+  'Mestre de Batalha':'Usa dados de superioridade para manobras: derrubar, desarmar, empurrar. Bom para quem gosta de tática e de escolher a cada golpe.',
+  'Campeão':'O Guerreiro mais simples e direto: acerta críticos com mais frequência e se destaca na força física. Ótimo para começar.',
+  'Cavaleiro Arcano':'Mistura espada e magia de Mago. Sua arma volta para a mão quando você chama, e as magias ajudam a se defender e atacar.',
+  'Guerreiro Psíquico':'Luta com a força da mente: reduz dano com um escudo invisível, golpeia mais forte e move coisas sem tocar nelas.',
+  'Faca da Alma':'Cria lâminas feitas de pensamento, que ninguém pode tirar de você. Também conversa por telepatia e se sai melhor em testes difíceis.',
+  'Ladrão':'O Ladino clássico: mãos rápidas para usar objetos e abrir fechaduras no meio da luta, e facilidade para escalar e saltar.',
+  'Assassino':'Tudo no primeiro golpe: age cedo e causa muito dano em quem ainda não reagiu. Também é bom com disfarces e venenos.',
+  'Trapaceiro Arcano':'Ladino com magias de Mago. Uma mão mágica invisível pega objetos e mexe em fechaduras à distância.',
+  'Guerreiro da Misericórdia':'O mesmo toque cura os amigos e enfraquece os inimigos. Um Monge que ajuda o grupo sem parar de lutar.',
+  'Guerreiro da Sombra':'Monge ninja: cria escuridão e enxerga através dela. Para quem gosta de furtividade e de atacar sem ser visto.',
+  'Guerreiro dos Elementos':'Seus golpes ganham fogo, gelo, raio ou trovão, alcançam mais longe e empurram ou puxam os inimigos.',
+  'Guerreiro da Mão Aberta':'O mestre das artes marciais: seus golpes derrubam, empurram ou deixam o inimigo sem reação. Controle simples e eficiente.',
+  'Juramento de Devoção':'O cavaleiro honrado clássico. Abençoa a própria arma para acertar mais e tem magias para proteger o grupo.',
+  'Juramento de Glória':'O herói das lendas: faz proezas atléticas e inspira os aliados com vida temporária depois de um grande golpe.',
+  'Juramento dos Anciões':'Defensor da natureza e da alegria. Prende inimigos com vinhas e combina magias de proteção com as da natureza.',
+  'Juramento de Vingança':'Caçador de um alvo só: escolhe o pior inimigo e o ataca com vantagem. Para quem quer causar muito dano.',
+  'Mestre das Feras':'Luta ao lado de uma fera companheira da terra, do mar ou do céu, que obedece às suas ordens e atrapalha os inimigos.',
+  'Andarilho Feérico':'Tocado pela magia das fadas: golpes que ferem a mente, magias de encanto e muito mais jeito para conversar.',
+  'Espreitador Sombrio':'Especialista em emboscadas no escuro. Começa a luta com tudo e é difícil de ver nas sombras.',
+  'Caçador':'Estuda e abate presas. Descobre os pontos fracos do alvo e escolhe entre bater mais forte em um inimigo ou acertar mais de um.',
+  'Feitiçaria Aberrante':'Poderes estranhos da mente: fala por telepatia e tem magias que confundem e assustam. Bom para um personagem misterioso.',
+  'Feitiçaria Mecânica':'A magia da ordem: anula a sorte e o azar dos dados, seus ou dos outros, e tem magias que protegem o grupo.',
+  'Feitiçaria Dracônica':'Sangue de dragão nas veias: mais vida, pele resistente sem armadura e magias ligadas aos dragões. Boa escolha para começar.',
+  'Feitiçaria da Magia Selvagem':'Puro caos: suas magias podem disparar efeitos imprevisíveis, bons ou ruins. Para quem se diverte com surpresas.',
+  'Patrono Arquifada':'Pacto com um ser das fadas. Você some e reaparece em outro lugar, ajudando aliados ou provocando inimigos no caminho.',
+  'Patrono Celestial':'Pacto com um ser de luz. Um Bruxo que também cura: tem uma reserva de dados para recuperar a vida dos amigos.',
+  'Patrono Corruptor':'Pacto com um ser dos planos inferiores. Magias de fogo e vida temporária cada vez que um inimigo cai. Direto e resistente.',
+  'Patrono Grande Antigo':'Pacto com algo além da compreensão. Fala dentro da mente dos outros e usa magias que confundem e amedrontam.',
+  'Abjurador':'O Mago da proteção: cria um escudo mágico que absorve dano no seu lugar. Boa escolha para quem tem medo de cair cedo.',
+  'Adivinho':'Vê pedaços do futuro: guarda resultados de dados no começo do dia e troca por eles as rolagens que importam.',
+  'Evocador':'O Mago das explosões. Até os truques causam dano quando o alvo resiste. Fácil de entender e bom em combate.',
+  'Ilusionista':'Engana os sentidos com imagens e sons mais convincentes. Para quem gosta de resolver problemas com criatividade.'
+};
+
+return {SUBCLASSES, ESTILO, DIFS, CLASSES, ESPECIES, ANTECEDENTES, ATRIBUTOS, MAGIA_FRASE, EXPLICA, fraseMagia};
 })();
