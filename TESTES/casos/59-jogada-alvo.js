@@ -66,7 +66,10 @@ ok('11. cancelar tira o pedido', JT.pendentes().length === 0);
 await jogador(); await poe(e1, 15, 7);
 await inicia(A(), {tipo:'arma', ref:'ac'}); ok('12. arco a 15 m: normal, sem lembrete', !/Alcance longo|Inimigo/.test(tx(e2)), tx(e2));
 ok('13. arco a 27 m: desvantagem por alcance longo', /27 m/.test(tx(e3)) && /Alcance longo/.test(tx(e3)), tx(e3));
-await poe('pj:' + idA, 6, 2); await inicia(A(), {tipo:'arma', ref:'ac'}); ok('14. com a parede no meio: avisa, mas deixa pedir', /Sem linha de visão/.test(tx(e2)) && !/fora de/.test(tx(e2)), tx(e2)); await poe('pj:' + idA, 10, 2);
+await poe('pj:' + idA, 6, 2); await inicia(A(), {tipo:'arma', ref:'ac'});
+ok('14. com a parede no meio: o alvo sai da lista e fica com véu no mapa', !li(e2) && !li('pj:' + idB) && JOGADA.marcas().fora.has(e2), $$('.jog-t').map(b => b.dataset.tid).join());
+JT.tocar(e2, 0); await w(150); ok('14b. tocar nele no mapa explica o motivo e não escolhe', !JT.J.q.sel[e2] && /linha de visão/.test(toast_()), toast_());
+await poe('pj:' + idA, 10, 2); await inicia(A(), {tipo:'arma', ref:'ac'}); ok('14c. quem está à vista continua na lista', !!li(e2) && !!li(e1));
 await inicia(A(), {tipo:'arma', ref:'ac'}); li(e3).querySelector('button').click(); await w(150); await clica('[data-jog="enviar"]');
 
 /* mestre recebe */

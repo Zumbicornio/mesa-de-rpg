@@ -108,10 +108,11 @@ function plano(q){
   return {c, I, rot:I.rot, atk:modo === 'atk', modo, alc:alcMagia(c, I.m, I.R), det:I.gasto, max:modo === 'atk' || modo === 'auto' ? I.n : modo === 'cura' ? (I.R.alvos || 1) : 99, reparte:varios,
     trava:modo === 'atk' || modo === 'auto' || modo === 'cura', livre:['nada', 'extra', 'res', 'temp'].includes(modo)};
 }
-/* quem dá para escolher: {L, perto (inimigo a 1,5 m que age), aviso} */
+/* quem dá para escolher: {L, perto (inimigo a 1,5 m que age), aviso, sem (tids sem linha de visão)}.
+   No mapa, quem está atrás de parede ou porta fechada para o próprio personagem não entra na lista (só o mestre vê o alvo assim) */
 function cena(c){
   const T = M.tok(), x = T && T.alvosDe ? T.alvosDe(c.id) : null;
-  if (x && x.L) return x;
+  if (x && x.L){ const sem = new Set(x.L.filter(t => t.livre === false).map(t => t.tid)); return {...x, L:x.L.filter(t => !sem.has(t.tid)), sem}; }
   const cb = combateDe(c.id), L = [];
   if (cb){ const {com, sem} = M.ordem(cb.doc, cb.mid);
     [...com, ...sem].forEach(y => { if (y.pj){ if (y.charId !== c.id) L.push({tid:'pj:' + y.charId, nome:y.nome, pj:true, dist:null, ks:[]}); }
@@ -133,7 +134,6 @@ function avalia(P, t, perto){
       const m = k === 'caido' ? (t.dist == null ? '' : t.dist <= 1 ? 'vant' : 'desv') : /^Vantagem/.test(s) ? 'vant' : /^Desvantagem/.test(s) ? 'desv' : '';
       lem.push(`Alvo ${x.nome}: ${s.charAt(0).toLowerCase() + s.slice(1)}`); if (m) ms.push(m); });
   }
-  if (t.livre === false) lem.push('Sem linha de visão: o mestre decide');
   return {nao, lem, ms};
 }
 function gerais(P){
@@ -163,7 +163,7 @@ function tocar(tid, d){
   const C = cena(P.c), t = C.L.find(x => x.tid === tid);
   if (!t){
     if (tid === 'pj:' + q.charId && (P.modo === 'cura' || P.livre)) return tocarN(q, P, tid, d);
-    M.toast(tid === 'pj:' + q.charId ? 'Escolha outro alvo: esse é o seu personagem.' : 'Esse não dá para escolher.'); return true;
+    M.toast(tid === 'pj:' + q.charId ? 'Escolha outro alvo: esse é o seu personagem.' : C.sem && C.sem.has(tid) ? 'Seu personagem não tem linha de visão até esse alvo (parede ou porta fechada no caminho).' : 'Esse não dá para escolher.'); return true;
   }
   const v = avalia(P, t, C.perto); if (v.nao && !q.sel[tid]){ M.toast(`${t.nome}: ${v.nao}.${sugereArremesso(P, q, t)}`); return true; }
   return tocarN(q, P, tid, d);
@@ -184,7 +184,7 @@ const toque = tid => !!J.q && !M.mestre() && tocar(tid, passoToque());
 /* para o desenho no mapa: {sel:{tid:quantos}, fora:Set dos que estão fora do alcance, quem} */
 function marcas(){
   if (!J.q) return null; const P = plano(J.q); if (!P) return null; const C = cena(P.c);
-  return {sel:J.q.sel, fora:new Set(C.L.filter(t => avalia(P, t, false).nao).map(t => t.tid)), quem:'pj:' + J.q.charId};
+  return {sel:J.q.sel, fora:new Set([...C.L.filter(t => avalia(P, t, false).nao).map(t => t.tid), ...(C.sem || [])]), quem:'pj:' + J.q.charId};
 }
 async function enviar(sem){
   const q = J.q, P = q && plano(q); if (!P) return;
