@@ -1,15 +1,17 @@
-/* ================= JOGADA COM ALVO: o jogador escolhe o ataque ou a magia e o alvo; o mestre aprova antes de qualquer dado =================
+/* ================= JOGADA COM ALVO: o jogador escolhe o ataque, a magia ou o item e o alvo; o mestre aprova antes de qualquer dado =================
    Quando vale: jogador, aprovação ligada (config/jogadas, padrão ligada, só o dono muda) e masmorra da sessão aberta ou combate com o personagem.
    Fora disso (ou com a aprovação desligada) "Rolar" e "Conjurar" rolam na hora, como sempre.
    Banco: pedidosJogo/<pessoa> {itens:{<id>: pedido}} (cada um grava o seu; mestres gravam o resultado em qualquer um).
-     pedido {id, by, charId, nome, mid, at, tipo:'arma'|'magia', ref (id do ataque ou nome da magia), forma, slot, gastar, circLivre, tipoDano,
+     pedido {id, by, charId, nome, mid, at, tipo:'arma'|'magia'|'item', ref (id do ataque, nome da magia ou chave do item), forma, slot, gastar, circLivre, tipoDano,
              rot, det, alvos:[{tid, nome, pj, n, dist (quadrados), sug, lem:[]}], sug, lem:[] (gerais), turno, fora (fora da vez), status, motivo}
      status: pendente -> feito | recusado (-> visto) | cancelado. Pendente com mais de 1 hora some (VALE).
    tid = 'mon:<token>', 'pj:<ficha>' ou 'fila:<entrada>' (monstro da fila sem token: sem distância nem CA).
    Quem rola é o aparelho do mestre, ao aprovar: a CA não sai de lá. A rolagem leva r.para (dono da ficha: dado e som de quem rolou),
    r.alvo {tid, nome} e r.acertou; "🎯 Aplicar" (mesa-dano.js) já vem com o alvo. Nada é gasto antes da aprovação.
    Alcance (item 7): corpo a corpo 1,5 m (3 m com a propriedade Alcance); à distância e arremesso normal/longo (longo = lembrete de desvantagem);
-   magia lê o texto do alcance. Fora do alcance não dá para pedir, menos nas magias de área e de efeito, em que só avisa (a área pode alcançar). */
+   magia lê o texto do alcance. Fora do alcance não dá para pedir, menos nas magias de área e de efeito, em que só avisa (a área pode alcançar).
+   Item ("⚡ Usar" de um item do Homebrew com ação de dano): alcance em metros no Homebrew (acao.alc; vazio = sem limite conhecido).
+   Ataque = um alvo, contra a CA; resistência = vários alvos e, ao aprovar, abre o Efeito em área. O uso do item só é gasto ao aprovar. */
 window.MESA_JOGADA = function(M){
 'use strict';
 const h = M.h, VALE = 3600e3, MAX = 4, Q15 = 1.5;
@@ -82,6 +84,12 @@ function alcMagia(c, m, R){
   return {n, l:n, pessoal:/^pessoal/i.test(t), corpo, dist:!corpo};
 }
 
+/* item: acao.alc em metros (0 ou vazio = sem limite conhecido); até 1,5 m conta como corpo a corpo */
+function alcItem(ac){
+  const m = parseFloat(String(ac && ac.alc || '').replace(',', '.')), n = m > 0 ? Math.max(1, Math.round(m / Q15)) : 0;
+  return {n, l:n, dist:n !== 1};
+}
+
 /* ---------- o que vai ser feito ---------- */
 function plano(q){
   const c = ficha(q.charId); if (!c) return null;
@@ -89,6 +97,11 @@ function plano(q){
     const A = M.rolAlvo(c, {atk:q.ref, forma:q.forma}); if (!A) return null;
     if (!A.a) return {c, A, rot:'Ataque com magia', atk:true, max:1, alc:{n:0, l:0, dist:true}, trava:false};
     return {c, A, a:A.a, rot:A.o.rot, atk:true, max:1, alc:alcArma(A.a, q.forma), trava:true, formas:[{k:'', rot:A.a.dist ? 'Normal' : 'Corpo a corpo'}, ...(A.a.modos || [])]};
+  }
+  if (q.tipo === 'item'){
+    const U = M.item(c, q.ref); if (!U) return null; const res = U.ac.tipo === 'res';
+    return {c, U, rot:U.hbn + (U.ac.rot ? ': ' + U.ac.rot : ''), det:U.tot ? `${U.left} de ${U.tot} usos hoje` : '', atk:!res, modo:res ? 'res' : '', alc:alcItem(U.ac),
+      max:res ? 99 : 1, trava:!res, livre:res};
   }
   const I = M.cj().info(c, q); if (!I) return null;
   const modo = I.R ? I.R.modo : 'nada', varios = (modo === 'atk' || modo === 'auto') && I.n > 1;
@@ -114,7 +127,7 @@ function avalia(P, t, perto){
     else if (d > al.n){ if (M.talento(P.c, 'Atirador de Elite') && P.a && P.a.dist) lem.push('Alcance longo, sem desvantagem (Atirador de Elite)'); else { lem.push(`Alcance longo (${metros(d)}): desvantagem`); ms.push('desv'); } }
   }
   if (P.atk){
-    if (al.dist && perto){ const livre = P.a ? (P.a.dist && M.talento(P.c, 'Atirador de Elite')) || (/^besta/.test(P.a.base || '') && M.talento(P.c, 'Especialista em Besta')) : M.talento(P.c, 'Atirador Mágico');
+    if (al.dist && perto){ const livre = P.a ? (P.a.dist && M.talento(P.c, 'Atirador de Elite')) || (/^besta/.test(P.a.base || '') && M.talento(P.c, 'Especialista em Besta')) : P.U ? false : M.talento(P.c, 'Atirador Mágico');
       if (!livre){ lem.push('Inimigo a 1,5 m: desvantagem no ataque à distância'); ms.push('desv'); } }
     (t.ks || []).forEach(k => { const x = M.cond(k), s = x && x.contra; if (!s) return;
       const m = k === 'caido' ? (t.dist == null ? '' : t.dist <= 1 ? 'vant' : 'desv') : /^Vantagem/.test(s) ? 'vant' : /^Desvantagem/.test(s) ? 'desv' : '';
@@ -132,6 +145,7 @@ function gerais(P){
 function iniciar(c, o){
   if (!usa(c)) return false;
   if (o.tipo === 'magia' && M.emFuria(c)){ M.toast('😡 Em Fúria você não pode conjurar.'); return true; }
+  if (o.tipo === 'item'){ const U = M.item(c, o.ref); if (!U) return false; if (U.erro){ M.toast(U.erro); return true; } }
   if (pendentes().filter(p => p.charId === c.id).length >= MAX){ M.toast('Já há ' + MAX + ' pedidos esperando o mestre. Cancele um antes.'); return true; }
   J.q = {charId:c.id, forma:'', ...o, sel:{}, modo:M.rolModo()};
   const P = plano(J.q); if (!P){ J.q = null; return true; }
@@ -259,9 +273,11 @@ async function aprovar(id){
   let rs = null;
   try {
     if (p.tipo === 'arma'){ const a = alvos[0], r = M.atacar(c, p, {modo:modo(a), mid:p.mid, para:dono, lem:[...(p.lem || []), ...(a ? a.lem || [] : [])], sug:a ? a.sug || '' : p.sug || '', resolver:(r, rasp) => { if (a) resolver(r, a, p.mid, rasp); }}); rs = r ? [r] : null; }
+    else if (p.tipo === 'item'){ const a = alvos[0], r = await M.usarItem(c, p, {modo:p.atk ? modo(a) : '', alvos, mid:p.mid, para:dono, lem:[...(p.lem || []), ...(p.atk && a ? a.lem || [] : [])], sug:a ? a.sug || '' : p.sug || '',
+      resolver:r => { if (p.atk && a) resolver(r, a, p.mid, 0); }}); rs = r ? [r] : null; }
     else rs = await M.cj().conjurar(c, {Q:{nome:p.ref, slot:p.slot, gastar:p.gastar, circLivre:p.circLivre, tipo:p.tipoDano}, modo, alvos, mid:p.mid, para:dono, resolver:(r, a) => resolver(r, a, p.mid, 0)});
   } catch (e){ M.falhou('jogada aprovada', e); }
-  if (!rs || !rs.length){ J.ocup.delete(id); if (p.tipo === 'arma') M.toast('Não deu para rolar: o ataque não está mais na ficha. Recuse o pedido.'); return null; }
+  if (!rs || !rs.length){ J.ocup.delete(id); if (p.tipo === 'arma') M.toast('Não deu para rolar: o ataque não está mais na ficha. Recuse o pedido.'); else if (p.tipo === 'item') M.toast('Não deu para usar: o item saiu da ficha, precisa de sintonização ou não tem mais usos hoje. Recuse o pedido.'); return null; }
   J.res = [...rs.map(r => r.id), ...J.res].slice(0, 8); delete J.ed[id];
   try { await gravar(p.by, id, {...p, status:'feito', resAt:Date.now()}); } catch (e){ M.toast('A jogada foi rolada, mas o pedido não saiu da lista (' + (e && e.code || 'erro') + '). Não aprove de novo.'); }
   M.render(); return rs;
@@ -275,7 +291,7 @@ async function recusar(id){
 /* a vez em que o pedido foi feito já passou? */
 function velho(p){ if (!p.turno) return false; const [mid, ini, rod, ...v] = p.turno.split('|'), d = M.combates()[mid]; return !d || !d.ativo || String(d.inicio || 0) !== ini || String(d.rodada || 1) !== rod || (d.vez || '') !== v.join('|'); }
 function cartao(p){
-  const E = edDe(p), A = p.alvos && p.alvos.length ? p.alvos : [{tid:'', nome:''}], fixo = p.tipo === 'magia' && !p.atk && p.modo !== 'auto', ms = fixo ? [] : mons(p.mid).filter(t => !t.caido);
+  const E = edDe(p), A = p.alvos && p.alvos.length ? p.alvos : [{tid:'', nome:''}], fixo = (p.tipo === 'magia' && !p.atk && p.modo !== 'auto') || (p.tipo === 'item' && !p.atk), ms = fixo ? [] : mons(p.mid).filter(t => !t.caido);
   const pjs = fixo ? [] : M.chars().filter(c => c.id !== p.charId && M.ativo(c));
   const sel = (a, i) => { const v = E.alvos[i] ?? a.tid, tem = !v || ms.some(t => 'mon:' + t.id === v) || pjs.some(c => 'pj:' + c.id === v);
     return `<select class="btn sm" id="jog-al-${h(p.id)}-${i}" data-jogal="${h(p.id)}" data-i="${i}" aria-label="Alvo${A.length > 1 ? ' ' + (i + 1) : ''}">${a.tid ? '' : `<option value=""${v ? '' : ' selected'}>sem alvo</option>`}${tem ? '' : `<option value="${h(v)}" selected>${h(a.nome)}</option>`}${ms.map(t => `<option value="mon:${h(t.id)}"${v === 'mon:' + t.id ? ' selected' : ''}>${h(t.nome)}${t.vis ? '' : ' (escondido)'}</option>`).join('')}${pjs.map(c => `<option value="pj:${h(c.id)}"${v === 'pj:' + c.id ? ' selected' : ''}>${h(c.nome)}</option>`).join('')}</select>${a.n > 1 ? ' ×' + a.n : ''}${a.dist && v === a.tid ? ` <span class="small muted">a ${metros(a.dist)}</span>` : ''}`; };
@@ -299,7 +315,7 @@ const mostra = id => J.res.includes(id);
 function opcao(){
   const on = J.ligada;
   return `<div class="panel lote-modo"><div class="row between" style="gap:10px;flex-wrap:wrap"><div><b>Aprovação das jogadas</b>
-    <div class="small muted">${on ? 'Ligada: na sessão, o jogador escolhe o ataque ou a magia e o alvo, e nada rola antes de o mestre aprovar.' : 'Desligada: os ataques e as magias dos jogadores rolam na hora, sem escolher o alvo.'}</div></div>
+    <div class="small muted">${on ? 'Ligada: na sessão, o jogador escolhe o ataque, a magia ou o item e o alvo, e nada rola antes de o mestre aprovar.' : 'Desligada: os ataques, as magias e os itens dos jogadores rolam na hora, sem escolher o alvo.'}</div></div>
     ${M.dono() ? `<div class="row" style="gap:6px"><button type="button" class="btn sm${on ? ' ok' : ''}" data-jog="ligar" data-v="1" aria-pressed="${on}">Ligada</button><button type="button" class="btn sm${on ? '' : ' ok'}" data-jog="ligar" data-v="" aria-pressed="${!on}">Desligada</button></div>` : '<span class="small muted">Só o dono da mesa muda esta opção.</span>'}</div></div>`;
 }
 
@@ -338,6 +354,6 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && J.q){ J.
   document.head.appendChild(c);
 })();
 
-return {start, usa, iniciar, painel, toque, marcas, alertas, doMestre, mostra, opcao, alcTxt, alcArma, alcMagia, aprovar, recusar, ligada:() => J.ligada, escolhendo:() => !!J.q,
+return {start, usa, iniciar, painel, toque, marcas, alertas, doMestre, mostra, opcao, alcTxt, alcArma, alcMagia, alcItem, aprovar, recusar, ligada:() => J.ligada, escolhendo:() => !!J.q,
   teste:{J, plano, cena, avalia, pendentes, enviar, tocar, ligar:v => { mem.ligada = !!v; guardarDemo(); }, vivo}};
 };
