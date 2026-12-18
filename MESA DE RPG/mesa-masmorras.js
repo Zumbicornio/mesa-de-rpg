@@ -3425,6 +3425,15 @@ const hb = {
 };
 /* tokens no mapa (arquivo mesa-tokens.js) */
 const tokTipo = en => monstro(en).tipo;
+/* tamanho dos monstros sem ficha do SRD (só resumo ou sem ficha), cuja ficha não diz o tamanho: 2 = Grande, 3 = Enorme (Livro dos Monstros);
+   os que não estão aqui são Médios ou menores */
+const TAM_SEM_FICHA = {'Umber Hulk':2, 'Gas Spore Fungus':2, 'Carrion Crawler':2, 'Myconid Sovereign':2, 'Pentadrone':2, 'Yeti':2, 'Displacer Beast':2,
+  'Hook Horror':2, 'Water Weird':2, 'Bone Naga':2, 'Young Remorhaz':2, 'Beholder Zombie':2, 'Barlgura':2, 'Red Slaad':2, 'Sahuagin Baron':2, 'Chasme':2,
+  'Blue Slaad':2, 'Yuan-ti Abomination':2, 'Green Slaad':2, 'Nycaloth':2, 'Dao':2, 'Marid':2, 'Beholder':2, 'Death Tyrant':2,
+  'Cyclops Sentry':3, 'Fomorian':3, 'Abominable Yeti':3, 'Goristro':3, 'Empyrean':3};
+function tokTam(en){ const t = tokTipo(en);
+  if (/imens|colossal|gargantuan/i.test(t)) return 4; if (/enorme|huge/i.test(t)) return 3; if (/grande|large/i.test(t)) return 2;
+  return !t && TAM_SEM_FICHA[en] || 1; }
 const tokPv = en => monstro(en).pvN;
 /* iluminação com a névoa por salas ligada: salas e corredores (planta compacta) que o grupo enxerga são revelados
    sozinhos pelo mestre que está com a masmorra aberta */
@@ -3447,7 +3456,7 @@ const LUZ = window.MESA_LUZ ? window.MESA_LUZ(M, {
 const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
   mapa: () => mapaAtual(), mestre: () => isMestre(), seguir: t => seguirToken(t), ocultas: d => celulasOcultas(d), render: () => render(), ativo: () => M.ativo(),
   img: en => { const x = imgDe(en); return x && (isMestre() || x.jogadores) ? imgSrc(x) : ''; },
-  tamanho: en => { const t = tokTipo(en); return /imens|colossal|gargantuan/i.test(t) ? 4 : /enorme|huge/i.test(t) ? 3 : /grande|large/i.test(t) ? 2 : 1; },
+  tamanho: en => tokTam(en),
   pv: en => tokPv(en), temFicha: en => !!MON_BY_EN[en], fichaJog: en => !!MON_BY_EN[en] && fichaJog(en), ico: en => icoDe(en), obstaculos: d => obstaculos(d), luz: LUZ,
   /* mestre movendo os objetos da sala aberta (botão Mover no mapa) */
   objEdit: () => S.tab==='gerar' && S.cur && isMestre() && S.objEdit!=null && S.objEdit===S.sel ? S.objEdit : null,
@@ -3455,7 +3464,7 @@ const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
 }) : {start(){}, papel(){}, desenhar(){}, ligar(){}, selecao:()=>'', controles:()=>'', botaoEnc:()=>'', acao(){}, mudou(){}, engoliu:()=>false, tocou:()=>false, limparSel:()=>false, alvo:()=>null};
 const ctx = () => { if (!M.ativo()) return null; const d = mapaAtual(); if (!d || !d.id) return null; const g = d.grupoEm;
   return {mid:d.id, sala: g && (g.andar||0)===(d.andar||0) && d.salas[g.sala] ? palavras(d).S+' '+(g.sala+1) : ''}; };
-return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, itens:ITENS, monstro,
+return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam, itens:ITENS, monstro,
   /* testes: limpar o desenho guardado do mapa e contar quantas vezes ele foi reaproveitado */
   mapaCache: {limpar(){ MAPA_CACHE = null; }, usos:() => MAPA_USOS},
   mt: {estado:() => S.mt, cur:() => S.cur, ligacoes:(m, ab) => mtLigacoes(m, ab)}, /* montar à mão: só para TESTES/casos */
