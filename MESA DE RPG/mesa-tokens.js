@@ -193,8 +193,26 @@ function alvosDe(cid){
   const out = L.filter(t=>t!==eu).map(t=>{
     const eixo = (a, ta, b, tb) => Math.max(0, b-(a+ta-1), a-(b+tb-1)), dist = Math.max(eixo(eu.x, eu.tam, t.x, t.tam), eixo(eu.y, eu.tam, t.y, t.tam));
     const ks = [...new Set([...(t.mon ? [...(t.cond||[]), ...(M.efDoMon ? M.efDoMon(t.mid).map(e=>e.k) : [])] : M.condsPj ? M.condsPj(t.cid) : [])].filter(Boolean))];
-    return {tid:t.tid, nome:t.nome, pj:!!t.pj, dist, livre:linhaLivre(d, eu, t), caido:!!t.caido, ks}; });
+    return {tid:t.tid, nome:t.nome, pj:!!t.pj, dist, livre:linhaLivre(d, eu, t), caido:!!t.caido, ks, en:t.en||'', tam:t.tam||1}; });
   return {L:out, perto:out.some(t=>!t.pj && !t.caido && t.dist<=1 && !t.ks.some(k=>M.incapacita && M.incapacita(k)))};
+}
+/* ações de combate aprovadas pelo mestre (mesa-acoes.js), no andar aberto */
+/* Disparada do personagem: o deslocamento dobra no turno dele (o mesmo botão 💨 do token) */
+function disparadaDe(cid){
+  const d = X.ativo() && X.mapa(); if (!d || !d.id || !X.mestre()) return false;
+  const pj = lista(d).find(x=>x.pj && x.cid===cid), E = estadoMov(d); if (!pj || !E) return false;
+  const v = E.de(pj); if (v.disp) return true;
+  const dz = docMest(d.id); dz.mov = dz.mov||{}; dz.mov.disp = {...(dz.mov.disp||{}), [cid]:v.k+'|'+v.n}; gravarMest(d.id, dz); X.render(); return true;
+}
+/* Empurrar: o alvo anda 1 quadrado para longe de quem empurra, se o espaço estiver livre. {ok} ou {nao: motivo} */
+function empurrarDe(tid, deTid){
+  const d = X.ativo() && X.mapa(); if (!d || !d.id || !X.mestre()) return {nao:'sem o mapa aberto'};
+  const L = lista(d), t = L.find(x=>x.tid===tid), a = L.find(x=>x.tid===deTid); if (!t || !a) return {nao:'o token não está neste andar'};
+  const c = (p, n) => p + (n-1)/2, sx = Math.sign(c(t.x, t.tam) - c(a.x, a.tam)), sy = Math.sign(c(t.y, t.tam) - c(a.y, a.tam));
+  if (!sx && !sy) return {nao:'os tokens estão no mesmo lugar'};
+  const nx = t.x + sx, ny = t.y + sy;
+  if (!cabe(d, nx, ny, t.tam) || ocupado(d, t, nx, ny) || (X.luz && !X.luz.passa(d, t.x, t.y, nx, ny))) return {nao:'o espaço atrás está ocupado ou é parede'};
+  mover(d, t, nx, ny); X.render(); return {ok:true};
 }
 /* alguma linha reta do centro do atacante até um quadrado do alvo sem passar por parede ou porta fechada? */
 function linhaLivre(d, a, b){
@@ -724,7 +742,7 @@ return {
   start, papel, desenhar, ligar, selecao, controles, botaoEnc, acao, mudou, mostrarAuto,
   lista: () => lista(X.mapa()), /* usado nos testes */ alvosDe,
   mov: () => { const d = X.mapa(), E = estadoMov(d); return E ? {rod:E.rod, faltam:E.faltam.map(t=>t.cid), de:cid=>{ const t = lista(d).find(x=>x.cid===cid); return t ? E.de(t) : null; }} : null; },
-  arraste: () => T.drag ? {ok:T.drag.ok, nao:T.drag.nao||'', n:T.drag.rota ? T.drag.rota.n : null, cam:T.drag.rota ? T.drag.rota.cam : null, regua:T.regua} : null, mapaTeste: () => X.mapa(),
+  disparada: cid => disparadaDe(cid), empurrar: (tid, de) => empurrarDe(tid, de), arraste: () => T.drag ? {ok:T.drag.ok, nao:T.drag.nao||'', n:T.drag.rota ? T.drag.rota.n : null, cam:T.drag.rota ? T.drag.rota.cam : null, regua:T.regua} : null, mapaTeste: () => X.mapa(),
   nomesNoMapa: () => T.nomes || [], /* etiquetas desenhadas por último (testes) */
   /* monstros de uma masmorra (todos os andares), para ligar condições da fila de iniciativa aos tokens */
   /* dano em combate (mesa-dano.js, só o mestre): PV dos monstros e descontar dano */
