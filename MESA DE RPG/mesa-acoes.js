@@ -217,14 +217,18 @@ function opcoes(c, t, perto){
   const furia = M.emFuria(c);
   (M.magias(c) || []).forEach(s => {
     const m = M.magia(s.nome); if (!m || (+s.circ > 0 && !s.prep && !s.extra)) return;
-    const R = M.regraMagia(m); if (!R || !['atk', 'res', 'auto'].includes(R.modo)) return;
+    /* contra inimigo: ataque, resistência, acerta sempre e dano extra nos acertos (Bruxaria, Marca do Caçador); num aliado, também as de cura */
+    const R = M.regraMagia(m); if (!R || !['atk', 'res', 'auto', 'extra', ...(t.pj ? ['cura', 'temp'] : [])].includes(R.modo)) return;
     const ops = M.cjOpcoes(c, s.nome), truque = +m.circ === 0;
-    const x = ver({tipo:'magia', ref:s.nome, slot:ops[0] ? ops[0].v : '', gastar:true, circLivre:+m.circ}, m.nome, `${truque ? 'Truque' : m.circ + 'º círculo'} · ${R.modo === 'atk' ? 'ataque' : R.modo === 'res' ? 'resistência' : 'acerta sozinha'}${m.alc ? ' · ' + m.alc : ''}`); if (!x) return;
+    const x = ver({tipo:'magia', ref:s.nome, slot:ops[0] ? ops[0].v : '', gastar:true, circLivre:+m.circ}, m.nome, `${truque ? 'Truque' : m.circ + 'º círculo'} · ${R.modo === 'atk' ? 'ataque' : R.modo === 'res' ? 'resistência' : R.modo === 'auto' ? 'acerta sozinha' : R.modo === 'extra' ? '+' + (R.dano || '') + ' nos acertos' : 'cura'}${m.alc ? ' · ' + m.alc : ''}`); if (!x) return;
     if (furia) x.nao = 'em Fúria não dá para conjurar'; else if (!truque && !ops.length) x.nao = 'sem espaço de magia';
     G.mag.push(x); });
   (M.itens(c) || []).forEach(U => {
     const x = ver({tipo:'item', ref:U.k}, U.hbn, `${U.ac.rot || (U.ac.tipo === 'res' ? 'resistência' : 'ataque')}${U.tot ? ` · ${U.left} de ${U.tot} ${U.cargas ? 'cargas' : 'hoje'}` : ''}`); if (!x) return;
     if (U.erro) x.nao = U.erro.replace(/\.$/, '').toLowerCase(); G.item.push(x); });
+  /* poções (mesa-itens.js): em você, sem pedido ao mestre; gasta a ação bônus */
+  (M.pocoes ? M.pocoes(c) : []).forEach(p => G.item.push({tipo:'beber', ref:p.nome, charId:c.id, beber:true, propria:true, nome:'🧪 ' + p.nome + (p.qtd > 1 ? ' ×' + p.qtd : ''),
+    info:(p.P.cura ? 'cura ' + p.P.cura : p.P.txt) + ' · gasta a ação bônus', nao:S && S.bonus >= 1 ? 'ação bônus já usada neste turno' : '', lem:[]}));
   ALVO.forEach(k => { const x = ver({tipo:'acao', ref:k}, AC[k].ico + ' ' + AC[k].rot, AC[k].desc); if (x) G.acao.push(x); });
   proprias(c).forEach(k => { const r = k === 'surto' ? M.recurso(c, 'surto') : null;
     G.acao.push(eco({tipo:'acao', ref:k, nome:AC[k].ico + ' ' + AC[k].rot, info:AC[k].desc, nao:r && r.livres < 1 ? 'sem usos (volta no descanso curto ou longo)' : '', lem:[], propria:true})); });
@@ -255,6 +259,7 @@ document.addEventListener('click', ev => {
   if (a === 'fechar'){ J.fecharMenu(); return; }
   if (a === 'aba'){ J.abaMenu(b.dataset.k); return; }
   if (a === 'op'){ const o = (J.ops || [])[+b.dataset.i]; if (!o) return; if (o.nao){ M.toast(o.nome + ': ' + o.nao + '.'); return; }
+    if (o.beber){ const c = M.chars().find(x => x.id === o.charId); J.fecharMenu(); if (c && M.beber) M.beber(c, o.ref); return; }
     const {nome, info, nao, lem, propria, ...q} = o; J.escolher(q); return; }
   if (a === 'opc' && J.q()){ J.q().opc = b.dataset.k; M.render(); }
 });

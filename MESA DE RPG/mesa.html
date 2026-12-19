@@ -5087,6 +5087,7 @@ const JOGADA = window.MESA_JOGADA ? window.MESA_JOGADA({h, toast:m=>toast(m), es
   atacar:(c, p, o)=>rolExec(c, {atk:p.ref, forma:p.forma}, o), item:(c, k, n)=>itemUsoDe(c, k, n), usarItem:(c, p, o)=>usarItem(c, p.ref, o), feed:()=>rolFeed(), rolLinha:r=>rolLinha(r), som:(mid, ok, visto)=>somResultado(mid, ok, visto), falhou:(o, e)=>falhou(o, e), falhouLeitura:o=>falhouLeitura(o),
   /* ações de combate (mesa-acoes.js) e o painel do alvo */
   magias:c=>c.magias||[], cjOpcoes:(c, nome)=>{ const m=SPELLS[ruleKey(nome)]; return m && window.MESA_CJ ? MESA_CJ.teste.opcoes(c, derive(efetiva(c)), m) : []; }, magia:nome=>SPELLS[ruleKey(nome)]||null,
+  pocoes:c=>(c.inventario||[]).filter(i=>i.qtd>0 && ITUSO.pocaoDe(i)).map(i=>({nome:i.nome, qtd:i.qtd, P:ITUSO.pocaoDe(i)})), beber:(c, n)=>ITUSO.beber(c, n),
   regraMagia:m=>window.MESA_CJ ? MESA_CJ.teste.regra(m) : null, itens:c=>(c.inventario||[]).filter(i=>i.magico).map(i=>itemUsoDe(c, ammoKey(i))).filter(Boolean),
   efs:tid=>{ const [t, id]=String(tid).split(/:(.*)/); return t==='mon' ? EF.doAlvo('mon', id) : t==='pj' ? EF.doAlvo('pj', id) : []; },
   efAplicar:(p, alvos, op)=>EF.aplicar(p, alvos, op), efRemover:(id, motivo)=>EF.remover(id, motivo),
