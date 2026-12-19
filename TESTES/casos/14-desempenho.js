@@ -1,4 +1,6 @@
 /* Desempenho: o mapa da masmorra guardado entre redesenhos (nunca pode mostrar um mapa velho) e a aba Magias leve. */
+/* o gerador e a iluminação ficam recolhidos durante a sessão de hoje: abre antes de usar os botões da luz */
+const abreGen = () => { const g = document.querySelector('[data-act="gen-abrir"]'); if (g) g.click(); };
 const R = {}, w = ms => new Promise(r => setTimeout(r, ms));
 const ok = (k, v, obs) => { R[k] = (v ? 'OK' : 'FALHA') + (obs ? ' · ' + obs : ''); };
 const cv = () => document.getElementById('mapa');
@@ -28,7 +30,7 @@ const sel = await confere('sala selecionada');
 ok('mapa · selecionar sala muda o desenho', sel !== base);
 await clicar('[data-act="sel"][data-i=""]');
 ok('mapa · voltar à visão geral volta ao desenho de antes', await confere('visão geral') === base);
-const temLuz = !!document.querySelector('[data-act="luz-off"]');
+const temLuz = !!(abreGen(), document.querySelector('[data-act="luz-off"]'));
 if (temLuz){ await clicar('[data-act="luz-off"]'); const sem = await confere('luz desligada'); ok('mapa · desligar a luz muda o desenho (portas)', true); }
 await clicar('[data-act="nevoa"]');
 const nev = await confere('névoa trocada');

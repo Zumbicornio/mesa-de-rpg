@@ -2,12 +2,13 @@
    window.MESA_LUZ(M, X) devolve o módulo. X vem do gerador de masmorras (MAS):
    mapa(), mestre(), render(), mudou() (salva o que os jogadores veem), tema(d), dv(fichaId) = visão no escuro em metros.
    Dados guardados na masmorra:
-     d.luz = {on, amb:'escuro'|'penumbra'|'claro', pj:{fichaId:'tocha'|...}, indiv}
+     d.luz = {on, amb:'escuro'|'penumbra'|'claro', pj:{fichaId:'tocha'|...}, indiv} (indiv: cada jogador vê só pelo próprio personagem; padrão ligado, só false desliga)
      mapa de cada andar: m.luzes = [{x,y}] (tochas que o mestre põe), m.abertas = [índices das portas abertas]
    Visão: sombreamento simétrico na grade (paredes, portas fechadas e objetos altos bloqueiam).
    O que cada jogador já viu fica só no aparelho dele (localStorage). */
 window.MESA_LUZ = function(M, X){
 'use strict';
+const indiv = d => !!(d && d.luz) && d.luz.indiv !== false;
 const h = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* raios em quadrados de 1,5 m: b = luz plena, f = penumbra depois dela */
 const LUZ_PJ = {
@@ -130,7 +131,7 @@ function olhos(d, toks, drag){
     const p = {cid:t.cid, x:t.x, y:t.y, dono:t.dono, caido:t.max>0 && t.pv<=0};
     return p; });
   let quem = pjs.filter(p=>!p.caido);
-  if (!X.mestre() && d.luz && d.luz.indiv){ const meus = quem.filter(p=>p.dono && p.dono===M.myId()); if (meus.length) quem = meus; }
+  if (!X.mestre() && indiv(d)){ const meus = quem.filter(p=>p.dono && p.dono===M.myId()); if (meus.length) quem = meus; }
   return {pjs, quem};
 }
 function ver(d, toks, drag){
@@ -294,7 +295,7 @@ function controles(d, edit){
   const mestre = X.mestre() && edit;
   if (!mestre){
     if (!ativa(d)) return '';
-    return `<div class="tokbar luzbar"><span class="muted small">💡 Iluminação: você vê o que a luz e a visão no escuro do grupo alcançam${d.luz.indiv?' (pelo seu personagem)':''}. Partes apagadas = já exploradas. Cinza azulado = visto só pela visão no escuro.</span>
+    return `<div class="tokbar luzbar"><span class="muted small">💡 Iluminação: você vê o que a luz e a visão no escuro do grupo alcançam${indiv(d)?' (pelo seu personagem)':''}. Partes apagadas = já exploradas. Cinza azulado = visto só pela visão no escuro.</span>
       <span class="row" style="gap:6px"><button class="btn sm" data-act="luz-esquecer">Esquecer o que já explorei</button></span></div>`;
   }
   if (!ativa(d)) return `<div class="tokbar luzbar"><span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="luz-on">💡 Ligar iluminação dinâmica</button><span class="muted small">Teste: paredes e portas fechadas bloqueiam a visão; tochas e visão no escuro definem o que os jogadores enxergam.</span></span></div>`;
@@ -311,7 +312,7 @@ function controles(d, edit){
     ${nPortas ? `<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="muted small">Portas abertas: ${nAb} de ${nPortas}. Toque numa porta no mapa para abrir ou fechar.</span><button class="btn sm" data-act="luz-portas" data-v="1">Abrir todas</button><button class="btn sm" data-act="luz-portas" data-v="0">Fechar todas</button></div>` : ''}
     ${pjs.length ? `<div class="row" style="gap:6px 12px;flex-wrap:wrap;align-items:center">${pjs.map(t=>{ const dv = +X.dv(t.cid)||0;
       return `<span class="row" style="gap:4px;align-items:center"><span class="small">${h(t.nome)}</span>${sel(t.cid)}${dv?`<span class="muted small">visão no escuro ${String(dv).replace('.',',')} m</span>`:''}</span>`; }).join('')}</div>` : ''}
-    <label class="small row" style="gap:6px;align-items:center"><input type="checkbox" data-luz="indiv" ${d.luz.indiv?'checked':''}> Cada jogador vê só pelo próprio personagem (sem marcar: todos veem o que o grupo vê)</label>
+    <label class="small row" style="gap:6px;align-items:center"><input type="checkbox" data-luz="indiv" ${indiv(d)?'checked':''}> Cada jogador vê só pelo próprio personagem (sem marcar: todos veem o que o grupo vê)</label>
     <span class="muted small">Braseiros (luz de tocha), lareiras, 10% dos pilares e 1 em cada 4 corredores (com tocha) iluminam sozinhos. Porta fechada barra os tokens. Pilares, estantes, árvores e rochas grandes fazem sombra. ${amb==='escuro'?'Na sua visão normal, o mapa fica mais escuro onde a luz não chega.':''}</span>
     ${d.nevoa===true ? `<span class="small" style="color:var(--gold2)">A névoa por salas está ligada: com a iluminação, o mapa dos jogadores segue a luz (eles podem entrar em qualquer sala que enxergarem). Nome, descrição e objetos de uma sala aparecem quando ela é revelada: sozinha, quando o grupo a enxerga com esta tela aberta, ou à mão.</span>` : ''}
   </div>`;

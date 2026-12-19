@@ -2313,7 +2313,14 @@ function mapClick(e, d){
 
 /* ================= telas ================= */
 const opt = (v, cur, label) => `<option value="${h(v)}" ${String(v)===String(cur)?'selected':''}>${h(label)}</option>`;
+/* gerador + iluminação do mestre. Com a masmorra da sessão de hoje aberta, ficam recolhidos (S.genAberto mostra de novo) */
 function viewForm(){
+  const d = S.cur, sess = !!(d && d.sessao), luz = LUZ && d ? LUZ.controles(d, true) : '';
+  if (sess && !S.genAberto) return `<section class="panel gen-rec"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><span><b>⚙️ Gerador e iluminação</b> <span class="muted small">recolhidos durante a sessão de hoje</span></span><button class="btn sm" data-act="gen-abrir" aria-expanded="false">Mostrar</button></div></section>`;
+  return (sess ? `<div class="row" style="justify-content:flex-end;margin-bottom:6px"><button class="btn sm" data-act="gen-fechar" aria-expanded="true">Recolher gerador e iluminação</button></div>` : '')
+    + viewGerador() + (luz ? `<section class="panel luz-painel">${luz}</section>` : '');
+}
+function viewGerador(){
   const p = S.params;
   return `<section class="panel"><div class="form">
     <label class="f">Tema<select id="p-tema" data-p="tema">${temaOpts(p.tema)}</select></label>
@@ -2968,7 +2975,7 @@ function viewMesa(d, edit){
   if (S.mt && S.mt.d!==d) S.mt = null;
   return `${toolbar}${S.mt && edit ? mtBarra(d) : ''}<div class="mesa">
     <div class="mapbox">${andaresHtml(d)}${TOK.selecao(d, edit)}<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}${S.mt?' mt-on':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="tokens" aria-hidden="true"></canvas></div>
-      <div class="legend"><span>${legenda(d, edit)}</span>${botoesZoom()}</div>${TOK.controles(d, edit)}${LUZ ? LUZ.controles(d, edit) : ''}</div>
+      <div class="legend"><span>${legenda(d, edit)}</span>${botoesZoom()}</div>${TOK.controles(d, edit)}${LUZ && !(edit && isMestre()) ? LUZ.controles(d, edit) : ''}</div>
     <aside class="side">${S.mt && edit ? mtLado(d) : ladoMesa(d, edit)}</aside></div>`;
 }
 function cards(map, actOpen, master, porCap){
@@ -3154,6 +3161,7 @@ document.addEventListener('click', e=>{
     return;
   }
   if (a==='tab'){ S.tab = t.dataset.tab; S.sel = null; render(); }
+  else if (a==='gen-abrir' || a==='gen-fechar'){ S.genAberto = a==='gen-abrir'; render(); }
   else if (a==='usar-grupo'){ const g = M.grupo(S.params.campanha||''); if (!g.length) return;
     S.params.nivel = Math.max(1, Math.min(20, Math.round(g.reduce((t,c)=>t+c.nivel,0)/g.length))); S.params.jogadores = Math.min(8, g.length); render(); }
   else if (a==='pv'){ const inp = document.getElementById('pvn-'+t.dataset.id); const n = Math.floor(+(inp && inp.value) || 0);

@@ -1,6 +1,9 @@
 /* Painel do alvo e ações de combate (tela: 390x844): na vez dele o jogador toca num inimigo e vê Ataques, Magias, Itens e Ações já
    conferidos para aquele alvo; as ações de combate (Agarrar, Empurrar, Ajudar, Esquivar, Desengajar, Disparada, Preparar, Esconder,
    Buscar, Escapar) vão ao mestre e, ao aprovar, a Mesa aplica a regra. Mapa como o do caso 59. */
+/* o gerador e a iluminação ficam recolhidos durante a sessão de hoje: abre antes de usar os botões da luz */
+const abreGen = () => { const g = document.querySelector('[data-act="gen-abrir"]'); if (g) g.click(); };
+
 const R = {}, w = ms => new Promise(r => setTimeout(r, ms));
 const ok = (k, v, obs) => { R[k] = (v ? 'OK' : 'FALHA') + (obs !== undefined ? ' · ' + obs : ''); };
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], TK = MAS.tok, JT = JOGADA.teste;
@@ -21,7 +24,7 @@ entrarAba('masmorras'); render(true); await w(500);
 render(true); await w(300);
 $$('button').find(x => /^Salvar/.test(x.textContent.trim())).click(); await w(800);
 await clica('[data-act="sessao"]', 800);
-{ const b = $('[data-act="luz-off"]'); if (b){ b.click(); await w(400); } }
+{ const b = (abreGen(), $('[data-act="luz-off"]')); if (b){ b.click(); await w(400); } }
 const mid = MAS.ctx().mid, js = S.chars.filter(c => !isMasterId(c.ownerId)), idA = js.find(c => c.classe !== 'druida').id, idB = js.find(c => c.id !== idA).id, A = () => S.chars.find(c => c.id === idA), B = () => S.chars.find(c => c.id === idB);
 if (!TK.monstrosPv(mid).length){ await clica('[data-act="sel"][data-i="1"]'); await clica('[data-act="tok-enc"]', 500); }
 const E = TK.monstrosPv(mid).sort((a, b) => a.nome.localeCompare(b.nome));

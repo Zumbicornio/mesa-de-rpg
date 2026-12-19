@@ -1,5 +1,7 @@
 /* Movimento dos jogadores: limite do deslocamento, caminho pelas portas, rodada fora de combate, vez no combate, Disparada, mestre sem limite.
    Mapa pequeno feito à mão: sala A (x 1–7) e sala B (x 9–18), parede em x=8 com uma porta em (8,8). */
+/* o gerador e a iluminação ficam recolhidos durante a sessão de hoje: abre antes de usar os botões da luz */
+const abreGen = () => { const g = document.querySelector('[data-act="gen-abrir"]'); if (g) g.click(); };
 const R = {}, w = ms => new Promise(r => setTimeout(r, ms));
 const ok = (k, v, obs) => { R[k] = (v ? 'OK' : 'FALHA') + (obs ? ' · ' + obs : ''); };
 const $ = s => document.querySelector(s), verComo = async q => { [...document.querySelectorAll('button')].find(b => b.textContent.trim() === q).click(); await w(500); };
@@ -38,12 +40,12 @@ const foi = await arrasta(B, 2, 3); await w(200);
 ok('8. todos se moveram: zera e avisa', foi && est_(A).gasto === 0 && est_(B).gasto === 0 && /Nova rodada de movimento/.test(toast_()), toast_());
 
 /* parede e porta, iluminação desligada: a porta não bloqueia */
-await verComo('Mestre'); entrarAba('masmorras'); render(true); await w(200); MAS.entrarSessao(); render(true); await w(400); { const b = $('[data-act="luz-off"]'); if (b){ b.click(); await w(500); } } await arrasta(A, 7, 6); await verComo('Jogador'); entrarAba('masmorra'); MAS.entrarSessao(); render(true); await w(400);
+await verComo('Mestre'); entrarAba('masmorras'); render(true); await w(200); MAS.entrarSessao(); render(true); await w(400); { const b = (abreGen(), $('[data-act="luz-off"]')); if (b){ b.click(); await w(500); } } await arrasta(A, 7, 6); await verComo('Jogador'); entrarAba('masmorra'); MAS.entrarSessao(); render(true); await w(400);
 await arrasta(A, 9, 6, false); ok('9. contorna pela porta: 6 passos, não 2 (sem cortar quina)', info.ok && info.n === 6 && info.cam.some(p => p[0] === 8 && p[1] === 8), JSON.stringify(info)); window.dispatchEvent(new PointerEvent('pointercancel', {pointerId:1})); await w(100);
 /* iluminação ligada com a porta fechada */
-await verComo('Mestre'); entrarAba('masmorras'); render(true); await w(200); MAS.entrarSessao(); render(true); await w(400); $('[data-act="luz-on"]').click(); await w(500); await verComo('Jogador'); entrarAba('masmorra'); MAS.entrarSessao(); render(true); await w(400);
+await verComo('Mestre'); entrarAba('masmorras'); render(true); await w(200); MAS.entrarSessao(); render(true); await w(400); (abreGen(), $('[data-act="luz-on"]')).click(); await w(500); await verComo('Jogador'); entrarAba('masmorra'); MAS.entrarSessao(); render(true); await w(400);
 ok('10. porta fechada: não passa', !(await arrasta(A, 9, 8)) && info.regua === 'sem caminho' && /porta fechada/.test(toast_()), toast_());
-await verComo('Mestre'); entrarAba('masmorras'); render(true); await w(200); MAS.entrarSessao(); render(true); await w(400); $('[data-act="luz-portas"][data-v="1"]').click(); await w(500); await verComo('Jogador'); entrarAba('masmorra'); MAS.entrarSessao(); render(true); await w(400);
+await verComo('Mestre'); entrarAba('masmorras'); render(true); await w(200); MAS.entrarSessao(); render(true); await w(400); (abreGen(), $('[data-act="luz-portas"][data-v="1"]')).click(); await w(500); await verComo('Jogador'); entrarAba('masmorra'); MAS.entrarSessao(); render(true); await w(400);
 ok('11. porta aberta: passa', await arrasta(A, 9, 8), info.regua);
 
 /* Disparada fora de combate */
