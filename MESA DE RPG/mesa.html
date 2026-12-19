@@ -221,6 +221,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 .ini-ferr .btn svg{width:16px;height:16px;flex:none}
 .ini-ferr{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
 .prob-btn{color:var(--muted)}
+.recarregar{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:90;display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px);padding:10px 14px;background:var(--panel2);border:1px solid var(--gold);border-radius:var(--r);box-shadow:0 10px 28px rgba(0,0,0,.55);color:var(--text)}
 .prob-btn.novo{color:var(--red);border-color:var(--red)}
 .prob-lista{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}
 .prob-txt{width:100%;margin-top:10px;font-size:12px}
@@ -578,7 +579,20 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
     app.insertAdjacentHTML('afterbegin', `<div class="notice bad" role="alert"><b>O QG não conseguiu abrir direito.</b> Recarregue a página. Se continuar, toque em ⚠ no topo e mande a lista ao mestre.<br><span class="small">${esc(ult.onde)}: ${esc(ult.msg)}</span></div>`);
   }
 
+  /* página antiga: depois de uma versão nova do QG, a plataforma corta o acesso ao banco desta aba ([revoked]).
+     Não é defeito do código: mostra "O QG foi atualizado" com o botão Recarregar e não entra na lista de problemas */
+  const velha = e => !!e && typeof e === 'object' && (e.code === 'revoked' || /no longer available to this artifact/i.test(String(e.message || '')));
+  function avisoRecarregar(){
+    if (!document.body){ document.addEventListener('DOMContentLoaded', avisoRecarregar, {once:true}); return; }
+    if (document.getElementById('recarregar')) return;
+    const el = document.createElement('div'); el.id = 'recarregar'; el.className = 'recarregar'; el.setAttribute('role', 'alert');
+    el.innerHTML = '<span><b>O QG foi atualizado.</b> Recarregue a página para continuar salvando.</span><button class="btn sm pri" data-prob="recarregar">Recarregar</button>';
+    document.body.appendChild(el);
+  }
+  window.MESA_VELHA = e => velha(e);
+
   window.falhou = function(onde, e){
+    if (velha(e)){ avisoRecarregar(); return; }
     if (ocupado) return; ocupado = true;
     try {
       const msg = txt(e), pilha = e && e.stack ? String(e.stack).split('\n').slice(1, 3).map(s => s.trim()).join(' | ').slice(0, 300) : '';
@@ -592,7 +606,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
     } catch {} finally { ocupado = false; }
   };
   /* applyChange recusa mudanças inválidas com Error comum (mensagem para a pessoa): isso é esperado. Só conta defeito do código (TypeError etc.) */
-  window.falhouBug = (onde, e) => { if (e && typeof e === 'object' && e.name && e.name !== 'Error') window.falhou(onde, e); };
+  window.falhouBug = (onde, e) => { if (velha(e)) avisoRecarregar(); else if (e && typeof e === 'object' && e.name && e.name !== 'Error') window.falhou(onde, e); };
   window.falhouLeitura = onde => e => {
     if (e && e.code === 'permission-denied' && !(typeof window.MESA_EH_MESTRE === 'function' && window.MESA_EH_MESTRE())) return;
     window.falhou(onde, e);
@@ -615,6 +629,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
     const a = b.dataset.prob;
     if (a === 'abrir'){ aberto = true; L.forEach(x => { x.visto = true; }); gravar(); atualizar(); const f = document.querySelector('.prob-box .btn.pri'); if (f) f.focus(); }
     else if (a === 'fechar'){ aberto = false; semCopia = false; caixa(); }
+    else if (a === 'recarregar') location.reload();
     else if (a === 'limpar'){ L = []; gravar(); aberto = false; atualizar(); caixa(); }
     else if (a === 'copiar'){
       const t = textoCopia(), ok = () => { b.textContent = 'Copiado'; setTimeout(() => { b.textContent = 'Copiar a lista'; }, 1500); };
@@ -650,6 +665,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-efeitos.js"></script>
 <script src="mesa-conjurar.js"></script>
 <script src="mesa-furia.js"></script>
+<script src="mesa-chama.js"></script>
 <script src="mesa-acoes.js"></script>
 <script src="mesa-jogada.js"></script>
 <script src="dados-guia.js"></script>
@@ -988,7 +1004,7 @@ const ITEM_EF = {
   'defensora':{arma:['espada_longa',3], escolhe:'corpo', nota:'Arma +3 (qualquer arma corpo a corpo)'},
   'vingadora sagrada':{arma:['espada_longa',3], escolhe:'qualquer', nota:'Arma +3 (qualquer arma simples ou marcial)'},
   'espada matadora de dragoes':{arma:['espada_longa',1], escolhe:'qualquer', obs:'Contra Dragão: +3d6', nota:'Arma +1 (qualquer arma simples ou marcial)'},
-  'espada lingua flamejante':{arma:['espada_longa',0], escolhe:'corpo', obs:'Acesa: +2d6 de Fogo', nota:'Qualquer arma corpo a corpo, que entra nos ataques (acesa: +2d6 de Fogo). Sem limite de usos por dia: acende e apaga com uma Ação Bônus quantas vezes quiser'},
+  'espada lingua flamejante':{arma:['espada_longa',0], escolhe:'corpo', chama:1, nota:'Qualquer arma corpo a corpo, que entra nos ataques. Botão Acender nos ataques (Ação Bônus): acesa, o QG soma +2d6 de Fogo no dano e o token ilumina 12 m. Acende e apaga quantas vezes quiser'},
   'espada dancante':{arma:['espada_longa',0], escolhe:['espada_grande','espada_longa','rapieira','cimitarra','espada_curta'], nota:'Entra nos ataques (espada grande, espada longa, rapieira, cimitarra ou espada curta)'},
   'espada afiada':{arma:['espada_longa',0], escolhe:['glaive','espada_grande','espada_longa','cimitarra'], nota:'Entra nos ataques (glaive, espada grande, espada longa ou cimitarra)'},
   'manual de saude corporal':{estudo:'CON', nota:'Depois de 48 h de estudo: +2 em Constituição e +2 no máximo de Constituição (botão Estudar)'},
@@ -1507,7 +1523,7 @@ const newId = () => Math.random().toString(36).slice(2,9) + Date.now().toString(
 const nowIso = () => new Date().toISOString();
 const clone = o => JSON.parse(JSON.stringify(o));
 const fmtDate = iso => { try { return new Date(iso).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); } catch { return ''; } };
-function toast(msg){ const t=$('#toast'); t.textContent=msg; t.style.display='block'; clearTimeout(t._t); t._t=setTimeout(()=>t.style.display='none',3800); }
+function toast(msg){ if (/no longer available to this artifact/i.test(String(msg||''))){ window.falhou('banco', {code:'revoked', message:String(msg)}); return; } const t=$('#toast'); t.textContent=msg; t.style.display='block'; clearTimeout(t._t); t._t=setTimeout(()=>t.style.display='none',3800); }
 const isAsiLevel = (cls,l) => [4,8,12,16,19,...(cls.asiExtra||[])].includes(l);
 
 /* ============ IMAGEM DO PERSONAGEM ============ */
@@ -1789,11 +1805,15 @@ function attacks(c,d){
   if (fu) out.forEach(a=>{
     if (a.ab==='FOR'){ a.furia = fu.bonus; a.mod += fu.bonus; a.modos.forEach(m=>{ m.mod += fu.bonus; }); a.notas.push(`😡 Fúria +${fu.bonus} no dano`); }
     else a.notas.push('Sem o dano da Fúria: este ataque usa Destreza'); });
+  /* Língua Flamejante acesa (mesa-chama.js): +2d6 de Fogo, rolados junto com o dano da arma */
+  const ch = chamaDe(c);
+  if (ch) out.forEach(a=>{ if (a.id===ch.id){ a.chama = CHAMA.DADO; a.obs = ''; a.notas.push('🔥 Acesa: +2d6 de Fogo no dano'); } });
   return out;
 }
 /* modificador do dano por extenso: com Fúria, "+3+2" em vez de "+5" */
 const modTxt = (mod, fu) => fu ? (mod-fu ? sg(mod-fu) : '')+sg(fu) : mod ? sg(mod) : '';
 const furiaDe = c => { try { return FURIA.ativa(c); } catch { return null; } }; /* FURIA ainda não montada (abertura da página) */
+const chamaDe = c => { try { return CHAMA.acesa(c); } catch { return null; } };
 function avgDie(e){ const m=/^(\d+)d(\d+)$/.exec(e||''); return m ? +m[1]*(+m[2]+1)/2 : +e||0; }
 function est(c){ const e=S.estado[c.ownerId]?.chars?.[c.id]; const base=ESTADO_PADRAO(); return e ? {...base, ...clone(e), morte:{...base.morte, ...(e.morte||{})}} : base; }
 /* rolagem do dado de vida feita no app para o próximo nível (fica no estado do personagem; uma por nível) */
@@ -2713,7 +2733,7 @@ function render0(force){
   if (MESA_API.ativo() && S.mode!=='carregando') MAS.depois();
   if (!efMigrou && S.isMaster) setTimeout(efMigrar);
   if (S.isMaster && S.mode!=='carregando'){ setTimeout(efConcVigia); setTimeout(efDescVigia); }
-  if (S.mode!=='carregando') setTimeout(FURIA.vigia);
+  if (S.mode!=='carregando'){ setTimeout(FURIA.vigia); setTimeout(CHAMA.vigia); }
   if (S.aba==='mundo' && S.mode!=='carregando') MUNDO.depois();
   window.scrollTo(0, sc);
   if (focusId){ const el=document.getElementById(focusId); if (el){ el.focus(); if (selStart!=null && el.setSelectionRange) try{ el.setSelectionRange(selStart,selStart); }catch{} } }
@@ -3206,8 +3226,8 @@ function attackPanel(c,d){
   const pede = JOGADA.usa(c); /* na sessão, o jogador escolhe o alvo e o mestre aprova (mesa-jogada.js) */
   const linhas = d.ataques.map(a=>`<div class="li" style="align-items:center">
       <span><b>${ruleLink(a.nome,'arma',` data-w="${h(a.id)}"`)}</b>${a.bonus?` <span class="muted small">+${a.bonus}</span>`:''}<br><span class="small muted">${[a.dist?'à distância':'', ...a.props.map(p=>ruleBuiltin(p,'prop')?ruleLink(p,'prop'):h(p))].filter(Boolean).join(', ')}${(x=>x?` · ${h(x)}`:'')(JOGADA.alcTxt(a))}${a.mae?` · Maestria: ${ruleLink(MAESTRIAS[a.mae],'maestria')}${a.maeDet?` (${h(a.maeDet)})`:''}`:''}${a.notas.length?` · ${a.notas.map(h).join(' · ')}`:''}${a.obs?` · ${h(a.obs)}`:''}${!a.prof?' · <span style="color:#f0a492">sem proficiência</span>':''}</span></span>
-      <span class="row" style="gap:6px;flex-wrap:nowrap"><span class="small" style="text-align:right">${sg(a.atk)} · ${a.dado}${modTxt(a.mod, a.furia)} ${h(a.dano)}</span>
-      <button class="btn sm" data-act="atk" data-id="${h(a.id)}">${pede?'Atacar':'Rolar'}</button>${a.modos.map(m=>`<button class="btn sm" data-act="atk" data-id="${h(a.id)}" data-modo="${m.k}" title="${h(m.titulo)}: ${m.dado}${modTxt(m.mod, a.furia)}">${h(m.rot)}</button>`).join('')}</span></div>`).join('');
+      <span class="row" style="gap:6px;flex-wrap:nowrap"><span class="small" style="text-align:right">${sg(a.atk)} · ${a.dado}${modTxt(a.mod, a.furia)} ${h(a.dano)}${a.chama?` + ${a.chama} ${CHAMA.TIPO}`:''}</span>
+      ${CHAMA.botao(c, a)}<button class="btn sm" data-act="atk" data-id="${h(a.id)}">${pede?'Atacar':'Rolar'}</button>${a.modos.map(m=>`<button class="btn sm" data-act="atk" data-id="${h(a.id)}" data-modo="${m.k}" title="${h(m.titulo)}: ${m.dado}${modTxt(m.mod, a.furia)}">${h(m.rot)}</button>`).join('')}</span></div>`).join('');
   const reac = [];
   if (temTalento(c,'Interceptação')) reac.push(`<div class="li" style="align-items:center"><span><b>${ruleLink('Interceptação','talento')}</b><br><span class="small muted">Reação: reduz em 1d10${sg(d.P)} o dano de quem foi acertado a até 1,5 m de você (com escudo ou arma simples ou marcial)</span></span><button class="btn sm" data-act="atk" data-id="_intercept">Rolar</button></div>`);
   if (temTalento(c,'Proteção')) reac.push(`<div class="li"><span><b>${ruleLink('Proteção','talento')}</b><br><span class="small muted">Reação: desvantagem no ataque contra quem está a até 1,5 m de você (com escudo)</span></span></div>`);
@@ -3215,7 +3235,7 @@ function attackPanel(c,d){
   const magia = d.magia ? `<div class="li" style="align-items:center"><span><b>${ruleLink('Ataque com magia','regra')}</b><br><span class="small muted">${AB_NOME[d.magia.ab]}</span></span><span class="row" style="gap:6px;flex-wrap:nowrap"><span class="small">${sg(d.magia.atk)}</span><button class="btn sm" data-act="atk" data-id="_magia">Rolar</button></span></div>` : '';
   const mq = maeQtd(c), ml = maeLista(c), mf = Math.max(0, mq-ml.length), mpode = isMine(c);
   const maeBox = !mq ? '' : `<div class="${mf?'notice':'small'}" style="margin-bottom:8px">${ruleLink('Maestria em Armas','classe-'+c.classe)}: ${ml.length?ml.map(k=>`${h(WEAPONS[k].nome)} (${ruleLink(MAESTRIAS[MAESTRIA_ARMA[k]],'maestria')})`).join(', '):'nenhuma arma escolhida'}${mf?` · <b>falta escolher ${mf} ${mf>1?'tipos de arma':'tipo de arma'}</b>`:''}${mpode?` <button class="btn sm" data-act="maestria-open">${ml.length?'Escolher / trocar':'Escolher armas'}</button>`:''}</div>`;
-  return `<div class="panel"><h3>Ataques</h3>${maeBox}<div class="list">${linhas}${FURIA.extraHtml(c, d)}${magia}${reac.join('')}</div>
+  return `<div class="panel"><h3>Ataques</h3>${maeBox}${CHAMA.nota(c)}<div class="list">${linhas}${FURIA.extraHtml(c, d)}${magia}${reac.join('')}</div>
     <div class="small muted" style="margin-top:8px">${pede ? 'Você escolhe o alvo, o mestre aprova e o QG rola.' : 'O resultado aparece no quadro Rolagens.'}</div></div>`;
 }
 
@@ -3289,7 +3309,7 @@ function dzDe(r){
     const crit = r.nat===20, fum = r.nat===1, dois = (r.dados||[]).length>1;
     const partes = [`d20 <b>${r.nat}</b>${dois?` <span class="small muted">(${r.modo==='vant'?'vantagem':'desvantagem'}: ${r.dados.join(' e ')})</span>`:''}${r.bonus?` ${sg(r.bonus)}`:''}`];
     if (r.cd != null) partes.push(`CD ${r.cd}: <span class="${r.ok?'ok':'no'}">${r.ok?'sucesso':'falha'}</span>`);
-    if (r.danoN != null) partes.push(`dano <b>${r.danoN}</b>${r.danoTipo?' '+h(r.danoTipo):''}`);
+    if (r.danoN != null) partes.push(`dano <b>${r.danoN}</b>${(r.danoPartes||[]).length>1 ? ' ('+h(r.danoPartes.map(p=>p.n+' '+p.tipo).join(' + '))+')' : r.danoTipo?' '+h(r.danoTipo):''}`);
     if (r.alvo && r.acertou!=null) partes.push(`<span class="${r.acertou?'ok':'no'}">${r.acertou?'acertou':'errou'}</span> ${h(r.alvo.nome)}`);
     return {f, total:r.total, rot, det:partes.join(' · '), crit, fum, aviso:crit?'Crítico!':fum?'Falha crítica':''};
   }
@@ -3785,7 +3805,10 @@ function rolExec(c, alvo, op){
   if (A.fu) r.furia = modo==='vant' ? 'vantagem (FOR)' : op.modo!=null ? 'vantagem (FOR) não usada' : 'vantagem (FOR) anulada pela desvantagem';
   if (A.a && A.a.furia){ r.furiaD = A.a.furia; r.furia = `+${A.a.furia} dano`; }
   if (A.a){ const crit=r.nat===20, dado=A.m?A.m.dado:A.a.dado, mod=A.m?A.m.mod:A.a.mod, x=rollExpr(dado,crit,A.m?!!A.m.gwf:!!A.a.gwf), dano=Math.max(1,x.total+mod);
-    r.extra = `dano ${x.dados.length?`${dado}${crit?' ×2':''} [${x.dados.join(', ')}]`:dado}${modTxt(mod, A.a.furia)} = ${dano} ${A.a.dano}`; r.danoN = dano; r.danoTipo = A.a.dano||''; }
+    r.extra = `dano ${x.dados.length?`${dado}${crit?' ×2':''} [${x.dados.join(', ')}]`:dado}${modTxt(mod, A.a.furia)} = ${dano} ${A.a.dano}`; r.danoN = dano; r.danoTipo = A.a.dano||'';
+    /* Língua Flamejante acesa: segunda parte do dano, de Fogo (o mestre aplica com as resistências de cada tipo) */
+    if (A.a.chama){ const y = rollExpr(A.a.chama, crit, false); r.danoPartes = [{n:dano, tipo:A.a.dano||''}, {n:y.total, tipo:CHAMA.TIPO}]; r.danoN = dano + y.total; r.chama = y.total;
+      r.extra += ` + 🔥 ${A.a.chama}${crit?' ×2':''} [${y.dados.join(', ')}] = ${y.total} ${CHAMA.TIPO} (total ${r.danoN})`; } }
   /* pedido aprovado (mesa-jogada.js): lembretes do jogador, dono da rolagem e resultado contra a CA do alvo */
   if (op.lem && op.lem.length){ r.lem = [...new Set([...(r.lem||[]), ...op.lem])]; r.sug = op.sug||''; r.escolha = modo; }
   if (op.para) r.para = op.para;
@@ -4849,7 +4872,8 @@ const MESA_API = {
 Object.assign(MESA_API, {efFila: mid => efFila(mid), efAncora: ef => efAncora(ef), efCandidatos: o => efCandidatos(o||{}), efResolver: (a, q) => efResolver(a, q),
   efDoMon: id => EF.doAlvo('mon', id), efChips: (efs, op) => EF.chips(efs, op), efAbrir: o => EF.abrir(o||{}),
   alvoToque: tid => JOGADA.toque(tid), alvoMarcas: () => JOGADA.marcas(), incapacita: k => EFX.incapacita(k), condsPj: id => { const c=S.chars.find(x=>x.id===id); return c ? condDe(c).l : []; },
-  efVirtuais: () => { try { return FURIA.virtuais(); } catch { return []; } }, efVirtualBt: ef => { const c = S.chars.find(x=>x.id===ef.alvo.id); return c && isMine(c) ? `<button type="button" class="btn sm" data-act="furia-fim" data-id="${h(c.id)}">Encerrar Fúria</button>` : ''; }});
+  efVirtuais: () => { let l = []; try { l = FURIA.virtuais(); } catch {} try { l = [...l, ...CHAMA.virtuais()]; } catch {} return l; },
+  efVirtualBt: ef => { const c = S.chars.find(x=>x.id===ef.alvo.id); if (!c || !isMine(c)) return ''; return ef.virtual==='chama' ? CHAMA.btApagar(c, 'Apagar a chama') : `<button type="button" class="btn sm" data-act="furia-fim" data-id="${h(c.id)}">Encerrar Fúria</button>`; }});
 const EF = window.MESA_EFEITOS_UI(MESA_API);
 /* Fúria do Bárbaro, a única condição que entra sozinha nas jogadas: módulo no arquivo mesa-furia.js */
 const FURIA = window.MESA_FURIA ? window.MESA_FURIA({h, toast:m=>toast(m), render:()=>render(true), mestre:()=>S.isMaster, chars:()=>S.chars, isMine:c=>isMine(c), dono:c=>c.ownerId===S.myId, oculta:c=>fichaOculta(c),
@@ -4859,6 +4883,15 @@ const FURIA = window.MESA_FURIA ? window.MESA_FURIA({h, toast:m=>toast(m), rende
   conc:c=>{ const l=EF.concDe(c.id); return l.length ? EF.concTxt(l) : ''; }, combates:()=>CMB.docs, ordem:(doc, mid)=>cmbOrdem(doc, mid), mudar:(c, fn)=>changeEstado(c, fn), feed:()=>rolFeed(),
   rollFormula:(f, crit)=>rollFormula(f, crit), registrar:r=>registrarRolagem(r), rolarCon:(c, cd)=>rolExec(c, {k:'res:CON'}, {cd}), evento:(t, o)=>publicarEvento(t, o)})
   : {ativa:()=>null, emFuria:()=>false, descanso(){}, fimCombate(){}, tempo(){}, vigia(){}, virtuais:()=>[], linha:()=>'', agora:()=>null, alertas:()=>[], fila:()=>'', extraHtml:()=>''};
+/* Espada Língua Flamejante acesa: +2d6 de Fogo e luz de 12 m (mesa-chama.js) */
+const CHAMA_ITEM = n => !!(ITEM_EF[normItem(n)]||{}).chama;
+const CHAMA = window.MESA_CHAMA ? window.MESA_CHAMA({h, toast:m=>toast(m), render:()=>render(true), mestre:()=>S.isMaster, chars:()=>S.chars, isMine:c=>isMine(c), dono:c=>c.ownerId===S.myId, oculta:c=>fichaOculta(c),
+  bruto:c=>S.estado[c.ownerId]?.chars?.[c.id] || {}, maxPv:c=>hpMax(c, Math.max(+(c.atributos||{}).CON||0, itemEfeitos(c).fixa.CON||0)), incapaz:(id, so)=>EF.incapaz(id, so),
+  ehChama:w=>!!(w && w.item && CHAMA_ITEM(w.item)), itemVale:(c, w)=>{ const it = w && w.item ? (c.inventario||[]).find(i=>i.nome===w.item) : null; return !!it && itemAtivo(it); },
+  temItem:c=>(c.inventario||[]).some(i=>CHAMA_ITEM(i.nome)), emCombate:c=>{ try { return !!FURIA.turno(c); } catch { return false; } },
+  mudar:(c, fn)=>changeEstado(c, fn), evento:(t, o)=>publicarEvento(t, o)})
+  : {DADO:'2d6', TIPO:'fogo', acesa:()=>null, vigia(){}, botao:()=>'', nota:()=>'', agora:()=>null, virtuais:()=>[], luz:()=>null, btApagar:()=>''};
+MESA_API.luzExtra = id => { const c = S.chars.find(x=>x.id===id); return c ? CHAMA.luz(c) : null; };
 const GUIA = window.MESA_GUIA({draft:()=>S.draft, render:()=>render(true), salvar:()=>rascSalvar(), levelPanel:(d, r, op)=>levelPanel(d, r, op), isMestre:()=>S.isMaster,
   set:(f, v)=>draftSet(f, v), toast:m=>toast(m), partes:d=>criarPartes(d),
   dados:()=>({CLASSES, SPECIES, BACKGROUNDS, ORDENS, LINHAGENS, SKILL_NOME, AB_NOME, magiasDaClasse,
@@ -4905,7 +4938,7 @@ const INICIO = window.MESA_INICIO ? window.MESA_INICIO({h, icon, pend:()=>pendin
   ir:(aba, tab)=>{ entrarAba(aba); if (tab) S.tab=tab; render(true); window.scrollTo(0,0); },
   abrirFicha:id=>abrirFicha(id)}) : {view:()=>'<div class="empty">O Início não carregou.</div>'};
 /* quadro "O que fazer agora" no topo da ficha do jogador: módulo no arquivo mesa-agora.js */
-const AGORA = window.MESA_AGORA ? window.MESA_AGORA({h, render:()=>render(true), furia:c=>FURIA.agora(c), alertas:c=>[...alertasJog(), ...concAlertas(), ...FURIA.alertas(), ...JOGADA.alertas()].filter(x=>x.id===c.id),
+const AGORA = window.MESA_AGORA ? window.MESA_AGORA({h, render:()=>render(true), furia:c=>FURIA.agora(c), chama:c=>CHAMA.agora(c), alertas:c=>[...alertasJog(), ...concAlertas(), ...FURIA.alertas(), ...JOGADA.alertas()].filter(x=>x.id===c.id),
   combates:()=>CMB.docs, ordem:(doc, mid)=>cmbOrdem(doc, mid), semCura:c=>semCuraLista().some(x=>x.id===c.id), pedidos:c=>myRequests().filter(i=>i.charId===c.id),
   descrever:(i, c)=>describe(i.type, i.payload||{}, c), emLote:()=>emLote(), falhaLote:c=>!!(c._pendFalha && c._pendFalha.length),
   cond:c=>{ const r=condDe(c); return {efs:r.efs, velhas:[...r.velhas.map(k=>({k, ico:COND[k].ico, nome:COND[k].nome})), ...(r.exVelha && !r.efs.some(e=>e.k==='exaustao') ? [{k:'exaustao', ico:'😩', nome:'Exaustão '+r.exVelha}] : [])]}; },

@@ -25,6 +25,7 @@ function itens(c){
   });
   const alertas = M.alertas(c).map(a=>({k:a.k, urg:true, ic:a.ic, txt:`<b>${a.txt}</b>`, btn:a.btn}));
   const fu = M.furia && M.furia(c); if (fu) prox.push(fu);
+  const lf = M.chama && M.chama(c); if (lf) prox.push(lf); /* acender a Língua Flamejante (mesa-chama.js) */
   const semCura = M.semCura(c);
   if (semCura) alertas.push({k:'semcura', urg:true, ic:'🩸', txt:'<b>O mestre marcou Sem cura.</b> Você não recupera pontos de vida até o mestre tirar a condição.', btn:`<button class="btn sm" data-act="semcura-ok" data-id="${h(c.id)}">Entendi</button>`});
 

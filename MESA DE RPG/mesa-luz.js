@@ -1,6 +1,7 @@
 /* Iluminação dinâmica nas masmorras (teste).
    window.MESA_LUZ(M, X) devolve o módulo. X vem do gerador de masmorras (MAS):
-   mapa(), mestre(), render(), mudou() (salva o que os jogadores veem), tema(d), dv(fichaId) = visão no escuro em metros.
+   mapa(), mestre(), render(), mudou() (salva o que os jogadores veem), tema(d), dv(fichaId) = visão no escuro em metros,
+   luzExtra(fichaId) = luz de um item aceso da ficha ({b, f} em quadrados, ou null).
    Dados guardados na masmorra:
      d.luz = {on, amb:'escuro'|'penumbra'|'claro', pj:{fichaId:'tocha'|...}, indiv} (indiv: cada jogador vê só pelo próprio personagem; padrão ligado, só false desliga)
      mapa de cada andar: m.luzes = [{x,y}] (tochas que o mestre põe), m.abertas = [índices das portas abertas]
@@ -59,6 +60,8 @@ function ambiente(d){
 }
 const dvQ = cid => Math.floor((+X.dv(cid)||0)/1.5);
 function luzDe(d, cid){ const k = d.luz && d.luz.pj && d.luz.pj[cid]; return LUZ_PJ[k] ? k : 'vela'; } /* padrão: todo personagem tem ao menos uma vela */
+/* luz que o personagem carrega: a escolhida pelo mestre ou, se for maior, a de um item aceso da ficha (Língua Flamejante: X.luzExtra) */
+function luzPj(d, cid){ const z = LUZ_PJ[luzDe(d, cid)], x = X.luzExtra && X.luzExtra(cid); return x && x.b + x.f > z.b + z.f ? x : z; }
 
 /* ---------------- grade: o que bloqueia a visão ---------------- */
 function opacos(d){
@@ -97,14 +100,14 @@ function fov(ox, oy, W, H, op, maxR, ver){
    vis: 0 = não vê, 1 = só pela visão no escuro (cinza), 2 = penumbra, 3 = luz plena */
 function calcular(d, pjs, quem){
   const m = d.mapa, W = m.w, H = m.h, N = W*H, amb = ambiente(d);
-  const chave = JSON.stringify([d.id, d.andar||0, amb, pjs.map(p=>[p.cid, p.x, p.y, luzDe(d, p.cid), dvQ(p.cid)]), quem.map(p=>p.cid), m.abertas||[], m.luzes||[],
+  const chave = JSON.stringify([d.id, d.andar||0, amb, pjs.map(p=>{ const z = luzPj(d, p.cid); return [p.cid, p.x, p.y, z.b, z.f, dvQ(p.cid)]; }), quem.map(p=>p.cid), m.abertas||[], m.luzes||[],
     (d.salas||[]).map(s=>s && s.obj ? s.obj.map(o=>o.t+o.x+','+o.y).join(';') : '')]);
   if (L.cache && L.cache.chave===chave && L.cache.m===m) return L.cache.r;
   const op = opacos(d), base = amb==='claro' ? 2 : amb==='penumbra' ? 1 : 0, lit = new Uint8Array(N), fogo = new Uint8Array(N);
   if (base < 2){
     const fontes = [...(m.luzes||[]), ...tochasFixas(d)].map(l=>({x:l.x, y:l.y, ...FIXA}));
     (d.salas||[]).forEach(s=>{ if (s && Array.isArray(s.obj)) s.obj.forEach(o=>{ const z = OBJ_LUZ[o.t]; if (z) fontes.push({x:o.x, y:o.y, ...z}); }); });
-    pjs.forEach(p=>{ const z = LUZ_PJ[luzDe(d, p.cid)]; if (z.b+z.f>0) fontes.push({x:p.x, y:p.y, b:z.b, f:z.f}); });
+    pjs.forEach(p=>{ const z = luzPj(d, p.cid); if (z.b+z.f>0) fontes.push({x:p.x, y:p.y, b:z.b, f:z.f}); });
     fontes.forEach(f=>{
       /* fonte dentro de um quadrado que bloqueia (braseiro ao lado da parede, tocha posta numa porta): a luz sai pelos vizinhos */
       const opF = op[f.y*W+f.x] ? (()=>{ const c = op.slice(); c[f.y*W+f.x] = 0; return c; })() : op;
@@ -165,7 +168,7 @@ function rastros(d, r, quem){
   quem.forEach(p=>{
     const k = (d.id||'') + '|' + (d.andar||0) + '|' + p.cid, u = ULT.get(k); ULT.set(k, {x:p.x, y:p.y});
     if (!u || (u.x===p.x && u.y===p.y) || Math.max(Math.abs(u.x-p.x), Math.abs(u.y-p.y)) > 80) return;
-    const cam = caminho(d, u.x, u.y, p.x, p.y), z = LUZ_PJ[luzDe(d, p.cid)], dv = dvQ(p.cid);
+    const cam = caminho(d, u.x, u.y, p.x, p.y), z = luzPj(d, p.cid), dv = dvQ(p.cid);
     if (!out) out = new Uint8Array(W*H); if (!op) op = opacos(d);
     cam.forEach(([cx, cy])=> fov(cx, cy, W, H, op, Math.max(W, H), (x, y, dd)=>{
       const n = y*W+x, prop = dd <= z.b + .5 ? 2 : dd <= z.b + z.f + .5 ? 1 : 0;
