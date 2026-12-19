@@ -114,7 +114,7 @@ function prompt(f){
   const passo3 = cls ? 'Em "caracteristicas", ponha uma entrada para cada característica da tabela da classe, com o nível em que ela é ganha (inclua as que se repetem com nome diferente, mas não a escolha de subclasse nem as Melhorias de Atributo, que a Mesa já trata). Se a característica melhora em níveis mais altos, explique no próprio texto. Em "truques", use 0 se a classe não conhece truques.'
     : scl ? 'Em "caracteristicas", ponha uma entrada para cada característica da subclasse, com o nível em que ela é ganha. Se a característica melhora em níveis mais altos, explique no próprio texto.'
     : tal ? 'Em "categoria": origem (talentos de antecedente, nível 1), geral (pré-requisito nível 4), estilo (Estilo de Luta) ou epica (Dádiva Épica, nível 19). Em "atributos", só os que o próprio talento aumenta; se for qualquer um, ponha as seis siglas. Não repita o aumento de atributo nem o pré-requisito no "texto".' : '';
-  return `Você ajuda um mestre de RPG da 5ª edição (regras de 2024) a cadastrar ${UM[f.tipo] || UM.monstro} na Mesa de RPG dele.
+  return `Você ajuda um mestre de RPG da 5ª edição (regras de 2024) a cadastrar ${UM[f.tipo] || UM.monstro} no QG do Aventureiro dele.
 
 ## Material
 ${mat.join('\n')}

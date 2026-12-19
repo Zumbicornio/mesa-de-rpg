@@ -1,4 +1,4 @@
-# Mesa de RPG: termos de uso (rascunho)
+# QG do Aventureiro: termos de uso (rascunho)
 
 > **Rascunho escrito com ajuda de IA (Claude), em 2026-12-15.** Não é parecer jurídico.
 > Revise com um advogado antes de publicar e preencha os campos entre colchetes. A seção "Decisões que faltam" no fim lista o que precisa ser escolhido.
@@ -8,7 +8,7 @@
 
 ## 1. Quem oferece a Mesa
 
-A Mesa de RPG é oferecida por [nome completo ou razão social], [CPF/CNPJ], com contato em [e-mail]. Neste documento, "nós" somos o responsável pela Mesa e "você" é quem usa a Mesa, como mestre ou como jogador.
+O QG do Aventureiro (neste documento, "a Mesa") é oferecido por [nome completo ou razão social], [CPF/CNPJ], com contato em [e-mail]. Neste documento, "nós" somos o responsável pela Mesa e "você" é quem usa a Mesa, como mestre ou como jogador.
 
 Ao criar uma conta ou usar a Mesa, você concorda com estes termos. Se não concordar, não use a Mesa.
 
@@ -57,7 +57,7 @@ Você **não** pode:
 
 ## 7. A Mesa e o que é nosso
 
-- O código, o visual, os textos próprios, os ícones desenhados para a Mesa e o nome "Mesa de RPG" [e a marca "Vows & Ventures", se for registrada] são nossos ou licenciados para nós, salvo o que está em "Créditos e licenças".
+- O código, o visual, os textos próprios, os ícones desenhados para a Mesa e o nome e a marca "QG do Aventureiro" (se for registrada) são nossos ou licenciados para nós, salvo o que está em "Créditos e licenças".
 - Material de terceiros segue a própria licença: SRD 5.2.1 (CC BY 4.0), ícones do game-icons.net (CC BY 3.0) e fontes (SIL OFL).
 - Licença do código: [todos os direitos reservados / licença aberta escolhida, por exemplo MIT].
 
@@ -106,7 +106,7 @@ Estes termos seguem as leis do Brasil. Fica eleito o foro [da comarca do domicí
 1. **Responsável:** pessoa física ou empresa, com CPF/CNPJ e e-mail de contato. O mesmo dado vai na política de privacidade.
 2. **Idade mínima:** a mesma escolha da política de privacidade.
 3. **Licença do código:** todos os direitos reservados ou aberta (MIT, GPL...). Você deixou para depois; até lá, fica "todos os direitos reservados".
-4. **Marca:** citar "Vows & Ventures" só depois da busca no INPI.
+4. **Marca:** tratar "QG do Aventureiro" como marca registrada só depois da busca e do pedido no INPI.
 5. **Preço:** gratuita ou paga. Se for paga, entram pagamento, cancelamento, reembolso e o direito de arrependimento.
 6. **Foro:** para consumidor, o foro do domicílio dele costuma prevalecer de qualquer jeito.
 7. **Onde mostrar:** link no rodapé ("Termos de uso", ao lado de "Créditos e licenças" e da política de privacidade) e aceite no primeiro acesso.

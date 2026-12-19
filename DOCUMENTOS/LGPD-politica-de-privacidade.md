@@ -1,4 +1,4 @@
-# Mesa de RPG: política de privacidade (rascunho para a LGPD)
+# QG do Aventureiro: política de privacidade (rascunho para a LGPD)
 
 > **Rascunho escrito com ajuda de IA (Claude), em 2026-12-15**, a partir do que a Mesa guarda hoje. Não é parecer jurídico.
 > Antes de publicar, revise com um advogado e preencha os campos entre colchetes. A seção "Decisões que faltam" no fim lista o que precisa ser escolhido.
@@ -7,7 +7,7 @@
 
 ## 1. Quem somos
 
-A Mesa de RPG é uma ferramenta para mestres e jogadores de RPG de mesa compatível com a 5ª edição (5E). Ela guarda fichas de personagem, masmorras, aventuras, rolagens de dados e o diário das sessões.
+O QG do Aventureiro (neste documento, "a Mesa") é uma ferramenta para mestres e jogadores de RPG de mesa compatível com a 5ª edição (5E). Ela guarda fichas de personagem, masmorras, aventuras, rolagens de dados e o diário das sessões.
 
 - **Responsável pelos dados (controlador):** [nome completo ou razão social], [CPF/CNPJ]
 - **Contato para privacidade:** [e-mail]

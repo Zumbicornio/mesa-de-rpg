@@ -185,7 +185,7 @@ async function addImgs(files){
 function promptImport(c, n, dica){
   const ja = c.eventos.map(e => e.t).slice(0, 120);
   return `Você vai ler ${n === 1 ? '1 imagem anexada' : n + ' imagens anexadas (na ordem em que o mestre enviou; um evento pode continuar de uma imagem para a outra)'} com eventos aleatórios para uma mesa de RPG da 5ª edição (regras de 2024).
-O mestre vai pôr esses eventos na categoria "${c.nome}" da aba Eventos da Mesa de RPG dele.
+O mestre vai pôr esses eventos na categoria "${c.nome}" da aba Eventos do QG do Aventureiro dele.
 
 Para cada evento que aparece nas imagens, devolva:
 - "t": título curto em português do Brasil (até 80 caracteres). Se a imagem não tiver título, crie um que resuma o evento.

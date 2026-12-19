@@ -165,7 +165,7 @@ function autoView(ocupado){
 
 /* ---------- conferir o arquivo ---------- */
 function conferir(o){
-  if (!ehObj(o) || o.app !== 'mesa-de-rpg' || !ehObj(o.colecoes)) throw new Error('Este arquivo não é um backup da Mesa de RPG.');
+  if (!ehObj(o) || o.app !== 'mesa-de-rpg' || !ehObj(o.colecoes)) throw new Error('Este arquivo não é um backup do QG do Aventureiro.');
   if (o.versao !== 1) throw new Error('Este backup é de uma versão da Mesa que esta página não conhece (versão ' + h(o.versao) + ').');
   const cols = {}, ignoradas = [];
   for (const [c, m] of Object.entries(o.colecoes)){

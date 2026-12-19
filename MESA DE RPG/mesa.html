@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Mesa de RPG</title>
-<meta name="claude:search" content="Mesa de RPG compatível com a 5ª edição (5E): fichas de personagem, gerador de masmorras com mapa, aventuras, homebrew, loja e diário da sessão. Mestre e jogadores rolam dados, pedem testes e acompanham a campanha num só lugar, com abas no topo e visual de pergaminho escuro.">
+<title>QG do Aventureiro</title>
+<meta name="claude:search" content="QG do Aventureiro: mesa de RPG compatível com a 5ª edição (5E): fichas de personagem, gerador de masmorras com mapa, aventuras, homebrew, loja e diário da sessão. Mestre e jogadores rolam dados, pedem testes e acompanham a campanha num só lugar, com abas no topo e visual de pergaminho escuro.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -512,14 +512,14 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <body>
 <header class="gut">
   <div>
-    <h1>Mesa de RPG</h1>
+    <h1>QG do Aventureiro</h1>
     <div class="sub" id="sub">carregando…</div>
   </div>
   <div class="badges" id="badges"></div>
 </header>
 <nav id="nav" class="tabs gut" aria-label="Seções"></nav>
 <main id="app" class="gut"></main>
-<footer class="rodape gut" id="rodape">Mesa de RPG · compatível com a 5ª edição (5E) · produto independente, sem ligação com a Wizards of the Coast · <button type="button" class="rl" data-act="regra" data-ctx="creditos" data-n="Créditos e licenças">Créditos e licenças</button></footer>
+<footer class="rodape gut" id="rodape">QG do Aventureiro · compatível com a 5ª edição (5E) · produto independente, sem ligação com a Wizards of the Coast · <button type="button" class="rl" data-act="regra" data-ctx="creditos" data-n="Créditos e licenças">Créditos e licenças</button></footer>
 <div id="pop" hidden></div>
 <div id="toast"></div>
 <div id="prob" hidden></div>
@@ -551,7 +551,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
     if (aberto) caixa();
   }
   function textoCopia(){
-    return 'Problemas da Mesa de RPG (' + location.pathname.split('/').pop() + ', ' + navigator.userAgent.replace(/^Mozilla\/5\.0 /, '') + ')\n' +
+    return 'Problemas do QG do Aventureiro (' + location.pathname.split('/').pop() + ', ' + navigator.userAgent.replace(/^Mozilla\/5\.0 /, '') + ')\n' +
       L.map(x => `${hora(x.at)} · ${x.onde} · ${x.msg}${x.n > 1 ? ' (' + x.n + ' vezes)' : ''}${x.pilha ? '\n    ' + x.pilha : ''}`).join('\n');
   }
   function caixa(){
@@ -4345,7 +4345,7 @@ td{padding:2.5px 3px;border-bottom:1px solid #d3cbc1;font-size:9.5px;vertical-al
       </div>
     </div>
   </div>
-  <div class="foot">Mesa de RPG · compatível com 5E · exportada em ${h(new Date().toLocaleString('pt-BR'))}</div>
+  <div class="foot">QG do Aventureiro · compatível com 5E · exportada em ${h(new Date().toLocaleString('pt-BR'))}</div>
 </section>
 <section class="pg">
   <div class="row">
@@ -4426,7 +4426,7 @@ function popData(p){
       if (v) corpo += `<div class="pop-stats"><span>Bônus <b>${sg(v.v)}</b></span><span>${v.prof?'Com proficiência':'Sem proficiência'}</span></div>`;
       corpo += para(SKILL_TXT[sk[0]]) + para(`Teste: d20 ${v?sg(v.v):'+ mod. de '+AB_NOME[sk[2]]} contra a CD que o mestre definir.`); srd=true; }
   } else if (p.ctx==='creditos'){
-    return {titulo:'Créditos e licenças', tipo:'Mesa de RPG', corpo:creditosHtml(), srd:false, comp:'', slug:'', semEdit:true};
+    return {titulo:'Créditos e licenças', tipo:'QG do Aventureiro', corpo:creditosHtml(), srd:false, comp:'', slug:'', semEdit:true};
   } else if (p.ctx==='magia' && SPELLS[ruleKey(p.n)]){
     const m=SPELLS[ruleKey(p.n)];
     tipo = (m.circ===0?'Truque':m.circ+'º círculo')+' · '+m.escola;
@@ -4455,9 +4455,9 @@ function creditosHtml(){
     <h4>Regras: SRD 5.2.1</h4>
     <p lang="en" class="small">${h(SRD_ATRIB)}</p>
     <p class="small">Em português: esta obra inclui material do System Reference Document 5.2.1 (SRD 5.2.1), da Wizards of the Coast LLC, disponível em ${lk('https://www.dndbeyond.com/srd')}, licenciado sob a Creative Commons Atribuição 4.0 Internacional (${lk('https://creativecommons.org/licenses/by/4.0/legalcode', 'CC BY 4.0')}).
-      <b>Mudanças feitas pela Mesa de RPG:</b> o material foi traduzido para o português do Brasil, resumido e reorganizado (magias, monstros, condições, equipamento e regras), e os números foram transformados em cálculos da ficha, do combate e do gerador de masmorras.</p>
+      <b>Mudanças feitas pelo QG do Aventureiro:</b> o material foi traduzido para o português do Brasil, resumido e reorganizado (magias, monstros, condições, equipamento e regras), e os números foram transformados em cálculos da ficha, do combate e do gerador de masmorras.</p>
     <h4>Marcas</h4>
-    <p class="small">A Mesa de RPG é um projeto independente, compatível com a 5ª edição (5E). Não é um produto oficial e não é afiliada, endossada nem patrocinada pela Wizards of the Coast. Dungeons &amp; Dragons e D&amp;D são marcas da Wizards of the Coast LLC, citadas aqui só para identificar a compatibilidade.</p>
+    <p class="small">O QG do Aventureiro é um projeto independente, compatível com a 5ª edição (5E). Não é um produto oficial e não é afiliada, endossada nem patrocinada pela Wizards of the Coast. Dungeons &amp; Dragons e D&amp;D são marcas da Wizards of the Coast LLC, citadas aqui só para identificar a compatibilidade.</p>
     <h4>Textos escritos com inteligência artificial</h4>
     <p class="small">Os resumos de regras, magias, monstros e condições, os textos de ajuda e os modelos do gerador de masmorras foram escritos com ajuda de IA (Claude, da Anthropic), a partir do SRD 5.2.1 e sob a orientação do autor da Mesa. Textos criados na hora pela IA (aventuras, salas de masmorras de aventura, resumos e retomadas do diário, leitura de prints e PDFs, explicações da ficha guiada) aparecem marcados com ${window.IA_TAG||'✨ IA'}. Confira antes de usar na mesa.</p>
     <h4>Ícones dos monstros</h4>

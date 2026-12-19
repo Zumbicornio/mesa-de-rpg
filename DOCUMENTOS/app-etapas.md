@@ -1,4 +1,4 @@
-# Mesa de RPG: etapas para virar app
+# QG do Aventureiro: etapas para virar app
 
 > Escrito com ajuda de IA (Claude) em 2026-12-15, a partir do estado da Mesa na versão v179 (cerca de 3 MB, 25 arquivos, 839 testes).
 > Cada etapa traz o objetivo, o que muda, o que você precisa decidir ou fazer e como saber que ficou pronta.
@@ -33,7 +33,7 @@ Decisões suas:
    - assinatura;
    - compra única.
 3. **Quem paga a IA:** incluída no plano, créditos avulsos ou desligada no plano grátis.
-4. **Nome e domínio:** "Vows & Ventures" ou outro, depois da busca no INPI. Compra do domínio.
+4. **Nome e domínio:** nome decidido em 2026-12-19: "QG do Aventureiro". Falta a busca no INPI e a compra do domínio.
 5. **Responsável legal:** pessoa física ou empresa (CNPJ). Isso muda contratos, pagamento e LGPD.
 6. **Idade mínima:** maiores de 18 anos, ou menores com consentimento dos responsáveis.
 7. **Plataformas:** só web/PWA no começo (recomendado), ou já Android e iOS.

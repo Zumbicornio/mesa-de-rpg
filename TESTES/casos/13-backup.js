@@ -76,7 +76,7 @@ falha.gravar = null;
 
 /* arquivos ruins */
 await BACKUP.teste.lerArquivo(new File(['{"app":"outro"}'], 'x.json'));
-ok('4a. JSON que não é da Mesa é recusado', /não é um backup da Mesa/.test(st().erro) && !st().arq);
+ok('4a. JSON que não é da Mesa é recusado', /não é um backup do QG do Aventureiro/.test(st().erro) && !st().arq);
 await BACKUP.teste.lerArquivo(new File(['isto não é json'], 'x.json'));
 ok('4b. arquivo quebrado é recusado', /não é um JSON válido/.test(st().erro));
 await BACKUP.teste.lerArquivo(new File([JSON.stringify({app:'mesa-de-rpg', versao:1, colecoes:{characters:{'a/b':{x:1}, ok:{nome:'Z'}}, outra:{x:{}}}})], 'y.json'));
