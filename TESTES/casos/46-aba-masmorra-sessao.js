@@ -27,6 +27,7 @@ ok('Entrar abre a masmorra da sessão', S.aba === 'masmorra' && MAS.naSessao());
 /* troca da masmorra da sessão: só a nova fica marcada */
 await mestreMas();
 const ids = () => Object.values(JSON.parse(Object.values(localStorage).find(v => v.startsWith('{"masmorras"')) || '{"masmorras":{}}').masmorras).filter(d => d.sessao).map(d => d.id);
+{ const ga = document.querySelector('[data-act="gen-abrir"]'); if (ga){ ga.click(); await w(300); } } /* na sessão de hoje o gerador fica recolhido */
 const gerar = document.querySelector('[data-act="gerar"]');
 if (gerar){ gerar.click(); await w(500); const g2 = document.querySelector('[data-act="gerar"]'); if (MAS.naSessao() && g2){ g2.click(); await w(500); } }
 await btn('sessao'); await w(500);
