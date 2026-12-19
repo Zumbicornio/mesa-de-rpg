@@ -37,7 +37,8 @@ await store.saveCharacter({...P(B()), talentos:[], magias:[{nome:'Raio de Fogo',
 await changeEstado(B(), e => { e.espacos = []; }); await w(100);
 cmbIniciar(mid, [A(), B()].map(c => ({charId:c.id, nome:c.nome, bonus:0})), [], {}); await w(300);
 [[idA, 20], [idB, 15]].forEach(([c, t]) => registrarRolagem({charId:c, nome:'x', rot:'Iniciativa', tipo:'iniciativa', mid, total:t, nat:10, bonus:0, dados:[10]}, true)); await w(200);
-const vez = async v => { const d = P(CMB.docs[mid]); d.vez = v; d.rodada = d.rodada || 1; cmbSalvar(mid, d); await w(200); };
+/* novo = começa outro turno (rodada + 1): cada ação de teste num turno livre (a ação e a ação bônus contam por turno) */
+const vez = async (v, novo) => { const d = P(CMB.docs[mid]); d.vez = v; d.rodada = (d.rodada || 1) + (novo ? 1 : 0); cmbSalvar(mid, d); await w(200); };
 await vez('pj:' + idA);
 
 /* 1. o painel do alvo */
@@ -64,7 +65,7 @@ ok('9b. na vez de outro (monstro), tocar no inimigo não abre o painel', !pn() &
 await vez('pj:' + idA);
 
 /* 2. Agarrar e Empurrar */
-const pede = async (ref, tid, extra) => { await jogador(); JT.J.q = null; JT.J.menu = {charId:idA, tid:tid || e1, aba:'acao'}; JT.escolher({tipo:'acao', ref, ...(extra || {})}); await w(200);
+const pede = async (ref, tid, extra) => { await vez('pj:' + idA, true); await jogador(); JT.J.q = null; JT.J.menu = {charId:idA, tid:tid || e1, aba:'acao'}; JT.escolher({tipo:'acao', ref, ...(extra || {})}); await w(200);
   if (JT.J.q){ Object.assign(JT.J.q, extra || {}); await JT.enviar(!tid); } await w(150); return JT.pendentes()[JT.pendentes().length - 1]; };
 const card = () => $('.jog-c'), ct = () => card() ? limpo(card().innerHTML) : '', efsMon = tid => EF.doAlvo('mon', tid.slice(4)), efsA = () => EF.doAlvo('pj', idA);
 const cdA = 8 + derive(efetiva(A())).m.FOR + derive(efetiva(A())).P;
@@ -105,7 +106,7 @@ await mestre(); cmbProximo(mid); await w(300); ok('27. passou a vez: o Desengaja
 await vez('pj:' + idA);
 p = await pede('disparada'); await mestre(); await JOGADA.aprovar(p.id); await w(200);
 { const s = JSON.parse(localStorage.getItem('mesa-tokens-demo')), mv = ((s.mest[mid] || {}).mov || {}).disp || {}; ok('28. Disparada marca o 💨 do token (andar o dobro)', !!mv[idA], JSON.stringify(mv)); }
-await jogador(); JT.J.q = null; JT.J.menu = {charId:idA, tid:e1, aba:'acao'}; JT.escolher({tipo:'acao', ref:'preparar'}); await w(200);
+await vez('pj:' + idA, true); await jogador(); JT.J.q = null; JT.J.menu = {charId:idA, tid:e1, aba:'acao'}; JT.escolher({tipo:'acao', ref:'preparar'}); await w(200);
 ok('29. Preparar abre o quadro com o campo do gatilho', !!$('.jog-p') && !!$('[data-acotxt]'));
 await clica('[data-jog="sem"]'); ok('30. sem o gatilho não envia', /gatilho/.test(toast_()) && !JT.pendentes().some(x => x.ref === 'preparar'), toast_());
 { const i = $('[data-acotxt]'); i.value = 'se o esqueleto se mexer, atiro'; i.dispatchEvent(new Event('input', {bubbles:true})); } await clica('[data-jog="sem"]');

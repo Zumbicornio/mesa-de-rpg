@@ -31,4 +31,21 @@ Lembretes: Agarrar e Empurrar ocupam um dos ataques da ação de Ataque; Agarrar
 Esconder só vale com escuridão densa ou cobertura de três quartos e fora da vista dos inimigos (o mestre decide).
 Monstro imune a Agarrado ou Caído: a Mesa avisa e não rola.
 
-Fora desta etapa: Ajudar num teste de atributo de aliado, Influenciar, Estudar, Usar objeto; controle de ação e ação bônus gastas.
+Surto de Ação (Guerreiro com usos): gasta um uso e dá uma ação a mais neste turno (não pode ser a ação Magia); só um por turno.
+
+## Ação e ação bônus do turno
+
+Na vez do personagem em combate, cada pedido gasta do turno dele (SRD 5.2.1). O painel mostra o que resta
+("Ação livre · Ação bônus livre · Faltam N ataques da ação de Ataque") e cada opção diz o que gasta; o que passou do limite
+fica cinza com o motivo, e pedir pela ficha também é barrado. O mestre vê no cartão o que o pedido gasta e pode aprovar mesmo passando
+do limite (algo da ficha que a Mesa não conta).
+
+- Ataque com arma, Agarrar e Empurrar: um ataque da ação de Ataque (Ataque Extra: 2; Dois Ataques Extras: 3; Três: 4).
+- Depois de atacar com uma arma Leve, outro ataque com arma Leve: ação bônus (lembrete: sem o modificador de atributo no dano).
+- Magia: pelo tempo de conjuração (ação, ação bônus; reação não conta). Um espaço de magia por turno.
+- Item mágico (ação Magia) e as outras ações: a ação. Ladino com Ação Ardilosa: Disparada, Desengajar e Esconder viram ação bônus quando a ação já foi.
+- Conta: pedidos pendentes pelo custo de agora e os aprovados pelo que foi gravado ao aprovar (gasto). Recusado ou cancelado não gasta.
+  Fora da vez (reação) não conta. Turno novo (a fila andou) zera.
+
+Fora desta etapa: Ajudar num teste de atributo de aliado, Influenciar, Estudar, Usar objeto; reação; outras características que mudam
+o custo (Rajada de Golpes, Surto de adrenalina do orc, Ágil); com a aprovação das jogadas desligada não há contagem.
