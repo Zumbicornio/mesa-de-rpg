@@ -38,5 +38,14 @@ ok('9. e o jogador passa a ver o que o grupo vê', !!$('.luzbar') && !/pelo seu 
 await papel('Mestre'); entrarAba('masmorras'); MAS.entrarSessao(); render(true); await w(400);
 await clica('[data-act="sessao"]', 800);
 ok('10. fora da sessão o gerador aparece de novo, sem o quadro recolhido', !!$('[data-act="gerar"]') && !$('.gen-rec') && !$('[data-act="gen-fechar"]'));
+
+/* painel da direita no computador, com "Esconder painel" */
+const larg = () => ({m:Math.round($('#mapa').getBoundingClientRect().width), s:Math.round($('.mas .side').getBoundingClientRect().width), sx:Math.round($('.mas .side').getBoundingClientRect().left)});
+{ const a = larg(); ok('11. no computador o painel fica à direita do mapa', a.s > 200 && a.sx > a.m, JSON.stringify(a)); }
+await clica('[data-act="lado"]', 500);
+{ const b = larg(); ok('12. "Esconder painel": o mapa ocupa a largura toda e o canvas acompanha', b.s === 0 && b.m > 1000 && $('#mapa').width >= b.m - 2 && /Mostrar painel/.test($('[data-act="lado"]').textContent), JSON.stringify(b) + ' canvas ' + $('#mapa').width); }
+ok('13. a escolha fica guardada neste aparelho', localStorage.getItem('mesa-sem-lado') === '1');
+await clica('[data-act="lado"]', 500);
+{ const c = larg(); ok('14. "Mostrar painel" volta o painel à direita', c.s > 200 && localStorage.getItem('mesa-sem-lado') === '', JSON.stringify(c)); }
 } catch (e){ ok('erro no caso', false, e && e.stack ? e.stack.slice(0, 500) : String(e)); }
 return R;

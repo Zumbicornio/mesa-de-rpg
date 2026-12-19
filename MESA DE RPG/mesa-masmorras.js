@@ -2958,6 +2958,7 @@ function ladoMesa(d, edit){
   return M.cmbBarra(d, edit ? grupoTst(d) : []) + bar + corpo;
 }
 function viewMesa(d, edit){
+  if (S.semLado == null){ try { S.semLado = localStorage.getItem('mesa-sem-lado')==='1'; } catch { S.semLado = false; } } /* painel da direita escondido (escolha guardada neste aparelho) */
   focoInicial(d);
   const toolbar = edit ? `<div class="toolbar">
       <input class="nm" id="nome-masmorra" data-nome value="${h(d.nome)}" aria-label="Nome da masmorra">
@@ -2973,9 +2974,9 @@ function viewMesa(d, edit){
       </div></div>`
     : `<div class="toolbar"><h2 style="color:var(--gold2);font-size:20px">${h(d.nome)}${d.sessao?' <span class="badge gold" style="vertical-align:middle">🎲 Sessão de hoje</span>':''}</h2>${!d.sessao || Object.keys(pubVisiveis()).length>1 ? `<button class="btn" data-act="voltar">${d.sessao?'Outras masmorras':'← Todas as masmorras'}</button>` : ''}</div>`;
   if (S.mt && S.mt.d!==d) S.mt = null;
-  return `${toolbar}${S.mt && edit ? mtBarra(d) : ''}<div class="mesa">
+  return `${toolbar}${S.mt && edit ? mtBarra(d) : ''}<div class="mesa${S.semLado?' sem-lado':''}">
     <div class="mapbox">${andaresHtml(d)}${TOK.selecao(d, edit)}<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}${S.mt?' mt-on':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="tokens" aria-hidden="true"></canvas></div>
-      <div class="legend"><span>${legenda(d, edit)}</span>${botoesZoom()}</div>${TOK.controles(d, edit)}${LUZ && !(edit && isMestre()) ? LUZ.controles(d, edit) : ''}</div>
+      <div class="legend"><span>${legenda(d, edit)}</span><span class="row" style="gap:6px;flex-wrap:wrap">${botoesZoom()}<button class="btn sm lado-b" data-act="lado" aria-pressed="${!!S.semLado}" title="Só no computador: o mapa ocupa a largura toda">${S.semLado?'◀ Mostrar painel':'Esconder painel ▶'}</button></span></div>${TOK.controles(d, edit)}${LUZ && !(edit && isMestre()) ? LUZ.controles(d, edit) : ''}</div>
     <aside class="side">${S.mt && edit ? mtLado(d) : ladoMesa(d, edit)}</aside></div>`;
 }
 function cards(map, actOpen, master, porCap){
@@ -3161,6 +3162,7 @@ document.addEventListener('click', e=>{
     return;
   }
   if (a==='tab'){ S.tab = t.dataset.tab; S.sel = null; render(); }
+  else if (a==='lado'){ S.semLado = !S.semLado; try { localStorage.setItem('mesa-sem-lado', S.semLado ? '1' : ''); } catch {} render(); }
   else if (a==='gen-abrir' || a==='gen-fechar'){ S.genAberto = a==='gen-abrir'; render(); }
   else if (a==='usar-grupo'){ const g = M.grupo(S.params.campanha||''); if (!g.length) return;
     S.params.nivel = Math.max(1, Math.min(20, Math.round(g.reduce((t,c)=>t+c.nivel,0)/g.length))); S.params.jogadores = Math.min(8, g.length); render(); }
