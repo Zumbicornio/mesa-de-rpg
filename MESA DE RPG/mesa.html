@@ -4881,15 +4881,19 @@ const FURIA = window.MESA_FURIA ? window.MESA_FURIA({h, toast:m=>toast(m), rende
   pesada:c=>(ARMOR_INFO[c.armadura]||{}).cat==='pesada', incapaz:(id, so)=>EF.incapaz(id, so), semCura:c=>condDe(c).l.includes('semcura'), sub:c=>(subInfo(c)||{}).n||'',
   usos:c=>{ const r=classRes(c).find(x=>x.k==='furia'), g=+(est(c).recursos||{}).furia||0; return r ? {total:r.total, livres:Math.max(0, r.total-g)} : {total:0, livres:0}; },
   conc:c=>{ const l=EF.concDe(c.id); return l.length ? EF.concTxt(l) : ''; }, combates:()=>CMB.docs, ordem:(doc, mid)=>cmbOrdem(doc, mid), mudar:(c, fn)=>changeEstado(c, fn), feed:()=>rolFeed(),
-  rollFormula:(f, crit)=>rollFormula(f, crit), registrar:r=>registrarRolagem(r), rolarCon:(c, cd)=>rolExec(c, {k:'res:CON'}, {cd}), evento:(t, o)=>publicarEvento(t, o)})
+  rollFormula:(f, crit)=>rollFormula(f, crit), registrar:r=>registrarRolagem(r), rolarCon:(c, cd)=>rolExec(c, {k:'res:CON'}, {cd}), evento:(t, o)=>publicarEvento(t, o),
+  bonus:c=>bonusTurno(c), marcaBonus:(e, ch, o)=>marcaBonus(e, ch, o)})
   : {ativa:()=>null, emFuria:()=>false, descanso(){}, fimCombate(){}, tempo(){}, vigia(){}, virtuais:()=>[], linha:()=>'', agora:()=>null, alertas:()=>[], fila:()=>'', extraHtml:()=>''};
+/* ação bônus do turno gasta sem pedido (Fúria, Língua Flamejante): conta da mesa-acoes.js, pelo JOGADA (montado mais abaixo) */
+function bonusTurno(c){ try { return JOGADA.acoes ? JOGADA.acoes.bonusLivre(c) : null; } catch { return null; } }
+function marcaBonus(e, ch, o){ try { if (JOGADA.acoes) JOGADA.acoes.marca(e, ch, o); } catch {} }
 /* Espada Língua Flamejante acesa: +2d6 de Fogo e luz de 12 m (mesa-chama.js) */
 const CHAMA_ITEM = n => !!(ITEM_EF[normItem(n)]||{}).chama;
 const CHAMA = window.MESA_CHAMA ? window.MESA_CHAMA({h, toast:m=>toast(m), render:()=>render(true), mestre:()=>S.isMaster, chars:()=>S.chars, isMine:c=>isMine(c), dono:c=>c.ownerId===S.myId, oculta:c=>fichaOculta(c),
   bruto:c=>S.estado[c.ownerId]?.chars?.[c.id] || {}, maxPv:c=>hpMax(c, Math.max(+(c.atributos||{}).CON||0, itemEfeitos(c).fixa.CON||0)), incapaz:(id, so)=>EF.incapaz(id, so),
   ehChama:w=>!!(w && w.item && CHAMA_ITEM(w.item)), itemVale:(c, w)=>{ const it = w && w.item ? (c.inventario||[]).find(i=>i.nome===w.item) : null; return !!it && itemAtivo(it); },
   temItem:c=>(c.inventario||[]).some(i=>CHAMA_ITEM(i.nome)), emCombate:c=>{ try { return !!FURIA.turno(c); } catch { return false; } },
-  mudar:(c, fn)=>changeEstado(c, fn), evento:(t, o)=>publicarEvento(t, o)})
+  mudar:(c, fn)=>changeEstado(c, fn), evento:(t, o)=>publicarEvento(t, o), bonus:c=>bonusTurno(c), marcaBonus:(e, ch, o)=>marcaBonus(e, ch, o)})
   : {DADO:'2d6', TIPO:'fogo', acesa:()=>null, vigia(){}, botao:()=>'', nota:()=>'', agora:()=>null, virtuais:()=>[], luz:()=>null, btApagar:()=>''};
 MESA_API.luzExtra = id => { const c = S.chars.find(x=>x.id===id); return c ? CHAMA.luz(c) : null; };
 const GUIA = window.MESA_GUIA({draft:()=>S.draft, render:()=>render(true), salvar:()=>rascSalvar(), levelPanel:(d, r, op)=>levelPanel(d, r, op), isMestre:()=>S.isMaster,
@@ -4997,7 +5001,7 @@ const DANO = window.MESA_DANO ? window.MESA_DANO({h, sg, mestre:()=>S.isMaster, 
 /* conjurar magias e rolar recursos com dado: módulo no arquivo mesa-conjurar.js (window.MESA_CJ) */
 window.MESA_CJ = window.MESA_CONJ ? window.MESA_CONJ() : null;
 /* ataque e magia com alvo, aprovados pelo mestre antes de rolar: módulo no arquivo mesa-jogada.js */
-const JOGADA = window.MESA_JOGADA ? window.MESA_JOGADA({h, toast:m=>toast(m), render:()=>render(true), mestre:()=>S.isMaster, myId:()=>S.myId, dono:()=>S.isOwner, chars:()=>S.chars, isMine:c=>isMine(c),
+const JOGADA = window.MESA_JOGADA ? window.MESA_JOGADA({h, toast:m=>toast(m), estBruto:c=>S.estado[c.ownerId]?.chars?.[c.id] || {}, render:()=>render(true), mestre:()=>S.isMaster, myId:()=>S.myId, dono:()=>S.isOwner, chars:()=>S.chars, isMine:c=>isMine(c),
   ativo:c=>statusOf(c).tipo==='ativo', derive:c=>derive(c), efetiva:c=>efetiva(c), rolAlvo:(c, a)=>rolAlvo(c, a), modoJunto:(...m)=>modoJunto(...m), talento:(c, n)=>temTalento(c, n), emFuria:c=>!!furiaDe(efetiva(c)),
   lembretes:c=>rolLembretes(efetiva(c), 'atk', undefined, []), cond:k=>EFX.COND[k], rolModo:()=>S.rolModo||'', limparModo:()=>{ S.rolModo=''; }, cj:()=>window.MESA_CJ, tok:()=>MAS.tok, ca:en=>DANO.ca ? DANO.ca(en) : null,
   sessao:()=>MAS.sessao(), naSessao:()=>MAS.naSessao(), entrar:()=>{ if (S.aba!=='masmorra') entrarAba('masmorra'); MAS.entrarSessao(); }, combates:()=>CMB.docs, ordem:(doc, mid)=>cmbOrdem(doc, mid),

@@ -5,6 +5,7 @@
      defesa  resistência a concussão, perfurante e cortante (pjResist no mesa.html, lido pelo mesa-dano.js);
      magia   não conjura (mesa-conjurar.js) e perde a concentração (quem encerra é a tela do mestre, efConcVigia).
    Regras: SRD 5.2.1. Quem entra é o jogador (ação bônus), sem aprovação; dono da ficha e mestre podem encerrar.
+   Na vez dele em combate, entrar gasta a ação bônus do turno (mesa-acoes.js: M.bonus diz se está livre, M.marcaBonus grava); sem ela, não entra.
    Banco: nada novo. Fica em estado/<dono>.chars[ficha]:
      furia {on, at, cmb (combate em que entrou), ok (última rodada já respondida), ext (turno em que usou o dano extra), caiu, fim (motivo)}
      furiaImp  quantas vezes usou a Fúria Implacável desde o último descanso (a CD sobe 5 por vez)
@@ -54,7 +55,8 @@ function podeEntrar(c){
   if (u.livres <= 0) return {ok:false, motivo:'Sem usos de Fúria. Um descanso curto devolve 1; o longo, todos.'};
   if (M.pesada(e)) return {ok:false, motivo:'Não dá para entrar em Fúria com armadura pesada.'};
   if (caido(e)) return {ok:false, motivo:'Está com 0 PV.'};
-  const x = M.incapaz(c.id, false); return x ? {ok:false, motivo:'Não dá para agir: está ' + x + '.'} : {ok:true, motivo:''};
+  const x = M.incapaz(c.id, false); if (x) return {ok:false, motivo:'Não dá para agir: está ' + x + '.'};
+  const b = M.bonus && M.bonus(c); return b && !b.ok ? {ok:false, motivo:'Ação bônus já usada neste turno.'} : {ok:true, motivo:''};
 }
 function evento(tipo, c, texto, motivo){
   M.evento(tipo, {charId:c.id, charNome:c.nome, segredo:M.oculta(c), texto, dados:{efeito:'furia:' + c.id, tipo:'efeito', k:'', nome:'Fúria', alvo:{tipo:'pj', id:c.id, nome:c.nome}, visivel:!M.oculta(c), ...(motivo ? {motivo} : {})}});
@@ -62,8 +64,8 @@ function evento(tipo, c, texto, motivo){
 async function entrar(c){
   if (!c || !M.isMine(c)) return false;
   const p = podeEntrar(c); if (!p.ok){ M.toast(p.motivo); return false; }
-  const t = turno(c), conc = M.conc(c), u = M.usos(c);
-  await M.mudar(c, e => { e.recursos ||= {}; e.recursos.furia = Math.min(u.total, (+e.recursos.furia || 0) + 1);
+  const t = turno(c), conc = M.conc(c), u = M.usos(c), b = M.bonus && M.bonus(c);
+  await M.mudar(c, e => { if (b && b.ch && M.marcaBonus) M.marcaBonus(e, b.ch, 'Fúria'); e.recursos ||= {}; e.recursos.furia = Math.min(u.total, (+e.recursos.furia || 0) + 1);
     e.furia = {on:true, at:Date.now(), cmb:t ? t.chave : '', ok:t ? (t.minha ? t.rod : t.ult) : 0, ext:'', caiu:0, fim:''}; });
   const r = u.livres - 1, resta = r === 1 ? 'resta 1 uso' : r ? `restam ${r} usos` : 'era o último uso';
   evento('condicao_aplicada', c, `${c.nome} entrou em Fúria (${resta})`);

@@ -37,7 +37,9 @@ const proprias = c => PROPRIAS.filter(k => AC[k].so === 'agarrado' ? agarrado(c)
    Custo: arma, Agarrar e Empurrar = um ataque da ação de Ataque (Ataque Extra: 2, 3 ou 4 por ação); arma Leve depois de atacar com outra Leve
    = ação bônus; magia pelo tempo de conjuração (reação não conta); item (ação Magia) e as outras ações = ação; Disparada, Desengajar e Esconder
    viram ação bônus com Ação Ardilosa quando a ação já foi; Surto de Ação dá mais uma ação (não a ação Magia), um por turno.
-   Espaço de magia: um por turno. */
+   Espaço de magia: um por turno.
+   Ação bônus gasta fora dos pedidos, sem aprovação (Entrar em Fúria, acender ou apagar a Língua Flamejante): fica no estado do personagem,
+   estado/<dono>.chars[ficha].turnoBonus = {ch (a vez dele, como p.turno), n, o (o que gastou)}, e entra na conta do turno. */
 const ARDIL = ['disparada', 'desengajar', 'esconder'];
 const nAtaques = c => { const f = M.feats(c); return f.includes('Três Ataques Extras') ? 4 : f.includes('Dois Ataques Extras') ? 3 : f.includes('Ataque Extra') ? 2 : 1; };
 const leve = (c, ref) => { const a = (M.derive(M.efetiva(c)).ataques || []).find(x => x.id === ref); return !!a && !a.dist && (a.props || []).includes('leve'); };
@@ -83,11 +85,15 @@ function gasta(S, g){
 function turno(c, antes){
   const ch = J.chave(c); if (!ch) return null;
   const S = {n:nAtaques(c), acao:0, acoes:1, bonus:0, atq:0, leve:0, mao:0, surto:0, magC:0};
+  { const t = (M.estBruto(c) || {}).turnoBonus; if (t && t.ch === ch) S.bonus += +t.n || 0; }
   J.todos().filter(p => p.charId === c.id && p.turno === ch && !p.fora && (!antes || (p.id !== antes.id && (p.at || 0) <= (antes.at || 0)))
       && (J.vivo(p) || (p.gasto && (p.status === 'feito' || p.status === 'visto'))))
     .sort((a, b) => (a.at || 0) - (b.at || 0)).forEach(p => gasta(S, J.vivo(p) ? decide(S, custoBase(p, c), c) : p.gasto));
   return S;
 }
+/* ação bônus fora dos pedidos: {ok, ch} (ch = '' fora da vez dele: não conta) e marca(e, ch, o), que grava no estado dentro do mudar */
+function bonusLivre(c){ const ch = J.chave(c); if (!ch) return {ok:true, ch:''}; const S = turno(c); return {ok:!S || S.bonus < 1, ch}; }
+function marca(e, ch, o){ if (!ch) return; const t = e.turnoBonus && e.turnoBonus.ch === ch ? e.turnoBonus : {ch, n:0, o:''}; e.turnoBonus = {ch, n:(+t.n || 0) + 1, o:[t.o, o].filter(Boolean).join(', ')}; }
 const custo = (q, c, S) => { S = S === undefined ? turno(c) : S; return S ? decide(S, custoBase(q, c), c) : null; };
 /* o custo que fica gravado no pedido aprovado (só o que conta para o turno) */
 const gastoDe = g => g ? Object.fromEntries(Object.entries(g).filter(([k, v]) => v && ['k', 'nova', 'leve', 'mao', 'surto', 'circ'].includes(k))) : null;
@@ -269,5 +275,5 @@ document.addEventListener('input', ev => { const d = ev.target.dataset || {};
   document.head.appendChild(c);
 })();
 
-return {AC, plano, avalia, ajuda, gastarAjuda, campos, extras, valida, rola, aprovar, cartaoCampo, menu, opcoes, turno, custo, gastoDe, resumo, custoBase, nAtaques};
+return {AC, plano, avalia, ajuda, gastarAjuda, campos, extras, valida, rola, aprovar, cartaoCampo, menu, opcoes, turno, custo, gastoDe, resumo, custoBase, nAtaques, bonusLivre, marca};
 };

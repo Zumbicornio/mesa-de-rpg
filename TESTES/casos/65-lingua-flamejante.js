@@ -43,6 +43,22 @@ ok('9. Apagar: sem fogo no dano, sem luz e sem chip', !est(A()).chama.on && !atk
 const mid = 'teste-chama'; cmbIniciar(mid, [{charId:idA, nome:A().nome, bonus:0}], [], {}); await w(300);
 abrirFicha(idA); render(true); await w(300);
 { const a = CHAMA.agora(A()), li = $('.agora li[data-k="chama"] [data-act="chama-acender"]'); ok('11. em combate, "O que fazer agora" convida a acender', a && a.k === 'chama' && /ação bônus/.test(a.txt) && !!li, a && limpo(a.txt)); }
+/* contagem do turno (mesa-acoes.js): na vez dele, acender gasta a ação bônus; a segunda no mesmo turno não dá */
+cmbMexer(mid, d => { d.vez = 'pj:' + idA; d.rodada = 1; }); await w(200);
+const AC = JOGADA.acoes, T = () => AC.turno(A());
+ok('11b. na vez dele, a ação bônus começa livre', T() && T().bonus === 0 && AC.bonusLivre(A()).ok, JSON.stringify(T()));
+bt().click(); await w(400);
+ok('11c. acender gasta a ação bônus do turno', est(A()).chama.on && T().bonus === 1 && /Ação bônus usada/.test(AC.resumo(T())) && /Língua Flamejante/.test(est(A()).turnoBonus.o), AC.resumo(T()));
+ok('11d. o aviso do turno mostra a ação bônus usada', JOGADA.alertas().some(x => x.k === 'jogada-turno' && /Ação bônus usada/.test(x.txt)));
+bt().click(); await w(400);
+ok('11e. apagar no mesmo turno: bloqueado, a chama continua', est(A()).chama.on && /Ação bônus já usada/.test(toast_()), toast_());
+{ const g = AC.custo({tipo:'magia', ref:'Palavra Curativa'}, A()); ok('11f. outra ação bônus (magia) também fica sem', !g || !!g.nao || g.k !== 'bonus', g && JSON.stringify(g)); }
+cmbMexer(mid, d => { d.rodada = 2; }); await w(200);
+ok('11g. turno novo: livre de novo, e apagar gasta a ação bônus', T().bonus === 0 && (bt().click(), true)); await w(400);
+ok('11h. apagou e gastou', !est(A()).chama.on && T().bonus === 1, JSON.stringify(est(A()).turnoBonus));
+cmbMexer(mid, d => { d.vez = 'm:outro'; }); await w(200);
+await CHAMA.acender(A(), WID); await w(200);
+ok('11i. fora da vez dele: acende sem contar', est(A()).chama.on && AC.turno(A()) === null); await CHAMA.apagar(A(), '', true); await w(150);
 cmbMexer(mid, d => { d.ativo = false; }); await w(100);
 
 /* 0 PV: soltou a arma, a chama apaga sozinha */

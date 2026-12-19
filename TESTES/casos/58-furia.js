@@ -13,7 +13,7 @@ const k = 'machado_grande', W = WEAPONS[k];
 const machado = {id:'w1', nome:'Machado grande', base:k, dado:'1d12', dano:'cortante', props:(W && W.props) || ['pesada', 'duas mãos'], dist:false, cat:'m', bonus:0, alc:0};
 const adaga = {id:'w2', nome:'Adaga', base:'adaga', dado:'1d4', dano:'perfurante', props:['acuidade', 'leve', 'arremesso'], dist:false, cat:'s', bonus:0};
 await muda({classe:'barbaro', nivel:5, subclasse:'', especie:'humano', linhagem:'', armadura:'nenhuma', inventario:[], talentos:[], magias:[{nome:'Luz', circ:0, extra:true}], armas:[machado], atributos:{FOR:16, DES:12, CON:14, INT:10, SAB:10, CAR:8}});
-const zera = async () => { await changeEstado(a(), e => { e.dano = 0; e.temp = 0; e.recursos = {furia:0}; e.furia = {on:false}; e.furiaImp = 0; }); await w(150); };
+const zera = async () => { await changeEstado(a(), e => { e.dano = 0; e.temp = 0; e.recursos = {furia:0}; e.furia = {on:false}; e.furiaImp = 0; e.turnoBonus = {ch:'', n:0, o:''}; }); await w(150); };
 const abre = async () => { abrirFicha(id); await w(250); };
 const app = () => $('#app').textContent.replace(/\s+/g, ' ');
 await zera(); await abre();
@@ -60,6 +60,7 @@ const ag = $('.agora li[data-k="furia"] [data-act="furia-entrar"]');
 ok('18. em combate, "O que fazer agora" oferece a Fúria', !!ag, $$('.agora li').map(x => x.dataset.k).join());
 ag.click(); await w(300);
 ok('19. entrou no próprio turno: não pergunta', fu().on && !FURIA.pergunta(a()));
+{ const T = JOGADA.acoes.turno(a()); ok('19b. entrar em Fúria na própria vez gasta a ação bônus do turno', T && T.bonus === 1 && /Fúria/.test((est(a()).turnoBonus || {}).o || ''), JSON.stringify(T)); }
 await vez('pj:' + outro.id, 1); ok('20. fim do turno em que entrou: não pergunta', !FURIA.pergunta(a()));
 await vez('pj:' + id, 2); ok('21. durante o turno seguinte: não pergunta', !FURIA.pergunta(a()));
 await vez('pj:' + outro.id, 2); await abre();
@@ -96,14 +97,14 @@ ok('35. passou: 22 PV e segue em Fúria; falhou: encerra', !!ri && (ri.ok ? pvAt
 await zera(); await FURIA.entrar(a()); await w(200); S.charId = id; await abre(); $('[data-act="rest"][data-tipo="curto"]').click(); await w(400);
 ok('36. descanso encerra e devolve 1 uso', !fu().on && est(a()).recursos.furia === 0);
 
-/* mestre: concentração, incapacitado, fim do combate */
-await FURIA.entrar(a()); await w(200); await verComo('Mestre');
+/* mestre: concentração, incapacitado, fim do combate (cada entrada num turno novo: entrar gasta a ação bônus) */
+await vez('pj:' + id, 20); await FURIA.entrar(a()); await w(200); await verComo('Mestre');
 EF.aplicar({tipo:'efeito', nome:'Bênção', ico:'🙏', conc:{charId:id, nome:a().nome}, dur:{tipo:'rodadas', n:10}}, [{tipo:'pj', id, nome:a().nome}]); await w(100); render(true); await w(300);
 ok('37. em Fúria não mantém concentração', EF.concDe(id, true).length === 0);
 const b = document.createElement('div'); b.innerHTML = EF.chips(EF.doAlvo('pj', id)); document.body.appendChild(b); b.querySelector('[data-efa="det"]').click(); b.remove(); await w(250);
 ok('38. detalhe do selo tem "Encerrar Fúria" e não tem "Remover"', !!$('.ef-modal [data-act="furia-fim"]') && !$('.ef-modal [data-efa="remover"]'));
 $('.ef-modal [data-act="furia-fim"]').click(); await w(300); ok('39. o mestre encerra pelo selo', !fu().on && !$('.ef-modal'));
-await FURIA.entrar(a()); await w(200);
+await vez('pj:' + id, 21); await FURIA.entrar(a()); await w(200);
 EF.aplicar({tipo:'condicao', k:'atordoado'}, [{tipo:'pj', id, nome:a().nome}]); await w(400);
 ok('40. Atordoado (Incapacitado) encerra', !fu().on, fu().fim);
 EF.doAlvo('pj', id).forEach(e => EF.remover(e.id, '', {quieto:true})); await zera(); await FURIA.entrar(a()); await w(200);

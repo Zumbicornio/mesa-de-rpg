@@ -5,6 +5,8 @@
    Vale com o item no inventário, sintonizado (exige sintonia) e a arma dele na lista de ataques.
    Regras (Livro do Mestre / SRD 5.2.1): acende com uma Ação Bônus até apagar (outra Ação Bônus) ou soltar a arma.
    Quem acende e apaga é o dono da ficha, sem aprovação; o mestre também apaga. Caiu a 0 PV = soltou a arma: apaga sozinha.
+   Na vez dele em combate, acender e apagar gastam a ação bônus do turno (mesa-acoes.js: M.bonus diz se está livre, M.marcaBonus grava).
+   Apagar sem a ação bônus livre não dá (só o mestre apaga). Apagar fora da vez dele não conta (o mestre decide na mesa).
    Banco: nada novo. Fica em estado/<dono>.chars[ficha].chama = {on, arma (id da arma em c.armas), at, fim (motivo)}.
    O update do banco mescla os campos: apagar grava on:false, nunca apaga o campo.
    Nos chips (ficha, token, fila, Início) vira um efeito "virtual" (id chama:<ficha>), como a Fúria. */
@@ -33,8 +35,10 @@ function podeAcender(c, w){
   if (!w || !M.ehChama(w)) return {ok:false, motivo:'Esta arma não é uma Língua Flamejante.'};
   if (!M.itemVale(c, w)) return {ok:false, motivo:'Sintonize com ' + (w.item || 'a arma') + ' para acender.'};
   if (caido(c)) return {ok:false, motivo:'Está com 0 PV.'};
-  const x = M.incapaz(c.id, false); return x ? {ok:false, motivo:'Não dá para agir: está ' + x + '.'} : {ok:true, motivo:''};
+  const x = M.incapaz(c.id, false); if (x) return {ok:false, motivo:'Não dá para agir: está ' + x + '.'};
+  return bonusOk(c) ? {ok:true, motivo:''} : {ok:false, motivo:'Ação bônus já usada neste turno.'};
 }
+const bonusOk = c => { const b = M.bonus && M.bonus(c); return !b || b.ok; };
 function evento(tipo, c, texto, motivo){
   M.evento(tipo, {charId:c.id, charNome:c.nome, segredo:M.oculta(c), texto, dados:{efeito:'chama:' + c.id, tipo:'efeito', k:'', nome:'Língua Flamejante', alvo:{tipo:'pj', id:c.id, nome:c.nome}, visivel:!M.oculta(c), ...(motivo ? {motivo} : {})}});
 }
@@ -42,16 +46,20 @@ async function acender(c, wid){
   if (!c || !M.isMine(c)) return false;
   const w = (c.armas || []).find(x => x.id === wid) || armas(c)[0], p = podeAcender(c, w);
   if (!p.ok){ M.toast(p.motivo); return false; }
-  await M.mudar(c, e => { e.chama = {on:true, arma:w.id, at:Date.now(), fim:''}; });
+  const b = M.bonus && M.bonus(c);
+  await M.mudar(c, e => { if (b && b.ch && M.marcaBonus) M.marcaBonus(e, b.ch, 'acendeu a Língua Flamejante'); e.chama = {on:true, arma:w.id, at:Date.now(), fim:''}; });
   evento('condicao_aplicada', c, `${c.nome} acendeu ${w.nome}`);
   M.toast(`🔥 ${w.nome} pegou fogo: +2d6 de Fogo nos ataques com ela e luz de 12 m (mais 12 m de penumbra).`); M.render();
   return true;
 }
 const meus = new Set(); /* chamas que esta tela apagou: não avisa de novo */
-async function apagar(c, motivo, quieto){
+/* gasta = apagar pelo botão do dono (Ação Bônus); apagar sozinha (0 PV, sintonia) ou pelo mestre não gasta */
+async function apagar(c, motivo, quieto, gasta){
   const f = c && bruta(c); if (!f || !M.isMine(c)) return false;
+  const b = gasta && M.bonus ? M.bonus(c) : null;
+  if (b && !b.ok){ M.toast('Ação bônus já usada neste turno: a chama só apaga no próximo turno (ou o mestre apaga).'); return false; }
   meus.add(c.id + ':' + f.at);
-  await M.mudar(c, e => { if (e.chama && e.chama.on) e.chama = {...e.chama, on:false, fim:motivo || ''}; });
+  await M.mudar(c, e => { if (b && b.ch && M.marcaBonus) M.marcaBonus(e, b.ch, 'apagou a Língua Flamejante'); if (e.chama && e.chama.on) e.chama = {...e.chama, on:false, fim:motivo || ''}; });
   evento('condicao_removida', c, `${c.nome} apagou a Língua Flamejante${motivo ? ' · ' + motivo : ''}`, motivo);
   if (!quieto) M.toast(`A chama de ${c.nome} apagou${motivo ? ': ' + motivo : ''}.`);
   M.render(); return true;
@@ -106,7 +114,7 @@ document.addEventListener('click', ev => {
   const t = ev.target.closest && ev.target.closest('[data-act^="chama-"]'); if (!t || t.disabled) return;
   const c = ficha(t.dataset.id), a = t.dataset.act; if (!c) return;
   if (a === 'chama-acender') acender(c, t.dataset.w);
-  else if (a === 'chama-apagar') apagar(c, M.mestre() && !M.dono(c) ? 'o mestre apagou' : '');
+  else if (a === 'chama-apagar'){ const mes = M.mestre() && !M.dono(c); apagar(c, mes ? 'o mestre apagou' : '', false, !mes); }
 });
 return {DADO, TIPO, LUZ, acesa, armas, podeAcender, acender, apagar, vigia, botao, nota, agora, virtuais, luz, btApagar};
 };
