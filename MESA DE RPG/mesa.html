@@ -3531,7 +3531,38 @@ async function rolLimpar(esc, mid){
    {ativo, inicio, rodada, vez, pjs:[{charId,nome,bonus}], mons:[{id,nome,bonus,total,nat,qtd,fora}], ocultar, regraBonus, desemp:[ids], som:{id,ok,at} (último acerto ou erro, ver somResultado),
     pedido:{id,chave,rot,cd,oculta,local,sala,alvos:[charIds],at}|null}
    A iniciativa dos personagens vem do histórico de rolagens (tipo iniciativa desta masmorra, depois do início do combate). */
-const CMB = {db:null, docs:{}, sons:null};
+const CMB = {db:null, docs:{}, raw:{}, sons:null};
+/* combate "fantasma": um combate que ficou ativo no banco (masmorra excluída, sessão antiga que ninguém encerrou).
+   CMB.raw = os documentos como estão no banco; CMB.docs = o que vale: um combate ativo em que algum personagem já entrou num combate
+   MAIS NOVO (maior inicio, ativo ou já encerrado) aparece como encerrado (fantasma:true). Começar outro combate quer dizer que o velho acabou.
+   Sem isso, o turno, a ação bônus, a Fúria e o pedido de jogada pegavam o primeiro combate da lista, que podia ser o velho
+   (caso real de 19/12: combate do Mausoléu parado na vez do Garreth e combate da masmorra excluída com o Yukino).
+   O QG do mestre, com o banco, encerra de vez no banco os fantasmas e os combates de masmorras que não existem mais (cmbLimpar). */
+function cmbVivos(m){
+  const out = {...m}, vistos = new Set();
+  Object.entries(m).filter(([,d])=>d && +d.inicio > 0).sort((a,b)=>(+b[1].inicio||0)-(+a[1].inicio||0)).forEach(([mid, d])=>{
+    const ids = rolArr(d.pjs).map(p=>p.charId);
+    if (d.ativo && ids.some(id=>vistos.has(id))) out[mid] = {...d, ativo:false, fantasma:true};
+    ids.forEach(id=>vistos.add(id)); });
+  return out;
+}
+const CMB_LIMPOS = new Set();
+function cmbLimpar(){
+  if (!S.isMaster || !CMB.db || typeof MAS==='undefined' || !MAS.lista) return;
+  const ids = MAS.lista(); if (!ids) return; /* lista das masmorras ainda não chegou */
+  Object.entries(CMB.raw).forEach(([mid, d])=>{
+    if (!d || !d.ativo || CMB_LIMPOS.has(mid)) return;
+    const motivo = !ids.includes(mid) ? 'masmorra excluída' : (CMB.docs[mid]||{}).fantasma ? 'personagens num combate mais novo' : '';
+    if (!motivo) return; CMB_LIMPOS.add(mid);
+    cmbSalvar(mid, {...clone(d), ativo:false, fim:motivo});
+  });
+}
+/* encerrar um combate: botão Encerrar combate e masmorra excluída */
+function cmbEncerrar(mid){
+  if (!S.isMaster || !cmbDoc(mid)) return;
+  try { EF.fimCombate(mid); } catch(e){ falhou('efeitos no fim do combate', e); }
+  FURIA.fimCombate(cmbDoc(mid)); cmbMexer(mid, doc=>{ doc.ativo=false; });
+}
 /* som de acerto ou erro para a mesa toda: o mestre diz o resultado (aplicou o dano ou marcou "Errou") e ele vai em combate/<masmorra>.som {id, ok, at}.
    visto = false: o alvo ou a rolagem está escondido dos jogadores, só o mestre ouve. */
 function somResultado(mid, acertou, visto){
@@ -3547,10 +3578,10 @@ function somChegou(docs){
 const cmbDoc = mid => mid && CMB.docs[mid] && CMB.docs[mid].ativo ? CMB.docs[mid] : null;
 function cmbStart(db){
   CMB.db = db || null; if (!db) return;
-  db.collection('combate').onSnapshot(sn=>{ const m={}; sn.docs.forEach(x=>{ if (x.exists) m[x.id]=clone(x.data()); }); CMB.docs=m; somChegou(m); render(true); }, falhouLeitura('combate'));
+  db.collection('combate').onSnapshot(sn=>{ const m={}; sn.docs.forEach(x=>{ if (x.exists) m[x.id]=clone(x.data()); }); CMB.raw=m; CMB.docs=cmbVivos(m); somChegou(m); cmbLimpar(); render(true); }, falhouLeitura('combate'));
 }
 async function cmbSalvar(mid, doc){
-  CMB.docs[mid] = doc; render(true);
+  CMB.raw[mid] = doc; CMB.docs = cmbVivos({...CMB.docs, ...CMB.raw}); render(true);
   if (CMB.db){ try { await CMB.db.doc('combate/'+mid).set(rolLimpo(doc)); } catch(err){ toast('Não foi possível salvar o combate ('+(err.code||'erro')+').'); } }
 }
 function iniPj(doc, mid, charId){
@@ -4731,7 +4762,7 @@ document.addEventListener('click', async e=>{
     else rolPedir(c, {k:'ini'}, {mid}); }
   else if (a==='cmb-prox'){ if (S.isMaster) cmbProximo(t.dataset.mid); }
   else if (a==='cmb-mon'){ if (S.isMaster && !MAS.verMon(t.dataset.en)) toast('O QG não tem a ficha deste monstro.'); }
-  else if (a==='cmb-fim'){ if (S.isMaster){ try { EF.fimCombate(t.dataset.mid); } catch(e){ falhou('efeitos no fim do combate', e); } FURIA.fimCombate(cmbDoc(t.dataset.mid)); cmbMexer(t.dataset.mid, doc=>{ doc.ativo=false; }); } }
+  else if (a==='cmb-fim') cmbEncerrar(t.dataset.mid);
   else if (a==='conc-rolar'){ const c=S.chars.find(x=>x.id===t.dataset.id), p=c && est(c).concPend; if (c && p) rolPedir(c, {k:'res:CON'}, {cd:p.cd, pedido:concChave(c, p)}); }
   else if (a==='conc-ok' || a==='conc-perdeu'){ const c=S.chars.find(x=>x.id===t.dataset.id); if (!c || !S.isMaster) return;
     if (a==='conc-perdeu'){ const r = EF.encerrarConc(c.id, 'falhou no teste de Constituição'); if (r.n) toast(`🧠 Concentração de ${c.nome} terminou: ${r.txt}.`); }
@@ -4903,7 +4934,7 @@ const MESA_API = {
   mudarPv: (id, modo, n) => { const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, modo, n); },
   abrirFicha: id => abrirFicha(id), toast: m => toast(m), fichas: () => S.chars, visaoEscuro: id => visaoEscuro(id),
   fichaMini: (aba, d, sel) => fichaMini(aba, d, sel), condLista: () => CONDICOES, exaustTxt: EXAUST_TXT, rolHist: d => rolHist(d),
-  cmbIniciar: (mid, pjs, mons, op) => cmbIniciar(mid, pjs, mons, op||{}), cmbAtivo: mid => !!cmbDoc(mid), cmbBarra: (d, g) => cmbBarra(d, g),
+  cmbIniciar: (mid, pjs, mons, op) => cmbIniciar(mid, pjs, mons, op||{}), cmbAtivo: mid => !!cmbDoc(mid), cmbEncerrar: mid => cmbEncerrar(mid), cmbLimpar: () => cmbLimpar(), cmbBarra: (d, g) => cmbBarra(d, g),
   cmbPedir: (mid, p) => cmbPedir(mid, p), cmbPedido: mid => (CMB.docs[mid]||{}).pedido || null, cmbRespostas: (mid, id) => cmbRespostas(mid, id),
   notasMas: d => { const minhas = S.chars.filter(c=>c.ownerId===S.myId); if (!d || !d.id || !minhas.length) return '';
     return `<div class="panel"><h3>Minhas anotações</h3>${minhas.map(c=>notaMasCampo(c, d.id, d.nome, minhas.length>1 ? 'De '+h(c.nome) : 'De '+h(c.nome)+' · fica guardada na ficha')).join('')}</div>`; },

@@ -3241,6 +3241,8 @@ document.addEventListener('click', e=>{
   else if (a==='abrir'){ if (e.target.closest('[data-act="excluir"]')) return; const d = S.lista[t.dataset.id]; if (!d) return; if (S.dirty && S.cur && !confirmLeave()) return; S.cur = prepar(clone(d)); S.sel = null; S.dirty = false; S.tab = 'gerar'; render(); window.scrollTo(0,0); }
   else if (a==='excluir'){ e.stopPropagation(); const id = t.dataset.id;
     if (S.delArm !== id){ S.delArm = id; render(); return; }
+    /* o combate da masmorra excluída acaba junto: sem isso ele ficava ativo no banco e confundia o turno e os alvos dos personagens */
+    if (M.cmbEncerrar) M.cmbEncerrar(id);
     S.delArm = null; store.remove(id).catch(err=>{ S.notice='Não foi possível excluir ('+h(err && (err.code||err.message))+').'; render(); });
     if (S.cur && S.cur.id===id){ S.cur.id = null; S.cur.publicada = false; S.dirty = true; }
   }
@@ -3295,8 +3297,8 @@ let listaUnsub = null;
 function papel(){
   if (!store) return;
   const pode = podeMestrar();
-  if (pode && !listaUnsub) listaUnsub = store.onLista(m=>{ Object.values(m).forEach(prepar); S.lista = m; carregarNomes(); render(); }, e=>{ S.notice = 'Não foi possível carregar as masmorras salvas ('+h(e && (e.code||e.message))+').'; render(); }) || (()=>{});
-  if (!pode && listaUnsub){ try { listaUnsub(); } catch {} listaUnsub = null; S.lista = {}; }
+  if (pode && !listaUnsub) listaUnsub = store.onLista(m=>{ Object.values(m).forEach(prepar); S.lista = m; S.listaLida = true; carregarNomes(); render(); if (M.cmbLimpar) M.cmbLimpar(); }, e=>{ S.notice = 'Não foi possível carregar as masmorras salvas ('+h(e && (e.code||e.message))+').'; render(); }) || (()=>{});
+  if (!pode && listaUnsub){ try { listaUnsub(); } catch {} listaUnsub = null; S.lista = {}; S.listaLida = false; }
   /* a masmorra de exemplo só é gerada quando o mestre abre a aba (gerar ao abrir a Mesa custava ~150 ms no celular) */
   S.querExemplo = pode && !S.cur;
   if (!pode){ S.cur = null; S.dirty = false; }
@@ -3487,6 +3489,8 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam
   loja: {desc: k => ITEM_DESC[k] || ITEM_DESC[itemKey(k)] || null, hb: () => HB_ITEM},
   /* imagem de um item do Homebrew (para a ficha): src ou '' */
   imgItem: nome => { const n = String(nome||'').trim().toLowerCase(), k = Object.keys(HB_ITEM).find(x=>x.toLowerCase()===n); const x = k && imgDe({item:k}); return x && (isMestre() || x.jogadores) ? imgSrc(x) : ''; },
+  /* ids das masmorras salvas (mestre), ou null enquanto a lista não chegou: o QG encerra combates de masmorras excluídas */
+  lista: () => S.listaLida ? Object.keys(S.lista) : null,
   sessao: () => { const s = sessaoAtual(); return s ? {id:s.id, nome:s.nome} : null; }, entrarSessao, pubLidas: () => !!S.pubLidas,
   /* ficha do monstro aberta de fora (nome do monstro na fila do combate) */
   verMon: en => { if (!en || !MON_BY_EN[en]) return false; S.pop = en; S.popEdit = false; S.imgZoom = false; S.imgMsg = ''; render(); const c = document.getElementById('pop-close'); if (c) c.focus(); return true; },
