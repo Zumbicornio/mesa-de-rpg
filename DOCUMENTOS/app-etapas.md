@@ -33,7 +33,7 @@ Decisões suas:
    - assinatura;
    - compra única.
 3. **Quem paga a IA:** incluída no plano, créditos avulsos ou desligada no plano grátis.
-4. **Nome e domínio:** nome decidido em 2026-12-19: "QG do Aventureiro". Falta a busca no INPI e a compra do domínio.
+4. **Nome e domínio:** nome decidido em 2026-12-19: "QG do Aventureiro"; domínio qgdoaventureiro.com.br comprado. Falta a busca e o pedido no INPI. Registro do início de uso: DOCUMENTOS/registro-nome-qg-do-aventureiro.pdf.
 5. **Responsável legal:** pessoa física ou empresa (CNPJ). Isso muda contratos, pagamento e LGPD.
 6. **Idade mínima:** maiores de 18 anos, ou menores com consentimento dos responsáveis.
 7. **Plataformas:** só web/PWA no começo (recomendado), ou já Android e iOS.
