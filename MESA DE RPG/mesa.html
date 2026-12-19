@@ -648,6 +648,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-efeitos.js"></script>
 <script src="mesa-conjurar.js"></script>
 <script src="mesa-furia.js"></script>
+<script src="mesa-acoes.js"></script>
 <script src="mesa-jogada.js"></script>
 <script src="dados-guia.js"></script>
 <script src="mesa-ficha-guiada.js"></script>
@@ -4965,7 +4966,23 @@ const JOGADA = window.MESA_JOGADA ? window.MESA_JOGADA({h, toast:m=>toast(m), re
   ativo:c=>statusOf(c).tipo==='ativo', derive:c=>derive(c), efetiva:c=>efetiva(c), rolAlvo:(c, a)=>rolAlvo(c, a), modoJunto:(...m)=>modoJunto(...m), talento:(c, n)=>temTalento(c, n), emFuria:c=>!!furiaDe(efetiva(c)),
   lembretes:c=>rolLembretes(efetiva(c), 'atk', undefined, []), cond:k=>EFX.COND[k], rolModo:()=>S.rolModo||'', limparModo:()=>{ S.rolModo=''; }, cj:()=>window.MESA_CJ, tok:()=>MAS.tok, ca:en=>DANO.ca ? DANO.ca(en) : null,
   sessao:()=>MAS.sessao(), naSessao:()=>MAS.naSessao(), entrar:()=>{ if (S.aba!=='masmorra') entrarAba('masmorra'); MAS.entrarSessao(); }, combates:()=>CMB.docs, ordem:(doc, mid)=>cmbOrdem(doc, mid),
-  atacar:(c, p, o)=>rolExec(c, {atk:p.ref, forma:p.forma}, o), item:(c, k)=>itemUsoDe(c, k), usarItem:(c, p, o)=>usarItem(c, p.ref, o), feed:()=>rolFeed(), rolLinha:r=>rolLinha(r), som:(mid, ok, visto)=>somResultado(mid, ok, visto), falhou:(o, e)=>falhou(o, e), falhouLeitura:o=>falhouLeitura(o)})
+  atacar:(c, p, o)=>rolExec(c, {atk:p.ref, forma:p.forma}, o), item:(c, k)=>itemUsoDe(c, k), usarItem:(c, p, o)=>usarItem(c, p.ref, o), feed:()=>rolFeed(), rolLinha:r=>rolLinha(r), som:(mid, ok, visto)=>somResultado(mid, ok, visto), falhou:(o, e)=>falhou(o, e), falhouLeitura:o=>falhouLeitura(o),
+  /* ações de combate (mesa-acoes.js) e o painel do alvo */
+  magias:c=>c.magias||[], cjOpcoes:(c, nome)=>{ const m=SPELLS[ruleKey(nome)]; return m && window.MESA_CJ ? MESA_CJ.teste.opcoes(c, derive(efetiva(c)), m) : []; }, magia:nome=>SPELLS[ruleKey(nome)]||null,
+  regraMagia:m=>window.MESA_CJ ? MESA_CJ.teste.regra(m) : null, itens:c=>(c.inventario||[]).filter(i=>i.magico).map(i=>itemUsoDe(c, ammoKey(i))).filter(Boolean),
+  efs:tid=>{ const [t, id]=String(tid).split(/:(.*)/); return t==='mon' ? EF.doAlvo('mon', id) : t==='pj' ? EF.doAlvo('pj', id) : []; },
+  efAplicar:(p, alvos, op)=>EF.aplicar(p, alvos, op), efRemover:(id, motivo)=>EF.remover(id, motivo),
+  efAlvo:(tid, nome, mid)=>{ const [t, id]=String(tid).split(/:(.*)/); return t==='pj' ? {tipo:'pj', id, nome} : efResolver({tipo:'mon', id, nome, mid, ...(t==='fila' ? {cmb:id} : {})}); },
+  resMon:(en, ab)=>DANO.teste ? DANO.teste.salvaMon(DANO.teste.fichaMon(en).f, ab) : 0,
+  imuneMon:(en, nome)=>{ const f=DANO.teste ? DANO.teste.fichaMon(en).f : null, x=f && (f.info||[]).find(r=>/^Imun/i.test(r[0])); return !!x && new RegExp('\\b'+nome, 'i').test(String(x[1]).split(';').slice(1).join(';')); },
+  rolarMon:(mid, nome, ab, bonus, cd)=>{ const r=testeD20({nome, rot:'Resistência de '+AB_NOME[ab], tipo:'resistencia', bonus, cd, oculta:true}); r.mid=mid; registrarRolagem(r, true); return r; },
+  tamMon:en=>MAS.tamCat ? MAS.tamCat(en) : 2, tamPj:c=>{ const sp=SPECIES[c.especie]; return ['gnomo','halfling'].includes(c.especie) || (sp && /pequen/i.test(sp.tamanho||'') && !/m[ée]dio/i.test(sp.tamanho||'')) ? 1 : 2; },
+  danoTipos:()=>window.MESA_CJ && MESA_CJ.teste.tipos ? MESA_CJ.teste.tipos : DANO_TIPOS,
+  teste:(c, k, op)=>rolExec(c, {k}, op), cdAgarrar:c=>{ const d=derive(efetiva(c)); return 8 + d.m.FOR + d.P; }, pericia:k=>(SKILLS.find(x=>x[0]===k)||[k, k])[1],
+  feats:c=>[...clsFeats(c), ...subFeats(c)].map(f=>f[1]),
+  recurso:(c, k)=>{ const r=classRes(c).find(x=>x.k===k); if (!r) return null; const g=Math.min(r.total, +(est(c).recursos||{})[k]||0); return {total:r.total, livres:Math.max(0, r.total-g)}; },
+  gastarRecurso:(c, k)=>{ const r=classRes(c).find(x=>x.k===k); if (!r) return null; return changeEstado(c, e=>{ e.recursos ||= {}; e.recursos[k]=Math.min(r.total, (+e.recursos[k]||0)+1); }); },
+  monEn:(mid, tid)=>{ try { const t=(MAS.tok.monstrosPv(mid)||[]).find(x=>'mon:'+x.id===tid); return t ? {en:t.en, nome:t.nome} : null; } catch { return null; } }})
   : {start(){}, usa:()=>false, iniciar:()=>false, painel:()=>'', toque:()=>false, marcas:()=>null, alertas:()=>[], doMestre:()=>'', mostra:()=>false, opcao:()=>'', alcTxt:a=>a.alc ? pesM(a.alc)+' m' : ''};
 
 /* ============ INICIALIZAÇÃO ============ */

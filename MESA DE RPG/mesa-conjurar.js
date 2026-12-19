@@ -277,5 +277,5 @@ document.addEventListener('click', e=>{ if (S.conj && e.target.classList && e.ta
 document.addEventListener('keydown', e=>{ if (e.key==='Escape' && S.conj && !S.pop) fechar(); });
 document.addEventListener('change', e=>{ const k = e.target && e.target.dataset && e.target.dataset.conj; if (!k) return; mudar(k, k==='gastar' ? e.target.checked : e.target.value); });
 
-return {botao, painel, abrir, info, conjurar, curaBotao, curar, vigiar, recursoBotao, rolarRecurso, teste:{opcoes, somaDados, formula, durDe, regra, magia, aplicarConc}};
+return {botao, painel, abrir, info, conjurar, curaBotao, curar, vigiar, recursoBotao, rolarRecurso, teste:{opcoes, somaDados, formula, durDe, regra, magia, aplicarConc, tipos:TIPOS}};
 };

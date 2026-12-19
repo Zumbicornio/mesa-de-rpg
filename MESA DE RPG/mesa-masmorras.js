@@ -3434,6 +3434,11 @@ const TAM_SEM_FICHA = {'Umber Hulk':2, 'Gas Spore Fungus':2, 'Carrion Crawler':2
 function tokTam(en){ const t = tokTipo(en);
   if (/imens|colossal|gargantuan/i.test(t)) return 4; if (/enorme|huge/i.test(t)) return 3; if (/grande|large/i.test(t)) return 2;
   return !t && TAM_SEM_FICHA[en] || 1; }
+/* categoria de tamanho (0 Miúdo, 1 Pequeno, 2 Médio, 3 Grande, 4 Enorme, 5 Imenso) para Agarrar e Empurrar (mesa-acoes.js) */
+function tamCat(en){ const t = tokTipo(en);
+  if (/imens|colossal|gargantuan/i.test(t)) return 5; if (/enorme|huge/i.test(t)) return 4; if (/grande|large/i.test(t)) return 3;
+  if (/^\s*(mi[úu]d|tiny)/i.test(t)) return 0; if (/^\s*(pequen|small)/i.test(t) && !/m[ée]dio|medium/i.test(t)) return 1;
+  return !t && TAM_SEM_FICHA[en] ? TAM_SEM_FICHA[en] + 1 : 2; }
 const tokPv = en => monstro(en).pvN;
 /* iluminação com a névoa por salas ligada: salas e corredores (planta compacta) que o grupo enxerga são revelados
    sozinhos pelo mestre que está com a masmorra aberta */
@@ -3464,7 +3469,7 @@ const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
 }) : {start(){}, papel(){}, desenhar(){}, ligar(){}, selecao:()=>'', controles:()=>'', botaoEnc:()=>'', acao(){}, mudou(){}, engoliu:()=>false, tocou:()=>false, limparSel:()=>false, alvo:()=>null};
 const ctx = () => { if (!M.ativo()) return null; const d = mapaAtual(); if (!d || !d.id) return null; const g = d.grupoEm;
   return {mid:d.id, sala: g && (g.andar||0)===(d.andar||0) && d.salas[g.sala] ? palavras(d).S+' '+(g.sala+1) : ''}; };
-return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam, itens:ITENS, monstro,
+return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam, tamCat, itens:ITENS, monstro,
   /* testes: limpar o desenho guardado do mapa e contar quantas vezes ele foi reaproveitado */
   mapaCache: {limpar(){ MAPA_CACHE = null; }, usos:() => MAPA_USOS},
   mt: {estado:() => S.mt, cur:() => S.cur, ligacoes:(m, ab) => mtLigacoes(m, ab)}, /* montar à mão: só para TESTES/casos */

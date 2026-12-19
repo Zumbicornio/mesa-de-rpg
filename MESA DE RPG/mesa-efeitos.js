@@ -133,6 +133,8 @@ function novoEfeito(o){
   } else return {erro:'Escolha uma condição ou um efeito livre.'};
   if (o.origem && (o.origem.id || o.origem.nome)) ef.origem = {id:txtLim(o.origem.id, 80), nome:txtLim(o.origem.nome, 60)};
   if (o.conc && o.conc.charId) ef.conc = {charId:txtLim(o.conc.charId, 80), nome:txtLim(o.conc.nome, 60), id:txtLim(o.conc.id, 40)};
+  /* efeito de uma ação de combate (mesa-acoes.js): esquivar, ajuda, desengajar, preparar, disparada */
+  if (o.tipo==='efeito' && o.acao) ef.acao = txtLim(o.acao, 20);
   const d = normDur(o.dur); if (d.erro) return {erro:d.erro};
   ef.dur = d.dur;
   return {ef};
@@ -321,7 +323,7 @@ function aplicar(p, alvos, op){
     }
     if (p.tipo==='condicao' && ja.some(x=>x.k===p.k)){ avisos.push(a.nome+' já está '+E.COND[p.k].nome+'.'); return; }
     const r = E.novoEfeito({...p, alvo:a, grupo}); if (r.erro){ avisos.push(a.nome+': '+r.erro); return; }
-    r.ef = ancorar(r.ef);
+    r.ef = ancorar(r.ef, op);
     gravar(r.ef); efs.push(r.ef); if (!op.quieto) evento('condicao_aplicada', r.ef);
   });
   /* quem mantém concentração e ficou Incapacitado (ou pior) perde a concentração */
@@ -401,12 +403,13 @@ function encerrarConc(charId, motivo){
    M.efFila(mid) -> {rodada, vez, idDe(alvo), idRef(ref)} (ids da fila de quem já tem iniciativa; null = fora da fila)
    M.efAncora(ef) -> {mid, rodada, vez} do combate ativo em que o alvo está, ou null */
 function refQ(ef, F){ const d = ef.dur || {}; return d.tipo!=='ate_resistencia' && d.ref && d.ref.id ? F.idRef(d.ref) : F.idDe(ef.alvo); }
-function ancorar(ef){
+/* op.esteTurno: "até o fim do turno" aplicado na vez da referência acaba no fim DESTE turno (Desengajar, Disparada), não do próximo */
+function ancorar(ef, op){
   if (!E.TURNO.includes(ef.dur.tipo) || !M.efAncora) return ef;
   const a = M.efAncora(ef); if (!a) return ef;
   const out = {...ef, cmb:{mid:a.mid, rodada:a.rodada||1, vez:a.vez||''}};
   const F = M.efFila(a.mid), rq = F && refQ(ef, F);
-  if (ef.dur.tipo==='ate_fim_turno' && a.vez && rq && a.vez===rq) out.dur = {...ef.dur, pulaFim:true};
+  if (ef.dur.tipo==='ate_fim_turno' && a.vez && rq && a.vez===rq && !(op && op.esteTurno)) out.dur = {...ef.dur, pulaFim:true};
   return out;
 }
 /* a fila andou (só o mestre chama): evs em ordem, ex.: [{tipo:'fim',quem}, {tipo:'rodada',rodada}, {tipo:'inicio',quem}] */
