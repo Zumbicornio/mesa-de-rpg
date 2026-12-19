@@ -189,7 +189,7 @@ function lista(d, todosAndares){
    dist em quadrados, de borda a borda, diagonal = 1; livre = há uma linha reta sem parede nem porta fechada; perto = monstro que pode agir a 1,5 m. */
 function alvosDe(cid){
   const d = X.ativo() && X.mapa(); if (!d || !d.id || !d.mapa) return {aviso:'Abra a masmorra para escolher no mapa.'};
-  const L = lista(d), eu = L.find(t=>t.cid===cid); if (!eu) return {aviso:'Seu personagem não está neste andar do mapa: a Mesa não mede a distância.'};
+  const L = lista(d), eu = L.find(t=>t.cid===cid); if (!eu) return {aviso:'Seu personagem não está neste andar do mapa: o QG não mede a distância.'};
   const out = L.filter(t=>t!==eu).map(t=>{
     const eixo = (a, ta, b, tb) => Math.max(0, b-(a+ta-1), a-(b+tb-1)), dist = Math.max(eixo(eu.x, eu.tam, t.x, t.tam), eixo(eu.y, eu.tam, t.y, t.tam));
     const ks = [...new Set([...(t.mon ? [...(t.cond||[]), ...(M.efDoMon ? M.efDoMon(t.mid).map(e=>e.k) : [])] : M.condsPj ? M.condsPj(t.cid) : [])].filter(Boolean))];

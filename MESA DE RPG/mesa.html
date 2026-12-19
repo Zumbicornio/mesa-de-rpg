@@ -560,7 +560,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
     el.hidden = false;
     el.innerHTML = `<div class="pop-bg" data-prob="fechar"></div><div class="pop-box prob-box" role="dialog" aria-modal="true" aria-labelledby="prob-tit">
       <h3 id="prob-tit">Problemas recentes</h3>
-      <p class="small muted" style="margin:0 0 10px">Erros que aconteceram nesta página, neste navegador, nas últimas 24 horas. Se algo na Mesa se comportou estranho, copie e mande ao mestre.</p>
+      <p class="small muted" style="margin:0 0 10px">Erros que aconteceram nesta página, neste navegador, nas últimas 24 horas. Se algo no QG se comportou estranho, copie e mande ao mestre.</p>
       ${L.length ? `<ol class="prob-lista">${L.map(x => `<li><span class="muted small">${esc(hora(x.at))} · ${esc(x.onde)}${x.n > 1 ? ' · ' + x.n + ' vezes' : ''}</span><br>${esc(x.msg)}</li>`).join('')}</ol>`
         : '<p class="muted">Nenhum problema guardado.</p>'}
       ${semCopia && L.length ? `<textarea class="prob-txt" readonly rows="6" aria-label="Lista para copiar">${esc(textoCopia())}</textarea><p class="small muted" style="margin:4px 0 0">Não deu para copiar sozinho: selecione o texto acima e copie.</p>` : ''}
@@ -573,7 +573,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
     const app = document.getElementById('app'); if (!app || app.dataset.quebrou) return;
     const ult = L[0]; if (!ult) return;
     app.dataset.quebrou = '1';
-    app.insertAdjacentHTML('afterbegin', `<div class="notice bad" role="alert"><b>A Mesa não conseguiu abrir direito.</b> Recarregue a página. Se continuar, toque em ⚠ no topo e mande a lista ao mestre.<br><span class="small">${esc(ult.onde)}: ${esc(ult.msg)}</span></div>`);
+    app.insertAdjacentHTML('afterbegin', `<div class="notice bad" role="alert"><b>O QG não conseguiu abrir direito.</b> Recarregue a página. Se continuar, toque em ⚠ no topo e mande a lista ao mestre.<br><span class="small">${esc(ult.onde)}: ${esc(ult.msg)}</span></div>`);
   }
 
   window.falhou = function(onde, e){
@@ -2567,7 +2567,7 @@ const VOZ_CANAL = /^https:\/\/((ptb|canary|www)\.)?discord\.com\/channels\/\d+\/
 function vozLinks(){ const v=S.voz||{}; return {convite: VOZ_CONVITE.test(v.convite||'') ? v.convite : '', canal: VOZ_CANAL.test(v.canal||'') ? v.canal : ''}; }
 function viewVoz(){
   return `<div class="panel" style="max-width:680px"><h3>Voz no Discord</h3>
-    <p class="muted small" style="margin-top:0">Com os links preenchidos, aparece um botão <b>🎙️ Voz</b> no topo da Mesa para todos (mestres e jogadores). O canal abre direto quem já está no servidor; o convite serve para quem entra pela primeira vez. Deixe os dois vazios para tirar o botão.</p>
+    <p class="muted small" style="margin-top:0">Com os links preenchidos, aparece um botão <b>🎙️ Voz</b> no topo do QG para todos (mestres e jogadores). O canal abre direto quem já está no servidor; o convite serve para quem entra pela primeira vez. Deixe os dois vazios para tirar o botão.</p>
     <label for="voz-convite">Convite do servidor (sem expirar)</label>
     <input type="url" id="voz-convite" value="${h(S.voz.convite)}" placeholder="https://discord.gg/…" autocomplete="off">
     <label for="voz-canal">Link do canal de voz</label>
@@ -2604,7 +2604,7 @@ const ICON = {
   dado:'<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.2" fill="currentColor"/><circle cx="15" cy="15" r="1.2" fill="currentColor"/><circle cx="15" cy="9" r="1.2" fill="currentColor"/><circle cx="9" cy="15" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>'
 };
 /* aviso perto dos botões de enviar imagem: no app do Claude no celular o seletor de arquivos não abre (no navegador funciona). Só aparece em telas de toque. */
-const AVISO_APP = '<p class="aviso-app">No app do Claude no celular, este botão pode não abrir a galeria. Se acontecer, abra a Mesa pelo navegador do celular (Chrome, Samsung Internet ou Safari).</p>';
+const AVISO_APP = '<p class="aviso-app">No app do Claude no celular, este botão pode não abrir a galeria. Se acontecer, abra o QG pelo navegador do celular (Chrome, Samsung Internet ou Safari).</p>';
 const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ICON[k]}</svg>`;
 function podeMestrar(){ return S.isOwner || (!!S.myId && S.mestres.includes(S.myId)); }
 function abas(){
@@ -3214,7 +3214,7 @@ function attackPanel(c,d){
   const mq = maeQtd(c), ml = maeLista(c), mf = Math.max(0, mq-ml.length), mpode = isMine(c);
   const maeBox = !mq ? '' : `<div class="${mf?'notice':'small'}" style="margin-bottom:8px">${ruleLink('Maestria em Armas','classe-'+c.classe)}: ${ml.length?ml.map(k=>`${h(WEAPONS[k].nome)} (${ruleLink(MAESTRIAS[MAESTRIA_ARMA[k]],'maestria')})`).join(', '):'nenhuma arma escolhida'}${mf?` · <b>falta escolher ${mf} ${mf>1?'tipos de arma':'tipo de arma'}</b>`:''}${mpode?` <button class="btn sm" data-act="maestria-open">${ml.length?'Escolher / trocar':'Escolher armas'}</button>`:''}</div>`;
   return `<div class="panel"><h3>Ataques</h3>${maeBox}<div class="list">${linhas}${FURIA.extraHtml(c, d)}${magia}${reac.join('')}</div>
-    <div class="small muted" style="margin-top:8px">${pede ? 'Você escolhe o alvo, o mestre aprova e a Mesa rola.' : 'O resultado aparece no quadro Rolagens.'}</div></div>`;
+    <div class="small muted" style="margin-top:8px">${pede ? 'Você escolhe o alvo, o mestre aprova e o QG rola.' : 'O resultado aparece no quadro Rolagens.'}</div></div>`;
 }
 
 function rollExpr(expr, crit, min3){
@@ -3753,7 +3753,7 @@ function rolBox(c){
   const rs = rolFeed().filter(r=>r.charId===c.id && !rolEscondida(r)).slice(0,5), m = S.rolModo||'';
   return `<div class="panel"><h3>Rolagens</h3><div class="rol-modo" role="group" aria-label="Próxima rolagem"><span class="lbl">Próxima rolagem:</span>${[['','Normal'],['vant','Vantagem'],['desv','Desvantagem']].map(([k,l])=>`<button class="btn sm${m===k?' pri':''}" data-act="rol-modo" data-m="${k}" aria-pressed="${m===k}">${l}</button>`).join('')}</div>
     ${rs.length ? `<div class="rol-lista" aria-live="polite">${rs.map(rolLinha).join('')}</div>` : `<div class="small muted">Toque no bônus sublinhado de uma perícia, atributo, resistência ou da iniciativa, ou em Rolar nos ataques.</div>`}
-    <div class="small muted" style="margin-top:6px">Vantagem e desvantagem valem só para a próxima rolagem (as da própria ficha entram sozinhas; com condições ou efeitos, a Mesa pergunta como rolar). ${ROL.db ? 'Toda a mesa vê as rolagens no histórico da masmorra.' : 'Na demonstração as rolagens ficam só nesta aba.'}</div></div>`;
+    <div class="small muted" style="margin-top:6px">Vantagem e desvantagem valem só para a próxima rolagem (as da própria ficha entram sozinhas; com condições ou efeitos, o QG pergunta como rolar). ${ROL.db ? 'Toda a mesa vê as rolagens no histórico da masmorra.' : 'Na demonstração as rolagens ficam só nesta aba.'}</div></div>`;
 }
 /* o que vai ser rolado: perícia (per:chave), atributo (atr:FOR), resistência (res:FOR), iniciativa (ini) ou ataque ({atk, forma}).
    fm = vantagem/desvantagem que vêm da própria ficha (traços, armadura...); tc/ab = tipo e atributo para os lembretes das condições */
@@ -3906,7 +3906,7 @@ function condBox(c){
   return `<div class="panel"><div class="row between"><h3 style="margin:0">Condições e efeitos</h3>${M_?`<button type="button" class="btn sm" data-efa="abrir" data-foco="${h(c.id)}">Aplicar condição ou efeito</button>`:''}</div>${conc}
     ${chips ? `<div class="row" style="gap:6px;margin-top:8px">${chips}</div>` : `<div class="small muted" style="margin-top:6px">Nenhuma condição.</div>`}
     ${resumo ? `<div class="cond-resumo small">${resumo}</div><details class="small muted" style="margin-top:4px"><summary>Fonte: SRD 5.2.1 (CC BY 4.0)</summary>${h(EFX.ATRIBUICAO)}</details>` : ''}
-    ${r.l.length||r.ex||r.livres.length ? '<div class="small muted" style="margin-top:6px">Ao rolar pela ficha, a Mesa lembra vantagem, desvantagem, falha automática, a penalidade da Exaustão e os bônus dos efeitos, e sugere como rolar. Quem rola escolhe; nada entra sozinho, menos a Fúria.</div>' : ''}
+    ${r.l.length||r.ex||r.livres.length ? '<div class="small muted" style="margin-top:6px">Ao rolar pela ficha, o QG lembra vantagem, desvantagem, falha automática, a penalidade da Exaustão e os bônus dos efeitos, e sugere como rolar. Quem rola escolhe; nada entra sozinho, menos a Fúria.</div>' : ''}
     ${!M_ ? '<div class="small muted" style="margin-top:4px">Só o mestre aplica e tira condições.</div>' : ''}</div>`;
 }
 /* ===== concentração (Fase 4): lembrete do teste de Constituição depois de dano; 0 PV encerra =====
@@ -4459,9 +4459,9 @@ function creditosHtml(){
     <h4>Marcas</h4>
     <p class="small">O QG do Aventureiro é um projeto independente, compatível com a 5ª edição (5E). Não é um produto oficial e não é afiliada, endossada nem patrocinada pela Wizards of the Coast. Dungeons &amp; Dragons e D&amp;D são marcas da Wizards of the Coast LLC, citadas aqui só para identificar a compatibilidade.</p>
     <h4>Textos escritos com inteligência artificial</h4>
-    <p class="small">Os resumos de regras, magias, monstros e condições, os textos de ajuda e os modelos do gerador de masmorras foram escritos com ajuda de IA (Claude, da Anthropic), a partir do SRD 5.2.1 e sob a orientação do autor da Mesa. Textos criados na hora pela IA (aventuras, salas de masmorras de aventura, resumos e retomadas do diário, leitura de prints e PDFs, explicações da ficha guiada) aparecem marcados com ${window.IA_TAG||'✨ IA'}. Confira antes de usar na mesa.</p>
+    <p class="small">Os resumos de regras, magias, monstros e condições, os textos de ajuda e os modelos do gerador de masmorras foram escritos com ajuda de IA (Claude, da Anthropic), a partir do SRD 5.2.1 e sob a orientação do autor do QG. Textos criados na hora pela IA (aventuras, salas de masmorras de aventura, resumos e retomadas do diário, leitura de prints e PDFs, explicações da ficha guiada) aparecem marcados com ${window.IA_TAG||'✨ IA'}. Confira antes de usar na mesa.</p>
     <h4>Ícones dos monstros</h4>
-    <p class="small">Ícones de ${lk('https://game-icons.net', 'game-icons.net')}, licença ${lk('https://creativecommons.org/licenses/by/3.0/', 'CC BY 3.0')}. Mudança feita pela Mesa: as cores (pelo tipo da criatura). Autores: ${autores.length ? autores.map(h).join(', ') : 'ver game-icons.net'}.</p>
+    <p class="small">Ícones de ${lk('https://game-icons.net', 'game-icons.net')}, licença ${lk('https://creativecommons.org/licenses/by/3.0/', 'CC BY 3.0')}. Mudança feita pelo QG: as cores (pelo tipo da criatura). Autores: ${autores.length ? autores.map(h).join(', ') : 'ver game-icons.net'}.</p>
     <h4>Fontes</h4>
     <p class="small">Cinzel (Natanael Gama) e Inter (Rasmus Andersson), pelo Google Fonts, sob a ${lk('https://openfontlicense.org', 'SIL Open Font License 1.1')}.</p>
     <h4>Conteúdo da sua mesa</h4>
@@ -4599,7 +4599,7 @@ document.addEventListener('click', async e=>{
     const tira = condDe(c).efs.filter(x=>EFX.terminaNoDescanso(x, longo?'longo':'curto')), pend = !S.isMaster && (tira.length || (longo && exEf));
     if (S.isMaster){ const r = EF.descanso(longo?'longo':'curto', {tipo:'pj', id:c.id, nome:c.nome});
       if (r.acabou.length || r.ex) setTimeout(()=>toast(`Descanso ${longo?'longo':'curto'} de ${c.nome}: ${[r.acabou.length ? 'terminou '+r.acabou.map(x=>EF.nomeEf(x)).join(', ') : '', r.ex ? 'Exaustão '+r.ex+' → '+r.exDepois : ''].filter(Boolean).join('; ')}.`), 4200); }
-    else if (pend) setTimeout(()=>toast(`Descanso anotado. ${[tira.length ? tira.map(x=>EF.nomeEf(x)).join(', ') : '', longo && exEf ? '1 nível de Exaustão' : ''].filter(Boolean).join(' e ')} sai assim que a Mesa do mestre estiver aberta.`), 4200);
+    else if (pend) setTimeout(()=>toast(`Descanso anotado. ${[tira.length ? tira.map(x=>EF.nomeEf(x)).join(', ') : '', longo && exEf ? '1 nível de Exaustão' : ''].filter(Boolean).join(' e ')} sai assim que o QG do mestre estiver aberto.`), 4200);
     await changeEstado(c,e=>{ if (pend) e.descPend = {tipo:longo?'longo':'curto', at:Date.now()}; FURIA.descanso(e); e.pacto=0; e.recursos ||= {}; rs.forEach(r=>{ const g=+e.recursos[r.k]||0; e.recursos[r.k] = (longo||r.curto==='todos') ? 0 : r.curto==='um' ? Math.max(0,g-1) : g; }); if(longo){ if(+e.exaustao>0) e.exaustao=Math.max(0, Math.floor(+e.exaustao)-1); if(c.especie==='humano') e.inspiracao=true; if(!semCura) e.dano=0; e.temp=0; e.espacos=[0,0,0,0,0,0,0,0,0]; e.itemUsos ||= {}; Object.keys(e.itemUsos).forEach(k=>{ e.itemUsos[k]=0; }); } });
     const rc=rs.filter(r=>r.curto!=='nada');
     if (longo && condDe(c).l.includes('semcura')) setTimeout(()=>toast('Descanso longo feito, mas os PV não voltaram: '+c.nome+' está com Sem cura.'), 3900);
@@ -4658,7 +4658,7 @@ document.addEventListener('click', async e=>{
     if (a==='cmb-pedido'){ const pd=(CMB.docs[mid]||{}).pedido; if (pd) rolPedir(c, {k:pd.chave}, {cd:pd.cd, oculta:pd.oculta, local:pd.local, sala:pd.sala, mid, pedido:pd.id}); }
     else rolPedir(c, {k:'ini'}, {mid}); }
   else if (a==='cmb-prox'){ if (S.isMaster) cmbProximo(t.dataset.mid); }
-  else if (a==='cmb-mon'){ if (S.isMaster && !MAS.verMon(t.dataset.en)) toast('A Mesa não tem a ficha deste monstro.'); }
+  else if (a==='cmb-mon'){ if (S.isMaster && !MAS.verMon(t.dataset.en)) toast('O QG não tem a ficha deste monstro.'); }
   else if (a==='cmb-fim'){ if (S.isMaster){ try { EF.fimCombate(t.dataset.mid); } catch(e){ falhou('efeitos no fim do combate', e); } FURIA.fimCombate(cmbDoc(t.dataset.mid)); cmbMexer(t.dataset.mid, doc=>{ doc.ativo=false; }); } }
   else if (a==='conc-rolar'){ const c=S.chars.find(x=>x.id===t.dataset.id), p=c && est(c).concPend; if (c && p) rolPedir(c, {k:'res:CON'}, {cd:p.cd, pedido:concChave(c, p)}); }
   else if (a==='conc-ok' || a==='conc-perdeu'){ const c=S.chars.find(x=>x.id===t.dataset.id); if (!c || !S.isMaster) return;

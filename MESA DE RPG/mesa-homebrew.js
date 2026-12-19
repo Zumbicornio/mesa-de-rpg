@@ -27,7 +27,7 @@ const ORDEM = {monstro:0, item:1, armadilha:2, perigo:3, classe:4, subclasse:5, 
 const REGRA_T = {classe:1, subclasse:1, talento:1, antecedente:1, especie:1};
 /* conteúdo de personagem com "descrição simples" (modo guiado da criação de ficha) */
 const DESC_T = {classe:1, subclasse:1, talento:1, antecedente:1, especie:1};
-const AVISO_PRIV = '<p class="notice hb-priv" role="note"><b>🔒 Conteúdo privado desta mesa.</b> O que você cadastra aqui só aparece nesta Mesa (para você e os seus jogadores). Não vai para outras mesas e não entra nas fichas exportadas. Não publique texto de livros fora desta mesa.</p>';
+const AVISO_PRIV = '<p class="notice hb-priv" role="note"><b>🔒 Conteúdo privado desta mesa.</b> O que você cadastra aqui só aparece neste QG (para você e os seus jogadores). Não vai para outras mesas e não entra nas fichas exportadas. Não publique texto de livros fora desta mesa.</p>';
 const CLS_EN = {barbaro:'barbarian', bardo:'bard', bruxo:'warlock', clerigo:'cleric', druida:'druid', feiticeiro:'sorcerer', guerreiro:'fighter', ladino:'rogue', mago:'wizard', monge:'monk', paladino:'paladin', patrulheiro:'ranger'};
 const classesLista = () => Object.entries(CLASSES).map(([k, c]) => ({k, nome:c.nome, hb:!!c.hb}));
 const classeDe = v => { const n = norm(v).replace(/^classe\s+(d[eo]\s+)?/, ''); if (!n) return ''; const L = classesLista();
@@ -68,7 +68,7 @@ async function excluirDoc(id){
 
 /* ---------- Claude ---------- */
 const ERROS = {
-  not_granted:'O Claude não foi liberado para esta página. Permita o uso do Claude no menu de permissões da Mesa, ou preencha à mão.',
+  not_granted:'O Claude não foi liberado para esta página. Permita o uso do Claude no menu de permissões do QG, ou preencha à mão.',
   sampling_disabled:'O Claude não está disponível nesta conta. Use Preencher à mão.',
   rate_limited:'Limite de uso do Claude atingido por agora. Espere um pouco e tente de novo.',
   refused:'O Claude recusou o pedido. Confira o material enviado e tente de novo.',
@@ -332,7 +332,7 @@ function montar(r){
     const tr = str(r.truques) ? str(r.truques).split(/[\/,; ]+/).filter(Boolean).map(Number) : [];
     if (tr.length && !(tr.length === 3 && tr.every(n => Number.isInteger(n) && n >= 0 && n <= 10))) return {erro:'Truques: escreva três números, nos níveis 1, 4 e 10 (ex.: 2/3/4), ou deixe vazio.'};
     const ft = feitas(r.featsTxt, 'a classe'); if (ft.erro) return ft;
-    if (X.conflito('classe', [nome], r.id)) return {erro:'Já existe uma classe chamada "' + h(nome) + '" na Mesa. Mude o nome.'};
+    if (X.conflito('classe', [nome], r.id)) return {erro:'Já existe uma classe chamada "' + h(nome) + '" no QG. Mude o nome.'};
     return {doc:{tipo:'classe', nome, original:str(r.original), dado:+r.dado, saves:r.saves, pericias:r.pericias, nPericias:+r.nPericias, armaduras:str(r.armaduras), armas:r.armas === 'sm' ? 'sm' : 's',
       magia:r.magia ? {tipo:r.magia, ab:r.magiaAb} : null, truques:tr.length ? tr : null, caracteristicas:ft.fs, descSimples:str(r.descSimples), fonte}};
   }
@@ -341,7 +341,7 @@ function montar(r){
     if (!nome) return {erro:'Dê um nome à subclasse.'};
     if (!r.classe || !CLASSES[r.classe] || CLASSES[r.classe] === HB_CLS_VAZIA) return {erro:'Escolha a classe da subclasse.'};
     const ft = feitas(r.featsTxt, 'a subclasse'); if (ft.erro) return ft;
-    if (X.conflito('subclasse', [nome], r.id)) return {erro:'Já existe uma subclasse chamada "' + h(nome) + '" na Mesa. Mude o nome.'};
+    if (X.conflito('subclasse', [nome], r.id)) return {erro:'Já existe uma subclasse chamada "' + h(nome) + '" no QG. Mude o nome.'};
     return {doc:{tipo:'subclasse', nome, original:str(r.original), classe:r.classe, caracteristicas:ft.fs, descSimples:str(r.descSimples), fonte}};
   }
   if (r.tipo === 'antecedente'){
@@ -350,7 +350,7 @@ function montar(r){
     if (r.atributos.length !== 3) return {erro:'Marque os três atributos que o antecedente pode aumentar.'};
     if (r.pericias.length !== 2) return {erro:'Marque as duas perícias do antecedente.'};
     if (!str(r.talento)) return {erro:'Escreva o talento de origem do antecedente.'};
-    if (X.conflito('antecedente', [nome], r.id)) return {erro:'Já existe um antecedente chamado "' + h(nome) + '" na Mesa. Mude o nome.'};
+    if (X.conflito('antecedente', [nome], r.id)) return {erro:'Já existe um antecedente chamado "' + h(nome) + '" no QG. Mude o nome.'};
     return {doc:{tipo:'antecedente', nome, original:str(r.original), atributos:r.atributos, pericias:r.pericias, talento:str(r.talento), equipamento:str(r.equipamento), descSimples:str(r.descSimples), fonte}};
   }
   if (r.tipo === 'especie'){
@@ -359,7 +359,7 @@ function montar(r){
     if (!(/^\d{1,3}$/.test(desl) && +desl >= 5 && +desl <= 120)) return {erro:'O deslocamento é um número em pés (ex.: 30).'};
     const tracos = linhas(r.tracosTxt).map(l => { const i = l.indexOf('. '); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 2).trim()] : [l.replace(/\.$/, '').trim(), '']; }).filter(t => t[0]);
     if (!tracos.length) return {erro:'Escreva pelo menos um traço da espécie, um por linha: "Nome. O que faz."'};
-    if (X.conflito('especie', [nome], r.id)) return {erro:'Já existe uma espécie chamada "' + h(nome) + '" na Mesa. Mude o nome.'};
+    if (X.conflito('especie', [nome], r.id)) return {erro:'Já existe uma espécie chamada "' + h(nome) + '" no QG. Mude o nome.'};
     return {doc:{tipo:'especie', nome, original:str(r.original), tamanho:str(r.tamanho), desl:+desl, tracos, descSimples:str(r.descSimples), fonte}};
   }
   if (r.tipo === 'talento'){
@@ -367,7 +367,7 @@ function montar(r){
     if (!nome) return {erro:'Dê um nome ao talento.'};
     if (!str(r.texto)) return {erro:'Escreva o que o talento faz.'};
     if (r.reqAtr.length && !(/^\d{1,2}$/.test(min) && +min >= 1 && +min <= 30)) return {erro:'O valor mínimo do atributo precisa ser um número de 1 a 30.'};
-    if (X.conflito('talento', [nome, str(r.original)].filter(Boolean), r.id)) return {erro:'Já existe um talento chamado "' + h(nome) + '"' + (str(r.original) ? ' ou "' + h(r.original) + '"' : '') + ' na Mesa. Mude o nome.'};
+    if (X.conflito('talento', [nome, str(r.original)].filter(Boolean), r.id)) return {erro:'Já existe um talento chamado "' + h(nome) + '"' + (str(r.original) ? ' ou "' + h(r.original) + '"' : '') + ' no QG. Mude o nome.'};
     return {doc:{tipo:'talento', nome, original:str(r.original), categoria:r.categoria, atributos:r.atributos, reqAtr:r.reqAtr, reqMin:r.reqAtr.length ? +min : null, reqMagia:!!r.reqMagia, reqOutro:str(r.reqOutro),
       repetivel:!!r.repetivel, texto:str(r.texto), descSimples:str(r.descSimples), fonte}};
   }
@@ -375,16 +375,16 @@ function montar(r){
     const nome = str(r.nome), cd = str(r.cd);
     if (!nome) return {erro:'Dê um nome à armadilha.'};
     if (!str(r.efeito)) return {erro:'Escreva o efeito da armadilha (o que acontece quando ela dispara).'};
-    if (cd && !(/^\d{1,2}$/.test(cd) && +cd >= 1 && +cd <= 30)) return {erro:'A CD precisa ser um número de 1 a 30, ou fique vazia (aí a Mesa usa a CD do nível do grupo).'};
+    if (cd && !(/^\d{1,2}$/.test(cd) && +cd >= 1 && +cd <= 30)) return {erro:'A CD precisa ser um número de 1 a 30, ou fique vazia (aí o QG usa a CD do nível do grupo).'};
     if (!r.temas.length) return {erro:'Escolha pelo menos um tema de masmorra.'};
-    if (X.conflito('armadilha', [nome], r.id)) return {erro:'Já existe uma armadilha chamada "' + h(nome) + '" na Mesa. Mude o nome.'};
+    if (X.conflito('armadilha', [nome], r.id)) return {erro:'Já existe uma armadilha chamada "' + h(nome) + '" no QG. Mude o nome.'};
     return {doc:{tipo:'armadilha', nome, original:str(r.original), gatilho:str(r.gatilho), efeito:str(r.efeito), cd, desarmar:str(r.desarmar), temas:r.temas, soSalas:!!r.soSalas, fonte}};
   }
   if (r.tipo === 'perigo'){
     const nome = str(r.nome), cd = str(r.cd);
     if (!nome) return {erro:'Dê um nome ao perigo.'};
     if (!str(r.efeito)) return {erro:'Escreva o efeito do perigo (o que acontece com quem entra em contato).'};
-    if (cd && !(/^\d{1,2}$/.test(cd) && +cd >= 1 && +cd <= 30)) return {erro:'A CD precisa ser um número de 1 a 30, ou fique vazia (aí a Mesa usa a CD do nível do grupo).'};
+    if (cd && !(/^\d{1,2}$/.test(cd) && +cd >= 1 && +cd <= 30)) return {erro:'A CD precisa ser um número de 1 a 30, ou fique vazia (aí o QG usa a CD do nível do grupo).'};
     const nMin = str(r.nivelMin), nMax = str(r.nivelMax), okN = v => !v || (/^\d{1,2}$/.test(v) && +v >= 1 && +v <= 20);
     if (!okN(nMin) || !okN(nMax)) return {erro:'Os níveis precisam ser números de 1 a 20 (ou fiquem vazios: de 1 até 20).'};
     if ((+nMin || 1) > (+nMax || 20)) return {erro:'O nível mínimo não pode ser maior que o máximo.'};
@@ -399,7 +399,7 @@ function montar(r){
     if (!r.temas.length) return {erro:'Escolha pelo menos um tema de masmorra' + (r.soChefe ? ' (o monstro só vai ser chefe nas masmorras desses temas).' : '.')};
     const a = r.ficha.atr.map(str), algum = a.some(Boolean);
     if (algum && !a.every(v => /^\d{1,2}$/.test(v))) return {erro:'Preencha os seis atributos com números (ex.: 14) ou deixe todos vazios.'};
-    if (X.conflito('monstro', [pt, en], r.id)) return {erro:'Já existe um monstro com o nome "' + h(pt) + '" ou "' + h(en) + '" na Mesa. Mude o nome.'};
+    if (X.conflito('monstro', [pt, en], r.id)) return {erro:'Já existe um monstro com o nome "' + h(pt) + '" ou "' + h(en) + '" no QG. Mude o nome.'};
     const info = linhas(r.ficha.infoTxt).map(l => { const i = l.indexOf(':'); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : ['Outros', l]; });
     return {doc:{tipo:'monstro', pt, en, cr:r.cr, soChefe:!!r.soChefe, temas:r.temas,
       ficha:{tipo:str(r.ficha.tipo), ca:str(r.ficha.ca), pv:str(r.ficha.pv), desl:str(r.ficha.desl), ini:str(r.ficha.ini), atr:algum ? a.map(Number) : null, info, linhas:linhas(r.ficha.linhasTxt)}, fonte}};
@@ -408,7 +408,7 @@ function montar(r){
   if (!nome) return {erro:'Dê um nome ao item.'};
   if (!RARS[r.raridade]) return {erro:'Escolha a raridade do item.'};
   if (!linhas(r.linhasTxt).length) return {erro:'Escreva o que o item faz.'};
-  if (X.conflito('item', [nome], r.id)) return {erro:'Já existe um item chamado "' + h(nome) + '" na Mesa. Mude o nome.'};
+  if (X.conflito('item', [nome], r.id)) return {erro:'Já existe um item chamado "' + h(nome) + '" no QG. Mude o nome.'};
   const usos = Math.floor(+r.usos || 0); if (!(usos >= 0 && usos <= 20)) return {erro:'Usos por dia: use um número de 0 a 20.'};
   let arma = null; const A = r.arma || {};
   if (A.on){ const AX = X.armas(), bonus = Math.max(0, Math.min(3, Math.floor(+A.bonus || 0)));
@@ -597,7 +597,7 @@ function catalogo(){
       : ehArm || ehPer ? `${ehPer ? 'Perigo' : 'Armadilha'} · ${x.cd ? 'CD ' + h(x.cd) : 'CD pelo nível'}${x.original && x.original !== x.nome ? ' · ' + h(x.original) : ''}`
       : `Item mágico · ${h((RARS[x.raridade] || '').toLowerCase())}${x.categoria ? ' · ' + h(x.categoria) : ''}`;
     const chips = [];
-    if (!ok) chips.push(`<span class="chip bad" title="Outro conteúdo da Mesa já usa este nome">${ehArm || ehPer ? 'Fora do sorteio: nome repetido ou campos faltando' : x.tipo === 'subclasse' && !(CLASSES[x.classe] && CLASSES[x.classe] !== HB_CLS_VAZIA) ? 'Fora das fichas: a classe dela não existe mais' : ehRegra ? 'Fora das fichas: nome repetido' : 'Fora das listas: nome repetido'}</span>`);
+    if (!ok) chips.push(`<span class="chip bad" title="Outro conteúdo do QG já usa este nome">${ehArm || ehPer ? 'Fora do sorteio: nome repetido ou campos faltando' : x.tipo === 'subclasse' && !(CLASSES[x.classe] && CLASSES[x.classe] !== HB_CLS_VAZIA) ? 'Fora das fichas: a classe dela não existe mais' : ehRegra ? 'Fora das fichas: nome repetido' : 'Fora das listas: nome repetido'}</span>`);
     if (ehRegra && ok) chips.push('<span class="chip">Nas fichas</span>');
     if (DESC_T[x.tipo]) chips.push(x.descSimples ? '<span class="chip">Com descrição simples</span>' : '<span class="chip warn" title="O modo guiado usa a explicação da IA ou as regras cadastradas">Sem descrição simples</span>');
     if (mon && x.soChefe) chips.push('<span class="chip gold">Só chefe de masmorra</span>');
@@ -722,7 +722,7 @@ function revisar(){
           <label class="hb-check"><input type="checkbox" data-hbc="rev.arma.dist" ${A.dist ? 'checked' : ''}> <span><b>Arma à distância</b></span></label>` : `<p class="small muted" style="margin:0">${h(AX.resumo[A.base] || '')}</p>`}</div>` : ''}</div>`; };
   const acaoPainel = r => { const C = r.acao || (r.acao = acaoRev(null)), AX = X.armas();
     return `<div class="panel"><h3>Ação de dano</h3>
-      <label class="hb-check"><input type="checkbox" data-hbc="rev.acao.on" ${C.on ? 'checked' : ''}> <span><b>O item causa dano quando usado</b><br><span class="muted small">Varinha, cajado, fogo alquímico... Na ficha do jogador aparece "Usar": gasta 1 uso (se o item tiver usos por dia), rola o dano e manda para o mestre aplicar. Na sessão, com a aprovação das jogadas ligada, o jogador escolhe o alvo antes, a Mesa confere o alcance e o uso só é gasto quando o mestre aprova. Armas comuns não precisam: o ataque delas já vem de "É uma arma".</span></span></label>
+      <label class="hb-check"><input type="checkbox" data-hbc="rev.acao.on" ${C.on ? 'checked' : ''}> <span><b>O item causa dano quando usado</b><br><span class="muted small">Varinha, cajado, fogo alquímico... Na ficha do jogador aparece "Usar": gasta 1 uso (se o item tiver usos por dia), rola o dano e manda para o mestre aplicar. Na sessão, com a aprovação das jogadas ligada, o jogador escolhe o alvo antes, o QG confere o alcance e o uso só é gasto quando o mestre aprova. Armas comuns não precisam: o ataque delas já vem de "É uma arma".</span></span></label>
       ${C.on ? `<div class="form">${sel('acao.tipo', 'Tipo', C.tipo, [['ataque', 'Ataque (rola para acertar)'], ['res', 'Teste de resistência (efeito)']])}${inp('acao.rot', 'Nome da ação', C.rot, 'half')}
         ${C.tipo === 'res' ? `${sel('acao.ab', 'Resistência de', C.ab, atrs)}${inp('acao.cd', 'CD', C.cd, 'half')}` : inp('acao.bonus', 'Bônus para acertar', C.bonus, 'half')}
         ${inp('acao.dano', 'Dano * (ex.: 8d6, 2d6+3)', C.dano, 'half')}${sel('acao.dt', 'Tipo de dano', C.dt, AX.danos.map(d => [d, d]))}${inp('acao.alc', 'Alcance em metros (ex.: 18; 1,5 = toque ou corpo a corpo; vazio = sem limite)', C.alc, 'half')}</div>
@@ -734,7 +734,7 @@ function revisar(){
   const featsHint = 'Uma por linha, começando pelo nível: "3 · Nome. O que faz." O nome vira um link na ficha, com o texto.';
   const descPainel = !DESC_T[r.tipo] ? '' : `<div class="panel hb-descp"><h3>Descrição simples</h3>
     <p class="small muted" style="margin:0 0 6px">Uma ou duas frases em português simples para quem nunca jogou: o que é e um exemplo de situação de jogo. Aparece no modo guiado e no botão "O que isso significa?".</p>
-    <div class="form">${ta('descSimples', 'Descrição simples (opcional)', r.descSimples || '', 'Sem ela, a Mesa usa uma explicação da IA ou as regras cadastradas.')}</div>
+    <div class="form">${ta('descSimples', 'Descrição simples (opcional)', r.descSimples || '', 'Sem ela, o QG usa uma explicação da IA ou as regras cadastradas.')}</div>
     ${r.descIa ? `<div class="hb-rasc" role="status"><b>Rascunho da IA (ainda não salvo)</b><p>${h(r.descIa)}</p><div class="row"><button class="btn sm pri" data-act="hb-desc-usar">Usar este rascunho</button><button class="btn sm" data-act="hb-desc-x">Descartar</button></div><p class="small muted" style="margin:4px 0 0">Revise o texto; ele só fica guardado quando você usar o rascunho e salvar.</p></div>`
       : S.descIa ? '<p class="small muted" aria-live="polite">A IA está escrevendo o rascunho…</p>'
       : `<button class="btn sm" data-act="hb-desc-ia" ${!S.sample || S.negado ? 'disabled' : ''}>Pedir um rascunho à IA</button>${!S.sample || S.negado ? ' <span class="small muted">A IA não está disponível nesta visualização.</span>' : ''}`}
@@ -766,7 +766,7 @@ function revisar(){
       ${r.magia ? `<div class="f"><label for="hb-r-truques">Truques (níveis 1, 4 e 10)</label><input id="hb-r-truques" data-hbf="truques" value="${h(r.truques)}" placeholder="${r.magia === 'meia' ? '0/0/0' : '2/3/4'}"><span class="hint">Vazio = ${r.magia === 'meia' ? 'nenhum' : '2/3/4'}.</span></div>` : ''}
       ${r.magia ? `<p class="small muted" style="flex-basis:100%;margin:0">Espaços de magia e magias preparadas seguem a tabela ${r.magia === 'total' ? 'do Mago/Clérigo (conjurador completo)' : r.magia === 'meia' ? 'do Paladino (meio conjurador)' : 'do Bruxo (Magia de Pacto)'}.</p>` : ''}
     </div></div>
-    <div class="panel"><h3>Características *</h3><div class="form">${ta('featsTxt', 'Características por nível', r.featsTxt, featsHint + ' A escolha de subclasse (nível 3) e as Melhorias de Atributo (4, 8, 12, 16 e 19) a Mesa já faz.')}</div></div>`
+    <div class="panel"><h3>Características *</h3><div class="form">${ta('featsTxt', 'Características por nível', r.featsTxt, featsHint + ' A escolha de subclasse (nível 3) e as Melhorias de Atributo (4, 8, 12, 16 e 19) o QG já faz.')}</div></div>`
     : r.tipo === 'subclasse' ? `<div class="panel"><h3>Subclasse</h3><div class="form">
       ${inp('nome', 'Nome em português *', r.nome, 'half')}${inp('original', 'Nome original', r.original, 'half')}
       ${sel('classe', 'Classe *', r.classe, [['', '—'], ...classesLista().map(c => [c.k, c.nome + (c.hb ? ' (Homebrew)' : '')])])}
@@ -799,7 +799,7 @@ function revisar(){
       ${soSalasChk('rev.soSalas', r.soSalas, true)}</div>`
     : r.tipo === 'armadilha' ? `<div class="panel"><h3>Armadilha</h3><div class="form">
       ${inp('nome', 'Nome em português *', r.nome, 'half')}${inp('original', 'Nome original', r.original, 'half')}
-      ${ta('gatilho', 'Gatilho', r.gatilho, 'O que dispara a armadilha. Nas armadilhas sobre um tesouro, a Mesa troca por "Mexer no tesouro".')}
+      ${ta('gatilho', 'Gatilho', r.gatilho, 'O que dispara a armadilha. Nas armadilhas sobre um tesouro, o QG troca por "Mexer no tesouro".')}
       ${ta('efeito', 'Efeito *', r.efeito, 'O que acontece quando dispara. Para o dano e as CDs acompanharem o nível do grupo, escreva {dano} (dano forte), {leve} (dano leve) e {sv} (CD da salvaguarda); números escritos ficam fixos.')}
       <div class="f"><label for="hb-r-cd">CD para perceber e desarmar</label><input id="hb-r-cd" data-hbf="cd" inputmode="numeric" value="${h(r.cd)}" placeholder="pelo nível"><span class="hint">Vazio = CD da faixa de nível do grupo.</span></div>
       ${inp('desarmar', 'Como desarmar (opcional)', r.desarmar, 'half')}

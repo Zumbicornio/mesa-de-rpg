@@ -18,7 +18,7 @@ const DIA = 864e5, LEMBRAR = 7 * DIA, ADIAR = 'mesa-backup-adiado', CONFIRMA = '
 /* todas as coleções que a Mesa usa (mesmos nomes das regras do banco), na ordem em que aparecem no quadro */
 const COLECOES = [
   ['characters', 'Fichas'], ['estado', 'Estado das fichas (PV, recursos, extras)'], ['requests', 'Pedidos dos jogadores'], ['regras', 'Textos de regras editados'],
-  ['config', 'Configuração (mestres, voz, aprovação)'], ['pessoas', 'Pessoas que abriram a Mesa'],
+  ['config', 'Configuração (mestres, voz, aprovação)'], ['pessoas', 'Pessoas que abriram o QG'],
   ['masmorras', 'Masmorras'], ['publicas', 'Masmorras visíveis aos jogadores'], ['monstros', 'Textos dos monstros'], ['imagens', 'Imagens (referências)'],
   ['tokens', 'Tokens do mestre'], ['tokensPub', 'Tokens visíveis'], ['tokensJog', 'Tokens dos jogadores'], ['combate', 'Combate e iniciativa'], ['pedidosJogo', 'Pedidos de ataque e magia'],
   ['rolagens', 'Rolagens'], ['rolagensOcultas', 'Rolagens ocultas'],
@@ -150,12 +150,12 @@ async function acaoBaixarCopia(at){
 function autoView(ocupado){
   const A = S.auto, L = A.lista;
   const itens = !L ? '<p class="small muted" style="margin:0">conferindo…</p>'
-    : !L.length ? '<p class="small muted" style="margin:0">Nenhuma cópia ainda. A primeira é feita sozinha logo depois que você abre a Mesa.</p>'
+    : !L.length ? '<p class="small muted" style="margin:0">Nenhuma cópia ainda. A primeira é feita sozinha logo depois que você abre o QG.</p>'
     : '<div class="stack" style="gap:4px">' + L.map(x => `<div class="row small" style="gap:6px;flex-wrap:wrap"><span>${h(data(x.at))} · ${plural(+x.docs || 0, 'documento', 'documentos')}${Array.isArray(x.falhas) && x.falhas.length ? ' <span style="color:var(--orange)">(sem: ' + h(x.falhas.join(', ')) + ')</span>' : ''}</span>
         <button class="btn sm" data-bk="copia-abrir" data-at="${+x.at}" ${ocupado ? 'disabled' : ''}>Restaurar…</button>
         <button class="btn sm" data-bk="copia-baixar" data-at="${+x.at}" ${ocupado ? 'disabled' : ''}>Baixar como arquivo</button></div>`).join('') + '</div>';
   return `<div class="stack" style="border-top:1px solid var(--line2);padding-top:10px;margin-top:4px" id="bk-auto"><h4 style="margin:0">Cópias automáticas</h4>
-    <p class="muted small" style="margin:0">Uma vez por dia em que você abre a Mesa, ela guarda sozinha uma cópia da campanha aqui dentro (ficam as ${AUTO_MAX} últimas). Serve para desfazer um erro ou um problema.
+    <p class="muted small" style="margin:0">Uma vez por dia em que você abre o QG, ele guarda sozinho uma cópia da campanha aqui dentro (ficam as ${AUTO_MAX} últimas). Serve para desfazer um erro ou um problema.
       Se o claude.ai sair do ar, só o arquivo baixado salva a campanha: continue baixando de vez em quando.</p>
     ${itens}
     ${A.rodando ? '<p class="small muted" role="status" style="margin:0">Fazendo a cópia…</p>' : ''}
@@ -166,7 +166,7 @@ function autoView(ocupado){
 /* ---------- conferir o arquivo ---------- */
 function conferir(o){
   if (!ehObj(o) || o.app !== 'mesa-de-rpg' || !ehObj(o.colecoes)) throw new Error('Este arquivo não é um backup do QG do Aventureiro.');
-  if (o.versao !== 1) throw new Error('Este backup é de uma versão da Mesa que esta página não conhece (versão ' + h(o.versao) + ').');
+  if (o.versao !== 1) throw new Error('Este backup é de uma versão do QG que esta página não conhece (versão ' + h(o.versao) + ').');
   const cols = {}, ignoradas = [];
   for (const [c, m] of Object.entries(o.colecoes)){
     if (!NOMES[c] || !ehObj(m)){ ignoradas.push(c); continue; }
@@ -179,7 +179,7 @@ function conferir(o){
 async function lerArquivo(file){
   S.erro = ''; S.msg = ''; S.arq = null; S.confirma = '';
   if (!file) return;
-  if (file.size > 80 * 1024 * 1024){ S.erro = 'Arquivo grande demais para um backup da Mesa.'; M.render(); return; }
+  if (file.size > 80 * 1024 * 1024){ S.erro = 'Arquivo grande demais para um backup do QG.'; M.render(); return; }
   try {
     const a = conferir(JSON.parse(await file.text()));
     a.nome = file.name || 'backup';
@@ -220,20 +220,20 @@ function view(){
     const nDocs = marcadas.reduce((n, c) => n + Object.keys(a.cols[c]).length, 0);
     rest = `<div class="bk-arq stack">
       <p class="small" style="margin:0"><b>${h(a.nome)}</b>${a.at ? ' · feito em ' + h(data(a.at)) : ''}</p>
-      ${a.ignoradas.length ? `<p class="small muted" style="margin:0">Partes que esta Mesa não usa e ficam de fora: ${h(a.ignoradas.join(', '))}.</p>` : ''}
+      ${a.ignoradas.length ? `<p class="small muted" style="margin:0">Partes que este QG não usa e ficam de fora: ${h(a.ignoradas.join(', '))}.</p>` : ''}
       <fieldset class="bk-cols"><legend class="small muted">O que restaurar</legend>
         <div class="row" style="gap:6px;margin-bottom:6px"><button class="btn sm" data-bk="todas" ${ocupado ? 'disabled' : ''}>Marcar todas</button><button class="btn sm" data-bk="nenhuma" ${ocupado ? 'disabled' : ''}>Desmarcar todas</button></div>
         ${COLECOES.filter(([c]) => a.cols[c]).map(([c, nome]) => { const n = Object.keys(a.cols[c]).length;
           return `<label class="row small"><input type="checkbox" data-bk-col="${c}" ${S.sel[c] ? 'checked' : ''} ${n && !ocupado ? '' : 'disabled'}> ${h(nome)} <span class="muted">(${n})</span></label>`; }).join('')}
       </fieldset>
       <p class="small" style="margin:0;color:var(--orange)">Os documentos do arquivo substituem os atuais com o mesmo nome. O que não está no arquivo continua como está.
-        Antes de gravar, a Mesa baixa um backup do estado atual, para você poder desfazer.</p>
+        Antes de gravar, o QG baixa um backup do estado atual, para você poder desfazer.</p>
       <label class="f"><span class="small">Para confirmar, digite <b>${CONFIRMA}</b></span><input id="bk-conf" data-bk-conf value="${h(S.confirma)}" autocomplete="off" ${ocupado ? 'disabled' : ''}></label>
       <div class="row"><button class="btn danger" id="bk-rest" data-bk="restaurar" ${!ocupado && nDocs && S.confirma.trim().toUpperCase() === CONFIRMA ? '' : 'disabled'}>Restaurar ${plural(nDocs, 'documento', 'documentos')}</button>
         <button class="btn" data-bk="cancelar" ${ocupado ? 'disabled' : ''}>Cancelar</button></div></div>`;
   }
   return `<div class="panel stack" style="max-width:680px" id="bk-painel"><h3 style="margin:0">Backup da campanha</h3>
-    <p class="muted small" style="margin:0">Baixa num arquivo tudo o que a Mesa guarda: fichas, masmorras, Homebrew, diário, mapas, lojas e o resto. Guarde o arquivo fora daqui (no computador ou num drive).
+    <p class="muted small" style="margin:0">Baixa num arquivo tudo o que o QG guarda: fichas, masmorras, Homebrew, diário, mapas, lojas e o resto. Guarde o arquivo fora daqui (no computador ou num drive).
       As imagens enviadas não vão no arquivo, só a referência a elas.</p>
     <p class="small" style="margin:0">Último backup: ${ultimoTxt()}</p>
     <div class="row"><button class="btn pri" data-bk="baixar" ${ocupado ? 'disabled' : ''}>Baixar backup</button>

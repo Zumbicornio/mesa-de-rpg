@@ -1589,7 +1589,7 @@ function mtBarra(d){
 function mtLado(d){
   return `<div class="panel"><h3>Como funciona</h3><ol class="small" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px">
     <li>Desenhe as salas e ligue com corredores.</li><li>Ponha portas onde quiser (comum, trancada, emperrada ou secreta). Uma sala que só se alcança por porta secreta vira sala secreta.</li>
-    <li>Marque a entrada 🏁 e o chefe 👑.</li><li>Em <b>Pronto</b>, a Mesa numera as salas a partir da entrada e sorteia o que tem em cada uma (combates, armadilhas, tesouros...) pelo tema e pelo nível. Depois dá para trocar o tipo de qualquer sala no painel dela, como nas masmorras geradas.</li>
+    <li>Marque a entrada 🏁 e o chefe 👑.</li><li>Em <b>Pronto</b>, o QG numera as salas a partir da entrada e sorteia o que tem em cada uma (combates, armadilhas, tesouros...) pelo tema e pelo nível. Depois dá para trocar o tipo de qualquer sala no painel dela, como nas masmorras geradas.</li>
     <li>Para mexer na planta depois, use "✏️ Editar planta": as salas que já têm conteúdo continuam iguais.</li></ol></div>`;
 }
 /* ---- arrastar e tocar no mapa (antes dos tokens) ---- */
@@ -2802,7 +2802,7 @@ async function removerImg(en){
 }
 async function imgJogadores(en, v){ const slug = imgSlug(en), x = S.imgs[slug]; if (!x) return; const doc = {...x, jogadores:!!v}; S.imgs = {...S.imgs, [slug]:doc}; await store.saveImagem(slug, doc); }
 async function moverImg(de, para){ const a = imgSlug(de), b = imgSlug(para), x = S.imgs[a]; if (!x || a===b) return; S.imgs = {...S.imgs, [b]:x}; await store.saveImagem(b, x); const n = {...S.imgs}; delete n[a]; S.imgs = n; await store.delImagem(a); }
-const erroImg = e => e && e.code==='sem_permissao' ? 'Só quem tem acesso de Editor à Mesa pode enviar imagens.' : e && e.code==='quota_exceeded' ? 'O espaço de arquivos da Mesa acabou. Remova imagens que não usa mais.' : e && e.code==='unsupported_type' ? 'Formato de imagem não aceito. Use PNG, JPG ou WebP.' : 'Não foi possível salvar a imagem ('+h((e && (e.code||e.message)) || 'erro')+').';
+const erroImg = e => e && e.code==='sem_permissao' ? 'Só quem tem acesso de Editor ao QG pode enviar imagens.' : e && e.code==='quota_exceeded' ? 'O espaço de arquivos do QG acabou. Remova imagens que não usa mais.' : e && e.code==='unsupported_type' ? 'Formato de imagem não aceito. Use PNG, JPG ou WebP.' : 'Não foi possível salvar a imagem ('+h((e && (e.code||e.message)) || 'erro')+').';
 const IMG_TIPOS = /^image\/(png|jpeg|webp|gif)$/;
 async function imgDoArquivo(en, file){
   if (!file) return;

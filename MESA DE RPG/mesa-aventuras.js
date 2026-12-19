@@ -278,7 +278,7 @@ function assinar(){
 
 /* ================= geração ================= */
 const ERROS = {
-  not_granted:'O Claude não foi liberado para esta página. Para gerar aventuras, permita o uso do Claude no menu de permissões da Mesa.',
+  not_granted:'O Claude não foi liberado para esta página. Para gerar aventuras, permita o uso do Claude no menu de permissões do QG.',
   sampling_disabled:'O Claude não está disponível nesta conta.', rate_limited:'Limite de uso do Claude atingido por agora. Espere um pouco e clique em Continuar.',
   refused:'O Claude recusou esta etapa. Mude a história ou as observações e tente de novo.', invalid_json:'A resposta veio num formato que a página não entendeu. Clique em Continuar para tentar de novo.',
   prompt_too_large:'O texto da história está grande demais. Encurte o resumo.', session_expired:'Sua sessão expirou. Entre de novo no claude.ai e recarregue.',
@@ -409,7 +409,7 @@ function telaNova(){
     </div>
     <p class="muted small" style="margin:0">A aventura sai em <span id="n-etapas">${2 + clamp(int(f.sessoes, 1), 1, 8)}</span> etapas: plano, fichas dos vilões e um pedido por capítulo. Cada etapa leva de 1 a 3 minutos e usa o limite de uso da sua conta do Claude. O que fica pronto é salvo na hora.</p>
     <div class="row"><button class="btn pri" type="submit"${ok ? '' : ' disabled'}>Gerar aventura</button><button class="btn" type="button" data-act="av-lista">Cancelar</button>
-    ${ok ? '' : `<span class="muted small">${S.iaNegada ? 'O Claude não foi liberado para esta página. Libere no menu de permissões da Mesa e recarregue.' : 'Disponível só dentro do claude.ai.'}</span>`}</div></form>`;
+    ${ok ? '' : `<span class="muted small">${S.iaNegada ? 'O Claude não foi liberado para esta página. Libere no menu de permissões do QG e recarregue.' : 'Disponível só dentro do claude.ai.'}</span>`}</div></form>`;
 }
 
 /* ---------- leitura ---------- */
@@ -499,7 +499,7 @@ function secVerif(A){
   const xs = verificacoes(A), rot = {ok:'Certo', warn:'Atenção', bad:'Problema'};
   return `<section class="panel cap" id="verif"><span class="eyebrow">Verificações feitas pela página</span>
     <ul class="checks">${xs.map(([t, m]) => `<li><span class="chip ${t}">${rot[t]}</span><span>${h(m)}</span></li>`).join('')}</ul>
-    <p class="muted small" style="margin:0">A página soma o XP de cada combate com a lista de monstros da Mesa e as fichas dos antagonistas. Se um combate sair da faixa, ajuste as quantidades na mesa ou gere o capítulo de novo.</p></section>`;
+    <p class="muted small" style="margin:0">A página soma o XP de cada combate com a lista de monstros do QG e as fichas dos antagonistas. Se um combate sair da faixa, ajuste as quantidades na mesa ou gere o capítulo de novo.</p></section>`;
 }
 
 /* ===== testes das cenas: o mestre rola pela ficha ou pede aos jogadores (como nas masmorras).
@@ -865,14 +865,14 @@ function secMz(A, pc, c){
   const temas = Object.fromEntries(Object.entries(TEMAS_AV).map(([t, T]) => [t, T.nome]));
   const desc = m ? `<p style="margin:0"><b>${h(m.nome || 'Lugar do capítulo')}.</b> ${tx(m.descricao)}</p>` : `<p class="muted" style="margin:0">O Claude não marcou um lugar explorável neste capítulo. Mesmo assim, dá para criar uma masmorra para ele.</p>`;
   const prog = z ? (z.st === 'run'
-      ? `<div class="row" aria-live="polite"><span class="st run">Gerando</span><span class="small muted" id="mz-chars">${z.chars ? fmt(z.chars) + ' caracteres recebidos' : 'a Mesa desenhou a planta; o Claude está vestindo as salas…'}</span><button class="btn sm danger" data-act="av-mz-parar">Parar</button></div>`
+      ? `<div class="row" aria-live="polite"><span class="st run">Gerando</span><span class="small muted" id="mz-chars">${z.chars ? fmt(z.chars) + ' caracteres recebidos' : 'o QG desenhou a planta; o Claude está vestindo as salas…'}</span><button class="btn sm danger" data-act="av-mz-parar">Parar</button></div>`
       : `<p class="small" style="color:var(--red);margin:0" role="alert">${h(z.erro)}</p>`) : '';
   const form = A.exemplo ? '<p class="muted small" style="margin:0">Nas aventuras criadas por você, aqui aparece o botão para criar a masmorra deste capítulo.</p>'
     : `<div class="form">${sel('tema', temas, cfg.tema, 'Tema')}${sel('tamanho', TAMS, cfg.tamanho, 'Tamanho')}${TEMAS_AV[cfg.tema] && TEMAS_AV[cfg.tema].aberto ? '' : sel('andares', {1:'1 andar', 2:'2 andares', 3:'3 andares'}, cfg.andares, 'Andares')}${selGrupo(cfg, pc.n, k)}</div>
       ${grupoInfo(cfg)}
       <div class="row"><button class="btn${existe ? '' : ' pri'}" data-act="av-mz-criar" data-n="${pc.n}"${pode ? '' : ' disabled'}>${existe ? 'Criar outra masmorra' : 'Criar masmorra'}</button>
       ${existe ? `<button class="btn pri" data-act="av-mz-abrir" data-n="${pc.n}">Abrir “${h(X.nome(mid))}”</button>` : ''}</div>
-      <p class="muted small" style="margin:0">A Mesa desenha a planta e o Claude dá nome e descrição às salas, com ${cbs.length === 1 ? 'o combate' : 'os ' + cbs.length + ' combates'} deste capítulo dentro dela${cbs.length ? ' (o principal fica na sala do chefe)' : ''}. Usa mais um pedido ao Claude, uns 5 a 10 mil tokens.</p>`;
+      <p class="muted small" style="margin:0">O QG desenha a planta e o Claude dá nome e descrição às salas, com ${cbs.length === 1 ? 'o combate' : 'os ' + cbs.length + ' combates'} deste capítulo dentro dela${cbs.length ? ' (o principal fica na sala do chefe)' : ''}. Usa mais um pedido ao Claude, uns 5 a 10 mil tokens.</p>`;
   return `<h3>Masmorra</h3><div class="combate">${desc}${m && m.combates.length ? `<p class="small muted" style="margin:0">Combates que acontecem lá: ${m.combates.map(h).join(', ')}.</p>` : ''}${form}${prog}</div>`;
 }
 

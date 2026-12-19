@@ -532,7 +532,7 @@ function descHtml(d){
     const s = String(x.sint || '').trim();
     if (s && !/n[aã]o exige/i.test(s)) out.push(`<p class="small"><b>Sintonia:</b> ${h(s)}</p>`);
     arr(x.linhas).filter(Boolean).forEach(t => out.push(`<p>${h(t)}</p>`));
-  } else out.push('<p class="small muted">Sem descrição na Mesa. Combine com o mestre o que o item faz.</p>');
+  } else out.push('<p class="small muted">Sem descrição no QG. Combine com o mestre o que o item faz.</p>');
   if (d.hb) out.push('<p class="small muted">Item do Homebrew.</p>');
   return out.join('');
 }

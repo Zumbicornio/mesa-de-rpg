@@ -145,7 +145,7 @@ function mostrar(catId, evId, alvo){
    O mestre manda prints (de livro, site, rede social...), o Claude lê e devolve os eventos já em português,
    no formato da aba. O mestre confere, corrige e escolhe quais entram na categoria aberta. Nada é salvo antes disso. */
 const ERROS_IA = {
-  not_granted:'O Claude não foi liberado para esta página. Permita o uso do Claude no menu de permissões da Mesa.',
+  not_granted:'O Claude não foi liberado para esta página. Permita o uso do Claude no menu de permissões do QG.',
   sampling_disabled:'O Claude não está disponível nesta conta.',
   rate_limited:'Limite de uso do Claude atingido por agora. Espere um pouco e tente de novo.',
   refused:'O Claude recusou o pedido. Confira os prints e tente de novo.',
@@ -257,7 +257,7 @@ function painelImport(c){
   const aviso = typeof AVISO_APP === 'string' ? AVISO_APP : '';
   const topo = `<div class="row between"><h3 style="margin:0">Importar eventos de prints</h3><button class="btn sm" data-act="ev-imp-fechar" ${I.lendo || S.salvando ? 'disabled' : ''}>Fechar</button></div>`;
   const erro = I.erro ? `<p class="small" role="alert" style="margin:0;color:var(--red)">${h(I.erro)}</p>` : '';
-  if (!podeIa()) return `<div class="panel stack ev-imp">${topo}<p class="notice">${S.negado ? ERROS_IA.not_granted : 'A leitura de prints usa o Claude, que não está disponível aqui (no modo demonstração não funciona). Na Mesa de verdade, com o Claude liberado, este quadro lê as imagens.'}</p></div>`;
+  if (!podeIa()) return `<div class="panel stack ev-imp">${topo}<p class="notice">${S.negado ? ERROS_IA.not_granted : 'A leitura de prints usa o Claude, que não está disponível aqui (no modo demonstração não funciona). No QG de verdade, com o Claude liberado, este quadro lê as imagens.'}</p></div>`;
   if (!podeImg()) return `<div class="panel stack ev-imp">${topo}<p class="notice">${S.lim ? ERROS_IA.images_unavailable : 'Conferindo se o Claude pode receber imagens…'}</p></div>`;
   if (I.rev){
     const n = I.rev.length;
@@ -269,7 +269,7 @@ function painelImport(c){
         <label class="f"><span class="small muted">Título</span><input data-ev-imp="t" data-i="${i}" value="${h(e.t)}" maxlength="80"></label>
         <label class="f"><span class="small muted">O que acontece</span><textarea data-ev-imp="x" data-i="${i}" rows="5" maxlength="2000">${h(e.x)}</textarea></label>
         <label class="f"><span class="small muted">Monstros ligados, separados por vírgula</span><input data-ev-imp="m" data-i="${i}" value="${h(e.m)}" list="ev-mon-lista" placeholder="ex.: Guarda, Mastim"></label>
-        ${e.faltam.length ? `<p class="small muted" style="margin:0">O Claude citou ${h(e.faltam.join(', '))}, que não tem ficha na Mesa. Ficou de fora.</p>` : ''}
+        ${e.faltam.length ? `<p class="small muted" style="margin:0">O Claude citou ${h(e.faltam.join(', '))}, que não tem ficha no QG. Ficou de fora.</p>` : ''}
         <label class="row small"><input type="checkbox" data-ev-imp="p" data-i="${i}" ${e.p ? 'checked' : ''}> Envolve um personagem do grupo (sorteia quem)</label>
       </div></li>`).join('')}</ol>
       ${erro}
@@ -403,7 +403,7 @@ async function salvarEvento(){
   if (!t || !x){ S.erro = 'Escreva o título e o que acontece.'; render(); return; }
   const m = [], faltam = [];
   nomes.forEach(n => { const mo = monDeNome(n); if (mo){ if (!m.includes(mo.en)) m.push(mo.en); } else faltam.push(n); });
-  if (faltam.length){ S.erro = 'Não achei estes monstros na Mesa: ' + faltam.join(', ') + '. Use o nome da lista (em português ou inglês).'; render(); return; }
+  if (faltam.length){ S.erro = 'Não achei estes monstros no QG: ' + faltam.join(', ') + '. Use o nome da lista (em português ou inglês).'; render(); return; }
   const nc = copiaCat(c);
   if (S.edEv === '__novo') nc.eventos.push({id:'e' + Date.now().toString(36), t, x, m, p});
   else { const e = nc.eventos.find(y => y.id === S.edEv); if (!e) return; Object.assign(e, {t, x, m, p}); }

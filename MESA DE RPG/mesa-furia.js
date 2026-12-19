@@ -141,12 +141,12 @@ function extraHtml(c, d){
 
 /* ---------- textos e telas ---------- */
 function descricao(c){
-  const n = c.nivel, s = M.sub(c), L = [`+${bonus(n)} no dano dos ataques com Força, vantagem em testes e resistências de Força, e metade do dano de concussão, perfurante e cortante: a Mesa já conta. Sem conjurar nem se concentrar.`];
+  const n = c.nivel, s = M.sub(c), L = [`+${bonus(n)} no dano dos ataques com Força, vantagem em testes e resistências de Força, e metade do dano de concussão, perfurante e cortante: o QG já conta. Sem conjurar nem se concentrar.`];
   L.push(n >= 15 ? 'Fúria Persistente: dura 10 minutos sem precisar estender. Ao rolar iniciativa, uma vez por descanso longo, você pode recuperar todos os usos de Fúria.'
     : 'Dura até o fim do próximo turno. Atacar um inimigo, forçar um teste de resistência ou gastar a ação bônus estende por mais um turno, até 10 minutos.');
   if (n >= 11) L.push(`Fúria Implacável: ao cair a 0 PV, teste de Constituição CD ${cdImp(c)} para ficar com ${2 * n} PV.`);
-  if (n >= 3 && /Coração/.test(s)) L.push('Lembrete do Coração Selvagem (a Mesa não aplica): escolha o espírito ao entrar. Urso: metade de todo dano, menos energia, necrótico, psíquico e radiante. Águia: Desengajar e Disparada junto com a ação bônus. Lobo: aliados têm vantagem contra inimigos a até 1,5 m de você.');
-  if (n >= 3 && /Árvore/.test(s)) L.push(`Lembrete da Árvore do Mundo (a Mesa não aplica): ao entrar, ${n} PV temporários para você; no início de cada turno seu, outra criatura a até 3 m ganha ${bonus(n)}d6 PV temporários.`);
+  if (n >= 3 && /Coração/.test(s)) L.push('Lembrete do Coração Selvagem (o QG não aplica): escolha o espírito ao entrar. Urso: metade de todo dano, menos energia, necrótico, psíquico e radiante. Águia: Desengajar e Disparada junto com a ação bônus. Lobo: aliados têm vantagem contra inimigos a até 1,5 m de você.');
+  if (n >= 3 && /Árvore/.test(s)) L.push(`Lembrete da Árvore do Mundo (o QG não aplica): ao entrar, ${n} PV temporários para você; no início de cada turno seu, outra criatura a até 3 m ganha ${bonus(n)}d6 PV temporários.`);
   return L.join(' ');
 }
 function virtuais(){

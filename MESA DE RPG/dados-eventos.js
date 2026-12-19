@@ -55,5 +55,5 @@ window.MESA_EVENTOS = (() => {
     E('A celebração inesperada', 'Uma multidão animada cerca o grupo de repente, aplaudindo e jogando pétalas de flores. Um oficial da cidade anuncia com orgulho que um dos personagens foi escolhido como convidado de honra de uma importante cerimônia local, sem explicar qual é o papel dele.', {p:1})
   ];
   cidade.forEach((e, i) => { e.id = 'c' + String(i + 1).padStart(2, '0'); });
-  return [{id:'cidade', nome:'Cidade', fonte:'City Encounters (tabela d100), @dnd_elementalawakening; traduzido para a Mesa', eventos:cidade}];
+  return [{id:'cidade', nome:'Cidade', fonte:'City Encounters (tabela d100), @dnd_elementalawakening; traduzido para o QG', eventos:cidade}];
 })();
