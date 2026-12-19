@@ -109,9 +109,10 @@ function plano(q){
     return {c, A, a:A.a, rot:A.o.rot, atk:true, max:1, alc:alcArma(A.a, q.forma), trava:true, formas:[{k:'', rot:A.a.dist ? 'Normal' : 'Corpo a corpo'}, ...(A.a.modos || [])]};
   }
   if (q.tipo === 'item'){
-    const U = M.item(c, q.ref); if (!U) return null; const res = U.ac.tipo === 'res';
-    return {c, U, rot:U.hbn + (U.ac.rot ? ': ' + U.ac.rot : ''), det:U.tot ? `${U.left} de ${U.tot} usos hoje` : '', atk:!res, modo:res ? 'res' : '', alc:alcItem(U.ac),
-      max:res ? 99 : 1, trava:!res, livre:res};
+    /* item com cargas (varinhas): q.cargas = quantas gastar; auto = acerta sempre, os dardos se repartem entre os alvos */
+    const U = M.item(c, q.ref, q.cargas); if (!U) return null; const res = U.ac.tipo === 'res', auto = U.ac.tipo === 'auto', n = auto ? U.ac.n || 1 : 1;
+    return {c, U, rot:U.hbn + (U.ac.rot ? ': ' + U.ac.rot : ''), det:U.tot ? `${U.left} de ${U.tot} ${U.cargas ? 'cargas' : 'usos hoje'}${U.custo > 1 ? ' · gasta ' + U.custo : ''}` : '', atk:!res && !auto, modo:res ? 'res' : auto ? 'auto' : '', alc:alcItem(U.ac),
+      max:res ? 99 : n, reparte:auto && n > 1, trava:!res, livre:res};
   }
   if (q.tipo === 'acao') return AC ? AC.plano(q, c) : null;
   const I = M.cj().info(c, q); if (!I) return null;
@@ -158,7 +159,7 @@ function gerais(P){
 function iniciar(c, o){
   if (!usa(c)) return false;
   if (o.tipo === 'magia' && M.emFuria(c)){ M.toast('😡 Em Fúria você não pode conjurar.'); return true; }
-  if (o.tipo === 'item'){ const U = M.item(c, o.ref); if (!U) return false; if (U.erro){ M.toast(U.erro); return true; } }
+  if (o.tipo === 'item'){ const U = M.item(c, o.ref, o.cargas); if (!U) return false; if (U.erro){ M.toast(U.erro); return true; } }
   if (pendentes().filter(p => p.charId === c.id).length >= MAX){ M.toast('Já há ' + MAX + ' pedidos esperando o mestre. Cancele um antes.'); return true; }
   { const g = AC && AC.custo(o, c); if (g && g.nao){ M.toast(`${c.nome}: ${g.nao}.`); return true; } }
   J.q = {charId:c.id, forma:'', ...o, sel:{}, modo:M.rolModo()};
@@ -234,6 +235,7 @@ async function enviar(sem){
   const g = AC && AC.custo(q, P.c); if (g && g.nao){ M.toast(`${P.c.nome}: ${g.nao}.`); J.q = null; M.render(); return; }
   const F = combateDe(q.charId), vez = F ? F.doc.vez : '';
   const p = {id:'j' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), by:M.myId(), charId:q.charId, nome:P.c.nome, mid:(F && F.mid) || (M.sessao() || {}).id || '', at:Date.now(), tipo:q.tipo, ref:q.ref, forma:q.forma || '',
+    ...(q.tipo === 'item' ? {cargas:+q.cargas || 1} : {}),
     ...(q.tipo === 'magia' ? {slot:P.I.slot || '', gastar:q.gastar !== false, circLivre:+q.circLivre || 0, tipoDano:q.tipoDano || ''} : {}),
     ...(P.acao && AC ? AC.extras(q, P) : {}),
     rot:P.rot, det:P.det || '', atk:!!P.atk, modo:P.modo || '', alvos, sug:M.modoJunto(...G.ms, q.modo), lem:[...G.lem, ...(P.atk && q.modo ? [`Marcado pelo jogador: ${modoNome(q.modo)}`] : [])],
@@ -330,7 +332,7 @@ async function aprovar(id){
       if (x.erro){ J.ocup.delete(id); M.toast(x.erro); M.render(); return null; } rs = x.rs; res = x.res; }
     else if (p.tipo === 'arma'){ const a = alvos[0], r = M.atacar(c, p, {modo:modo(a), mid:p.mid, para:dono, lem:[...(p.lem || []), ...(a ? a.lem || [] : [])], sug:a ? a.sug || '' : p.sug || '', resolver:(r, rasp) => { if (a) resolver(r, a, p.mid, rasp); }}); rs = r ? [r] : null; }
     else if (p.tipo === 'item'){ const a = alvos[0], r = await M.usarItem(c, p, {modo:p.atk ? modo(a) : '', alvos, mid:p.mid, para:dono, lem:[...(p.lem || []), ...(p.atk && a ? a.lem || [] : [])], sug:a ? a.sug || '' : p.sug || '',
-      resolver:r => { if (p.atk && a) resolver(r, a, p.mid, 0); }}); rs = r ? [r] : null; }
+      cargas:p.cargas, resolver:(r, g) => { if (p.modo === 'auto' && g) resolver(r, g, p.mid, 0); else if (p.atk && a) resolver(r, a, p.mid, 0); }}); rs = Array.isArray(r) ? r : r ? [r] : null; }
     else rs = await M.cj().conjurar(c, {Q:{nome:p.ref, slot:p.slot, gastar:p.gastar, circLivre:p.circLivre, tipo:p.tipoDano}, modo, alvos, mid:p.mid, para:dono, resolver:(r, a) => resolver(r, a, p.mid, 0)});
   } catch (e){ M.falhou('jogada aprovada', e); }
   if (p.tipo !== 'acao' && (!rs || !rs.length)){ J.ocup.delete(id); if (p.tipo === 'arma') M.toast('Não deu para rolar: o ataque não está mais na ficha. Recuse o pedido.'); else if (p.tipo === 'item') M.toast('Não deu para usar: o item saiu da ficha, precisa de sintonização ou não tem mais usos hoje. Recuse o pedido.'); return null; }
@@ -352,7 +354,7 @@ function ecoDe(p, c){ if (!AC || !c || p.fora || !p.turno || p.turno !== chave(c
 /* a vez em que o pedido foi feito já passou? */
 function velho(p){ if (!p.turno) return false; const [mid, ini, rod, ...v] = p.turno.split('|'), d = M.combates()[mid]; return !d || !d.ativo || String(d.inicio || 0) !== ini || String(d.rodada || 1) !== rod || (d.vez || '') !== v.join('|'); }
 function cartao(p){
-  const E = edDe(p), A = p.alvos && p.alvos.length ? p.alvos : [{tid:'', nome:''}], fixo = (p.tipo === 'magia' && !p.atk && p.modo !== 'auto') || (p.tipo === 'item' && !p.atk) || (p.tipo === 'acao' && !(AC && AC.AC[p.ref] && AC.AC[p.ref].alvo)), ms = fixo ? [] : mons(p.mid).filter(t => !t.caido);
+  const E = edDe(p), A = p.alvos && p.alvos.length ? p.alvos : [{tid:'', nome:''}], fixo = (p.tipo === 'magia' && !p.atk && p.modo !== 'auto') || (p.tipo === 'item' && !p.atk && p.modo !== 'auto') || (p.tipo === 'acao' && !(AC && AC.AC[p.ref] && AC.AC[p.ref].alvo)), ms = fixo ? [] : mons(p.mid).filter(t => !t.caido);
   const pjs = fixo || p.tipo === 'acao' ? [] : M.chars().filter(c => c.id !== p.charId && M.ativo(c));
   const sel = (a, i) => { const v = E.alvos[i] ?? a.tid, tem = !v || ms.some(t => 'mon:' + t.id === v) || pjs.some(c => 'pj:' + c.id === v);
     return `<select class="btn sm" id="jog-al-${h(p.id)}-${i}" data-jogal="${h(p.id)}" data-i="${i}" aria-label="Alvo${A.length > 1 ? ' ' + (i + 1) : ''}">${a.tid ? '' : `<option value=""${v ? '' : ' selected'}>sem alvo</option>`}${tem ? '' : `<option value="${h(v)}" selected>${h(a.nome)}</option>`}${ms.map(t => `<option value="mon:${h(t.id)}"${v === 'mon:' + t.id ? ' selected' : ''}>${h(t.nome)}${t.vis ? '' : ' (escondido)'}</option>`).join('')}${pjs.map(c => `<option value="pj:${h(c.id)}"${v === 'pj:' + c.id ? ' selected' : ''}>${h(c.nome)}</option>`).join('')}</select>${a.n > 1 ? ' ×' + a.n : ''}${a.dist && v === a.tid ? ` <span class="small muted">a ${metros(a.dist)}</span>` : ''}`; };

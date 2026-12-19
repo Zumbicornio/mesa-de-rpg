@@ -223,7 +223,7 @@ function opcoes(c, t, perto){
     if (furia) x.nao = 'em Fúria não dá para conjurar'; else if (!truque && !ops.length) x.nao = 'sem espaço de magia';
     G.mag.push(x); });
   (M.itens(c) || []).forEach(U => {
-    const x = ver({tipo:'item', ref:U.k}, U.hbn, `${U.ac.rot || (U.ac.tipo === 'res' ? 'resistência' : 'ataque')}${U.tot ? ` · ${U.left} de ${U.tot} hoje` : ''}`); if (!x) return;
+    const x = ver({tipo:'item', ref:U.k}, U.hbn, `${U.ac.rot || (U.ac.tipo === 'res' ? 'resistência' : 'ataque')}${U.tot ? ` · ${U.left} de ${U.tot} ${U.cargas ? 'cargas' : 'hoje'}` : ''}`); if (!x) return;
     if (U.erro) x.nao = U.erro.replace(/\.$/, '').toLowerCase(); G.item.push(x); });
   ALVO.forEach(k => { const x = ver({tipo:'acao', ref:k}, AC[k].ico + ' ' + AC[k].rot, AC[k].desc); if (x) G.acao.push(x); });
   proprias(c).forEach(k => { const r = k === 'surto' ? M.recurso(c, 'surto') : null;

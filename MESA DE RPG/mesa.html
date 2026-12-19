@@ -666,6 +666,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-conjurar.js"></script>
 <script src="mesa-furia.js"></script>
 <script src="mesa-chama.js"></script>
+<script src="mesa-itens.js"></script>
 <script src="mesa-acoes.js"></script>
 <script src="mesa-jogada.js"></script>
 <script src="dados-guia.js"></script>
@@ -1003,7 +1004,8 @@ const ITEM_EF = {
   'espada vorpal':{arma:['espada_longa',3], escolhe:['glaive','espada_grande','espada_longa','cimitarra'], nota:'Arma +3 (glaive, espada grande, espada longa ou cimitarra)'},
   'defensora':{arma:['espada_longa',3], escolhe:'corpo', nota:'Arma +3 (qualquer arma corpo a corpo)'},
   'vingadora sagrada':{arma:['espada_longa',3], escolhe:'qualquer', nota:'Arma +3 (qualquer arma simples ou marcial)'},
-  'espada matadora de dragoes':{arma:['espada_longa',1], escolhe:'qualquer', obs:'Contra Dragão: +3d6', nota:'Arma +1 (qualquer arma simples ou marcial)'},
+  'espada matadora de dragoes':{arma:['espada_longa',1], escolhe:'qualquer', contra:{rot:'Dragão', dado:'3d6'}, nota:'Arma +1 (qualquer arma simples ou marcial). Botão "contra Dragão" nos ataques: soma +3d6 do mesmo tipo da arma'},
+  'espada tocada pela lua':{arma:['espada_longa',0], escolhe:['espada_grande','espada_longa','rapieira','cimitarra','espada_curta'], luar:1, nota:'Entra nos ataques (espada grande, espada longa, rapieira, cimitarra ou espada curta). Desembainhada, ilumina 4,5 m (e mais 4,5 m de penumbra) no mapa: botão Guardar / Desembainhar nos ataques'},
   'espada lingua flamejante':{arma:['espada_longa',0], escolhe:'corpo', chama:1, nota:'Qualquer arma corpo a corpo, que entra nos ataques. Botão Acender nos ataques (Ação Bônus): acesa, o QG soma +2d6 de Fogo no dano e o token ilumina 12 m. Acende e apaga quantas vezes quiser'},
   'espada dancante':{arma:['espada_longa',0], escolhe:['espada_grande','espada_longa','rapieira','cimitarra','espada_curta'], nota:'Entra nos ataques (espada grande, espada longa, rapieira, cimitarra ou espada curta)'},
   'espada afiada':{arma:['espada_longa',0], escolhe:['glaive','espada_grande','espada_longa','cimitarra'], nota:'Entra nos ataques (glaive, espada grande, espada longa ou cimitarra)'},
@@ -1016,6 +1018,13 @@ const ITEM_EF = {
   'escudo sentinela':{sentinela:1, nota:'Com o escudo equipado: Vantagem na Iniciativa e em Sabedoria (Percepção); Percepção passiva +5'}
 };
 const efEscolhe = nome => ITEM_EF[normItem(nome)]?.escolhe || '';
+/* cargas, poções e Espada Tocada pela Lua (mesa-itens.js). Montado aqui, cedo: applyChange e a ficha usam já na abertura */
+const ITUSO = window.MESA_ITUSO({h:s=>h(s), toast:m=>toast(m), render:()=>render(true), chars:()=>S.chars, isMine:c=>isMine(c), bruto:c=>S.estado[c.ownerId]?.chars?.[c.id] || {},
+  normItem:s=>normItem(s), ammoKey:i=>ammoKey(i), rollFormula:(f, crit)=>rollFormula(f, crit), registrar:r=>registrarRolagem(r), aplicarPv:(c, m, n)=>aplicarPv(c, m, n),
+  enviarMudanca:(c, t, p)=>enviarMudanca(c, t, p), mudar:(c, fn)=>changeEstado(c, fn), bonus:c=>bonusTurno(c), marcaBonus:(e, ch, o)=>marcaBonus(e, ch, o),
+  incapaz:id=>{ try { return EF.incapaz(id, false); } catch { return ''; } }, semCura:c=>condDe(c).l.includes('semcura'),
+  caido:c=>{ const e=S.estado[c.ownerId]?.chars?.[c.id]; return !!e && (+e.dano||0) >= hpMax(c, Math.max(+(c.atributos||{}).CON||0, itemEfeitos(c).fixa.CON||0)); },
+  ehLuar:n=>!!(ITEM_EF[normItem(n)]||{}).luar});
 const armasDe = tipo => Object.entries(WEAPONS).filter(([k,w])=>Array.isArray(tipo) ? tipo.includes(k) : tipo!=='corpo' || !w.dist);
 const escRot = tipo => Array.isArray(tipo) ? 'Qual espada' : tipo==='corpo' ? 'Qual arma (corpo a corpo)' : 'Qual arma';
 /* máximo de um atributo: 20 (ou o do talento) + o que manuais/tomos somaram */
@@ -1798,6 +1807,10 @@ function attacks(c,d){
     if (leve) modos.push({k:'leve', rot:'Ataque extra', dado, mod: twf ? base : Math.min(0,d.m[ab])+b,
       titulo: twf ? 'Ataque extra da propriedade Leve, com o modificador no dano (Combate com Duas Armas)' : 'Ataque extra da propriedade Leve: não soma o modificador de atributo positivo no dano'});
     if (leve && twf) notas.push('Duas Armas: o ataque extra da propriedade Leve soma o modificador no dano');
+    /* arma que causa dano extra contra um tipo de criatura (Matadora de Dragões): cada forma de atacar ganha a versão "contra Dragão" */
+    const contra = w.item ? (ITEM_EF[normItem(w.item)]||{}).contra : null;
+    if (contra) [{k:'', rot:'', dado, mod, gwf:gw, titulo:'Ataque'}, ...modos].forEach(m=>modos.push({...m, k:(m.k?m.k+'-':'')+'contra', rot:(m.rot?m.rot+', ':'')+'contra '+contra.rot, extra:contra.dado,
+      titulo:(m.k?m.titulo:'Ataque')+` contra ${contra.rot}: +${contra.dado} ${w.dano}`}));
     out.push({id:w.id, nome:w.nome, dist:w.dist, ab, prof, atk:d.m[ab]+(prof?d.P:0)+b+est, dado, vers:w.vers, mod, gwf:gw, modos, notas, dano:w.dano, props:w.props, alc:w.alc, obs:w.obs, bonus:b, base:w.base, cat:w.cat, ...maeInfo(c,d,w,ab)});
   });
   /* Fúria: exceção à regra de só lembrar (mesa-furia.js). Soma no modificador de todo ataque com Força; não dobra no crítico */
@@ -2059,6 +2072,7 @@ function describe(type,p,c){
     case 'arma_add': { const base=p.base==='custom'?`personalizada, ${p.dado} ${p.dano}`:String(p.base).startsWith('hb:')?`${p.base.slice(3)}, homebrew`:WEAPONS[p.base]?.nome; const nome=String(p.nome||'').trim();
       return `Adicionar arma: ${nome||base}${nome&&p.base!=='custom'?` (${base})`:p.base==='custom'?` (${base})`:''}${+p.bonus?` +${+p.bonus}`:''}${p.obs?` · ${p.obs}`:''}`; }
     case 'arma_rem': return `Remover arma: ${p.nomeRef||'?'}`;
+    case 'beber': return `Usou 1× ${p.nome}`;
     case 'item_rem': return `Remover ${p.qtd}× ${p.nome}${p.obs?` (${p.obs})`:''}`;
     case 'talento_add': { const nm=p.talento==='__outro'?p.talentoOutro:p.talento; return `Adicionar talento: ${nm}${p.fatr?` (+1 ${p.fatr})`:''}${p.livre==='on'?', sem exigir pré-requisitos':''}`; }
     case 'estudo': { const a=ITEM_EF[normItem(p.ref)]?.estudo; return `Estudar ${p.ref}: +2 em ${AB_NOME[a]||a} e no máximo de ${AB_NOME[a]||a}`; }
@@ -2114,7 +2128,7 @@ function applyChange(c0, type, p){
         if (mg.sintonizado && sintCount(c)>=SINT_MAX) throw new Error(`O personagem já está sintonizado com ${SINT_MAX} itens. Encerre uma sintonização antes.`);
       }
       if (catIt && catIt.tipo!=='hb' && catIt.tipo!=='mun'){
-        mg={desc:(catIt.desc||nome).slice(0,1500), bonus:[], usos:0, cat:catIt.k, ...(p.base?{base:p.base}:{}), ...(catIt.sint?{sint:true, sintonizado:p.msintOn==='on'}:{})};
+        mg={desc:(catIt.desc||nome).slice(0,1500), bonus:[], usos:ITUSO.cargasIni(nome, p), cat:catIt.k, ...(p.base?{base:p.base}:{}), ...(catIt.sint?{sint:true, sintonizado:p.msintOn==='on'}:{})};
         if (mg.sintonizado && sintCount(c)>=SINT_MAX) throw new Error(`O personagem já está sintonizado com ${SINT_MAX} itens. Encerre uma sintonização antes.`);
       }
       const hbi = p.acao==='add' && !mg ? hbItemDe(nome) : null;
@@ -2133,6 +2147,12 @@ function applyChange(c0, type, p){
       break;
     }
     case 'item_rem': return applyChange(c0, 'item', {...p, acao:'rem'});
+    /* poção bebida pelo botão 🧪 (mesa-itens.js): sai 1 do inventário, sem aprovação (SEM_APROVACAO) */
+    case 'beber': {
+      const i=c.inventario.findIndex(x=>x.nome===p.nome); if(i<0 || !ITUSO.pocaoDe(c.inventario[i])) throw new Error('A poção não está mais no inventário.');
+      c.inventario[i].qtd-=1; if(c.inventario[i].qtd<=0) c.inventario.splice(i,1);
+      break;
+    }
     case 'linhagem': {
       const L=LINHAGENS[c.especie]; if(!L) throw new Error('A espécie desta ficha não tem linhagem para escolher.');
       if(!L.ops[p.linhagem]) throw new Error(`Escolha a ${L.rot}.`);
@@ -2306,7 +2326,7 @@ function addLog(c, text, by, motivo){
 /* Dinheiro e itens comuns que o jogador adiciona entram na hora, sem aprovação. O jogador não pode gravar a ficha (só o mestre),
    então o pedido fica no estado dele (e.extras, mapa por id) e é somado à ficha na tela de todos (comExtras).
    O app do mestre grava a ficha já somada; a ficha guarda os ids somados (c.extrasAplicados) para nunca somar duas vezes. */
-const SEM_APROVACAO = (type, p) => type==='moedas' || (type==='item' && p.acao==='add') || type==='maestria' || type==='companheiro';
+const SEM_APROVACAO = (type, p) => type==='moedas' || (type==='item' && p.acao==='add') || type==='maestria' || type==='companheiro' || type==='beber';
 /* ===== aprovação no fim da sessão =====
    No modo "sessao", o pedido do jogador não bloqueia: a ficha gravada guarda só o valor aprovado, e o valor efetivo
    (aprovado + pedidos pendentes daquela ficha, na ordem) é calculado por efetiva(c). Jogador vê a ficha efetiva;
@@ -2375,7 +2395,7 @@ async function enviarMudanca(c, type, p, motivo=''){
       const id=newId();
       await changeEstado(c, e=>{ e.extras ||= {}; e.extras[id]={type, payload:p, motivo, by:S.myId, at:nowIso()}; });
       evMudanca(c, type, p);
-      toast(type==='moedas' ? 'Dinheiro atualizado na ficha.' : type==='maestria' ? 'Maestria em Armas atualizada.' : type==='companheiro' ? 'Companheiro Primal atualizado.' : 'Item adicionado à ficha.');
+      toast(type==='beber' ? 'Poção usada: saiu do inventário.' : type==='moedas' ? 'Dinheiro atualizado na ficha.' : type==='maestria' ? 'Maestria em Armas atualizada.' : type==='companheiro' ? 'Companheiro Primal atualizado.' : 'Item adicionado à ficha.');
     } else if (emLote()){
       await enviarLote(c, type, p, motivo);
     } else {
@@ -3148,18 +3168,25 @@ function resPanel(c){
     return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>${h(r.nome)} <b style="margin-left:6px">${left}</b> <span class="muted small">de ${r.total}</span>${window.MESA_CJ ? MESA_CJ.recursoBotao(c, r, left) : ''}${r.k==='furia' ? FURIA.linha(c) : ''}</span><span class="pips" style="flex-wrap:wrap">${Array.from({length:r.total},(_,j)=>{ const on=j<left; return `<i class="pip ${on?'on':''}" ${pode?`data-act="recurso" data-k="${r.k}" data-d="${on?1:-1}" style="cursor:pointer" title="${on?'Gastar':'Recuperar'}"`:''}></i>`; }).join('')}</span><div class="small muted" style="flex-basis:100%">${h(r.txt)}</div></div>`; }).join('')}</div></div>`;
 }
 function magicPanel(c){
-  const its=(c.inventario||[]).filter(i=>i.magico); if(!its.length) return '';
+  /* itens mágicos e poções (as poções da lista aparecem mesmo se entraram como item comum, para o botão Beber) */
+  const its=(c.inventario||[]).filter(i=>i.magico || ITUSO.pocaoDe(i)); if(!its.length) return '';
   const e=est(c); const pode=isMine(c);
-  const ns=sintCount(c); const temSint=its.some(i=>i.magico.sint);
-  return `<div class="panel"><h3>Itens mágicos</h3>${temSint?`<div class="small" style="margin-bottom:6px">Sintonização: <b>${ns} de ${SINT_MAX}</b></div>`:''}<div class="list">${its.map(i=>{ const m=i.magico; const ativo=magicAtivo(m); const k=h(ammoKey(i)); const gastos=Math.min(m.usos||0,+(e.itemUsos||{})[ammoKey(i)]||0); const left=(m.usos||0)-gastos;
+  const ns=sintCount(c); const temSint=its.some(i=>i.magico && i.magico.sint);
+  const descDe = i => { const d=(window.MESA_ITENS||[]).find(x=>normItem(x[0])===normItem(i.nome)); return d ? String(d[2]||'').split('|').join('\n') : ''; };
+  const usoTit = (ac, U) => U.erro ? U.erro : ac.tipo==='res' ? 'Rola o dano e o mestre aplica na área' : ac.tipo==='auto' ? 'Acerta sempre: rola o dano de cada dardo' : 'Rola o ataque e o dano';
+  return `<div class="panel"><h3>Itens mágicos</h3>${temSint?`<div class="small" style="margin-bottom:6px">Sintonização: <b>${ns} de ${SINT_MAX}</b></div>`:''}<div class="list">${its.map(i=>{ const m=i.magico||{desc:descDe(i), bonus:[], usos:0}; const ativo=i.magico?magicAtivo(m):true; const kk=ammoKey(i), k=h(kk);
+    const tot=ITUSO.total(i), gastos=Math.min(tot,+(e.itemUsos||{})[kk]||0), left=tot-gastos, cargas=ITUSO.temCargas(i);
     const efi = efItem(i);
     const hbn = hbAtual(i), mdesc = hbn && HB_ITEMF[hbn] ? HB_ITEMF[hbn].desc : m.desc;
-    return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>✨ <b>${h(hbn||i.nome)}</b>${(m.bonus||[]).map(([a,v])=>` <span class="chip" style="font-size:11px${ativo?'':';opacity:.45;text-decoration:line-through'}" title="${ativo?'Ativo':'Inativo: precisa de sintonização'}">${sg(v)} ${a}</span>`).join('')}${m.sint?(m.sintonizado?' <span class="chip aprovado" style="font-size:11px">Sintonizado</span>':' <span class="chip" style="font-size:11px">Não sintonizado</span>'):''}${efi?.estudo?(m.lido?' <span class="chip" style="font-size:11px">Estudado</span>':pode?` <button class="btn sm" data-act="estudo" data-ref="${h(i.nome)}">Estudar (48 h)</button>`:''):''}${m.sint&&pode?` <button class="btn sm" data-act="sint-open" data-ref="${h(i.nome)}">${m.sintonizado?'Encerrar sintonização':'Sintonizar'}</button>`:''}</span>
-      ${m.usos?`<span class="small">${ativo?'':'<span class="muted">(sem sintonização) </span>'}${left} de ${m.usos} hoje <span class="pips">${Array.from({length:m.usos},(_,j)=>{ const on=j<left; return `<i class="pip ${on?'on':''}" ${pode&&ativo?`data-act="item-uso" data-k="${k}" data-d="${on?1:-1}" style="cursor:pointer" title="${on?'Usar':'Recuperar'}"`:''}></i>`; }).join('')}</span></span>`:''}
-      ${(ac=>ac && pode ? `<button class="btn sm pri" data-act="item-acao" data-k="${k}" ${ativo && (!m.usos || left>0) ? '' : 'disabled'} title="${!ativo ? 'Precisa de sintonização' : m.usos && left<=0 ? 'Sem usos hoje' : (ac.tipo==='res' ? 'Rola o dano e o mestre aplica na área' : 'Rola o ataque e o dano')}${+ac.alc ? ' · alcance '+String(+ac.alc).replace('.',',')+' m' : ''}">⚡ Usar${ac.rot ? ': '+h(ac.rot) : ''}</button>${+ac.alc ? ` <span class="small muted">alcance ${String(+ac.alc).replace('.',',')} m</span>` : ''}` : '')(hbn && HB_ITEMF[hbn] && HB_ITEMF[hbn].acao)}
+    const U = i.magico ? itemUsoDe(c, kk, ITUSO.cargasEscolhidas(i, left)) : null, ac = U && U.ac;
+    const pips = tot<=20 ? `<span class="pips">${Array.from({length:tot},(_,j)=>{ const on=j<left; return `<i class="pip ${on?'on':''}" ${pode&&ativo?`data-act="item-uso" data-k="${k}" data-d="${on?1:-1}" style="cursor:pointer" title="${on?'Gastar':'Recuperar'}"`:''}></i>`; }).join('')}</span>`
+      : pode&&ativo ? `<span class="row" style="gap:4px;display:inline-flex"><button class="btn sm danger" data-act="item-uso" data-k="${k}" data-d="1" ${left?'':'disabled'} title="Gastar 1">−1</button><button class="btn sm ok" data-act="item-uso" data-k="${k}" data-d="-1" ${gastos?'':'disabled'} title="Recuperar 1">+1</button></span>` : '';
+    return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>${i.magico?'✨':'🧪'} <b>${h(hbn||i.nome)}</b>${i.qtd>1?` <span class="muted small">×${i.qtd}</span>`:''}${(m.bonus||[]).map(([a,v])=>` <span class="chip" style="font-size:11px${ativo?'':';opacity:.45;text-decoration:line-through'}" title="${ativo?'Ativo':'Inativo: precisa de sintonização'}">${sg(v)} ${a}</span>`).join('')}${m.sint?(m.sintonizado?' <span class="chip aprovado" style="font-size:11px">Sintonizado</span>':' <span class="chip" style="font-size:11px">Não sintonizado</span>'):''}${efi?.estudo?(m.lido?' <span class="chip" style="font-size:11px">Estudado</span>':pode?` <button class="btn sm" data-act="estudo" data-ref="${h(i.nome)}">Estudar (48 h)</button>`:''):''}${m.sint&&pode?` <button class="btn sm" data-act="sint-open" data-ref="${h(i.nome)}">${m.sintonizado?'Encerrar sintonização':'Sintonizar'}</button>`:''}${ITUSO.botaoBeber(c, i)}</span>
+      ${tot?`<span class="small">${ativo?'':'<span class="muted">(sem sintonização) </span>'}<b>${left}</b> de ${tot} ${cargas?ITUSO.unidade(i, tot):'hoje'} ${pips}</span>`:''}
+      ${ac && pode ? `${ITUSO.seletor(i, left)}<button class="btn sm pri" data-act="item-acao" data-k="${k}" ${U.erro ? 'disabled' : ''} title="${h(usoTit(ac, U))}${+ac.alc ? ' · alcance '+String(+ac.alc).replace('.',',')+' m' : ''}">⚡ Usar${ac.rot ? ': '+h(ac.rot) : ''}</button>${+ac.alc ? ` <span class="small muted">alcance ${String(+ac.alc).replace('.',',')} m</span>` : ''}` : ''}
       ${efi?.nota&&!m.lido?`<div class="small" style="flex-basis:100%;${ativo?'':'opacity:.6'}">Na ficha: ${h(efi.nota)}${ativo?'':' (desligado até sintonizar)'}</div>`:''}
       <details style="flex-basis:100%"><summary class="small muted" style="cursor:pointer">Descrição</summary><div class="small" style="white-space:pre-wrap;margin-top:4px">${h(mdesc)}</div></details></div>`; }).join('')}</div>
-    ${its.some(i=>i.magico.usos)&&pode?'<div class="small muted" style="margin-top:6px">Os usos diários voltam no descanso longo.</div>':''}</div>`;
+    ${pode && its.some(i=>ITUSO.total(i))?`<div class="small muted" style="margin-top:6px">${its.some(i=>ITUSO.temCargas(i))?'No descanso longo, os usos diários voltam e cada item recupera as cargas que a regra dele diz.':'Os usos diários voltam no descanso longo.'}</div>`:''}</div>`;
 }
 function ammoPanel(c){
   const its=(c.inventario||[]).filter(isAmmo); if(!its.length) return '';
@@ -3227,7 +3254,7 @@ function attackPanel(c,d){
   const linhas = d.ataques.map(a=>`<div class="li" style="align-items:center">
       <span><b>${ruleLink(a.nome,'arma',` data-w="${h(a.id)}"`)}</b>${a.bonus?` <span class="muted small">+${a.bonus}</span>`:''}<br><span class="small muted">${[a.dist?'à distância':'', ...a.props.map(p=>ruleBuiltin(p,'prop')?ruleLink(p,'prop'):h(p))].filter(Boolean).join(', ')}${(x=>x?` · ${h(x)}`:'')(JOGADA.alcTxt(a))}${a.mae?` · Maestria: ${ruleLink(MAESTRIAS[a.mae],'maestria')}${a.maeDet?` (${h(a.maeDet)})`:''}`:''}${a.notas.length?` · ${a.notas.map(h).join(' · ')}`:''}${a.obs?` · ${h(a.obs)}`:''}${!a.prof?' · <span style="color:#f0a492">sem proficiência</span>':''}</span></span>
       <span class="row" style="gap:6px;flex-wrap:nowrap"><span class="small" style="text-align:right">${sg(a.atk)} · ${a.dado}${modTxt(a.mod, a.furia)} ${h(a.dano)}${a.chama?` + ${a.chama} ${CHAMA.TIPO}`:''}</span>
-      ${CHAMA.botao(c, a)}<button class="btn sm" data-act="atk" data-id="${h(a.id)}">${pede?'Atacar':'Rolar'}</button>${a.modos.map(m=>`<button class="btn sm" data-act="atk" data-id="${h(a.id)}" data-modo="${m.k}" title="${h(m.titulo)}: ${m.dado}${modTxt(m.mod, a.furia)}">${h(m.rot)}</button>`).join('')}</span></div>`).join('');
+      ${CHAMA.botao(c, a)}${ITUSO.botaoLuar(c, a)}<button class="btn sm" data-act="atk" data-id="${h(a.id)}">${pede?'Atacar':'Rolar'}</button>${a.modos.map(m=>`<button class="btn sm" data-act="atk" data-id="${h(a.id)}" data-modo="${m.k}" title="${h(m.titulo)}: ${m.dado}${modTxt(m.mod, a.furia)}${m.extra?' + '+m.extra:''}">${h(m.rot)}</button>`).join('')}</span></div>`).join('');
   const reac = [];
   if (temTalento(c,'Interceptação')) reac.push(`<div class="li" style="align-items:center"><span><b>${ruleLink('Interceptação','talento')}</b><br><span class="small muted">Reação: reduz em 1d10${sg(d.P)} o dano de quem foi acertado a até 1,5 m de você (com escudo ou arma simples ou marcial)</span></span><button class="btn sm" data-act="atk" data-id="_intercept">Rolar</button></div>`);
   if (temTalento(c,'Proteção')) reac.push(`<div class="li"><span><b>${ruleLink('Proteção','talento')}</b><br><span class="small muted">Reação: desvantagem no ataque contra quem está a até 1,5 m de você (com escudo)</span></span></div>`);
@@ -3381,7 +3408,7 @@ function evRolagem(r){
 function evMudanca(c, type, p, o){
   if (!c || ['criar','clonar'].includes(type)) return;
   p = p||{}; o = o||{};
-  const tipo = type==='item' && p.acao==='add' ? 'item_adicionado' : (type==='item_rem' || (type==='item' && p.acao==='rem')) ? 'item_removido' : type==='nivel' ? 'subida_nivel' : 'mudanca_ficha';
+  const tipo = type==='item' && p.acao==='add' ? 'item_adicionado' : (type==='item_rem' || type==='beber' || (type==='item' && p.acao==='rem')) ? 'item_removido' : type==='nivel' ? 'subida_nivel' : 'mudanca_ficha';
   let txt = ''; try { txt = describe(type, p, c); } catch(e){ falhou('descrever evento ('+type+')', e); }
   const dados = {mudanca:type, payload:clone(p)}; if (dados.payload && dados.payload.retrato) dados.payload.retrato = '(imagem)';
   if (tipo==='item_adicionado' || tipo==='item_removido'){ dados.item = p.nome||''; dados.qtd = +p.qtd||1; }
@@ -3806,8 +3833,10 @@ function rolExec(c, alvo, op){
   if (A.a && A.a.furia){ r.furiaD = A.a.furia; r.furia = `+${A.a.furia} dano`; }
   if (A.a){ const crit=r.nat===20, dado=A.m?A.m.dado:A.a.dado, mod=A.m?A.m.mod:A.a.mod, x=rollExpr(dado,crit,A.m?!!A.m.gwf:!!A.a.gwf), dano=Math.max(1,x.total+mod);
     r.extra = `dano ${x.dados.length?`${dado}${crit?' ×2':''} [${x.dados.join(', ')}]`:dado}${modTxt(mod, A.a.furia)} = ${dano} ${A.a.dano}`; r.danoN = dano; r.danoTipo = A.a.dano||'';
+    /* forma "contra Dragão" (Matadora de Dragões): dados extras do mesmo tipo, que dobram no crítico */
+    if (A.m && A.m.extra){ const z = rollExpr(A.m.extra, crit, false); r.danoN = dano + z.total; r.extra = r.extra.replace(/ = \d+ (\S*)$/, (s, t)=>` + ${A.m.extra}${crit?' ×2':''} [${z.dados.join(', ')}] = ${r.danoN} ${t}`); }
     /* Língua Flamejante acesa: segunda parte do dano, de Fogo (o mestre aplica com as resistências de cada tipo) */
-    if (A.a.chama){ const y = rollExpr(A.a.chama, crit, false); r.danoPartes = [{n:dano, tipo:A.a.dano||''}, {n:y.total, tipo:CHAMA.TIPO}]; r.danoN = dano + y.total; r.chama = y.total;
+    if (A.a.chama){ const y = rollExpr(A.a.chama, crit, false); r.danoPartes = [{n:r.danoN, tipo:A.a.dano||''}, {n:y.total, tipo:CHAMA.TIPO}]; r.danoN += y.total; r.chama = y.total;
       r.extra += ` + 🔥 ${A.a.chama}${crit?' ×2':''} [${y.dados.join(', ')}] = ${y.total} ${CHAMA.TIPO} (total ${r.danoN})`; } }
   /* pedido aprovado (mesa-jogada.js): lembretes do jogador, dono da rolagem e resultado contra a CA do alvo */
   if (op.lem && op.lem.length){ r.lem = [...new Set([...(r.lem||[]), ...op.lem])]; r.sug = op.sug||''; r.escolha = modo; }
@@ -3821,17 +3850,22 @@ function rolarFicha(c, k, op){ return rolExec(c, {k}, op); }
 /* "Usar" de um item do Homebrew com ação de dano (mesa-homebrew.js acaoRev): ataque rola d20 + dano (o mestre aplica com 🎯);
    resistência rola só o dano e manda r.area para o mestre abrir como efeito em área (mesa-dano.js) */
 /* ação de item do Homebrew ("⚡ Usar"): o item, a ação e se dá para usar agora (erro = o motivo para não dar) */
-function itemUsoDe(c, k){
+/* itens da lista com cargas (mesa-itens.js: varinhas, Colar de Bolas de Fogo) também usam: n = cargas gastas, cada uma a mais sobe um círculo */
+function itemUsoDe(c, k, n){
   const it=(c.inventario||[]).find(x=>x.magico&&ammoKey(x)===k); if(!it) return null;
-  const hbn=hbAtual(it), ac=hbn&&HB_ITEMF[hbn]&&HB_ITEMF[hbn].acao; if(!ac) return null;
-  const tot=it.magico.usos||0, left=tot-Math.min(tot,+(est(c).itemUsos||{})[k]||0);
-  return {it, hbn, ac, k, tot, left, erro:!magicAtivo(it.magico) ? 'Precisa de sintonização.' : tot && left<=0 ? 'Sem usos hoje.' : ''};
+  const hbn=hbAtual(it), hac=hbn&&HB_ITEMF[hbn]&&HB_ITEMF[hbn].acao, CG=hac ? null : ITUSO.ef(it);
+  const ac=hac || (CG && CG.acao ? ITUSO.acaoCom(CG.acao, n) : null); if(!ac) return null;
+  const tot=ITUSO.total(it), left=tot-Math.min(tot,+(est(c).itemUsos||{})[k]||0), custo=CG ? Math.max(1, Math.floor(+n)||1) : 1;
+  return {it, hbn:hbn||it.nome, ac, k, tot, left, custo, cargas:!!CG, erro:!magicAtivo(it.magico) ? 'Precisa de sintonização.'
+    : tot && left<=0 ? (CG ? 'Sem '+ITUSO.unidade(it, 2)+'.' : 'Sem usos hoje.') : tot && left<custo ? 'Só '+left+' '+ITUSO.unidade(it, left)+'.' : ''};
 }
 /* gasta 1 uso (se o item tiver usos por dia) e rola. op: o mesmo de itemAcao (pedido aprovado pelo mestre, mesa-jogada.js) */
 async function usarItem(c, k, op){
-  const U=itemUsoDe(c, k); if(!U) return null; if(U.erro){ toast(U.erro); return null; }
-  if (U.tot) await changeEstado(c,e=>{ e.itemUsos ||= {}; e.itemUsos[k]=Math.min(U.tot,(+e.itemUsos[k]||0)+1); });
-  return itemAcao(c, U.hbn, U.ac, op);
+  const U=itemUsoDe(c, k, op && op.cargas); if(!U) return null; if(U.erro){ toast(U.erro); return null; }
+  if (U.tot) await changeEstado(c,e=>{ e.itemUsos ||= {}; e.itemUsos[k]=Math.min(U.tot,(+e.itemUsos[k]||0)+U.custo); });
+  const r = itemAcao(c, U.hbn, U.ac, op);
+  if (U.cargas) ITUSO.cinzas(c, U.it, U.left-U.custo);
+  return r;
 }
 /* op (pedido aprovado): {modo, alvos:[{tid, nome}], mid, para, lem, sug, resolver(r)} */
 function itemAcao(c, item, ac, op){
@@ -3840,6 +3874,14 @@ function itemAcao(c, item, ac, op){
   const rolar = crit => { const x = m && m[1] ? rollExpr(m[1], crit) : {total:+(m && m[3]) || 0, dados:[]}; const n = Math.max(0, x.total + mod);
     return {n, txt:m && m[1] ? `${m[1]}${crit?' ×2':''} [${x.dados.join(', ')}]${mod?sg(mod):''}` : String(n), dados:x.dados}; };
   const extra = r => { if (op.mid) r.mid = op.mid; if (op.para) r.para = op.para; if (op.lem && op.lem.length){ r.lem = [...new Set([...(r.lem||[]), ...op.lem])]; r.sug = op.sug||''; r.escolha = op.modo||''; } };
+  /* acerta sempre (Varinha de Mísseis Mágicos): um registro por alvo, com os dardos dele (sem alvo: todos os dardos juntos) */
+  if (ac.tipo === 'auto'){
+    const alvos = op.alvos && op.alvos.length ? op.alvos : [null], rs = [];
+    alvos.forEach((g, gi)=>{ const k = g ? g.n||1 : ac.n||1, xs = Array.from({length:k}, ()=>rollFormula(ac.dano) || {total:0, dados:[], mod:0}), total = xs.reduce((t,x)=>t+x.total, 0);
+      const r = {charId:c.id, nome:c.nome, rot, tipo:'ataque', semAtaque:true, formula:(k>1?k+'× ':'')+ac.dano, dados:xs.flatMap(x=>x.dados), mod:xs.reduce((t,x)=>t+(x.mod||0), 0), total, danoN:total, danoTipo:ac.dt, item, at:Date.now()};
+      extra(r); if (g && op.resolver) op.resolver(r, g);
+      registrarRolagem(r, gi<alvos.length-1); rs.push(r); });
+    return rs.length>1 ? rs : rs[0]; }
   if (ac.tipo !== 'res'){
     const r = testeD20({c, rot, tipo:'ataque', bonus:+ac.bonus||0, modo:op.modo||''}), d = rolar(r.nat===20);
     r.extra = `dano ${d.txt} = ${d.n} ${ac.dt}`; r.danoN = d.n; r.danoTipo = ac.dt; r.item = item;
@@ -4620,12 +4662,15 @@ document.addEventListener('click', async e=>{
   else if (a==='rest'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const longo=t.dataset.tipo==='longo';
     const rs=classRes(c);
     const semCura = condDe(c).l.includes('semcura'), exEf = condDe(c).efs.find(x=>x.k==='exaustao');
+    /* cargas dos itens da lista (mesa-itens.js): rola o que cada um recupera antes de gravar */
+    const rec = longo ? ITUSO.recarga(c, est(c).itemUsos||{}) : {out:{}, txt:[]};
     /* efeitos "até descanso" e Exaustão (Fase 6): o mestre tira na hora; o descanso do jogador fica anotado e a Mesa do mestre tira */
     const tira = condDe(c).efs.filter(x=>EFX.terminaNoDescanso(x, longo?'longo':'curto')), pend = !S.isMaster && (tira.length || (longo && exEf));
     if (S.isMaster){ const r = EF.descanso(longo?'longo':'curto', {tipo:'pj', id:c.id, nome:c.nome});
       if (r.acabou.length || r.ex) setTimeout(()=>toast(`Descanso ${longo?'longo':'curto'} de ${c.nome}: ${[r.acabou.length ? 'terminou '+r.acabou.map(x=>EF.nomeEf(x)).join(', ') : '', r.ex ? 'Exaustão '+r.ex+' → '+r.exDepois : ''].filter(Boolean).join('; ')}.`), 4200); }
     else if (pend) setTimeout(()=>toast(`Descanso anotado. ${[tira.length ? tira.map(x=>EF.nomeEf(x)).join(', ') : '', longo && exEf ? '1 nível de Exaustão' : ''].filter(Boolean).join(' e ')} sai assim que o QG do mestre estiver aberto.`), 4200);
-    await changeEstado(c,e=>{ if (pend) e.descPend = {tipo:longo?'longo':'curto', at:Date.now()}; FURIA.descanso(e); e.pacto=0; e.recursos ||= {}; rs.forEach(r=>{ const g=+e.recursos[r.k]||0; e.recursos[r.k] = (longo||r.curto==='todos') ? 0 : r.curto==='um' ? Math.max(0,g-1) : g; }); if(longo){ if(+e.exaustao>0) e.exaustao=Math.max(0, Math.floor(+e.exaustao)-1); if(c.especie==='humano') e.inspiracao=true; if(!semCura) e.dano=0; e.temp=0; e.espacos=[0,0,0,0,0,0,0,0,0]; e.itemUsos ||= {}; Object.keys(e.itemUsos).forEach(k=>{ e.itemUsos[k]=0; }); } });
+    await changeEstado(c,e=>{ if (pend) e.descPend = {tipo:longo?'longo':'curto', at:Date.now()}; FURIA.descanso(e); e.pacto=0; e.recursos ||= {}; rs.forEach(r=>{ const g=+e.recursos[r.k]||0; e.recursos[r.k] = (longo||r.curto==='todos') ? 0 : r.curto==='um' ? Math.max(0,g-1) : g; }); if(longo){ if(+e.exaustao>0) e.exaustao=Math.max(0, Math.floor(+e.exaustao)-1); if(c.especie==='humano') e.inspiracao=true; if(!semCura) e.dano=0; e.temp=0; e.espacos=[0,0,0,0,0,0,0,0,0]; e.itemUsos ||= {}; Object.keys(e.itemUsos).forEach(k=>{ const v=rec.out[k]; e.itemUsos[k] = v===null ? e.itemUsos[k] : typeof v==='number' ? Math.max(0, (+e.itemUsos[k]||0)-v) : 0; }); } });
+    if (longo && rec.txt.length) setTimeout(()=>toast('Cargas: '+rec.txt.join('; ')+'.'), 4600);
     const rc=rs.filter(r=>r.curto!=='nada');
     if (longo && condDe(c).l.includes('semcura')) setTimeout(()=>toast('Descanso longo feito, mas os PV não voltaram: '+c.nome+' está com Sem cura.'), 3900);
     toast(longo?`Descanso longo: PV, espaços de magia${rs.length?' e recursos da classe':''} restaurados${c.especie==='humano'?'; ganhou Inspiração Heroica (Engenhoso)':''}.`:`Descanso curto feito${rc.length?` (${rc.map(r=>r.curto==='todos'?r.nome+': todos':r.nome+': +1').join(', ')})`:''}. Gaste dados de vida curando pelo campo de PV.`); }
@@ -4648,12 +4693,14 @@ document.addEventListener('click', async e=>{
   else if (a==='estudo'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return;
     await enviarMudanca(c, 'estudo', {ref:t.dataset.ref}); }
   else if (a==='sint-open'){ S.actionType='sintonia'; S.sintRef=t.dataset.ref; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
-  else if (a==='item-acao'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const U=itemUsoDe(c, t.dataset.k); if(!U) return;
+  else if (a==='item-acao'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const it0=(c.inventario||[]).find(x=>x.magico&&ammoKey(x)===t.dataset.k);
+    const tot0=it0 ? ITUSO.total(it0) : 0, n=it0 ? ITUSO.cargasEscolhidas(it0, tot0-Math.min(tot0, +(est(c).itemUsos||{})[t.dataset.k]||0)) : 1;
+    const U=itemUsoDe(c, t.dataset.k, n); if(!U) return;
     if (U.erro){ toast(U.erro); return; }
-    if (JOGADA.iniciar(c, {tipo:'item', ref:U.k})) return; /* na sessão: o jogador escolhe o alvo e o uso só é gasto quando o mestre aprova */
-    await usarItem(c, U.k); }
+    if (JOGADA.iniciar(c, {tipo:'item', ref:U.k, cargas:U.custo})) return; /* na sessão: o jogador escolhe o alvo e o uso só é gasto quando o mestre aprova */
+    await usarItem(c, U.k, {cargas:U.custo}); }
   else if (a==='item-uso'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const k=t.dataset.k;
-    const it=(c.inventario||[]).find(x=>x.magico&&ammoKey(x)===k); if(!it) return; const tot=it.magico.usos||0;
+    const it=(c.inventario||[]).find(x=>x.magico&&ammoKey(x)===k); if(!it) return; const tot=ITUSO.total(it);
     await changeEstado(c,e=>{ e.itemUsos ||= {}; const g=Math.min(tot,+e.itemUsos[k]||0); e.itemUsos[k]=Math.max(0,Math.min(tot,g+(+t.dataset.d))); }); }
   else if (a==='recurso'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const r=classRes(c).find(x=>x.k===t.dataset.k); if(!r) return;
     await changeEstado(c,e=>{ e.recursos ||= {}; const g=Math.min(r.total,+e.recursos[r.k]||0);
@@ -4895,7 +4942,8 @@ const CHAMA = window.MESA_CHAMA ? window.MESA_CHAMA({h, toast:m=>toast(m), rende
   temItem:c=>(c.inventario||[]).some(i=>CHAMA_ITEM(i.nome)), emCombate:c=>{ try { return !!FURIA.turno(c); } catch { return false; } },
   mudar:(c, fn)=>changeEstado(c, fn), evento:(t, o)=>publicarEvento(t, o), bonus:c=>bonusTurno(c), marcaBonus:(e, ch, o)=>marcaBonus(e, ch, o)})
   : {DADO:'2d6', TIPO:'fogo', acesa:()=>null, vigia(){}, botao:()=>'', nota:()=>'', agora:()=>null, virtuais:()=>[], luz:()=>null, btApagar:()=>''};
-MESA_API.luzExtra = id => { const c = S.chars.find(x=>x.id===id); return c ? CHAMA.luz(c) : null; };
+/* luz que a ficha carrega: a maior entre a Língua Flamejante acesa e a Espada Tocada pela Lua desembainhada */
+MESA_API.luzExtra = id => { const c = S.chars.find(x=>x.id===id); if (!c) return null; const a = CHAMA.luz(c), b = ITUSO.luz(c); return a && b ? (a.b+a.f >= b.b+b.f ? a : b) : a || b || null; };
 const GUIA = window.MESA_GUIA({draft:()=>S.draft, render:()=>render(true), salvar:()=>rascSalvar(), levelPanel:(d, r, op)=>levelPanel(d, r, op), isMestre:()=>S.isMaster,
   set:(f, v)=>draftSet(f, v), toast:m=>toast(m), partes:d=>criarPartes(d),
   dados:()=>({CLASSES, SPECIES, BACKGROUNDS, ORDENS, LINHAGENS, SKILL_NOME, AB_NOME, magiasDaClasse,
@@ -5005,7 +5053,7 @@ const JOGADA = window.MESA_JOGADA ? window.MESA_JOGADA({h, toast:m=>toast(m), es
   ativo:c=>statusOf(c).tipo==='ativo', derive:c=>derive(c), efetiva:c=>efetiva(c), rolAlvo:(c, a)=>rolAlvo(c, a), modoJunto:(...m)=>modoJunto(...m), talento:(c, n)=>temTalento(c, n), emFuria:c=>!!furiaDe(efetiva(c)),
   lembretes:c=>rolLembretes(efetiva(c), 'atk', undefined, []), cond:k=>EFX.COND[k], rolModo:()=>S.rolModo||'', limparModo:()=>{ S.rolModo=''; }, cj:()=>window.MESA_CJ, tok:()=>MAS.tok, ca:en=>DANO.ca ? DANO.ca(en) : null,
   sessao:()=>MAS.sessao(), naSessao:()=>MAS.naSessao(), entrar:()=>{ if (S.aba!=='masmorra') entrarAba('masmorra'); MAS.entrarSessao(); }, combates:()=>CMB.docs, ordem:(doc, mid)=>cmbOrdem(doc, mid),
-  atacar:(c, p, o)=>rolExec(c, {atk:p.ref, forma:p.forma}, o), item:(c, k)=>itemUsoDe(c, k), usarItem:(c, p, o)=>usarItem(c, p.ref, o), feed:()=>rolFeed(), rolLinha:r=>rolLinha(r), som:(mid, ok, visto)=>somResultado(mid, ok, visto), falhou:(o, e)=>falhou(o, e), falhouLeitura:o=>falhouLeitura(o),
+  atacar:(c, p, o)=>rolExec(c, {atk:p.ref, forma:p.forma}, o), item:(c, k, n)=>itemUsoDe(c, k, n), usarItem:(c, p, o)=>usarItem(c, p.ref, o), feed:()=>rolFeed(), rolLinha:r=>rolLinha(r), som:(mid, ok, visto)=>somResultado(mid, ok, visto), falhou:(o, e)=>falhou(o, e), falhouLeitura:o=>falhouLeitura(o),
   /* ações de combate (mesa-acoes.js) e o painel do alvo */
   magias:c=>c.magias||[], cjOpcoes:(c, nome)=>{ const m=SPELLS[ruleKey(nome)]; return m && window.MESA_CJ ? MESA_CJ.teste.opcoes(c, derive(efetiva(c)), m) : []; }, magia:nome=>SPELLS[ruleKey(nome)]||null,
   regraMagia:m=>window.MESA_CJ ? MESA_CJ.teste.regra(m) : null, itens:c=>(c.inventario||[]).filter(i=>i.magico).map(i=>itemUsoDe(c, ammoKey(i))).filter(Boolean),
