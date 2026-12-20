@@ -5087,12 +5087,12 @@ const DANO = window.MESA_DANO ? window.MESA_DANO({h, sg, mestre:()=>S.isMaster, 
   mudarPv:(id, n)=>{ const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, 'dano', n); }, reacDano:o=>{ if (MESA_API.reac) MESA_API.reac.dano(o); }, escudoSegura:o=>!!(MESA_API.reac && MESA_API.reac.escudoSegura(o)), escudoLinha:(r, c, mid, n)=>MESA_API.reac ? MESA_API.reac.escudoLinha(r, c, mid, n) : '', teste:(id, k, o)=>MESA_API.teste(id, k, o),
   pedir:(mid, p)=>cmbPedir(mid, p), cmbAtivo:mid=>!!cmbDoc(mid), respostas:(mid, id)=>cmbRespostas(mid, id),
   rolarMon:(mid, nome, ab, bonus, cd)=>{ const r=testeD20({nome, rot:'Resistência de '+AB_NOME[ab], tipo:'resistencia', bonus, cd, oculta:true}); r.mid=mid; registrarRolagem(r, true); return r; },
-  rollExpr:e=>rollExpr(e), pjResist, som:(mid, ok, visto)=>somResultado(mid, ok, visto), evento:o=>publicarEvento('dano', o), AB_NOME, DANO_TIPOS})
+  rollExpr:e=>rollExpr(e), marcaDe:(cid, tid)=>MESA_API.reac ? MESA_API.reac.marcaDe(cid, tid) : null, pjResist, som:(mid, ok, visto)=>somResultado(mid, ok, visto), evento:o=>publicarEvento('dano', o), AB_NOME, DANO_TIPOS})
   : {botao:()=>'', painel:()=>'', area:()=>'', temResistencia:()=>false, areaDeMon:()=>false, temAtaque:()=>false, rolarAtaqueMon:()=>null, monHtml:()=>''};
 /* conjurar magias e rolar recursos com dado: módulo no arquivo mesa-conjurar.js (window.MESA_CJ) */
 window.MESA_CJ = window.MESA_CONJ ? window.MESA_CONJ() : null;
 /* ataque e magia com alvo, aprovados pelo mestre antes de rolar: módulo no arquivo mesa-jogada.js */
-const JOGADA = window.MESA_JOGADA ? window.MESA_JOGADA({h, toast:m=>toast(m), estBruto:c=>S.estado[c.ownerId]?.chars?.[c.id] || {}, render:()=>render(true), mestre:()=>S.isMaster, myId:()=>S.myId, dono:()=>S.isOwner, chars:()=>S.chars, isMine:c=>isMine(c),
+const JOGADA = window.MESA_JOGADA ? window.MESA_JOGADA({h, toast:m=>toast(m), somarMarca:(r, tid)=>!!(MESA_API.reac && MESA_API.reac.somarMarca(r, tid)), estBruto:c=>S.estado[c.ownerId]?.chars?.[c.id] || {}, render:()=>render(true), mestre:()=>S.isMaster, myId:()=>S.myId, dono:()=>S.isOwner, chars:()=>S.chars, isMine:c=>isMine(c),
   ativo:c=>statusOf(c).tipo==='ativo', derive:c=>derive(c), efetiva:c=>efetiva(c), rolAlvo:(c, a)=>rolAlvo(c, a), modoJunto:(...m)=>modoJunto(...m), talento:(c, n)=>temTalento(c, n), emFuria:c=>!!furiaDe(efetiva(c)),
   lembretes:c=>rolLembretes(efetiva(c), 'atk', undefined, []), cond:k=>EFX.COND[k], rolModo:()=>S.rolModo||'', limparModo:()=>{ S.rolModo=''; }, cj:()=>window.MESA_CJ, tok:()=>MAS.tok, ca:en=>DANO.ca ? DANO.ca(en) : null,
   sessao:()=>MAS.sessao(), naSessao:()=>MAS.naSessao(), entrar:()=>{ if (S.aba!=='masmorra') entrarAba('masmorra'); MAS.entrarSessao(); }, combates:()=>CMB.docs, ordem:(doc, mid)=>cmbOrdem(doc, mid),
@@ -5138,7 +5138,7 @@ MESA_API.reac = window.MESA_REAC ? window.MESA_REAC({h, toast:m=>toast(m), rende
     const L=LINHAGENS[c.especie], op=L && L.ops[c.linhagem]; if (op) out.push({nome:op.nome, txt:op.txt}); if (d.ordem && d.ordem.op) out.push({nome:d.ordem.op.nome, txt:d.ordem.op.txt||''});
     return out; }, feed:()=>rolFeed(), registrar:r=>registrarRolagem(r),
   /* Contramágica e Queda Suave */
-  concDe:id=>{ try { return EF.concDe(id) || []; } catch { return []; } },
+  concDe:id=>{ try { return EF.concDe(id) || []; } catch { return []; } }, efsMon:id=>{ try { return S.isMaster ? EF.doAlvoTodos('mon', id) : EF.doAlvo('mon', id); } catch { return []; } },
   midAtivo:()=>{ const x=MAS.sessao(); return x && cmbDoc(x.id) ? x.id : Object.keys(CMB.docs).find(m=>cmbDoc(m))||''; },
   efAlvo:(tid, nome, mid)=>{ const [t, id]=String(tid).split(/:(.*)/); return t==='pj' ? {tipo:'pj', id, nome} : t==='mon' ? efResolver({tipo:'mon', id, nome, mid}) : null; },
   rolarRes:(mid, nome, ab, bonus, cd)=>{ const r=testeD20({nome, rot:'Resistência de '+AB_NOME[ab]+' (Contramágica)', tipo:'resistencia', bonus, cd, oculta:true}); r.mid=mid; registrarRolagem(r, true); return r; },

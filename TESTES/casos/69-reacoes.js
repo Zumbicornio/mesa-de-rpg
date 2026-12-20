@@ -162,6 +162,24 @@ await MESA_CJ.conjurar(B(), {Q:{nome:'Bruxaria', slot:'', gastar:false, circLivr
 render(true); await w(400); render(true); await w(300);
 { const mk = EF.doAlvoTodos('mon', monHx.id).find(e => e.acao === 'marca');
   ok('34. Bruxaria com alvo: o esqueleto fica marcado (🕯️ "Bruxaria de B"), ligado à concentração', !!mk && mk.ico === '🕯️' && /Bruxaria de/.test(mk.nome) && mk.conc && mk.conc.charId === idB && EF.concDe(idB).some(e => e.nome === 'Concentrando: Bruxaria'), mk && mk.nome + ' · ' + JSON.stringify(mk.conc)); }
+/* +1d6 da marca: pedido aprovado (crítico: 2d6) e 🎯 sem pedido */
+const comDado = async (v, fn) => { const g0 = crypto.getRandomValues; crypto.getRandomValues = a => { a.fill(v); return a; }; try { return await fn(); } finally { crypto.getRandomValues = g0; } };
+{ const t = TK.lista().find(x => x.tid === e1); await poe('pj:' + idB, t.x - 1, t.y); }
+await jogador(); S.charId = idB; render(true); await w(300);
+JOGADA.iniciar(B(), {tipo:'arma', ref:'_desarmado', forma:'', sel:{[e1]:1}}); await w(200); await JT.enviar(); await w(400);
+await mestre(); render(true); await w(300);
+{ const p = JT.pendentes().find(x => x.charId === idB && x.tipo === 'arma');
+  if (p) await comDado(19, async () => { await JOGADA.aprovar(p.id); }); await w(400);
+  const r = S.rolls.find(x => x.charId === idB && x.tipo === 'ataque' && x.alvo && x.alvo.tid === e1);
+  ok('36. pedido aprovado contra o alvo marcado: +1d6 necrótico na rolagem, dobrado no crítico (2d6)', r && r.marca && r.danoPartes.some(q => q.tipo === 'necrótico' && q.n === 4) && /🕯️ Bruxaria 2d6/.test(r.extra), r && r.extra); }
+{ const r0 = await comDado(3, () => rolExec(B(), {atk:'_desarmado'}, {modo:''})); render(true); await w(200);
+  r0.nat = 15; r0.total = 30; await clica(`[data-dn="abrir"][data-id="${r0.id}"]`, 300);
+  const L = $$('.dn-alvo').find(x => x.textContent.includes(monHx.nome)), outro = $$('.dn-alvo').find(x => !x.textContent.includes(monHx.nome));
+  ok('37. 🎯 sem pedido: a linha do monstro marcado mostra "🕯️ Bruxaria +N necrótico" e soma no dano', L && /🕯️ Bruxaria \+\d+ necrótico/.test(L.textContent) && outro && !/Bruxaria/.test(outro.textContent), L && limpo(L.innerHTML).slice(0, 160));
+  const pv0 = TK.monstrosPv(mid).find(t => t.id === monHx.id).pv;
+  await clica(`[data-dn="aplicar"][data-id="${r0.id}"][data-t="${monHx.id}"]`, 400);
+  const pv1 = TK.monstrosPv(mid).find(t => t.id === monHx.id).pv;
+  ok('38. aplicar desconta o dano com o +1d6 da marca', pv0 - pv1 > r0.danoN || pv1 === 0, `PV ${pv0} → ${pv1}, dano sem marca ${r0.danoN}`); }
 EF.encerrarConc(idB, 'perdeu a concentração'); await w(300);
 ok('35. acabou a concentração: a marca sai do esqueleto', !EF.doAlvoTodos('mon', monHx.id).some(e => e.acao === 'marca'));
 } catch (e){ ok('erro no caso', false, e && e.stack ? e.stack.slice(0, 600) : String(e)); }

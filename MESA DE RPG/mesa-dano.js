@@ -18,7 +18,7 @@ window.MESA_DANO = function(M){
 const h = M.h;
 const SS = 'mesa-dano-feito';
 const lerFeito = () => { try { return JSON.parse(sessionStorage.getItem(SS) || '{}') || {}; } catch { return {}; } };
-const D = {aberto:'', val:{}, feito:lerFeito(), area:{}, ultMon:{}};
+const D = {aberto:'', val:{}, feito:lerFeito(), area:{}, ultMon:{}, mk:{}};
 const guardarFeito = () => { try { sessionStorage.setItem(SS, JSON.stringify(D.feito)); } catch {} };
 const AB = ['FOR','DES','CON','INT','SAB','CAR'];
 
@@ -79,6 +79,15 @@ function separaFila(mid, L){
 /* ---------- 1. ataque dos jogadores (e, na parte 3, dos monstros) ---------- */
 /* dano contra um alvo: cada parte com o seu tipo; se o mestre mudou o número, vale um só valor com o tipo principal */
 function partesDe(r){ const v = D.val[r.id]; return v != null && v !== r.danoN ? [{n:v, tipo:r.danoTipo || ''}] : (r.danoPartes && r.danoPartes.length ? r.danoPartes : [{n:r.danoN, tipo:r.danoTipo || ''}]); }
+/* Bruxaria e Marca do Caçador (mesa-reacoes.js): no 🎯 sem pedido, o monstro marcado por quem atacou leva +1d6 (2d6 no crítico).
+   O dado é rolado uma vez por ataque e monstro (D.mk) e entra como parte a mais, com as resistências. Com pedido, já veio na rolagem (r.marca). */
+function comMarca(r, t){
+  if (!M.marcaDe || !t || r.marca || r.semAtaque || r.mon || !r.charId) return r;
+  const mk = M.marcaDe(r.charId, 'mon:' + t.id); if (!mk) return r;
+  const k = r.id + '|' + t.id; if (!D.mk[k]){ const F = M.rollExpr(r.nat === 20 ? '2d6' : '1d6'); D.mk[k] = {n:F.total, dados:F.dados}; }
+  const x = D.mk[k], ps = partesDe(r);
+  return {...r, id:r.id + '|mk', danoPartes:[...ps, {n:x.n, tipo:mk.tipo}], danoN:ps.reduce((s, p) => s + (+p.n || 0), 0) + x.n, mkTxt:`${mk.ico} ${mk.rot} +${x.n} ${mk.tipo} [${x.dados.join(', ')}]`};
+}
 function danoContra(r, def){ const ps = partesDe(r); return {n:ps.reduce((s, p) => s + ajusta(Math.max(0, +p.n || 0), defDe(p.tipo, def)), 0),
   notas:ps.map(p => notaDef(defDe(p.tipo, def), p.tipo)).filter(Boolean)}; }
 /* jogada com alvo escolhido (mesa-jogada.js): o botão já aplica nele, com resistência e imunidade contadas */
@@ -108,10 +117,10 @@ function painel(r){
   if (!L.length) return `<div class="dn-painel">${topo}<p class="small muted" style="margin:6px 0 0">${mid ? 'Nenhum monstro com token nesta masmorra. Ponha os monstros no mapa (botão dos tokens no encontro) para descontar o PV por aqui.' : 'Abra a masmorra do combate para aplicar o dano.'}</p></div>`;
   const {fila, outros} = separaFila(mid, L);
   const linha = t => {
-    const {def, ca} = fichaMon(t.en), acerta = r.semAtaque ? true : r.nat === 20 ? true : r.nat === 1 ? false : ca != null ? r.total >= ca : null, dc = danoContra(r, def);
+    const {def, ca} = fichaMon(t.en), acerta = r.semAtaque ? true : r.nat === 20 ? true : r.nat === 1 ? false : ca != null ? r.total >= ca : null, rm = comMarca(r, t), dc = danoContra(rm, def);
     return `<div class="dn-alvo${t.caido ? ' caido' : ''}${acerta === false ? ' erra' : ''}">
       <span class="dn-nome"><b>${h(t.nome)}</b>${t.vis ? '' : ' <span class="muted small">(escondido)</span>'} <span class="muted small">· CA ${ca != null ? ca : '?'} · PV ${t.pv}/${t.max}${t.caido ? ' · caído' : ''}</span></span>
-      <span class="small">${acerta == null ? '' : acerta ? '<span class="n20">acerta</span>' : '<span class="n1">erra</span>'}${dc.notas.length ? ` · <span style="color:var(--orange)">${h(dc.notas.join('; '))}</span>` : ''}</span>
+      <span class="small">${acerta == null ? '' : acerta ? '<span class="n20">acerta</span>' : '<span class="n1">erra</span>'}${rm.mkTxt ? ` · ${h(rm.mkTxt)}` : ''}${dc.notas.length ? ` · <span style="color:var(--orange)">${h(dc.notas.join('; '))}</span>` : ''}</span>
       <button class="btn sm${acerta === false || t.caido ? '' : ' pri'}" data-dn="aplicar" data-id="${h(r.id)}" data-t="${h(t.id)}" data-mid="${h(mid)}" data-tipo="${h(tipo)}" data-def="${defAttr(def)}">Aplicar −${dc.n}</button></div>`;
   };
   const resto = outros.length ? `<details class="dn-outros"><summary class="small muted">Outros monstros do mapa, fora do combate (${outros.length})</summary>${outros.map(linha).join('')}</details>` : '';
@@ -163,7 +172,7 @@ function aplicarAtaque(rid, tid, mid, forca, nForca){
     if (M.reacDano) try { M.reacDano({mid, charId:c.id, n, de:r.nome || '', en:r.mon, pvDepois:(+c.pv || 0) - n}); } catch (e){ console.warn('reação a dano', e); }
     M.toast(`${c.nome}: −${n} PV.`); M.render(); return; }
   const t = monsDe(mid).find(x => x.id === tid); if (!t) return;
-  const n = danoContra(r, fichaMon(t.en).def).n;
+  const n = danoContra(comMarca(r, t), fichaMon(t.en).def).n;
   const res = M.tok().danoMon(mid, tid, n); if (!res){ M.toast('Não foi possível aplicar o dano.'); return; }
   (D.feito[rid] ||= []).push({nome:t.nome, n}); guardarFeito(); D.aberto = '';
   M.evento({texto:`${r.nome || 'Alguém'} causou ${n} de dano${r.danoTipo ? ' ' + r.danoTipo : ''} em ${t.nome}${res.pv <= 0 ? ' (caiu)' : ''}`, segredo:!t.vis,

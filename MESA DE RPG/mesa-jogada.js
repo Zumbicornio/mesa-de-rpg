@@ -328,6 +328,8 @@ function resolver(r, a, mid, raspao){
   r.acertou = r.nat === 20 || (r.nat !== 1 && r.total >= d.ca);
   if (!r.acertou){ const tipo = r.danoTipo; delete r.danoN; delete r.danoTipo; delete r.danoPartes; delete r.chama; delete r.extra; delete r.furiaD; if (/dano/.test(r.furia || '')) delete r.furia;
     if (raspao > 0){ r.danoN = raspao; r.danoTipo = tipo; r.extra = `Raspão: ${raspao} de dano ${tipo} mesmo errando`; } }
+  /* Bruxaria e Marca do Caçador de quem atacou nesse alvo: +1d6 (mesa-reacoes.js) */
+  if (r.acertou && !d.pj && M.somarMarca) M.somarMarca(r, d.tid);
   /* 20 e 1 natural já têm som quando o dado aparece; os outros tocam aqui, e não de novo ao aplicar */
   r.somJa = true; if (r.nat !== 20 && r.nat !== 1) setTimeout(() => M.som(mid, r.acertou, d.vis), 750);
 }

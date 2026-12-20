@@ -311,6 +311,23 @@ function marcar(){
     return false; })); } finally { R.marcando = false; }
 }
 
+/* +1d6 nos acertos de quem marcou (2d6 no crítico): necrótico na Bruxaria, energia na Marca do Caçador.
+   marcaDe(quem atacou, 'mon:<token>') = a marca dele nesse alvo ou null; somarMarca(r, tid) põe a parte a mais na rolagem (pedido com alvo, mesa-jogada.js) */
+function marcaDe(charId, tid){
+  const id = String(tid || '').replace(/^mon:/, ''); if (!charId || !id) return null;
+  const e = (M.efsMon(id) || []).find(x => x.acao === 'marca' && x.origem && x.origem.id === charId); if (!e) return null;
+  const hex = /^Bruxaria/i.test(e.nome || ''); return {rot:hex ? 'Bruxaria' : 'Marca do Caçador', ico:e.ico || (hex ? '🕯️' : '🎯'), tipo:hex ? 'necrótico' : 'energia'};
+}
+function somarMarca(r, tid){
+  if (!r || r.marca || r.semAtaque || !r.charId || !(r.danoN > 0)) return false;
+  const mk = marcaDe(r.charId, tid); if (!mk) return false;
+  const f = r.nat === 20 ? '2d6' : '1d6', F = M.rollFormula(f), n = F ? F.total : 0;
+  const ps = r.danoPartes && r.danoPartes.length ? r.danoPartes.slice() : [{n:r.danoN, tipo:r.danoTipo || ''}];
+  r.danoPartes = [...ps, {n, tipo:mk.tipo}]; r.danoN = (+r.danoN || 0) + n; r.marca = {tid, n, rot:mk.rot};
+  r.extra = (r.extra || '') + ` + ${mk.ico} ${mk.rot} ${f} [${(F ? F.dados : []).join(', ')}] = ${n} ${mk.tipo} (total ${r.danoN})`;
+  return true;
+}
+
 /* ---------- telas ---------- */
 /* jogador: avisos dos personagens dele (alertasJog do mesa.html) */
 function alertasJog(){
@@ -394,5 +411,5 @@ document.addEventListener('click', ev => {
   M.render();
 });
 
-return {listaFicha, usarGenerico, reacoesDe, escudoSegura, escudoLinha, vigiar, alcPj, alcMon, saiu, desengajado, dano, movido, chegouSai, alertasJog, doMestre, ataquesMon, teste:{R, gravarGat, magiaReacDano, contraRolar}};
+return {marcaDe, somarMarca, listaFicha, usarGenerico, reacoesDe, escudoSegura, escudoLinha, vigiar, alcPj, alcMon, saiu, desengajado, dano, movido, chegouSai, alertasJog, doMestre, ataquesMon, teste:{R, gravarGat, magiaReacDano, contraRolar}};
 };
