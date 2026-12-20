@@ -152,5 +152,17 @@ registrarRolagem({charId:idB, nome:B().nome, rot:'Queda Suave', magia:'Queda Sua
 ok('32. Queda Suave com alvo: o efeito entra no alvo escolhido (A), por 1 minuto', EF.doAlvoTodos('pj', idA).some(e => e.acao === 'queda' && e.dur.tipo === 'rodadas' && e.dur.n === 10) && !EF.doAlvoTodos('pj', idB).some(e => e.acao === 'queda'));
 registrarRolagem({charId:idB, nome:B().nome, rot:'Queda Suave', magia:'Queda Suave', circ:1, tipo:'magia', mid, at:Date.now(), texto:'conjurou Queda Suave'}); await w(300); render(true); await w(300);
 ok('33. Queda Suave sem alvo: o efeito entra em quem conjurou', EF.doAlvoTodos('pj', idB).some(e => e.acao === 'queda'));
+/* ---- 6. Bruxaria: a marca fica no alvo e some com a concentração ---- */
+await mestre(); render(true); await w(200);
+EF.encerrarConc(idB, 'teste'); await w(200);
+await store.saveCharacter({...P(B()), magias:[{id:'hx', nome:'Bruxaria', circ:1, prep:true, obs:''}]}); await w(200);
+await changeEstado(B(), e => { e.pacto = 0; }); await w(100);
+const monHx = TK.monstrosPv(mid).find(t => t.id === e1.slice(4));
+await MESA_CJ.conjurar(B(), {Q:{nome:'Bruxaria', slot:'', gastar:false, circLivre:1}, modo:() => '', alvos:[{tid:e1, nome:monHx.nome}], mid, para:'', resolver:() => {}}); await w(300);
+render(true); await w(400); render(true); await w(300);
+{ const mk = EF.doAlvoTodos('mon', monHx.id).find(e => e.acao === 'marca');
+  ok('34. Bruxaria com alvo: o esqueleto fica marcado (🕯️ "Bruxaria de B"), ligado à concentração', !!mk && mk.ico === '🕯️' && /Bruxaria de/.test(mk.nome) && mk.conc && mk.conc.charId === idB && EF.concDe(idB).some(e => e.nome === 'Concentrando: Bruxaria'), mk && mk.nome + ' · ' + JSON.stringify(mk.conc)); }
+EF.encerrarConc(idB, 'perdeu a concentração'); await w(300);
+ok('35. acabou a concentração: a marca sai do esqueleto', !EF.doAlvoTodos('mon', monHx.id).some(e => e.acao === 'marca'));
 } catch (e){ ok('erro no caso', false, e && e.stack ? e.stack.slice(0, 600) : String(e)); }
 return R;

@@ -307,7 +307,9 @@ function aplicar(p, alvos, op){
   const teste = E.novoEfeito({...p, alvo:alvos[0]}); if (teste.erro) return {erro:teste.erro};
   const grupo = alvos.length>1 ? 'g'+Date.now().toString(36)+Math.random().toString(36).slice(2,5) : '';
   const efs = [], avisos = [];
-  if (p.conc && p.conc.charId){
+  /* op.juntarConc: o efeito entra na concentração que já existe (marca da Bruxaria e da Marca do Caçador no alvo, mesa-reacoes.js) e some com ela */
+  if (p.conc && p.conc.charId && op.juntarConc && concDe(p.conc.charId, true).length) p = {...p, conc:{...concDe(p.conc.charId, true)[0].conc}};
+  else if (p.conc && p.conc.charId){
     const velhos = concDe(p.conc.charId, true);
     if (velhos.length && !op.trocarConc) return {confirmar:concAviso(p.conc, velhos, p), velhos};
     if (velhos.length) encerrarConc(p.conc.charId, 'começou outra concentração ('+(p.nome || (E.COND[p.k]||{}).nome || '?')+')');

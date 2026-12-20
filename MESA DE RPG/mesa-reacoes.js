@@ -198,7 +198,9 @@ function vigiar(){
   feed.forEach(r => { if (!r || !r.id || R.vistoFeed.has(r.id)) return; R.vistoFeed.add(r.id);
     if (!r.magia || !r.charId || Date.now() - (r.at || 0) > VALE) return;
     const en = (M.magia(r.magia) || {}).en, c = M.chars().find(x => x.id === r.charId); if (!c) return;
-    if (en === ESCUDO) efeitoEscudo(c); else if (en === CONTRA) novaContra(r); else if (en === QUEDA) efeitoQueda(r); });
+    if (en === ESCUDO) efeitoEscudo(c); else if (en === CONTRA) novaContra(r); else if (en === QUEDA) efeitoQueda(r);
+    else if (MARCAS[en] && (r.alvos || []).length) R.marcasPend.push({r, en, at:Date.now()}); });
+  marcar();
 }
 
 /* ---------- todas as reações da ficha (classe, subclasse, espécie, talentos): lista com "Usar" ----------
@@ -282,6 +284,31 @@ function contraRolar(id){
   if (!t){ M.toast('Escolha quem estava conjurando.'); return; }
   const r = M.rolarRes(x.mid, t.nome, 'CON', M.salvaMon(t.en, 'CON'), x.cd);
   x.res = {nome:t.nome, total:r ? r.total : '?', ok:!!(r && r.total >= x.cd)}; M.render();
+}
+
+/* ---------- Bruxaria (Hex) e Marca do Caçador (Hunter's Mark): a marca fica no alvo ----------
+   Conjurada com alvo (pedido de jogada), o QG do mestre põe o efeito no alvo, ligado à concentração de quem conjurou
+   (op.juntarConc do mesa-efeitos.js): acaba junto com ela. Espera a concentração entrar (até 20 s); sem ela, dura 1 hora. */
+const MARCAS = {
+  'Hex':{ico:'🕯️', dano:'1d6 necrótico', desc:n => `${n} causa +1d6 de dano necrótico sempre que acerta esta criatura com uma jogada de ataque. Ela tem desvantagem nos testes do atributo que ${n} escolheu. Se ela cair a 0 PV, ${n} pode mudar a marca de alvo (ação bônus).`},
+  "Hunter's Mark":{ico:'🎯', dano:'1d6 de energia', desc:n => `${n} causa +1d6 de dano de Energia sempre que acerta esta criatura com uma jogada de ataque, e tem vantagem em Sabedoria (Percepção ou Sobrevivência) para encontrá-la. Se ela cair a 0 PV, ${n} pode mudar a marca de alvo (ação bônus).`}
+};
+R.marcasPend = [];
+/* a lista sai antes de aplicar: aplicar redesenha a tela, que chama marcar() de novo (antes reaplicava sem parar) */
+function marcar(){
+  if (R.marcando || !R.marcasPend.length) return;
+  const L = R.marcasPend; R.marcasPend = []; R.marcando = true;
+  try { R.marcasPend.push(...L.filter(p => {
+    const c = M.chars().find(x => x.id === p.r.charId); if (!c) return false;
+    const nomeM = p.r.magia || (p.en === 'Hex' ? 'Bruxaria' : 'Marca do Caçador');
+    /* espera a concentração DESTA magia ("Concentrando: Bruxaria"): juntar numa antiga faria a marca sumir quando a nova entrasse */
+    const conc = (M.concDe(c.id) || []).some(e => e.nome === 'Concentrando: ' + nomeM); if (!conc && Date.now() - p.at < 20e3) return true;
+    const mid = p.r.mid || M.midAtivo(), X = MARCAS[p.en];
+    const alvos = (p.r.alvos || []).map(tid => M.efAlvo(tid, nomeDe(tid, p.r), mid)).filter(Boolean); if (!alvos.length) return false;
+    M.efAplicar({tipo:'efeito', nome:`${nomeM} de ${c.nome}`, acao:'marca', ico:X.ico, visivel:true, origem:{id:c.id, nome:c.nome},
+      desc:X.desc(c.nome), lembrete:`${c.nome}: +${X.dano} nos acertos contra esta criatura`,
+      ...(conc ? {conc:{charId:c.id, nome:c.nome}, dur:{tipo:'indefinida'}} : {dur:{tipo:'minutos_horas', n:60}})}, alvos, {juntarConc:true});
+    return false; })); } finally { R.marcando = false; }
 }
 
 /* ---------- telas ---------- */

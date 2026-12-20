@@ -5138,6 +5138,7 @@ MESA_API.reac = window.MESA_REAC ? window.MESA_REAC({h, toast:m=>toast(m), rende
     const L=LINHAGENS[c.especie], op=L && L.ops[c.linhagem]; if (op) out.push({nome:op.nome, txt:op.txt}); if (d.ordem && d.ordem.op) out.push({nome:d.ordem.op.nome, txt:d.ordem.op.txt||''});
     return out; }, feed:()=>rolFeed(), registrar:r=>registrarRolagem(r),
   /* Contramágica e Queda Suave */
+  concDe:id=>{ try { return EF.concDe(id) || []; } catch { return []; } },
   midAtivo:()=>{ const x=MAS.sessao(); return x && cmbDoc(x.id) ? x.id : Object.keys(CMB.docs).find(m=>cmbDoc(m))||''; },
   efAlvo:(tid, nome, mid)=>{ const [t, id]=String(tid).split(/:(.*)/); return t==='pj' ? {tipo:'pj', id, nome} : t==='mon' ? efResolver({tipo:'mon', id, nome, mid}) : null; },
   rolarRes:(mid, nome, ab, bonus, cd)=>{ const r=testeD20({nome, rot:'Resistência de '+AB_NOME[ab]+' (Contramágica)', tipo:'resistencia', bonus, cd, oculta:true}); r.mid=mid; registrarRolagem(r, true); return r; },
