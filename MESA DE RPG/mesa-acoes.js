@@ -229,6 +229,8 @@ function opcoes(c, t, perto){
   const furia = M.emFuria(c);
   (M.magias(c) || []).forEach(s => {
     const m = M.magia(s.nome); if (!m || (+s.circ > 0 && !s.prep && !s.extra)) return;
+    /* Golpe Divino vem depois do acerto corpo a corpo, no aviso do próprio ataque (mesa-golpe.js), e não antes como opção contra o alvo */
+    if (m.en === 'Divine Smite') return;
     /* contra inimigo: ataque, resistência, acerta sempre e dano extra nos acertos (Bruxaria, Marca do Caçador); num aliado, também as de cura */
     const R = M.regraMagia(m); if (!R || !['atk', 'res', 'auto', 'extra', ...(t.pj ? ['cura', 'temp'] : [])].includes(R.modo)) return;
     const ops = M.cjOpcoes(c, s.nome), truque = +m.circ === 0;

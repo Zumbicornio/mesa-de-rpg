@@ -88,22 +88,34 @@ function comMarca(r, t){
   const x = D.mk[k], ps = partesDe(r);
   return {...r, id:r.id + '|mk', danoPartes:[...ps, {n:x.n, tipo:mk.tipo}], danoN:ps.reduce((s, p) => s + (+p.n || 0), 0) + x.n, mkTxt:`${mk.ico} ${mk.rot} +${x.n} ${mk.tipo} [${x.dados.join(', ')}]`};
 }
+/* Golpe Divino (mesa-golpe.js): o 🎯 do ataque soma o Golpe Divino do paladino (+1d8 se a ficha do monstro for Corruptor ou Morto-vivo),
+   enquanto ele não foi aplicado à parte; no próprio registro do Golpe Divino (aplicado depois do ataque), só o +1d8 conforme o alvo */
+const tipoMon = en => { const f = fichaMon(en).f; return (f && f.tipo) || ''; };
+function comGolpe(r, t){
+  const G = M.golpe ? M.golpe() : null; if (!G || !t || r.mon) return r;
+  const ps = partesDe(r), soma = L => L.reduce((s, p) => s + (+p.n || 0), 0);
+  if (r.golpe){ const m = G.mais(r, tipoMon(t.en)); return m ? {...r, danoPartes:[...ps, {n:m, tipo:'radiante'}], danoN:soma(ps) + m, gTxt:'+' + m + ' radiante (+1d8 contra Corruptor ou Morto-vivo)'} : r; }
+  const x = G.parte(r.id, tipoMon(t.en)); if (!x || D.feito[x.s.id]) return r;
+  return {...r, danoPartes:[...ps, {n:x.n, tipo:'radiante'}], danoN:soma(ps) + x.n, gTxt:x.txt, gId:x.s.id};
+}
 function danoContra(r, def){ const ps = partesDe(r); return {n:ps.reduce((s, p) => s + ajusta(Math.max(0, +p.n || 0), defDe(p.tipo, def)), 0),
   notas:ps.map(p => notaDef(defDe(p.tipo, def), p.tipo)).filter(Boolean)}; }
 /* jogada com alvo escolhido (mesa-jogada.js): o botão já aplica nele, com resistência e imunidade contadas */
 function alvoDe(r){
   const mid = midDe(r), tid = String(r.alvo.tid || ''), id = tid.slice(tid.indexOf(':') + 1);
   const x = tid.startsWith('pj:') ? (M.pjsAlvo(mid) || []).find(c => c.id === id) : tid.startsWith('mon:') ? monsDe(mid).find(t => t.id === id) : null; if (!x) return null;
-  const dc = danoContra(r, tid.startsWith('pj:') ? defPj(id) : fichaMon(x.en).def); return {id, mid, nome:x.nome, n:dc.n, notas:dc.notas};
+  const rx = tid.startsWith('mon:') ? comGolpe(r, x) : r, dc = danoContra(rx, tid.startsWith('pj:') ? defPj(id) : fichaMon(x.en).def); return {id, mid, nome:x.nome, n:dc.n, notas:[...(rx.gTxt ? [rx.gTxt] : []), ...dc.notas]};
 }
 const defAttr = def => h(JSON.stringify(def));
 function botao(r){
   if (M.mestre() && r.area) return D.feito[r.id] ? ' <span class="dn-feito small">✓ aberto no efeito em área</span>'
     : ` <button class="btn sm" data-dn="area-de" data-id="${h(r.id)}">💥 Abrir como efeito em área</button>`;
   if (!M.mestre() || r.tipo !== 'ataque' || !(r.danoN > 0)) return '';
+  /* Golpe Divino de um ataque cujo dano ainda não foi aplicado: entra no 🎯 do ataque */
+  if (r.golpe && !D.feito[r.id] && M.rolagem(r.golpe) && !D.feito[r.golpe]) return ' <span class="small muted">↳ entra no 🎯 do ataque</span>';
   const f = D.feito[r.id], a = !f && r.alvo && alvoDe(r);
   if (a) return ` <button class="btn sm pri" data-dn="aplicar" data-id="${h(r.id)}" data-t="${h(a.id)}" data-mid="${h(a.mid)}">🎯 Aplicar −${a.n} em ${h(a.nome)}</button>${a.notas.length ? ` <span class="small" style="color:var(--orange)">${h(a.notas.join('; '))}</span>` : ''} <button class="btn sm" data-dn="abrir" data-id="${h(r.id)}">Outro alvo ou valor</button>${r.semAtaque || r.acertou === false ? '' : ` <button class="btn sm" data-dn="errou" data-id="${h(r.id)}" title="O ataque acabou errando (ex.: magia Escudo)">❌ Errou</button>`}`;
-  return f ? ` <span class="dn-feito small">✓ ${f.map(x => x.errou ? 'errou' : '−' + x.n + ' em ' + h(x.nome)).join(', ')}</span> <button class="btn sm" data-dn="abrir" data-id="${h(r.id)}" title="Aplicar em outro alvo">+ alvo</button>`
+  return f ? ` <span class="dn-feito small">✓ ${f.map(x => x.errou ? 'errou' : x.somado ? 'somado ao ataque em ' + h(x.nome) : '−' + x.n + ' em ' + h(x.nome)).join(', ')}</span>${f.some(x => x.somado) ? '' : ` <button class="btn sm" data-dn="abrir" data-id="${h(r.id)}" title="Aplicar em outro alvo">+ alvo</button>`}`
     : ` <button class="btn sm" data-dn="abrir" data-id="${h(r.id)}">🎯 Aplicar dano</button>${r.semAtaque || r.nat === 20 ? '' : ` <button class="btn sm" data-dn="errou" data-id="${h(r.id)}" title="O ataque errou: sai da lista e a mesa ouve o som de erro">❌ Errou</button>`}`;
 }
 function painel(r){
@@ -117,10 +129,10 @@ function painel(r){
   if (!L.length) return `<div class="dn-painel">${topo}<p class="small muted" style="margin:6px 0 0">${mid ? 'Nenhum monstro com token nesta masmorra. Ponha os monstros no mapa (botão dos tokens no encontro) para descontar o PV por aqui.' : 'Abra a masmorra do combate para aplicar o dano.'}</p></div>`;
   const {fila, outros} = separaFila(mid, L);
   const linha = t => {
-    const {def, ca} = fichaMon(t.en), acerta = r.semAtaque ? true : r.nat === 20 ? true : r.nat === 1 ? false : ca != null ? r.total >= ca : null, rm = comMarca(r, t), dc = danoContra(rm, def);
+    const {def, ca} = fichaMon(t.en), acerta = r.semAtaque ? true : r.nat === 20 ? true : r.nat === 1 ? false : ca != null ? r.total >= ca : null, rm = comMarca(comGolpe(r, t), t), dc = danoContra(rm, def);
     return `<div class="dn-alvo${t.caido ? ' caido' : ''}${acerta === false ? ' erra' : ''}">
       <span class="dn-nome"><b>${h(t.nome)}</b>${t.vis ? '' : ' <span class="muted small">(escondido)</span>'} <span class="muted small">· CA ${ca != null ? ca : '?'} · PV ${t.pv}/${t.max}${t.caido ? ' · caído' : ''}</span></span>
-      <span class="small">${acerta == null ? '' : acerta ? '<span class="n20">acerta</span>' : '<span class="n1">erra</span>'}${rm.mkTxt ? ` · ${h(rm.mkTxt)}` : ''}${dc.notas.length ? ` · <span style="color:var(--orange)">${h(dc.notas.join('; '))}</span>` : ''}</span>
+      <span class="small">${acerta == null ? '' : acerta ? '<span class="n20">acerta</span>' : '<span class="n1">erra</span>'}${rm.gTxt ? ` · ${h(rm.gTxt)}` : ''}${rm.mkTxt ? ` · ${h(rm.mkTxt)}` : ''}${dc.notas.length ? ` · <span style="color:var(--orange)">${h(dc.notas.join('; '))}</span>` : ''}</span>
       <button class="btn sm${acerta === false || t.caido ? '' : ' pri'}" data-dn="aplicar" data-id="${h(r.id)}" data-t="${h(t.id)}" data-mid="${h(mid)}" data-tipo="${h(tipo)}" data-def="${defAttr(def)}">Aplicar −${dc.n}</button></div>`;
   };
   const resto = outros.length ? `<details class="dn-outros"><summary class="small muted">Outros monstros do mapa, fora do combate (${outros.length})</summary>${outros.map(linha).join('')}</details>` : '';
@@ -172,9 +184,9 @@ function aplicarAtaque(rid, tid, mid, forca, nForca){
     if (M.reacDano) try { M.reacDano({mid, charId:c.id, n, de:r.nome || '', en:r.mon, pvDepois:(+c.pv || 0) - n}); } catch (e){ console.warn('reação a dano', e); }
     M.toast(`${c.nome}: −${n} PV.`); M.render(); return; }
   const t = monsDe(mid).find(x => x.id === tid); if (!t) return;
-  const n = danoContra(comMarca(r, t), fichaMon(t.en).def).n;
+  const rx = comMarca(comGolpe(r, t), t), n = danoContra(rx, fichaMon(t.en).def).n;
   const res = M.tok().danoMon(mid, tid, n); if (!res){ M.toast('Não foi possível aplicar o dano.'); return; }
-  (D.feito[rid] ||= []).push({nome:t.nome, n}); guardarFeito(); D.aberto = '';
+  (D.feito[rid] ||= []).push({nome:t.nome, n}); if (rx.gId) D.feito[rx.gId] = [{nome:t.nome, n:0, somado:true}]; guardarFeito(); D.aberto = '';
   M.evento({texto:`${r.nome || 'Alguém'} causou ${n} de dano${r.danoTipo ? ' ' + r.danoTipo : ''} em ${t.nome}${res.pv <= 0 ? ' (caiu)' : ''}`, segredo:!t.vis,
     charId:r.charId || '', charNome:r.nome || '', dados:{mid, alvo:t.nome, n, tipo:r.danoTipo || ''}});
   if (!jaTocou(r)) M.som(mid, true, !!t.vis && !r.oculta);

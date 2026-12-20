@@ -669,6 +669,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-itens.js"></script>
 <script src="mesa-acoes.js"></script>
 <script src="mesa-reacoes.js"></script>
+<script src="mesa-golpe.js"></script>
 <script src="mesa-jogada.js"></script>
 <script src="dados-guia.js"></script>
 <script src="mesa-ficha-guiada.js"></script>
@@ -874,6 +875,7 @@ const CLASS_RES = {
   monge:[{k:'foco', nome:'Pontos de Foco', qtd:n=>n>=2?n:0, curto:'todos', txt:'Recupera todos no descanso curto ou longo.'},
     {k:'metabolismo', nome:'Metabolismo Sobrenatural', qtd:n=>n>=2?1:0, curto:'nada', txt:'Ao rolar Iniciativa, recupera todos os Pontos de Foco e cura 1 dado de Artes Marciais + nível de Monge. Volta no descanso longo.'}],
   paladino:[{k:'maos', nome:'Cura pelas Mãos (PV)', qtd:n=>5*n, curto:'nada', txt:'Reserva de cura = 5 × nível de Paladino. Gastar 5 PV da reserva remove a condição Envenenado. Recupera tudo no descanso longo.'},
+    {k:'golpe', nome:'Golpe Divino sem espaço', qtd:n=>n>=2?1:0, curto:'nada', txt:'Golpe do Paladino: o Golpe Divino fica sempre preparado e sai 1 vez sem gastar espaço de magia. Recupera no descanso longo.'},
     {k:'canalizar', nome:'Canalizar Divindade', qtd:n=>n>=11?3:n>=3?2:0, curto:'um', txt:'Recupera 1 uso no descanso curto e todos no longo.'}],
   patrulheiro:[{k:'marca', nome:'Marca do Caçador sem espaço', qtd:n=>n>=17?6:n>=13?5:n>=9?4:n>=5?3:2, curto:'nada', txt:'Inimigo Favorito: conjura Marca do Caçador sem gastar espaço de magia. Recupera no descanso longo.'}]
 };
@@ -3812,6 +3814,8 @@ function alertasJog(){
     out.push({id:c.id, k:'resistencia', cls:' ef-res', ic:'🎲', txt:`Fim do turno de ${h(c.nome)}: role resistência de ${h(AB_NOME[ef.dur.atr]||ef.dur.atr)} (CD ${h(ef.dur.cd)}) para tentar sair de ${h(EF.nomeEf(ef))}`, btn:`<button class="btn pri" data-act="ef-res-rolar" data-id="${h(c.id)}" data-atr="${h(ef.dur.atr)}" data-cd="${h(ef.dur.cd)}" data-mid="${h((ef.cmb||{}).mid||'')}" data-chave="${h(efResChave(ef))}">Rolar resistência</button>`}); });
   /* reações (mesa-reacoes.js): Repreensão Infernal e ataque de oportunidade */
   if (MESA_API.reac) out.push(...MESA_API.reac.alertasJog());
+  /* Golpe Divino depois do acerto corpo a corpo do paladino (mesa-golpe.js) */
+  if (MESA_API.golpe) out.push(...MESA_API.golpe.alertasJog());
   return out;
 }
 function alertaHtml(L){ const f = agoraId(); L = L.filter(x=>x.id!==f);
@@ -3876,6 +3880,8 @@ function rolExec(c, alvo, op){
   if (A.a){ const crit=r.nat===20, dado=A.m?A.m.dado:A.a.dado, mod=A.m?A.m.mod:A.a.mod, x=rollExpr(dado,crit,A.m?!!A.m.gwf:!!A.a.gwf), dano=Math.max(1,x.total+mod);
     r.extra = `dano ${x.dados.length?`${dado}${crit?' ×2':''} [${x.dados.join(', ')}]`:dado}${modTxt(mod, A.a.furia)} = ${dano} ${A.a.dano}`; r.danoN = dano; r.danoTipo = A.a.dano||'';
     /* forma "contra Dragão" (Matadora de Dragões): dados extras do mesmo tipo, que dobram no crítico */
+    /* corpo a corpo (arma ou desarmado, sem ser arremesso): o Golpe Divino do Paladino pode vir depois (mesa-golpe.js) */
+    if (!A.a.dist && alvo.forma!=='arremesso') r.cac = 1;
     if (A.m && A.m.extra){ const z = rollExpr(A.m.extra, crit, false); r.danoN = dano + z.total; r.extra = r.extra.replace(/ = \d+ (\S*)$/, (s, t)=>` + ${A.m.extra}${crit?' ×2':''} [${z.dados.join(', ')}] = ${r.danoN} ${t}`); }
     /* Língua Flamejante acesa: segunda parte do dano, de Fogo (o mestre aplica com as resistências de cada tipo) */
     if (A.a.chama){ const y = rollExpr(A.a.chama, crit, false); r.danoPartes = [{n:r.danoN, tipo:A.a.dano||''}, {n:y.total, tipo:CHAMA.TIPO}]; r.danoN += y.total; r.chama = y.total;
@@ -5087,7 +5093,7 @@ const DANO = window.MESA_DANO ? window.MESA_DANO({h, sg, mestre:()=>S.isMaster, 
   mudarPv:(id, n)=>{ const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, 'dano', n); }, reacDano:o=>{ if (MESA_API.reac) MESA_API.reac.dano(o); }, escudoSegura:o=>!!(MESA_API.reac && MESA_API.reac.escudoSegura(o)), escudoLinha:(r, c, mid, n)=>MESA_API.reac ? MESA_API.reac.escudoLinha(r, c, mid, n) : '', teste:(id, k, o)=>MESA_API.teste(id, k, o),
   pedir:(mid, p)=>cmbPedir(mid, p), cmbAtivo:mid=>!!cmbDoc(mid), respostas:(mid, id)=>cmbRespostas(mid, id),
   rolarMon:(mid, nome, ab, bonus, cd)=>{ const r=testeD20({nome, rot:'Resistência de '+AB_NOME[ab], tipo:'resistencia', bonus, cd, oculta:true}); r.mid=mid; registrarRolagem(r, true); return r; },
-  rollExpr:e=>rollExpr(e), marcaDe:(cid, tid)=>MESA_API.reac ? MESA_API.reac.marcaDe(cid, tid) : null, pjResist, som:(mid, ok, visto)=>somResultado(mid, ok, visto), evento:o=>publicarEvento('dano', o), AB_NOME, DANO_TIPOS})
+  rollExpr:e=>rollExpr(e), marcaDe:(cid, tid)=>MESA_API.reac ? MESA_API.reac.marcaDe(cid, tid) : null, golpe:()=>MESA_API.golpe || null, pjResist, som:(mid, ok, visto)=>somResultado(mid, ok, visto), evento:o=>publicarEvento('dano', o), AB_NOME, DANO_TIPOS})
   : {botao:()=>'', painel:()=>'', area:()=>'', temResistencia:()=>false, areaDeMon:()=>false, temAtaque:()=>false, rolarAtaqueMon:()=>null, monHtml:()=>''};
 /* conjurar magias e rolar recursos com dado: módulo no arquivo mesa-conjurar.js (window.MESA_CJ) */
 window.MESA_CJ = window.MESA_CONJ ? window.MESA_CONJ() : null;
@@ -5145,6 +5151,16 @@ MESA_API.reac = window.MESA_REAC ? window.MESA_REAC({h, toast:m=>toast(m), rende
   salvaMon:(en, ab)=>{ try { return DANO.teste.salvaMon(DANO.teste.fichaMon(en).f, ab); } catch { return 0; } },
   /* gasta o menor espaço livre que serve para a magia (Pacto conta) e roda fn no mesmo estado; devolve o rótulo ou '' */
   gastarEspaco:async (c, n, fn)=>{ const m=SPELLS[ruleKey(n)]; if (!m || !window.MESA_CJ) return ''; const ops=MESA_CJ.teste.opcoes(c, derive(efetiva(c)), m), op=ops[0]; if (!op) return '';
+    await changeEstado(c, (e, dd)=>{ if (op.v==='pacto') e.pacto=Math.min(dd.magia.pacto.qtd, (e.pacto||0)+1); else { const i=op.circ-1; e.espacos[i]=Math.min(dd.magia.slots[i]||0, (e.espacos[i]||0)+1); } if (fn) fn(e); });
+    return op.v==='pacto' ? 'espaço de Pacto' : 'espaço de '+op.circ+'º círculo'; }}) : null;
+/* Golpe Divino (mesa-golpe.js): depois do acerto corpo a corpo do paladino, sem pedido; o mestre soma no 🎯 do ataque */
+MESA_API.golpe = window.MESA_GOLPE ? window.MESA_GOLPE({h, toast:m=>toast(m), render:()=>render(true), mestre:()=>S.isMaster, chars:()=>S.chars, isMine:c=>isMine(c), myId:()=>S.myId,
+  feed:()=>rolFeed(), registrar:r=>registrarRolagem(r), rollFormula:(f, crit)=>rollFormula(f, crit), bonus:c=>bonusTurno(c), marcaBonus:(e, ch, o)=>marcaBonus(e, ch, o), mudar:(c, fn)=>changeEstado(c, fn),
+  incapaz:id=>{ try { return EF.incapaz(id, false); } catch { return ''; } },
+  pode:c=>(c.classe==='paladino' && (+c.nivel||1)>=2) || (c.magias||[]).some(s=>ruleKey(s.nome)===ruleKey('Golpe Divino') && (s.prep || s.extra)),
+  recurso:(c, k)=>{ const r=classRes(c).find(x=>x.k===k); if (!r) return null; const g=Math.min(r.total, +(est(c).recursos||{})[k]||0); return {k, total:r.total, livres:r.total-g}; },
+  espacos:c=>{ try { const m=SPELLS[ruleKey('Golpe Divino')]; return m && window.MESA_CJ ? MESA_CJ.teste.opcoes(c, derive(efetiva(c)), m) : []; } catch { return []; } },
+  gastar:async (c, v, fn)=>{ const m=SPELLS[ruleKey('Golpe Divino')]; if (!m || !window.MESA_CJ) return ''; const ops=MESA_CJ.teste.opcoes(c, derive(efetiva(c)), m), op=ops.find(o=>o.v===v); if (!op) return '';
     await changeEstado(c, (e, dd)=>{ if (op.v==='pacto') e.pacto=Math.min(dd.magia.pacto.qtd, (e.pacto||0)+1); else { const i=op.circ-1; e.espacos[i]=Math.min(dd.magia.slots[i]||0, (e.espacos[i]||0)+1); } if (fn) fn(e); });
     return op.v==='pacto' ? 'espaço de Pacto' : 'espaço de '+op.circ+'º círculo'; }}) : null;
 

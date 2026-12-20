@@ -380,7 +380,7 @@ window.MESA_CLASSES = {
   [1,'Conjuração','Você conjura magias de Paladino usando Carisma. Magias preparadas e espaços aparecem no painel de magias da ficha.'],
   [1,'Maestria em Armas','Você usa a propriedade de maestria de 2 tipos de arma. Pode trocar uma a cada descanso longo.'],
   [2,'Estilo de Luta','Ganha um talento de Estilo de Luta, ou a opção Guerreiro Abençoado (dois truques de Clérigo, com Carisma).'],
-  [2,'Destruição do Paladino','Destruição Divina fica sempre preparada. Você pode conjurá-la sem gastar espaço 1 vez por descanso longo.'],
+  [2,'Golpe do Paladino','Golpe Divino fica sempre preparado. Você pode conjurá-lo sem gastar espaço 1 vez por descanso longo. No QG, o aviso do Golpe Divino aparece logo depois de cada acerto corpo a corpo.'],
   [3,'Canalizar Divindade','Usos que voltam no descanso. Sentido Divino: ação bônus, por 10 minutos você sabe onde há Celestiais, Corruptores e Mortos-Vivos a até 18 m, e lugares consagrados ou profanados.'],
   [5,'Ataque Extra','Você ataca duas vezes quando faz a ação de Ataque.'],
   [5,'Corcel Fiel','Encontrar Corcel fica sempre preparada. Você pode conjurá-la sem gastar espaço 1 vez por descanso longo.'],
