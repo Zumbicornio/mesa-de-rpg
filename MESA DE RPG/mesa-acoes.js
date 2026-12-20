@@ -45,6 +45,7 @@ const nAtaques = c => { const f = M.feats(c); return f.includes('Três Ataques E
 const leve = (c, ref) => { const a = (M.derive(M.efetiva(c)).ataques || []).find(x => x.id === ref); return !!a && !a.dist && (a.props || []).includes('leve'); };
 /* custo sem olhar o turno: {k:'atq'|'acao'|'bonus'|'reacao'|'', mag, circ, leve, ardil, surto} */
 function custoBase(q, c){
+  if (q.reacao) return {k:'reacao'}; /* ataque de oportunidade e magia por gatilho (mesa-reacoes.js) */
   if (q.tipo === 'arma') return {k:'atq', leve:leve(c, q.ref)};
   if (q.tipo === 'item') return {k:'acao', mag:1};
   if (q.tipo === 'acao') return q.ref === 'surto' ? {k:'', surto:1} : q.ref === 'agarrar' || q.ref === 'empurrar' ? {k:'atq'} : {k:'acao', ardil:ARDIL.includes(q.ref)};
@@ -90,6 +91,17 @@ function turno(c, antes){
       && (J.vivo(p) || (p.gasto && (p.status === 'feito' || p.status === 'visto'))))
     .sort((a, b) => (a.at || 0) - (b.at || 0)).forEach(p => gasta(S, J.vivo(p) ? decide(S, custoBase(p, c), c) : p.gasto));
   return S;
+}
+/* reação: uma por janela (mesa-jogada.js chaveReac; volta no começo do turno do personagem). Conta os pedidos com p.reac da janela,
+   pendentes ou aprovados. antes = conta só os pedidos feitos antes deste. {ch, n, usada, por:[o que gastou]} ou null fora de combate */
+function reacao(c, antes){
+  const ch = c && J.chaveReac ? J.chaveReac(c) : ''; if (!ch) return null;
+  const L = J.todos().filter(p => p.charId === c.id && p.reac === ch && (J.vivo(p) || p.status === 'feito' || p.status === 'visto')
+    && (!antes || (p.id !== antes.id && (p.at || 0) <= (antes.at || 0))));
+  /* reação gasta sem pedido (Escudo Arcano pelo aviso, mesa-reacoes.js): estado/<dono>.chars[ficha].reacUsada = {ch, o} */
+  const t = (M.estBruto(c) || {}).reacUsada, extra = t && t.ch === ch ? [t.o || 'reação'] : [];
+  const por = [...L.map(p => p.rot || ''), ...extra];
+  return {ch, n:por.length, usada:por.length >= 1, por};
 }
 /* ação bônus fora dos pedidos: {ok, ch} (ch = '' fora da vez dele: não conta) e marca(e, ch, o), que grava no estado dentro do mudar */
 function bonusLivre(c){ const ch = J.chave(c); if (!ch) return {ok:true, ch:''}; const S = turno(c); return {ok:!S || S.bonus < 1, ch}; }
@@ -246,7 +258,7 @@ function menu(m){
     <div class="aco-alca" aria-hidden="true"></div>
     <div class="row between" style="gap:8px;flex-wrap:nowrap"><b>🎯 ${h(t.nome)}${t.dist != null ? ` <span class="small muted">a ${J.metros(Math.max(1, t.dist))}</span>` : ''}</b><button type="button" class="btn sm" data-aco="fechar" aria-label="Fechar">✕</button></div>
     ${t.ks && t.ks.length ? `<div class="small muted">${t.ks.map(k => { const x = M.cond(k); return x ? x.ico + ' ' + x.nome : ''; }).filter(Boolean).map(h).join(' · ')}</div>` : ''}
-    ${S ? `<div class="small aco-eco" aria-label="O que resta neste turno">${h(resumo(S))}</div>` : ''}
+    ${S ? `<div class="small aco-eco" aria-label="O que resta neste turno">${h(resumo(S) + (r => r ? (r.usada ? ' · ⚫ Reação usada' : ' · 🟢 Reação livre') : '')(reacao(c)))}</div>` : ''}
     <div class="aco-abas" role="tablist">${abas.map(([k, n]) => `<button type="button" role="tab" class="btn sm${k === aba ? ' pri' : ''}" data-aco="aba" data-k="${k}" aria-selected="${k === aba}">${n}</button>`).join('')}</div>
     <ul class="aco-lista">${alvoTxt.map(o => linha(o, L.indexOf(o))).join('')}${meu.length ? `<li class="small muted aco-sub">Em você</li>${meu.map(o => linha(o, L.indexOf(o))).join('')}` : ''}</ul>
     <div class="small muted">${h(c.nome)}, na sua vez. Nada rola antes de o mestre aprovar.</div></section>`;
@@ -280,5 +292,5 @@ document.addEventListener('input', ev => { const d = ev.target.dataset || {};
   document.head.appendChild(c);
 })();
 
-return {AC, plano, avalia, ajuda, gastarAjuda, campos, extras, valida, rola, aprovar, cartaoCampo, menu, opcoes, turno, custo, gastoDe, resumo, custoBase, nAtaques, bonusLivre, marca};
+return {reacao, AC, plano, avalia, ajuda, gastarAjuda, campos, extras, valida, rola, aprovar, cartaoCampo, menu, opcoes, turno, custo, gastoDe, resumo, custoBase, nAtaques, bonusLivre, marca};
 };

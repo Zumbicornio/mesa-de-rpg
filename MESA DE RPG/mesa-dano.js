@@ -129,7 +129,7 @@ function painelMon(r, mid, base, tipo){
     return `<div class="dn-alvo${c.pv <= 0 ? ' caido' : ''}${acerta ? '' : ' erra'}">
       <span class="dn-nome"><b>${h(c.nome)}</b> <span class="muted small">· CA ${c.ca} · PV ${c.pv}/${c.max}${c.pv <= 0 ? ' · caído' : ''}</span></span>
       <span class="small">${acerta ? '<span class="n20">acerta</span>' : '<span class="n1">erra</span>'}${dc.notas.length ? ` · <span style="color:var(--orange)">${h(dc.notas.join('; '))}</span>` : ''}</span>
-      <button class="btn sm${acerta ? ' pri' : ''}" data-dn="aplicar" data-id="${h(r.id)}" data-t="${h(c.id)}" data-mid="${h(mid)}" data-tipo="${h(tipo)}" data-def="${defAttr(def)}">Aplicar −${dc.n}</button></div>`;
+      <button class="btn sm${acerta ? ' pri' : ''}" data-dn="aplicar" data-id="${h(r.id)}" data-t="${h(c.id)}" data-mid="${h(mid)}" data-tipo="${h(tipo)}" data-def="${defAttr(def)}">Aplicar −${dc.n}</button>${M.escudoLinha ? M.escudoLinha(r, c, mid, dc.n) : ''}</div>`;
   }).join('');
   return `<div class="dn-painel">${topo}${linhas}</div>`;
 }
@@ -148,14 +148,19 @@ function somArea(mid){
   R.som = true; const vis = L.filter(x => !x.mon || x.vis), U = vis.length ? vis : L;
   setTimeout(() => M.som(mid, U.some(x => !x.ok), vis.length > 0), 750); /* depois do som dos dados */
 }
-function aplicarAtaque(rid, tid, mid){
+/* forca = aplicar sem perguntar das reações (o mestre já decidiu, ou ninguém reagiu); nForca = dano já reduzido por uma reação */
+function aplicarAtaque(rid, tid, mid, forca, nForca){
   const r = M.rolagem(rid); if (!r) return;
   if (D.feito[rid]) D.feito[rid] = D.feito[rid].filter(x => !x.errou);
   if (r.mon){ const c = (M.pjsAlvo(mid) || []).find(x => x.id === tid); if (!c) return;
-    const n = danoContra(r, defPj(c.id)).n;
+    const n = nForca != null ? Math.max(0, Math.floor(+nForca) || 0) : danoContra(r, defPj(c.id)).n;
+    /* reações que mudam o dano (mesa-reacoes.js: Escudo Arcano, Esquiva Sobrenatural, Desviar Ataques, Resistência da Pedra, Interceptação): o dano espera */
+    if (!forca && M.escudoSegura && M.escudoSegura({rid, mid, c, total:r.total, nat:r.nat, n, de:r.nome || '', r})){ M.render(); return; }
     M.mudarPv(c.id, n); (D.feito[rid] ||= []).push({nome:c.nome, n}); guardarFeito(); D.aberto = '';
     M.evento({texto:`${r.nome || 'Um monstro'} acertou ${c.nome}: ${n} de dano${r.danoTipo ? ' ' + r.danoTipo : ''}`, charId:c.id, charNome:c.nome, dados:{mid, de:r.nome || '', n, tipo:r.danoTipo || ''}});
     if (!jaTocou(r)) M.som(mid, true, !r.oculta);
+    /* reação do personagem a dano (Repreensão Infernal, mesa-reacoes.js) */
+    if (M.reacDano) try { M.reacDano({mid, charId:c.id, n, de:r.nome || '', en:r.mon, pvDepois:(+c.pv || 0) - n}); } catch (e){ console.warn('reação a dano', e); }
     M.toast(`${c.nome}: −${n} PV.`); M.render(); return; }
   const t = monsDe(mid).find(x => x.id === tid); if (!t) return;
   const n = danoContra(r, fichaMon(t.en).def).n;
@@ -369,7 +374,7 @@ document.addEventListener('click', e => {
   if (a === 'abrir'){ D.aberto = D.aberto === t.dataset.id ? '' : t.dataset.id; M.render(); }
   else if (a === 'errou') errou(t.dataset.id);
   else if (a === 'fechar'){ D.aberto = ''; M.render(); }
-  else if (a === 'aplicar') aplicarAtaque(t.dataset.id, t.dataset.t, mid);
+  else if (a === 'aplicar') aplicarAtaque(t.dataset.id, t.dataset.t, mid, t.dataset.forca === '1');
   else if (a === 'area-rolar') rolarArea(mid);
   else if (a === 'area-aplicar') aplicarArea(mid, t.dataset.k || '');
   else if (a === 'area-de') abrirAreaDe(t.dataset.id);
@@ -392,5 +397,5 @@ document.addEventListener('input', e => {
     b.textContent = 'Aplicar −' + ajusta(v, defDe(b.dataset.tipo || '', def)); });
 });
 
-return {feito:id => !!D.feito[id], botao, painel, area:areaHtml, abrirArea:abrirAreaDe, lerAtaque, temAtaque, rolarAtaqueMon, monHtml, ca:en => fichaMon(en).ca, lerResistencia, temResistencia, areaDeMon, teste:{D, fichaMon, salvaMon, defDe, ajusta, rolarDano, alvosArea, lerAtaque, danoContra, lerResistencia, danoLinha}};
+return {aplicar:(rid, tid, mid, n) => aplicarAtaque(rid, tid, mid, true, n), errou:rid => errou(rid), feito:id => !!D.feito[id], botao, painel, area:areaHtml, abrirArea:abrirAreaDe, lerAtaque, temAtaque, rolarAtaqueMon, monHtml, ca:en => fichaMon(en).ca, lerResistencia, temResistencia, areaDeMon, teste:{D, fichaMon, salvaMon, defDe, ajusta, rolarDano, alvosArea, lerAtaque, danoContra, lerResistencia, danoLinha}};
 };

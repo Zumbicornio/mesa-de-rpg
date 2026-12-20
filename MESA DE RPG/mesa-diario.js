@@ -412,6 +412,11 @@ function fatos(){
 }
 const diariosLista = () => Object.values(S.diarios).filter(d => d && d.sid).sort((a, b) => (b.inicio || 0) - (a.inicio || 0));
 const temDiario = () => diariosLista().length > 0;
+/* diários que este aparelho ainda não abriu (contador na aba do jogador); abrir a aba marca todos como lidos */
+const LIDOS = 'mesa-diario-lidos';
+const lidos = () => { try { return new Set(JSON.parse(localStorage.getItem(LIDOS) || '[]')); } catch { return new Set(); } };
+const novos = () => { const L = lidos(); return diariosLista().filter(d => !L.has(d.sid)).length; };
+const novosAgora = new Set(); /* os que eram novos quando o jogador abriu: o selo "novo" fica até ele sair da página */
 async function lerDiario(sid){
   const out = {publico:null, mestre:null, erro:''};
   const a = await S.db.doc('diarios/' + sid).get(); out.publico = a.exists ? a.data() : null;
@@ -458,8 +463,11 @@ function rascHtml(){
 }
 function viewJogador(){
   const L = diariosLista();
-  if (!L.length) return '<div class="empty">Ainda não há diário da campanha.</div>';
-  return `<div class="stack dr" style="max-width:860px">${L.map(d => `<div class="panel"><h3>${h(d.nome || 'Sessão')}${d.inicio ? ` <span class="muted small">· ${dataBr(d.inicio)}</span>` : ''}</h3>${diarioHtml(d, null, false)}</div>`).join('')}</div>`;
+  if (!L.length) return '<div class="empty"><h2>Diário da campanha</h2><p>O diário de cada sessão aparece aqui depois que o mestre revisa e aprova o resumo.</p></div>';
+  const lid = lidos(), nov = L.filter(d => !lid.has(d.sid)).map(d => d.sid);
+  nov.forEach(x => novosAgora.add(x));
+  if (nov.length){ try { localStorage.setItem(LIDOS, JSON.stringify([...lid, ...nov])); } catch {} setTimeout(() => M.render(), 0); } /* tira o contador da aba */
+  return `<div class="stack dr" style="max-width:860px"><p class="small muted" style="margin:0">Resumo de cada sessão, revisado pelo mestre. A mais recente fica em cima.</p>${L.map(d => `<div class="panel"><h3>${h(d.nome || 'Sessão')}${d.inicio ? ` <span class="muted small">· ${dataBr(d.inicio)}</span>` : ''}${novosAgora.has(d.sid) ? ' <span class="badge gold">novo</span>' : ''}</h3>${diarioHtml(d, null, false)}</div>`).join('')}</div>`;
 }
 function view(){
   if (!S.db) return '<div class="empty">O diário ainda está carregando.</div>';
@@ -680,6 +688,6 @@ function start(db){
     Promise.resolve(window.claude.use('sample')).then(x => { S.ia = typeof x === 'function' ? x : null; if (M.abaDiario()) render(); }, () => {});
   papel();
 }
-return {view, start, papel, sync, dispensar, semDiario, sessoesLidas:() => !!S.leuSes, prepararRetomada, retomada:retomadaDe, salvarRetomada, lembrancas, lembrancaHtml, gerarRascunho, salvarDiario, editarDiario, encerrarEGerar, fatos, diarios:diariosLista, temDiario, lerDiario, rascunho:() => S.rasc, TIPOS_F, anotar, editarNota, apagarNota, NOTA_MAX, publicar, eventosDe, lerSessao, sessaoAtiva, sessoes:sessoesLista, iniciar, encerrar, marcas, esconder, TIPOS,
+return {novos, view, start, papel, sync, dispensar, semDiario, sessoesLidas:() => !!S.leuSes, prepararRetomada, retomada:retomadaDe, salvarRetomada, lembrancas, lembrancaHtml, gerarRascunho, salvarDiario, editarDiario, encerrarEGerar, fatos, diarios:diariosLista, temDiario, lerDiario, rascunho:() => S.rasc, TIPOS_F, anotar, editarNota, apagarNota, NOTA_MAX, publicar, eventosDe, lerSessao, sessaoAtiva, sessoes:sessoesLista, iniciar, encerrar, marcas, esconder, TIPOS,
   teste:{db:() => S.db, ia:fn => { S.ia = fn; }, prompt:() => S.ultimoPrompt}};
 };

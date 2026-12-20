@@ -174,6 +174,7 @@ async function conjurar(c, o){
     if (modo==='temp') await aplicarPv(c, 'temp', total);
   } else {
     const r = {...base, tipo:'magia', texto:`conjurou ${rot}${modo==='extra' ? `: +${f.dano} de dano ${tipo} nos acertos` : ''}${nomes ? ' · em '+nomes : ''}`};
+    if (alvos.length) r.alvos = alvos.map(a=>a.tid); /* alvos escolhidos no pedido (Queda Suave: o efeito entra neles, mesa-reacoes.js) */
     if (conc) r.conc = conc;
     registrarRolagem(r); rs.push(r);
   }

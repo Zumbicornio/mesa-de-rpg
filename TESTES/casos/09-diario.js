@@ -77,9 +77,11 @@ ok('4f. fatos prontos para os ganchos', DIARIO.fatos().length === todosF.length)
 
 /* 5. jogador vê o diário salvo, sem os fatos só mestre */
 await verComo('Jogador');
-ok('5a. jogador ganha a aba Diário', abas().some(t => t[0] === 'diario'));
+localStorage.removeItem('mesa-diario-lidos');
+ok('5a. jogador ganha a aba Diário, logo depois de Grupo, com 1 diário novo', abas()[2][0] === 'diario' && abas()[2][3] === 1, JSON.stringify(abas()[2]));
 S.aba = 'diario'; render(true); await w(200);
 const txt = document.getElementById('app').textContent;
+ok('5a2. o diário que ainda não tinha sido lido vem com "novo" e o contador some depois de abrir', /novo/.test(document.getElementById('app').innerHTML) && (await w(150), render(true), await w(150), abas()[2][3] === 0), JSON.stringify(abas()[2]));
 ok('5b. jogador lê o resumo e os fatos públicos', /Crônica revisada/.test(txt) && /Lâmina Teste/.test(txt));
 ok('5c. jogador não vê fatos só mestre nem anotações', !/Bram prometeu/.test(txt) && !/em segredo/.test(txt) && !/espião/.test(txt) && DIARIO.fatos().every(f => !f.soMestre));
 const lj = await DIARIO.lerDiario(s2.id);

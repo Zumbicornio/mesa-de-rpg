@@ -27,15 +27,24 @@ function makeStore(db){
   if (db){
     const chain = {};
     const q = (k, fn) => (chain[k] = (chain[k]||Promise.resolve()).catch(()=>{}).then(fn));
+    /* só a última versão: enquanto uma gravação espera na fila, a nova toma o lugar dela (a velha nem vai ao banco).
+       Sem isso, arrastar ou mexer rápido enfileirava cada passo e a posição final chegava aos outros só depois de todos. */
+    const ult = {};
+    const qUlt = (k, fn) => new Promise((res, rej) => { const w = ult[k]; if (w){ w.fn = fn; w.esp.push([res, rej]); return; }
+      ult[k] = {fn, esp:[[res, rej]]};
+      q(k, async () => { const x = ult[k]; delete ult[k]; try { await x.fn(); x.esp.forEach(([r]) => r()); } catch (e){ x.esp.forEach(([, j]) => j(e)); } }); });
+    const jogPend = {};
     const toMap = s => { const m = {}; s.docs.forEach(x=>{ if (x.exists) m[x.id] = clone(x.data()); }); return m; };
     return {
       onMest: (cb, err) => db.collection('tokens').onSnapshot(s=>cb(toMap(s)), err),
       onPub: (cb, err) => db.collection('tokensPub').onSnapshot(s=>cb(toMap(s)), err),
       onJog: (cb, err) => db.collection('tokensJog').onSnapshot(s=>cb(toMap(s)), err),
-      saveMest: (id, doc, pub) => q('t:'+id, async ()=>{ await db.doc('tokens/'+id).set(doc); await db.doc('tokensPub/'+id).set(pub); }),
-      /* update mescla os objetos aninhados: cada personagem fica na sua chave */
-      saveJog: (uid, k, pos) => q('j:'+uid, async ()=>{ const ref = db.doc('tokensJog/'+uid); const sn = await ref.get();
-        if (!sn.exists) return ref.set({pos:{[k]:pos}}); return ref.update({pos:{[k]:pos}}); })
+      saveMest: (id, doc, pub) => qUlt('t:'+id, ()=>Promise.all([db.doc('tokens/'+id).set(doc), db.doc('tokensPub/'+id).set(pub)])),
+      /* update mescla os objetos aninhados: cada personagem fica na sua chave. Grava direto (sem ler antes); só o documento que
+         ainda não existe cai no set. As posições que chegam enquanto uma gravação espera vão juntas na próxima. */
+      saveJog: (uid, k, pos) => { (jogPend[uid] ||= {})[k] = pos;
+        return qUlt('j:'+uid, async ()=>{ const p = jogPend[uid] || {}; delete jogPend[uid]; if (!Object.keys(p).length) return; const ref = db.doc('tokensJog/'+uid);
+          try { await ref.update({pos:p}); } catch (e){ const sn = await ref.get(); if (sn.exists) throw e; await ref.set({pos:p}); } }); }
     };
   }
   /* demonstração: guarda no navegador e avisa as outras abas abertas (dá para testar com duas abas) */
@@ -406,17 +415,31 @@ function ocupado(d, t, x0, y0){
   const tam = t.tam||1;
   return lista(d).some(o=>o.tid!==t.tid && !(o.mon && o.caido) && x0 < o.x+(o.tam||1) && o.x < x0+tam && y0 < o.y+(o.tam||1) && o.y < y0+tam);
 }
+/* reações (mesa-reacoes.js): de quem o token saiu do alcance andando de (t.x, t.y) até (nx, ny) pelo caminho cam. Só em combate;
+   personagem Desengajado não provoca. Personagem foge de monstros; monstro foge de personagens. */
+function saidas(d, t, nx, ny, cam){
+  const RE = M.reac; if (!RE || !d || !d.id || !(M.cmbAtivo && M.cmbAtivo(d.id))) return [];
+  try {
+    if (t.pj && RE.desengajado(t.cid)) return [];
+    const L = lista(d).filter(e=>e.tid!==t.tid && !e.caido && (t.pj ? e.mon : e.pj));
+    return RE.saiu({...t, nx, ny}, cam, L, e=>e.pj ? RE.alcPj(e.cid) : RE.alcMon(e.en));
+  } catch (err){ console.warn('reações no movimento', err); return []; }
+}
 function mover(d, t, nx, ny){
   if (!podeMover(d, t)) return;
   const andar = d.andar||0, at = Date.now();
   if (X.mestre()){
+    const r0 = rotaAte(rotas(d, t), nx, ny), sai = saidas(d, t, nx, ny, r0 && r0.cam);
     const doc = docMest(d.id);
     if (t.pj) doc.pj[t.cid] = {x:nx, y:ny, andar, at};
     else if (doc.mon[t.mid]){ doc.mon[t.mid].x = nx; doc.mon[t.mid].y = ny; doc.mon[t.mid].andar = andar; }
     gravarMest(d.id, doc);
+    if (sai.length && M.reac) M.reac.movido(d, t, sai);
   } else {
     const E = estadoMov(d), v = E && E.de(t), r = rotaAte(rotas(d, t), nx, ny), mv = v ? {k:v.k, n:v.n, g:v.gasto + (r ? r.n : Math.max(Math.abs(nx-t.x), Math.abs(ny-t.y)))} : null;
-    const k = chave(d.id, t.cid), pos = {x:nx, y:ny, andar, at, ...(mv ? {mv} : {})};
+    /* saiu do alcance de monstros: vai junto na posição (pos.sai) e o QG do mestre avisa do ataque de oportunidade */
+    const sai = saidas(d, t, nx, ny, r && r.cam).filter(e=>e.mon);
+    const k = chave(d.id, t.cid), pos = {x:nx, y:ny, andar, at, ...(mv ? {mv} : {}), ...(sai.length ? {sai:{at, mons:sai.map(e=>e.mid)}} : {})};
     T.jogLocal[k] = pos; T.store.saveJog(M.myId(), k, pos).catch(erro);
   }
   desenhar();
@@ -716,12 +739,24 @@ function mudou(el, d){
 }
 
 /* ---------------- início ---------------- */
+/* QG do mestre: o jogador saiu do alcance de monstros (pos.sai, gravado pelo mover do jogador): aviso de ataque de oportunidade */
+function saiChegou(){
+  if (!X.mestre() || !M.reac) return;
+  const d = X.ativo() && X.mapa(); if (!d || !d.id) return;
+  T.saiVisto = T.saiVisto || {};
+  Object.values(T.jog).forEach(j=>Object.entries((j && j.pos) || {}).forEach(([k, p])=>{
+    if (!p || !p.sai || !k.startsWith(d.id + '__') || (p.sai.at||0) <= (T.saiVisto[k]||0)) return;
+    T.saiVisto[k] = p.sai.at; if (Date.now() - p.sai.at > 60e3) return;
+    const cid = k.slice(d.id.length + 2), L = lista(d), t = L.find(x=>x.pj && x.cid===cid); if (!t) return;
+    M.reac.chegouSai(d, t, L.filter(e=>e.mon && (p.sai.mons||[]).includes(e.mid)));
+  }));
+}
 /* depois de um snapshot só o canvas dos tokens é redesenhado (o mapa por baixo não muda) */
 function chegou(){ if (!T.drag) desenhar(); }
 function start(db){
   T.store = makeStore(db);
   T.store.onPub(m=>{ T.pub = m||{}; chegou(); }, falhouLeitura('tokens visíveis'));
-  T.store.onJog(m=>{ T.jog = m||{};
+  T.store.onJog(m=>{ T.jog = m||{}; saiChegou();
     /* posição local mais velha que a do banco já não serve */
     Object.keys(T.jogLocal).forEach(k=>{ const meu = (T.jog[M.myId()]||{}).pos; if (meu && meu[k] && (meu[k].at||0) >= T.jogLocal[k].at) delete T.jogLocal[k]; });
     chegou(); }, falhouLeitura('tokens dos jogadores'));
@@ -741,6 +776,11 @@ function papel(){
 return {
   start, papel, desenhar, ligar, selecao, controles, botaoEnc, acao, mudou, mostrarAuto,
   lista: () => lista(X.mapa()), /* usado nos testes */ alvosDe,
+  /* distância em quadrados entre dois tokens do andar aberto (borda a borda, diagonal = 1), ou null fora do mapa (Interceptação, mesa-reacoes.js) */
+  dist: (ta, tb) => { const L = lista(X.mapa()), a = L.find(t=>t.tid===ta), b = L.find(t=>t.tid===tb); if (!a || !b) return null;
+    const eixo = (p, tp, q, tq) => Math.max(0, q-(p+tp-1), p-(q+tq-1)); return Math.max(eixo(a.x, a.tam||1, b.x, b.tam||1), eixo(a.y, a.tam||1, b.y, b.tam||1)); },
+  /* testes: mover um token como se tivesse sido arrastado (mesmo caminho do soltar) */
+  moverTeste: (tid, x, y) => { const d = X.mapa(), t = lista(d).find(q=>q.tid===tid); if (!t) return false; mover(d, t, x, y); return true; },
   mov: () => { const d = X.mapa(), E = estadoMov(d); return E ? {rod:E.rod, faltam:E.faltam.map(t=>t.cid), de:cid=>{ const t = lista(d).find(x=>x.cid===cid); return t ? E.de(t) : null; }} : null; },
   disparada: cid => disparadaDe(cid), empurrar: (tid, de) => empurrarDe(tid, de), arraste: () => T.drag ? {ok:T.drag.ok, nao:T.drag.nao||'', n:T.drag.rota ? T.drag.rota.n : null, cam:T.drag.rota ? T.drag.rota.cam : null, regua:T.regua} : null, mapaTeste: () => X.mapa(),
   nomesNoMapa: () => T.nomes || [], /* etiquetas desenhadas por último (testes) */

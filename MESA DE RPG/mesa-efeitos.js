@@ -222,7 +222,8 @@ function makeStore(db){
     return {
       onMest: (cb, err) => db.collection('efeitosMestre').onSnapshot(s=>cb(toMap(s)), err),
       onPub: (cb, err) => db.collection('efeitos').onSnapshot(s=>cb(toMap(s)), err),
-      async save(ef, pub){ await db.doc('efeitosMestre/'+ef.id).set(ef); if (pub) await db.doc('efeitos/'+ef.id).set(pub); else { try { await db.doc('efeitos/'+ef.id).delete(); } catch {} } },
+      /* a cópia do mestre e a dos jogadores vão juntas */
+      async save(ef, pub){ await Promise.all([db.doc('efeitosMestre/'+ef.id).set(ef), pub ? db.doc('efeitos/'+ef.id).set(pub) : db.doc('efeitos/'+ef.id).delete().catch(()=>{})]); },
       async del(id){ await db.doc('efeitosMestre/'+id).delete(); try { await db.doc('efeitos/'+id).delete(); } catch {} }
     };
   }

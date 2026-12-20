@@ -66,3 +66,6 @@ Regras do banco (regras.js e regras-banco.json):
                               capabilities que o Claude lê do artifact (read_declaration) e salva fora do projeto.
   regras-banco.json é a fonte da verdade: para mudar uma regra, mude lá primeiro (com o motivo, se for segredo),
   rode o regras.js e declare exatamente o bloco "capabilities" do arquivo. Depois de declarar, compare com o vivo.
+
+  node banco-lento.js         gravações no banco de verdade com um banco falso lento (100 ms por operação): só a última
+                              versão vai, mestre e jogadores juntos, sem ler antes de gravar. Roda em 3 s, sem Chrome.

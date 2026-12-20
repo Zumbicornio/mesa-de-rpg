@@ -668,6 +668,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-chama.js"></script>
 <script src="mesa-itens.js"></script>
 <script src="mesa-acoes.js"></script>
+<script src="mesa-reacoes.js"></script>
 <script src="mesa-jogada.js"></script>
 <script src="dados-guia.js"></script>
 <script src="mesa-ficha-guiada.js"></script>
@@ -1619,6 +1620,11 @@ function makeLocalStore(){
 function makeDbStore(db){
   const chain = {};
   const q = (path,fn) => (chain[path] = (chain[path]||Promise.resolve()).catch(()=>{}).then(fn));
+  /* só a última versão: o que chega enquanto uma gravação espera na fila toma o lugar dela (a velha nem vai ao banco) */
+  const ult = {}, estPend = {};
+  const qUlt = (k, fn) => new Promise((res, rej) => { const w = ult[k]; if (w){ w.fn = fn; w.esp.push([res, rej]); return; }
+    ult[k] = {fn, esp:[[res, rej]]};
+    q(k, async () => { const x = ult[k]; delete ult[k]; try { await x.fn(); x.esp.forEach(([r]) => r()); } catch (e){ x.esp.forEach(([, j]) => j(e)); } }); });
   return {
     onCharacters(cb,err){
       return db.collection('characters').onSnapshot(s => cb(s.docs.filter(d=>d.exists).map(d=>({...clone(d.data()), id:d.id})), s.metadata), err);
@@ -1632,11 +1638,12 @@ function makeDbStore(db){
     onEstado(cb,err){
       return db.collection('estado').onSnapshot(s => { const m={}; s.docs.forEach(d=>{ if(d.exists) m[d.id]=clone(d.data()); }); cb(m); }, err);
     },
+    /* grava direto (antes lia o documento a cada mudança: duas viagens ao banco). Só o documento que ainda não existe cai no set.
+       As fichas do mesmo dono que mudam enquanto uma gravação espera vão juntas na próxima, cada uma na última versão. */
     setEstado(owner,charId,e){
-      const p='estado/'+owner; e=clone(e);
-      return q(p, async ()=>{ const ref=db.doc(p); const snap=await ref.get();
-        if (!snap.exists) return ref.set({chars:{[charId]:e}});
-        return ref.update({chars:{[charId]:e}}); });
+      const p='estado/'+owner; (estPend[p] ||= {})[charId]=clone(e);
+      return qUlt(p, async ()=>{ const pend=estPend[p]||{}; delete estPend[p]; if (!Object.keys(pend).length) return; const ref=db.doc(p);
+        try { await ref.update({chars:pend}); } catch(err){ const snap=await ref.get(); if (snap.exists) throw err; await ref.set({chars:pend}); } });
     },
     ensureEstado(){ const p='estado/'+S.myId; return q(p, async ()=>{ const ref=db.doc(p); const snap=await ref.get(); if(!snap.exists) await ref.set({chars:{}}); }); },
     setRolAtr(owner, r){ const p='estado/'+owner; r=clone(r); return q(p, async ()=>{ const ref=db.doc(p); const snap=await ref.get(); if (!snap.exists) return ref.set({chars:{}, rolAtr:r}); return ref.update({rolAtr:r}); }); },
@@ -2655,12 +2662,12 @@ function abas(){
     if (S.isOwner && S.mode==='db') t.push(['mestres','Mestres','coroa',0]);
     return t;
   }
-  const j = [['minha','Minha ficha','ficha'],['grupo','Grupo','grupo'],['magias','Magias','magia']];
+  /* Diário logo depois de Grupo e sempre à vista (no celular a barra rola e a última aba ficava fora da tela); o número = diários novos */
+  const j = [['minha','Minha ficha','ficha'],['grupo','Grupo','grupo'],['diario','Diário','pena',(()=>{ try { return DIARIO.novos(); } catch(e){ return 0; } })()],['magias','Magias','magia']];
   /* Masmorra só aparece com uma masmorra marcada como sessão de hoje; enquanto as masmorras não chegam, quem já estava na aba (página recarregada) não é tirado dela */
   if (MAS.sessao() || (S.aba==='masmorra' && !MAS.pubLidas())) j.push(['masmorra','Masmorra','masmorra']);
   if (MUNDO.temPub()) j.push(['mundo','Mundo','mapa']);
   if (LOJA.temPub()) j.push(['loja','Loja','loja']);
-  try { if (DIARIO.temDiario()) j.push(['diario','Diário','pena']); } catch(e){ falhou('diário (aba)', e); }
   return j;
 }
 /* telas das fichas (S.tab) que cada aba de cima aceita */
@@ -2746,7 +2753,7 @@ function render0(force){
   const selStart = focusId && 'selectionStart' in a ? a.selectionStart : null;
   renderChrome();
   let html = S.notice ? `<div class="notice">${S.notice}</div>` : '';
-  if (S.mode!=='carregando') html += JOGADA.doMestre() + cmbAlerta() + concAlerta() + alertaHtml([...FURIA.alertas(), ...JOGADA.alertas()]) + tempoBarra() + semCuraAlerta() + (S.aba==='inicio' ? '' : sessaoAlerta() + (S.isMaster ? BACKUP.alerta() : '')) + EF.modal() + rolEscolhaHtml() + JOGADA.painel();
+  if (S.mode!=='carregando') html += JOGADA.doMestre() + (MESA_API.reac ? MESA_API.reac.doMestre() : '') + cmbAlerta() + concAlerta() + alertaHtml([...FURIA.alertas(), ...JOGADA.alertas()]) + tempoBarra() + semCuraAlerta() + (S.aba==='inicio' ? '' : sessaoAlerta() + (S.isMaster ? BACKUP.alerta() : '')) + EF.modal() + rolEscolhaHtml() + JOGADA.painel();
   html += S.mode==='carregando' ? `<div class="empty">Carregando…</div>` : viewAba();
   const sc = window.scrollY;
   $('#app').innerHTML = html;
@@ -3258,6 +3265,8 @@ function attackPanel(c,d){
   const reac = [];
   if (temTalento(c,'Interceptação')) reac.push(`<div class="li" style="align-items:center"><span><b>${ruleLink('Interceptação','talento')}</b><br><span class="small muted">Reação: reduz em 1d10${sg(d.P)} o dano de quem foi acertado a até 1,5 m de você (com escudo ou arma simples ou marcial)</span></span><button class="btn sm" data-act="atk" data-id="_intercept">Rolar</button></div>`);
   if (temTalento(c,'Proteção')) reac.push(`<div class="li"><span><b>${ruleLink('Proteção','talento')}</b><br><span class="small muted">Reação: desvantagem no ataque contra quem está a até 1,5 m de você (com escudo)</span></span></div>`);
+  /* as outras reações da ficha (classe, subclasse, espécie, talentos), com Usar (mesa-reacoes.js) */
+  if (MESA_API.reac) reac.push(...MESA_API.reac.listaFicha(c, ['Interceptação', 'Proteção']));
   if (temTalento(c,'Combate às Cegas')) reac.push(`<div class="li"><span><b>${ruleLink('Combate às Cegas','talento')}</b><br><span class="small muted">Percepção às cegas de 3 m</span></span></div>`);
   const magia = d.magia ? `<div class="li" style="align-items:center"><span><b>${ruleLink('Ataque com magia','regra')}</b><br><span class="small muted">${AB_NOME[d.magia.ab]}</span></span><span class="row" style="gap:6px;flex-wrap:nowrap"><span class="small">${sg(d.magia.atk)}</span><button class="btn sm" data-act="atk" data-id="_magia">Rolar</button></span></div>` : '';
   const mq = maeQtd(c), ml = maeLista(c), mf = Math.max(0, mq-ml.length), mpode = isMine(c);
@@ -3801,6 +3810,8 @@ function alertasJog(){
   });
   EF.resistPend().forEach(ef=>{ const c = minhas.find(x=>x.id===ef.alvo.id); if (ef.alvo.tipo!=='pj' || !c || efResRolou(ef)) return;
     out.push({id:c.id, k:'resistencia', cls:' ef-res', ic:'🎲', txt:`Fim do turno de ${h(c.nome)}: role resistência de ${h(AB_NOME[ef.dur.atr]||ef.dur.atr)} (CD ${h(ef.dur.cd)}) para tentar sair de ${h(EF.nomeEf(ef))}`, btn:`<button class="btn pri" data-act="ef-res-rolar" data-id="${h(c.id)}" data-atr="${h(ef.dur.atr)}" data-cd="${h(ef.dur.cd)}" data-mid="${h((ef.cmb||{}).mid||'')}" data-chave="${h(efResChave(ef))}">Rolar resistência</button>`}); });
+  /* reações (mesa-reacoes.js): Repreensão Infernal e ataque de oportunidade */
+  if (MESA_API.reac) out.push(...MESA_API.reac.alertasJog());
   return out;
 }
 function alertaHtml(L){ const f = agoraId(); L = L.filter(x=>x.id!==f);
@@ -5068,11 +5079,12 @@ const DANO = window.MESA_DANO ? window.MESA_DANO({h, sg, mestre:()=>S.isMaster, 
   ctxMid:()=>(MAS.ctx()||{}).mid||'', d20:o=>testeD20(o), registrar:r=>registrarRolagem(r, true), rolLinha:r=>rolLinha(r, true),
   pjsAlvo:mid=>{ const d=cmbDoc(mid), ids=d ? rolArr(d.pjs).map(p=>p.charId) : null;
     return (ids ? ids.map(id=>S.chars.find(c=>c.id===id)).filter(Boolean) : elegiveis().filter(c=>!isMasterId(c.ownerId)))
-      .map(c=>{ const dd=derive(efetiva(c)); return {id:c.id, nome:c.nome, ca:dd.ac, pv:pvAtual(c, dd), max:dd.max}; }); },
+      /* Escudo Arcano ativo (mesa-reacoes.js): +5 na CA */
+      .map(c=>{ const dd=derive(efetiva(c)), esc=(()=>{ try { return EF.doAlvoTodos('pj', c.id).some(e=>e.acao==='escudo'); } catch { return false; } })(); return {id:c.id, nome:c.nome, ca:dd.ac+(esc?5:0), escudo:esc, pv:pvAtual(c, dd), max:dd.max}; }); },
   monstro:en=>MAS.monstro(en), tok:()=>MAS.tok, combateMid:()=>Object.keys(CMB.docs).find(m=>cmbDoc(m))||'', sessaoMid:()=>{ const s=MAS.sessao(); return s ? s.id : ''; },
   pjsCombate:mid=>{ const d=cmbDoc(mid); return d ? rolArr(d.pjs) : []; },
   monsCombate:mid=>{ const d=cmbDoc(mid); return d ? rolArr(d.mons).filter(m=>!m.fora && (m.qtd||1)>0).map(m=>({nome:m.nome, tok:m.tok||''})) : []; }, rolagem:id=>rolFeed().find(x=>x.id===id)||null,
-  mudarPv:(id, n)=>{ const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, 'dano', n); }, teste:(id, k, o)=>MESA_API.teste(id, k, o),
+  mudarPv:(id, n)=>{ const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, 'dano', n); }, reacDano:o=>{ if (MESA_API.reac) MESA_API.reac.dano(o); }, escudoSegura:o=>!!(MESA_API.reac && MESA_API.reac.escudoSegura(o)), escudoLinha:(r, c, mid, n)=>MESA_API.reac ? MESA_API.reac.escudoLinha(r, c, mid, n) : '', teste:(id, k, o)=>MESA_API.teste(id, k, o),
   pedir:(mid, p)=>cmbPedir(mid, p), cmbAtivo:mid=>!!cmbDoc(mid), respostas:(mid, id)=>cmbRespostas(mid, id),
   rolarMon:(mid, nome, ab, bonus, cd)=>{ const r=testeD20({nome, rot:'Resistência de '+AB_NOME[ab], tipo:'resistencia', bonus, cd, oculta:true}); r.mid=mid; registrarRolagem(r, true); return r; },
   rollExpr:e=>rollExpr(e), pjResist, som:(mid, ok, visto)=>somResultado(mid, ok, visto), evento:o=>publicarEvento('dano', o), AB_NOME, DANO_TIPOS})
@@ -5103,6 +5115,37 @@ const JOGADA = window.MESA_JOGADA ? window.MESA_JOGADA({h, toast:m=>toast(m), es
   gastarRecurso:(c, k)=>{ const r=classRes(c).find(x=>x.k===k); if (!r) return null; return changeEstado(c, e=>{ e.recursos ||= {}; e.recursos[k]=Math.min(r.total, (+e.recursos[k]||0)+1); }); },
   monEn:(mid, tid)=>{ try { const t=(MAS.tok.monstrosPv(mid)||[]).find(x=>'mon:'+x.id===tid); return t ? {en:t.en, nome:t.nome} : null; } catch { return null; } }})
   : {start(){}, usa:()=>false, iniciar:()=>false, painel:()=>'', toque:()=>false, marcas:()=>null, alertas:()=>[], doMestre:()=>'', mostra:()=>false, opcao:()=>'', alcTxt:a=>a.alc ? pesM(a.alc)+' m' : ''};
+/* reações no combate (mesa-reacoes.js): reação contada, Repreensão Infernal por dano e ataque de oportunidade. MESA_API.reac vai para os tokens */
+MESA_API.reac = window.MESA_REAC ? window.MESA_REAC({h, toast:m=>toast(m), render:()=>render(true), mestre:()=>S.isMaster, chars:()=>S.chars, isMine:c=>isMine(c), myId:()=>S.myId,
+  derive:c=>derive(efetiva(c)), monstro:en=>{ try { return MAS.monstro(en); } catch { return null; } }, temAtaque:l=>DANO.temAtaque(l), rolarMon:(en, nome, l)=>DANO.rolarAtaqueMon(en, nome, l),
+  efsPj:id=>{ try { return S.isMaster ? EF.doAlvoTodos('pj', id) : EF.doAlvo('pj', id); } catch { return []; } }, incapaz:id=>{ try { return EF.incapaz(id, false); } catch { return ''; } },
+  cmbAtivo:mid=>!!cmbDoc(mid), cmbMexer:(mid, fn)=>cmbMexer(mid, fn), combates:()=>CMB.docs, monsDe:mid=>{ try { return MAS.tok.monstrosPv(mid) || []; } catch { return []; } },
+  magia:n=>SPELLS[ruleKey(n)] || null, pvAtual:c=>pvAtual(c), reacao:c=>JOGADA.acoes ? JOGADA.acoes.reacao(c) : null,
+  temEspaco:(c, n)=>{ try { const m=SPELLS[ruleKey(n)]; return !!m && (+m.circ===0 || MESA_CJ.teste.opcoes(c, derive(efetiva(c)), m).length>0); } catch { return false; } },
+  iniciar:(c, o)=>{ if (!JOGADA.iniciar(c, o)) toast('Abra a masmorra da sessão para escolher o alvo.'); },
+  /* Escudo Arcano */
+  estBruto:c=>S.estado[c.ownerId]?.chars?.[c.id] || {}, mudar:(c, fn)=>changeEstado(c, fn), chaveReac:c=>JOGADA.chaveReac ? JOGADA.chaveReac(c) : '',
+  efAplicar:(p, alvos, op)=>EF.aplicar(p, alvos, op||{}), efAtivo:(id, acao)=>{ try { return (S.isMaster ? EF.doAlvoTodos('pj', id) : EF.doAlvo('pj', id)).some(e=>e.acao===acao); } catch { return false; } },
+  dano:{aplicar:(rid, tid, mid, n)=>DANO.aplicar(rid, tid, mid, n), errou:rid=>DANO.errou(rid)},
+  /* reações de classe, espécie e talento */
+  clsFeats:c=>clsFeats(c), subFeats:c=>subFeats(c), temTalento:(c, n)=>temTalento(c, n), rollFormula:f=>rollFormula(f), rolagem:id=>rolFeed().find(x=>x.id===id) || null,
+  dist:(a, b)=>{ try { return MAS.tok.dist(a, b); } catch { return null; } },
+  recurso:(c, k)=>{ const r=classRes(c).find(x=>x.k===k); if (!r) return null; const g=Math.min(r.total, +(est(c).recursos||{})[k]||0); return {k, total:r.total, livres:r.total-g}; },
+  recursoNome:(c, n)=>{ const r=classRes(c).find(x=>ruleKey(x.nome)===ruleKey(n)); if (!r) return null; const g=Math.min(r.total, +(est(c).recursos||{})[r.k]||0); return {k:r.k, total:r.total, livres:r.total-g}; },
+  caracteristicas:c=>{ const d=derive(efetiva(c)), out=[], tx=(n, ctx)=>(ruleBuiltin(n, ctx)||[])[1]||'';
+    clsFeats(c).forEach(f=>out.push({nome:f[1], txt:f[2]||tx(f[1], 'classe-'+c.classe)})); subFeats(c).forEach(f=>out.push({nome:f[1], txt:f[2]||tx(f[1], 'subclasse')}));
+    (c.talentos||[]).forEach(n=>out.push({nome:n, txt:tx(n, 'talento')})); (d.tracos||[]).forEach(n=>out.push({nome:n, txt:tx(n, 'traco')}));
+    const L=LINHAGENS[c.especie], op=L && L.ops[c.linhagem]; if (op) out.push({nome:op.nome, txt:op.txt}); if (d.ordem && d.ordem.op) out.push({nome:d.ordem.op.nome, txt:d.ordem.op.txt||''});
+    return out; }, feed:()=>rolFeed(), registrar:r=>registrarRolagem(r),
+  /* Contramágica e Queda Suave */
+  midAtivo:()=>{ const x=MAS.sessao(); return x && cmbDoc(x.id) ? x.id : Object.keys(CMB.docs).find(m=>cmbDoc(m))||''; },
+  efAlvo:(tid, nome, mid)=>{ const [t, id]=String(tid).split(/:(.*)/); return t==='pj' ? {tipo:'pj', id, nome} : t==='mon' ? efResolver({tipo:'mon', id, nome, mid}) : null; },
+  rolarRes:(mid, nome, ab, bonus, cd)=>{ const r=testeD20({nome, rot:'Resistência de '+AB_NOME[ab]+' (Contramágica)', tipo:'resistencia', bonus, cd, oculta:true}); r.mid=mid; registrarRolagem(r, true); return r; },
+  salvaMon:(en, ab)=>{ try { return DANO.teste.salvaMon(DANO.teste.fichaMon(en).f, ab); } catch { return 0; } },
+  /* gasta o menor espaço livre que serve para a magia (Pacto conta) e roda fn no mesmo estado; devolve o rótulo ou '' */
+  gastarEspaco:async (c, n, fn)=>{ const m=SPELLS[ruleKey(n)]; if (!m || !window.MESA_CJ) return ''; const ops=MESA_CJ.teste.opcoes(c, derive(efetiva(c)), m), op=ops[0]; if (!op) return '';
+    await changeEstado(c, (e, dd)=>{ if (op.v==='pacto') e.pacto=Math.min(dd.magia.pacto.qtd, (e.pacto||0)+1); else { const i=op.circ-1; e.espacos[i]=Math.min(dd.magia.slots[i]||0, (e.espacos[i]||0)+1); } if (fn) fn(e); });
+    return op.v==='pacto' ? 'espaço de Pacto' : 'espaço de '+op.circ+'º círculo'; }}) : null;
 
 /* ============ INICIALIZAÇÃO ============ */
 function subscribe(){

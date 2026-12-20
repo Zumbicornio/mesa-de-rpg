@@ -1655,6 +1655,8 @@ const S = {
   monTxt:{}, pop:null, popEdit:false, popRasc:{}, popResetArm:false, imgs:{}, assets:null, dbMode:false, imgZoom:false, imgBusy:false, imgMsg:'', imgDelArm:false,
   mestres:[], pessoas:[], nomes:{}, busca:'', achados:[], userApi:null
 };
+/* toda vez que algo marca S.dirty = true, S.mexeu sobe: o salvar() só tira o "não salvo" se nada mudou durante a gravação */
+{ let dv = !!S.dirty; Object.defineProperty(S, 'dirty', {get:()=>dv, set:v=>{ if (v) S.mexeu = (S.mexeu||0) + 1; dv = !!v; }, enumerable:true, configurable:true}); }
 /* mestre = dono do app ou alguém que o dono pôs na lista (config/mestres) */
 /* papel e nomes vêm da Mesa (lista única de mestres, "Ver como") */
 const podeMestrar = () => M.podeMestrar();
@@ -1705,15 +1707,19 @@ function makeLocalStore(){
 function makeDbStore(db){
   const chain = {};
   const q = (k,fn) => (chain[k] = (chain[k]||Promise.resolve()).catch(()=>{}).then(fn));
+  /* só a última versão: enquanto uma gravação espera na fila, a nova toma o lugar dela (a velha nem vai ao banco).
+     Sem isso, arrastar ou mexer rápido enfileirava cada passo e a posição final chegava aos outros só depois de todos. */
+  const ult = {};
+  const qUlt = (k, fn) => new Promise((res, rej) => { const w = ult[k]; if (w){ w.fn = fn; w.esp.push([res, rej]); return; }
+    ult[k] = {fn, esp:[[res, rej]]};
+    q(k, async () => { const x = ult[k]; delete ult[k]; try { await x.fn(); x.esp.forEach(([r]) => r()); } catch (e){ x.esp.forEach(([, j]) => j(e)); } }); });
   const toMap = s => { const m={}; s.docs.forEach(x=>{ if (x.exists) m[x.id] = {...clone(x.data()), id:x.id}; }); return m; };
   return {
     onLista(cb, err){ return db.collection('masmorras').onSnapshot(s=>cb(toMap(s)), err); },
     onPublicas(cb, err){ return db.collection('publicas').onSnapshot(s=>cb(toMap(s)), err); },
-    save(d){ const {id, ...rest} = clone(d); return q(id, async ()=>{
-      await db.doc('masmorras/'+id).set(rest);
-      if (d.publicada){ const {id:_, ...pub} = playerCopy(d); await db.doc('publicas/'+id).set(pub); }
-      else { await db.doc('publicas/'+id).delete().catch(()=>{}); }
-    }); },
+    /* a cópia do mestre e a dos jogadores vão juntas (antes a dos jogadores esperava a do mestre terminar) */
+    save(d){ const {id, ...rest} = clone(d), pub = d.publicada ? playerCopy(d) : null; if (pub) delete pub.id;
+      return qUlt(id, ()=>Promise.all([db.doc('masmorras/'+id).set(rest), pub ? db.doc('publicas/'+id).set(pub) : db.doc('publicas/'+id).delete().catch(()=>{})])); },
     remove(id){ return q(id, async ()=>{ await db.doc('publicas/'+id).delete().catch(()=>{}); await db.doc('masmorras/'+id).delete(); }); },
     onMestres(cb, err){ return db.collection('config').onSnapshot(s=>{ const m = toMap(s).mestres; cb(m && Array.isArray(m.ids) ? m.ids.filter(x=>typeof x==='string') : []); }, err); },
     saveMestres(ids){ return q('config/mestres', ()=>db.doc('config/mestres').set({ids:[...ids]})); },
@@ -3112,17 +3118,20 @@ function render(){ if (S.cur) notarVisitas(S.cur, true); M.render(); }
 
 /* ================= ações ================= */
 /* mudança no que os jogadores veem: com a masmorra à vista deles, salva na hora */
-function mudouVisao(){ notarVisitas(S.cur); S.dirty = true; if (S.cur && S.cur.id && S.cur.publicada && !S.saving) salvar(); else render(); }
-function markDirty(){ if (!S.dirty){ S.dirty = true; render(); } }
+/* S.mexeu conta as mudanças (o setter de S.dirty, logo depois do S): o que mudou DURANTE uma gravação não pode ficar marcado como salvo (antes ficava, e a mudança
+   só chegava aos jogadores na próxima vez que o mestre mexesse em algo). S.denovo = mudou a visão durante a gravação: grava de novo. */
+function mudouVisao(){ notarVisitas(S.cur); S.dirty = true; if (S.cur && S.cur.id && S.cur.publicada){ if (S.saving){ S.denovo = true; render(); } else salvar(); } else render(); }
+function markDirty(){ const era = S.dirty; S.dirty = true; if (!era) render(); }
 async function salvar(){
   const d = S.cur; if (!d || S.saving) return;
   if (!d.id) d.id = newId();
   if (!d.autor && M.myId()) d.autor = M.myId();
-  d.atualizada = Date.now(); S.saving = true; render();
+  d.atualizada = Date.now(); S.saving = true; S.denovo = false; const marca = S.mexeu||0; render();
   const c = paraSalvar(d); if (S.mt){ if (c.luz) c.luz.on = S.mt.luz!==false; c.nevoa = S.mt.nevoa!==false; c.mtRascunho = true; } /* rascunho da planta: salva com luz e névoa como eram */
-  try { await store.save(c); S.dirty = false; S.notice = ''; }
+  try { await store.save(c); if ((S.mexeu||0) === marca) S.dirty = false; S.notice = ''; }
   catch(err){ S.notice = 'Não foi possível salvar ('+h(err && (err.code||err.message) || 'erro')+'). Tente de novo.'; }
   S.saving = false; render();
+  if (S.denovo && S.cur === d){ S.denovo = false; salvar(); }
 }
 document.addEventListener('click', e=>{
   const t = e.target.closest('[data-act]'); if (!t) return;

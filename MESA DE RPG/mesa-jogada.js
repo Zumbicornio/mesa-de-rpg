@@ -26,7 +26,7 @@ const ficha = id => M.chars().find(c => c.id === id);
 /* ações de combate e painel do alvo (mesa-acoes.js) */
 const JA = {ops:[], plano:q => plano(q), avalia:(P, t, p) => avalia(P, t, p), cena:c => cena(c), metros, alcTxt:a => alcTxt(a), q:() => J.q,
   fecharMenu:() => { J.menu = null; M.render(); }, abaMenu:k => { if (J.menu){ J.menu.aba = k; M.render(); } }, escolher:q => escolher(q),
-  ed:id => { const p = todos().find(x => x.id === id); return p ? edDe(p) : {}; }, todos:() => todos(), vivo:p => vivo(p), chave:c => chave(c)};
+  ed:id => { const p = todos().find(x => x.id === id); return p ? edDe(p) : {}; }, todos:() => todos(), vivo:p => vivo(p), chave:c => chave(c), chaveReac:c => chaveReac(c)};
 const AC = window.MESA_ACOES ? window.MESA_ACOES(M, JA) : null;
 
 /* ---------- banco ---------- */
@@ -68,6 +68,14 @@ function chegou(){
 function combateDe(id){ for (const [mid, doc] of Object.entries(M.combates())) if (doc && doc.ativo && (doc.pjs || []).some(p => p.charId === id)) return {mid, doc}; return null; }
 const usa = c => !!c && J.ligada && !M.mestre() && M.isMine(c) && !!(M.sessao() || combateDe(c.id));
 /* o turno do personagem agora ('' fora da vez dele): mesmo formato de p.turno */
+/* janela da reação (mesa-reacoes.js): a reação volta no começo do turno do personagem. '' = fora de combate ou sem iniciativa.
+   Rodada do último turno dele que já começou: a atual se a vez já chegou nele nesta rodada, senão a anterior. */
+function chaveReac(c){
+  const F = combateDe(c.id); if (!F) return '';
+  const com = M.ordem(F.doc, F.mid).com, eu = com.findIndex(x => x.id === 'pj:' + c.id), k = com.findIndex(x => x.id === F.doc.vez), rod = F.doc.rodada || 1;
+  if (eu < 0) return '';
+  return F.mid + '|' + (F.doc.inicio || 0) + '|' + (k >= eu ? rod : rod - 1);
+}
 function chave(c){ const F = combateDe(c.id); return F && F.doc.vez === 'pj:' + c.id ? F.mid + '|' + (F.doc.inicio || 0) + '|' + (F.doc.rodada || 1) + '|pj:' + c.id : ''; }
 
 /* ---------- alcance ---------- */
@@ -101,7 +109,9 @@ function alcItem(ac){
 }
 
 /* ---------- o que vai ser feito ---------- */
-function plano(q){
+/* q.reacao = vale como reação (ataque de oportunidade, Repreensão Infernal): o alvo pode já ter saído do alcance (o ataque é antes) */
+function plano(q){ const P = plano0(q); if (P && q.reacao) P.reacao = true; return P; }
+function plano0(q){
   const c = ficha(q.charId); if (!c) return null;
   if (q.tipo === 'arma'){
     const A = M.rolAlvo(c, {atk:q.ref, forma:q.forma}); if (!A) return null;
@@ -136,7 +146,7 @@ function avalia(P, t, perto){
   const al = P.alc, lem = [], ms = []; let nao = '';
   if (t.dist != null && al.n){
     const d = Math.max(1, t.dist);
-    if (d > al.l){ if (P.trava) nao = `fora de alcance (até ${metros(al.l)})`; else lem.push(`A ${metros(d)}: além do alcance de ${metros(al.l)}. Só vale se a área chegar lá`); }
+    if (d > al.l){ if (P.trava && !P.reacao) nao = `fora de alcance (até ${metros(al.l)})`; else if (!(P.reacao && P.a)) lem.push(`A ${metros(d)}: além do alcance de ${metros(al.l)}. Só vale se a área chegar lá`); }
     else if (d > al.n){ if (M.talento(P.c, 'Atirador de Elite') && P.a && P.a.dist) lem.push('Alcance longo, sem desvantagem (Atirador de Elite)'); else { lem.push(`Alcance longo (${metros(d)}): desvantagem`); ms.push('desv'); } }
   }
   if (P.atk){
@@ -162,7 +172,7 @@ function iniciar(c, o){
   if (o.tipo === 'item'){ const U = M.item(c, o.ref, o.cargas); if (!U) return false; if (U.erro){ M.toast(U.erro); return true; } }
   if (pendentes().filter(p => p.charId === c.id).length >= MAX){ M.toast('Já há ' + MAX + ' pedidos esperando o mestre. Cancele um antes.'); return true; }
   { const g = AC && AC.custo(o, c); if (g && g.nao){ M.toast(`${c.nome}: ${g.nao}.`); return true; } }
-  J.q = {charId:c.id, forma:'', ...o, sel:{}, modo:M.rolModo()};
+  J.q = {charId:c.id, forma:'', ...o, sel:o.sel ? {...o.sel} : {}, modo:M.rolModo()};
   const P = plano(J.q); if (!P){ J.q = null; return true; }
   /* magia no próprio conjurador que não mira ninguém: vai direto */
   if (P.alc.pessoal && (P.modo === 'nada' || P.modo === 'temp')){ enviar(true); return true; }
@@ -236,6 +246,7 @@ async function enviar(sem){
   const F = combateDe(q.charId), vez = F ? F.doc.vez : '';
   const p = {id:'j' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), by:M.myId(), charId:q.charId, nome:P.c.nome, mid:(F && F.mid) || (M.sessao() || {}).id || '', at:Date.now(), tipo:q.tipo, ref:q.ref, forma:q.forma || '',
     ...(q.tipo === 'item' ? {cargas:+q.cargas || 1} : {}),
+    ...((g0 => g0 && g0.k === 'reacao' && chaveReac(P.c) ? {reac:chaveReac(P.c), ...(q.reacao ? {reacao:true} : {})} : {})(AC && AC.custoBase(q, P.c))),
     ...(q.tipo === 'magia' ? {slot:P.I.slot || '', gastar:q.gastar !== false, circLivre:+q.circLivre || 0, tipoDano:q.tipoDano || ''} : {}),
     ...(P.acao && AC ? AC.extras(q, P) : {}),
     rot:P.rot, det:P.det || '', atk:!!P.atk, modo:P.modo || '', alvos, sug:M.modoJunto(...G.ms, q.modo), lem:[...G.lem, ...(P.atk && q.modo ? [`Marcado pelo jogador: ${modoNome(q.modo)}`] : [])],
@@ -360,7 +371,7 @@ function cartao(p){
     return `<select class="btn sm" id="jog-al-${h(p.id)}-${i}" data-jogal="${h(p.id)}" data-i="${i}" aria-label="Alvo${A.length > 1 ? ' ' + (i + 1) : ''}">${a.tid ? '' : `<option value=""${v ? '' : ' selected'}>sem alvo</option>`}${tem ? '' : `<option value="${h(v)}" selected>${h(a.nome)}</option>`}${ms.map(t => `<option value="mon:${h(t.id)}"${v === 'mon:' + t.id ? ' selected' : ''}>${h(t.nome)}${t.vis ? '' : ' (escondido)'}</option>`).join('')}${pjs.map(c => `<option value="pj:${h(c.id)}"${v === 'pj:' + c.id ? ' selected' : ''}>${h(c.nome)}</option>`).join('')}</select>${a.n > 1 ? ' ×' + a.n : ''}${a.dist && v === a.tid ? ` <span class="small muted">a ${metros(a.dist)}</span>` : ''}`; };
   const fin = alvosFinais(p), sugs = [...new Set((fin.length ? fin : [{sug:p.sug}]).map(a => a.sug || ''))], lem = [...(p.lem || []), ...fin.flatMap(a => (a.lem || []).map(x => fin.length > 1 ? a.nome + ': ' + x : x))];
   return `<div class="cmb-alerta jog-c" role="group" aria-label="Pedido de ${h(p.nome)}"><div class="jog-ct"><b>⚔️ ${h(p.nome)}: ${h(p.rot)}</b>${p.det ? ` <span class="small muted">${h(p.det)}</span>` : ''}${fixo ? (A[0].nome ? ` <span>${h(emTxt(p).trim())}</span>` : '') : ` → ${A.map(sel).join(' · ')}`}
-      ${p.fora ? '<span class="small muted">· fora da vez (reação?)</span>' : ''}${(g => g ? g.nao ? `<div class="small jog-l">⛔ ${h(g.nao)}: dá para aprovar mesmo assim (algo da ficha que o QG não conta).</div>` : g.rot ? ` <span class="small muted">· gasta ${h(g.rot)}</span>` : '' : '')(ecoDe(p, ficha(p.charId)))}${velho(p) ? ' <span class="small n1">· de um turno que já passou</span>' : ''}${lem.length ? `<div class="small jog-l">⚠ ${lem.map(h).join(' · ')}</div>` : ''}</div>
+      ${p.reac && AC ? (r => r && r.usada ? `<div class="small jog-l">⛔ reação já usada nesta rodada (${h(r.por.join(', ') || 'outra')}): dá para aprovar mesmo assim (talento ou efeito que dá outra reação).</div>` : ' <span class="small muted">· gasta a reação</span>')(AC.reacao(ficha(p.charId), p)) : p.fora ? '<span class="small muted">· fora da vez (reação?)</span>' : ''}${(g => g ? g.nao ? `<div class="small jog-l">⛔ ${h(g.nao)}: dá para aprovar mesmo assim (algo da ficha que o QG não conta).</div>` : g.rot ? ` <span class="small muted">· gasta ${h(g.rot)}</span>` : '' : '')(ecoDe(p, ficha(p.charId)))}${velho(p) ? ' <span class="small n1">· de um turno que já passou</span>' : ''}${lem.length ? `<div class="small jog-l">⚠ ${lem.map(h).join(' · ')}</div>` : ''}</div>
     <span class="row" style="gap:6px">${p.atk ? `<select class="btn sm" id="jog-mo-${h(p.id)}" data-jogmo="${h(p.id)}" aria-label="Como rolar"><option value="sug">${sugs.length > 1 ? 'Cada alvo como sugerido' : 'Sugerida: ' + modoNome(sugs[0])}</option>${[['n', 'Normal'], ['vant', 'Vantagem'], ['desv', 'Desvantagem']].map(([k, t]) => `<option value="${k}"${E.modo === k ? ' selected' : ''}>${t}</option>`).join('')}</select>` : ''}
       ${E.rec ? `<input id="jog-mt-${h(p.id)}" data-jogmt="${h(p.id)}" maxlength="200" placeholder="Motivo (opcional)" value="${h(E.motivo)}" aria-label="Motivo da recusa"><button type="button" class="btn sm danger" data-jog="recusar" data-id="${h(p.id)}">Recusar</button><button type="button" class="btn sm" data-jog="rec-x" data-id="${h(p.id)}">Voltar</button>`
       : `${p.tipo === 'acao' && AC ? AC.cartaoCampo(p, E) : ''}<button type="button" class="btn pri" data-jog="aprovar" data-id="${h(p.id)}">${p.tipo === 'acao' && !(AC && AC.rola(p)) ? 'Aprovar' : 'Aprovar e rolar'}</button><button type="button" class="btn sm" data-jog="rec" data-id="${h(p.id)}">Recusar…</button>`}</span></div>`;
@@ -419,6 +430,6 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && (J.q || 
   document.head.appendChild(c);
 })();
 
-return {start, usa, iniciar, painel, toque, menuAberto:() => !!J.menu, acoes:AC, marcas, alertas, doMestre, mostra, opcao, alcTxt, alcArma, alcMagia, alcItem, aprovar, recusar, ligada:() => J.ligada, escolhendo:() => !!J.q,
+return {chaveReac:c => chaveReac(c), start, usa, iniciar, painel, toque, menuAberto:() => !!J.menu, acoes:AC, marcas, alertas, doMestre, mostra, opcao, alcTxt, alcArma, alcMagia, alcItem, aprovar, recusar, ligada:() => J.ligada, escolhendo:() => !!J.q,
   teste:{J, plano, cena, avalia, pendentes, enviar, tocar, abrirMenu, escolher, minhaVez, ligar:v => { mem.ligada = !!v; guardarDemo(); }, vivo}};
 };
