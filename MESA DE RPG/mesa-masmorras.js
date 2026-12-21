@@ -1467,12 +1467,13 @@ function mtFoto(d){ S.mt.hist.push(JSON.stringify({mapa:d.mapa, salas:d.salas, e
 function mtDesfazer(d){ const x = S.mt.hist.pop(); if (!x) return; const o = JSON.parse(x), fu = d.mapa.fundo; d.mapa = o.mapa; if (fu) d.mapa.fundo = fu; else delete d.mapa.fundo; d.salas = o.salas; S.mt.ent = o.ent; S.mt.chefe = o.chefe; S.dirty = true; MAPA_CACHE = null; render(); }
 const mtSalaEm = (m, i, j) => m.rooms.findIndex(r => i>=r.x && i<r.x+r.w && j>=r.y && j<r.y+r.h);
 function mtSet(m, G, i, j, v){ if (i<1 || j<1 || i>=m.w-1 || j>=m.h-1) return false; const n = j*m.w+i; if (G[n]===v) return false; G[n] = v; return true; }
-/* uma sala nova: retângulo de 2x2 ou mais, dentro do mapa, com 1 quadrado de folga das outras salas */
+/* uma sala nova: retângulo de 2x2 ou mais, dentro do mapa, sem ficar por cima de outra sala. Só aqui no editor uma sala pode
+   encostar em outra (pedido de 21/12): as duas ficam abertas uma para a outra, sem parede no meio. O gerador continua com folga. */
 function mtSala(d, a, b){
   const m = d.mapa, x = Math.max(1, Math.min(a[0], b[0])), y = Math.max(1, Math.min(a[1], b[1])), x1 = Math.min(m.w-2, Math.max(a[0], b[0])), y1 = Math.min(m.h-2, Math.max(a[1], b[1]));
   const w = x1-x+1, hh = y1-y+1;
   if (w<2 || hh<2) return 'A sala precisa de pelo menos 2×2 quadrados.';
-  if (m.rooms.some(r => x<=r.x+r.w && x+w>=r.x && y<=r.y+r.h && y+hh>=r.y)) return 'A sala encostaria em outra. Deixe pelo menos 1 quadrado entre elas e ligue por um corredor.';
+  if (m.rooms.some(r => x<r.x+r.w && x+w>r.x && y<r.y+r.h && y+hh>r.y)) return 'A sala ficaria por cima de outra. Ela pode encostar, mas não sobrepor.';
   const G = m.grid.split('');
   for (let j=y; j<y+hh; j++) for (let i=x; i<x+w; i++) G[j*m.w+i] = '1';
   m.doors = m.doors.filter(dr => !(dr.x>=x && dr.x<x+w && dr.y>=y && dr.y<y+hh));
@@ -2477,7 +2478,13 @@ function drawMap(d){
     if (S.sel===i){ x.strokeStyle = col('--sel'); x.lineWidth = Math.max(2,c*.2); x.strokeRect(r.x*c+c*.2, r.y*c+c*.2, r.w*c-c*.4, r.h*c-c*.4); }
   });
   /* entrada da masmorra: etiqueta dourada no canto de baixo da sala inicial (andar 1, sala 1; todos veem) */
-  if (!(d.andar||0) && m.rooms[0] && salaVisivel(d,0) && !(FI && !isMestre())){ const r = m.rooms[0];
+  /* no editor, a etiqueta acompanha a sala marcada com 🏁 (antes ficava na sala 1 até o Pronto, e parecia que a Entrada não mudava) e o chefe ganha a dele */
+  const noEd = S.mt && S.mt.d===d, iEnt = noEd ? m.rooms.findIndex(r=>r.rid===S.mt.ent) : 0, iChe = noEd ? m.rooms.findIndex(r=>r.rid===S.mt.chefe) : -1;
+  if (iChe>=0){ const r = m.rooms[iChe], fs = Math.max(8, Math.min(c*.75, 14)); x.font = `700 ${fs}px ${col('--display')}`;
+    const tw = x.measureText('👑 Chefe').width + fs*.9, th = fs*1.5, bx = r.x*c + c*.25, by = (r.y+r.h)*c - c*.25 - th;
+    x.fillStyle = '#7a2e22'; x.beginPath(); x.roundRect ? x.roundRect(bx, by, tw, th, th/3) : x.rect(bx, by, tw, th); x.fill();
+    x.fillStyle = '#fff4dc'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('👑 Chefe', bx+tw/2, by+th/2+fs*.05); }
+  if (!(d.andar||0) && iEnt>=0 && m.rooms[iEnt] && salaVisivel(d,iEnt) && !(FI && !isMestre())){ const r = m.rooms[iEnt];
     const fs = Math.max(8, Math.min(c*.75, 14)); x.font = `700 ${fs}px ${col('--display')}`;
     const tw = x.measureText('Entrada').width + fs*.9, th = fs*1.5, bx = r.x*c + c*.25, by = (r.y+r.h)*c - c*.25 - th;
     x.fillStyle = '#e0b555'; x.beginPath(); x.roundRect ? x.roundRect(bx, by, tw, th, th/3) : x.rect(bx, by, tw, th); x.fill();

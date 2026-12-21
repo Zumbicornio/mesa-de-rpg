@@ -24,7 +24,7 @@ await arrastar([[20, 4], [27, 9]]);
 await arrastar([[40, 4], [47, 10]]);
 ok('três salas desenhadas', M_().mapa.rooms.length === 3, M_().mapa.rooms.length + ' salas');
 await arrastar([[22, 6], [24, 8]]);
-ok('sala encostada em outra é recusada', M_().mapa.rooms.length === 3 && /encostaria/.test(MAS.mt.estado().msg));
+ok('sala por cima de outra é recusada', M_().mapa.rooms.length === 3 && /por cima/.test(MAS.mt.estado().msg));
 await arrastar([[30, 20], [30, 20]]);
 ok('sala 1×1 é recusada', M_().mapa.rooms.length === 3 && /2×2/.test(MAS.mt.estado().msg));
 await arrastar([[20, 20], [26, 25]]);
