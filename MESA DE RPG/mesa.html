@@ -657,6 +657,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-homebrew.js"></script>
 <script src="mesa-magias.js"></script>
 <script src="mapa-mundo.js"></script>
+<script src="mesa-arquivos.js"></script>
 <script src="mesa-loja.js"></script>
 <script src="mesa-diario.js"></script>
 <script src="mesa-backup.js"></script>
@@ -2733,7 +2734,7 @@ function viewAba(){
     case 'magias': return MAGIAS_ABA.view();
     case 'loja': return LOJA.view();
     case 'diario': return DIARIO.view();
-    case 'mestres': return S.isOwner ? `<div class="stack">${viewMestres()}${viewVoz()}${BACKUP.view()}<div class="panel" style="max-width:680px"><h3>Andamento da união</h3>${etapas()}</div></div>` : '';
+    case 'mestres': return S.isOwner ? `<div class="stack">${viewMestres()}${viewVoz()}${BACKUP.view()}${ARQ.view()}<div class="panel" style="max-width:680px"><h3>Andamento da união</h3>${etapas()}</div></div>` : '';
   }
   return '';
 }
@@ -5035,6 +5036,10 @@ const EV = window.MESA_EV(MESA_API, {dados:MAS.av.dados, pop:() => MAS.pop()});
 /* aba Magias: módulo no arquivo mesa-magias.js */
 const MAGIAS_ABA = window.MESA_MAGIAS_ABA ? window.MESA_MAGIAS_ABA(MESA_API) : {view:()=>'<div class="empty">A lista de magias não carregou.</div>'};
 /* mapa do mundo: módulo no arquivo mapa-mundo.js */
+/* limpeza de arquivos sem uso (mesa-arquivos.js): só o dono, na aba Mestres. Em uso = o id aparece nas masmorras, nos monstros ou nos mundos */
+const ARQ = window.MESA_ARQUIVOS ? window.MESA_ARQUIVOS({h, toast:m=>toast(m), render:()=>render(true), dono:()=>S.isMaster && (S.mode!=='db' || S.isOwner),
+  usos:()=>{ const a = MAS.usosArq ? MAS.usosArq() : {pronto:false, txt:''}, b = MUNDO.usos ? MUNDO.usos() : {pronto:false, txt:''};
+    return {pronto:a.pronto && b.pronto, txt:a.txt + b.txt, falta:!a.pronto ? 'as masmorras e as imagens dos monstros' : 'os mapas do mundo'}; }}) : {view:()=>''};
 const MUNDO = window.MESA_MUNDO ? window.MESA_MUNDO(MESA_API) : {view:()=>'<div class="empty">O mapa do mundo não carregou.</div>', depois(){}, start(){}, papel(){}, temPub:()=>false};
 /* lojas da cidade: módulo no arquivo mesa-loja.js */
 const LOJA = window.MESA_LOJA ? window.MESA_LOJA(MESA_API) : {view:()=>'<div class="empty">As lojas não carregaram.</div>', start(){}, papel(){}, temPub:()=>false};

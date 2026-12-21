@@ -3318,7 +3318,7 @@ function start(db){
   const err = what => e => { S.notice = 'Não foi possível carregar '+what+' ('+h(e && (e.code||e.message))+').'; render(); };
   store.onMonstros(m=>{ S.monTxt = m; if (!S.popEdit) render(); }, err('os textos dos monstros'));
   S.dbMode = !!db;
-  store.onImagens(m=>{ const n = {}; Object.entries(m||{}).forEach(([k,v])=>{ const {id, ...r} = v||{}; n[k] = r; }); S.imgs = n; if (!S.popEdit) render(); }, falhouLeitura('imagens dos monstros'));
+  store.onImagens(m=>{ const n = {}; Object.entries(m||{}).forEach(([k,v])=>{ const {id, ...r} = v||{}; n[k] = r; }); S.imgs = n; S.imgsLidas = true; if (!S.popEdit) render(); }, falhouLeitura('imagens dos monstros'));
   if (db && window.claude && typeof window.claude.use==='function') Promise.resolve(window.claude.use('assets')).then(a=>{ S.assets = a || null; render(); }, ()=>{});
   store.onPublicas(m=>{ Object.values(m).forEach(prepar); S.publicas = m; S.pubLidas = true; if (S.openPub && !m[S.openPub]) S.openPub = null; render(); }, err('as masmorras visíveis'));
   S.loaded = true; papel(); TOK.start(db);
@@ -3504,6 +3504,8 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam
   imgItem: nome => { const n = String(nome||'').trim().toLowerCase(), k = Object.keys(HB_ITEM).find(x=>x.toLowerCase()===n); const x = k && imgDe({item:k}); return x && (isMestre() || x.jogadores) ? imgSrc(x) : ''; },
   /* ids das masmorras salvas (mestre), ou null enquanto a lista não chegou: o QG encerra combates de masmorras excluídas */
   lista: () => S.listaLida ? Object.keys(S.lista) : null,
+  /* limpeza de arquivos (mesa-arquivos.js): imagens dos monstros e masmorras, como texto, e se já chegaram */
+  usosArq: () => ({pronto:!S.dbMode || (!!S.imgsLidas && !!S.listaLida), txt:JSON.stringify([S.imgs, S.lista, S.publicas, S.cur || null])}),
   sessao: () => { const s = sessaoAtual(); return s ? {id:s.id, nome:s.nome} : null; }, entrarSessao, pubLidas: () => !!S.pubLidas,
   /* ficha do monstro aberta de fora (nome do monstro na fila do combate) */
   verMon: en => { if (!en || !MON_BY_EN[en]) return false; S.pop = en; S.popEdit = false; S.imgZoom = false; S.imgMsg = ''; render(); const c = document.getElementById('pop-close'); if (c) c.focus(); return true; },

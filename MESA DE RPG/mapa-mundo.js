@@ -1011,5 +1011,7 @@ function start(db){
   papel();
 }
 const temPub = () => Object.keys(pubsVisiveis()).length > 0;
-return {view, depois, start, papel, temPub};
+/* limpeza de arquivos (mesa-arquivos.js): tudo o que os mapas do mundo guardam, como texto (as imagens são /_blob/<id> dentro dele) */
+const usos = () => ({pronto:!S.db || (!!S.carregou && !S.aviso), txt:JSON.stringify([S.lista, S.bib, S.m || null])});
+return {view, depois, start, papel, temPub, usos};
 };
