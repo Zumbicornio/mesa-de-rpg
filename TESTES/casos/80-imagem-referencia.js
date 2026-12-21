@@ -22,7 +22,7 @@ if (b0) navigator.sendBeacon = function(...a){ ESP.beacon++; return b0.apply(nav
 try {
 entrarAba('masmorras'); render(true); await w(500);
 await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
-ok('1. no editor aparece "🖼 Usar imagem de um mapa" com o aviso', !!MAS.mt.estado() && !!$('[data-mtimg-file]') && /Usar imagem de um mapa/.test($('.mt-barra').textContent) && /não é salva nem enviada/.test($('.mt-barra').textContent));
+ok('1. no editor aparece "🖼 Usar imagem de um mapa" com o aviso', !!MAS.mt.estado() && !!$('[data-mtimg-file]') && /Usar imagem de um mapa/.test($('.mt-barra').textContent) && /fica só neste aparelho/.test($('.mt-barra').textContent));
 const antes = cor(5, 5);
 const arq = await imagem(600, 400);
 await MAS.mtImg.carregar(arq); await w(300);

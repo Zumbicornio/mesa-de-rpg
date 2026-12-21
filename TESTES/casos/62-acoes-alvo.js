@@ -52,6 +52,7 @@ await jogador(); S.charId = idA; { const v = $('[data-act="foco-sair"]'); if (v)
 await noMapa(e1);
 ok('1. na vez dele, tocar no inimigo abre o painel do alvo', !!pn() && /Esqueleto/.test(pt()) && /a 1,5 m/.test(pt()) && !JT.J.q, pt().slice(0, 120));
 ok('2. grupos: Ataques e Ações (sem magias nem itens na ficha)', $$('[data-aco="aba"]').map(b => b.dataset.k).join() === 'atk,acao', $$('[data-aco="aba"]').map(b => b.dataset.k).join());
+await Promise.all(pn().getAnimations().map(x => x.finished)); /* mede depois da animação de subida (antes media no meio dela às vezes) */
 { const r = pn().getBoundingClientRect(); ok('3. no celular o painel sobe de baixo e o mapa continua à vista', Math.abs(r.bottom - innerHeight) < 2 && r.left <= 1 && r.top > innerHeight * .3 && !getComputedStyle($('.aco-fundo')).display.includes('block'), Math.round(r.top) + '–' + Math.round(r.bottom)); }
 ok('4. ataques conferidos para o alvo: arco com o inimigo ao lado tem lembrete', !!op('Adaga') && !/⛔/.test(opTx('Adaga')) && /Inimigo a 1,5 m/.test(opTx('Arco curto')), opTx('Arco curto'));
 await noMapa(e2);

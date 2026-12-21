@@ -1464,7 +1464,7 @@ function mtAbrir(d){
 /* conteúdo provisório mostra quem é a entrada e o chefe (só nas salas ainda sem conteúdo) */
 function mtMarcar(d){ d.mapa.rooms.forEach((r,k)=>{ const s = d.salas[k]; if (!s || !s.mt) return; s.tipo = r.rid===S.mt.ent ? 'entrada' : r.rid===S.mt.chefe ? 'chefe' : 'vazia'; s.nome = s.tipo==='entrada' ? 'Entrada' : s.tipo==='chefe' ? 'Chefe' : 'Sala '+(k+1); }); }
 function mtFoto(d){ S.mt.hist.push(JSON.stringify({mapa:d.mapa, salas:d.salas, ent:S.mt.ent, chefe:S.mt.chefe})); if (S.mt.hist.length>40) S.mt.hist.shift(); }
-function mtDesfazer(d){ const x = S.mt.hist.pop(); if (!x) return; const o = JSON.parse(x); d.mapa = o.mapa; d.salas = o.salas; S.mt.ent = o.ent; S.mt.chefe = o.chefe; S.dirty = true; MAPA_CACHE = null; render(); }
+function mtDesfazer(d){ const x = S.mt.hist.pop(); if (!x) return; const o = JSON.parse(x), fu = d.mapa.fundo; d.mapa = o.mapa; if (fu) d.mapa.fundo = fu; else delete d.mapa.fundo; d.salas = o.salas; S.mt.ent = o.ent; S.mt.chefe = o.chefe; S.dirty = true; MAPA_CACHE = null; render(); }
 const mtSalaEm = (m, i, j) => m.rooms.findIndex(r => i>=r.x && i<r.x+r.w && j>=r.y && j<r.y+r.h);
 function mtSet(m, G, i, j, v){ if (i<1 || j<1 || i>=m.w-1 || j>=m.h-1) return false; const n = j*m.w+i; if (G[n]===v) return false; G[n] = v; return true; }
 /* uma sala nova: retângulo de 2x2 ou mais, dentro do mapa, com 1 quadrado de folga das outras salas */
@@ -1575,6 +1575,72 @@ function mtPronto(d){
   return '';
 }
 /* ---- tela ---- */
+/* ---- imagem de fundo da masmorra (pedido de 21/12, depois de testar Sugerir planta) ----
+   m.fundo = {asset | url (demonstração), x, y, w, h em quadrados}. Com fundo, o mapa mostra só a imagem e as linhas da grade
+   (o mestre vê também números das salas, armadilhas e portas secretas; os jogadores, só o que o grupo já enxerga, o resto escuro).
+   O arquivo só vai ao servidor quando o mestre toca em "📌 Guardar como fundo". Tirar o fundo (e salvar) ou excluir a masmorra
+   apaga o arquivo do servidor, se nenhuma outra masmorra usa o mesmo arquivo. */
+const FUNDO_IMG = {};
+function fundoImg(f){
+  const src = imgSrc(f); if (!src) return null;
+  let im = FUNDO_IMG[src];
+  if (!im){ im = FUNDO_IMG[src] = new Image(); im.onload = ()=>{ MAPA_CACHE = null; if (M.ativo()){ const d = mapaAtual(); if (d) drawMap(d); } }; im.src = src; }
+  return im.complete && im.naturalWidth ? im : null;
+}
+const fundoAssets = d => !d ? [] : (d.andares ? d.andares.map(a=>a && a.mapa) : [d.mapa]).filter(m=>m && m.fundo && m.fundo.asset).map(m=>m.fundo.asset);
+/* apaga do servidor os arquivos de fundo que nenhuma outra masmorra usa (id = a masmorra que deixou de usar; manter = os que ela ainda usa) */
+function fundoApagar(ids, id, manter){
+  if (!ids || !ids.length || !S.assets) return;
+  const uso = new Set(manter||[]);
+  Object.values(S.lista||{}).forEach(x=>{ if (x && x.id!==id) fundoAssets(x).forEach(a=>uso.add(a)); });
+  if (S.cur && S.cur.id!==id) fundoAssets(S.cur).forEach(a=>uso.add(a));
+  [...new Set(ids)].filter(a=>!uso.has(a)).forEach(a=>S.assets.delete(a).catch(e=>falhou('apagar imagem de fundo', e)));
+}
+function fundoSync(d){ const I = MT_IMG, f = d && d.mapa && d.mapa.fundo; if (!I || !I.fundo || !f) return;
+  const larg = Math.max(1, +I.larg || d.mapa.w); f.x = +I.dx||0; f.y = +I.dy||0; f.w = larg; f.h = Math.round(larg*I.h/I.w*100)/100; S.dirty = true; }
+async function fundoGuardar(d){
+  const I = MT_IMG; if (!I || !d || !S.mt || S.fundoBusy) return;
+  if (S.dbMode && !S.assets){ S.mt.msg = erroImg({code:'sem_permissao'}); render(); return; }
+  S.fundoBusy = true; S.mt.msg = ''; render();
+  try {
+    let blob = await new Promise(res=>I.cv.toBlob(res, 'image/webp', .85));
+    if (!blob || blob.type!=='image/webp') blob = await new Promise(res=>I.cv.toBlob(res, 'image/jpeg', .85));
+    let fonte;
+    if (S.dbMode){ const r = await S.assets.upload(blob, {type:blob.type}); fonte = {asset:r.id}; }
+    else fonte = {url:await lerDataUrl(await recortarImg(blob, null, 1400))};
+    d.mapa.fundo = {...fonte, x:0, y:0, w:1, h:1}; I.fundo = true; fundoSync(d);
+    MAPA_CACHE = null; M.toast('Imagem guardada como fundo. Salve a masmorra para ela ficar.');
+  } catch (e){ if (S.mt) S.mt.msg = erroImg(e); }
+  S.fundoBusy = false; render();
+}
+function fundoTirar(d){
+  if (!d || !d.mapa || !d.mapa.fundo) return; delete d.mapa.fundo; if (MT_IMG) MT_IMG.fundo = false;
+  S.dirty = true; MAPA_CACHE = null; render(); M.toast('Imagem de fundo tirada. Ao salvar, o arquivo é apagado do servidor.');
+}
+/* com fundo: a imagem e as linhas da grade no lugar do desenho */
+function desenhaFundo(x, c, cssW, cssH, m, at, im, f, col){
+  const mestre = isMestre(), W = m.w, H = m.h;
+  x.fillStyle = '#0c0a08'; x.fillRect(0, 0, cssW, cssH);
+  /* jogadores: só o chão que o grupo enxerga e 1 quadrado em volta (as paredes da imagem); o resto fica escuro */
+  let vis = null;
+  if (!mestre){ vis = new Uint8Array(W*H);
+    for (let j=0; j<H; j++) for (let i=0; i<W; i++) if (at(i,j)) for (let b=-1; b<=1; b++) for (let a=-1; a<=1; a++){ const p = i+a, q = j+b; if (p>=0 && q>=0 && p<W && q<H) vis[q*W+p] = 1; } }
+  x.save();
+  if (vis){ x.beginPath(); for (let n=0; n<W*H; n++) if (vis[n]) x.rect((n%W)*c, Math.floor(n/W)*c, c+.5, c+.5); x.clip(); }
+  x.drawImage(im, (+f.x||0)*c, (+f.y||0)*c, (+f.w||W)*c, (+f.h||H)*c);
+  if (c >= 5){ x.strokeStyle = 'rgba(16,12,8,.45)'; x.lineWidth = 1; x.beginPath();
+    for (let i=0; i<=W; i++){ x.moveTo(i*c+.5, 0); x.lineTo(i*c+.5, cssH); }
+    for (let j=0; j<=H; j++){ x.moveTo(0, j*c+.5); x.lineTo(cssW, j*c+.5); } x.stroke(); }
+  x.restore();
+  /* portas secretas: só o mestre vê o S */
+  if (mestre){ x.fillStyle = col('--sel'); x.font = `700 ${Math.max(8,c*.7)}px ${col('--display')}`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    (m.doors||[]).forEach(dr=>{ if (dr.t==='secreta') x.fillText('S', dr.x*c+c/2, dr.y*c+c/2); }); }
+}
+/* no editor, o fundo guardado aparece meio transparente por cima da planta (a imagem de referência, se aberta, toma o lugar dele) */
+function fundoEditor(cv, d, c, dpr){
+  if (MT_IMG || !S.mt || S.mt.d!==d || !d.mapa.fundo) return; const im = fundoImg(d.mapa.fundo), f = d.mapa.fundo; if (!im) return;
+  const x = cv.getContext('2d'); x.save(); x.setTransform(dpr,0,0,dpr,0,0); x.globalAlpha = .5; x.drawImage(im, (+f.x||0)*c, (+f.y||0)*c, (+f.w||d.mapa.w)*c, (+f.h||d.mapa.h)*c); x.restore();
+}
 /* ---- imagem de referência (spec DOCUMENTOS/mapa-de-imagem.md, Fase 2) ----
    A imagem de um mapa fica por cima da grade, semitransparente, para o mestre montar a planta seguindo ela.
    Fica SÓ na memória desta página: nunca vai para o servidor (assets), nem para o banco, nem para o rascunho, nem para o localStorage.
@@ -1663,12 +1729,15 @@ function mtImgUsar(d){
   return '';
 }
 function mtImgHtml(d){
+  const fundoTem = !!(d.mapa && d.mapa.fundo);
   if (!MT_IMG) return `<div class="row small mt-img" style="gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px"><label class="btn sm">🖼 Usar imagem de um mapa<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-mtimg-file hidden></label>
-    <span class="muted">Também dá para colar (Ctrl+V). A imagem fica só neste aparelho: não é salva nem enviada, e some ao sair do editor.</span></div>`;
+    ${fundoTem ? '<button class="btn sm" data-act="mt-fundo-tirar">Tirar imagem de fundo</button>' : ''}
+    <span class="muted">${fundoTem ? 'Esta masmorra tem imagem de fundo (aparece meio transparente enquanto você edita). ' : ''}Também dá para colar (Ctrl+V). A imagem fica só neste aparelho e some ao sair do editor, a não ser que você toque em 📌 Guardar como fundo.</span></div>`;
   const I = MT_IMG, inp = (k, rot, min, max, st, v) => `<label class="small row" style="gap:4px;align-items:center">${rot} <input type="${k==='alfa'?'range':'number'}" data-mtimg="${k}" min="${min}" max="${max}" step="${st}" value="${v}" style="width:${k==='alfa'?'90px':'64px'}"></label>`;
   return `<div class="row small mt-img" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px"><b>🖼 Imagem de referência</b>
     ${inp('alfa', 'Transparência', .1, 1, .05, I.alfa)}${inp('larg', 'Largura (quadrados)', 1, 400, .5, I.larg)}${inp('dx', 'Mover →', -200, 200, .5, I.dx)}${inp('dy', '↓', -200, 200, .5, I.dy)}
     <button class="btn sm" data-act="mt-img-caber" title="Mostra a imagem inteira dentro do mapa">⤢ Caber inteira</button><button class="btn sm" data-act="mt-img-tirar">Tirar imagem</button>
+    ${I.fundo && fundoTem ? '<span class="badge gold" style="font-size:12px">📌 É o fundo da masmorra</span><button class="btn sm" data-act="mt-fundo-tirar">Não usar como fundo</button>' : `<button class="btn sm" data-act="mt-img-fundo" ${S.fundoBusy?'disabled':''} title="Guarda a imagem no servidor e mostra no mapa no lugar do desenho, só com a grade">${S.fundoBusy?'Enviando…':'📌 Guardar como fundo'}</button>`}
     ${I.prev ? '' : '<button class="btn sm pri" data-act="mt-img-sug">✨ Sugerir planta</button>'}
     ${(()=>{ if (!I.prev) return S.mt.ultSug ? `<span class="small" style="flex-basis:100%">✨ Planta sugerida: ${S.mt.ultSug.salas} ${S.mt.ultSug.salas===1?'sala':'salas'} e ${S.mt.ultSug.corr} quadrados de corredor. Confira, ponha as portas, a entrada 🏁 e o chefe 👑. "Desfazer" volta ao que era.</span>` : '';
       const S0 = mtImgPiso(d) || {n:0, t:128};
@@ -1677,11 +1746,11 @@ function mtImgHtml(d){
         <label class="small row" style="gap:4px;align-items:center">O chão é <select class="btn sm" data-mtimg-sel="claro" aria-label="O chão é claro ou escuro"><option value="1"${I.claro!==false?' selected':''}>claro</option><option value="0"${I.claro===false?' selected':''}>escuro</option></select></label>
         <button class="btn sm pri" data-act="mt-img-usar">✔ Usar esta planta</button><button class="btn sm" data-act="mt-img-sug-x">Cancelar</button>
         <span class="muted" style="flex-basis:100%">Usar troca a planta que está no editor (Desfazer volta). Áreas de chão de 3×3 ou mais viram salas; o resto vira corredor.</span></div>`; })()}
-    <span class="muted" style="flex-basis:100%">Só neste aparelho: a imagem não é salva nem enviada e some ao sair do editor ou recarregar a página. Ajuste a largura até os quadrados da imagem casarem com os da grade.</span></div>`;
+    <span class="muted" style="flex-basis:100%">${I.fundo && fundoTem ? 'A imagem vai ficar no mapa no lugar do desenho, só com a grade por cima (salve a masmorra). Os jogadores veem só o que o grupo já descobriu.' : 'Só neste aparelho: a imagem não é salva nem enviada e some ao sair do editor ou recarregar a página. Com 📌 Guardar como fundo ela vai para o servidor e fica no mapa.'} Ajuste a largura até os quadrados da imagem casarem com os da grade.</span></div>`;
 }
 document.addEventListener('change', e=>{ const t = e.target; if (!t || !t.matches || !t.matches('[data-mtimg-file]')) return; const f = t.files && t.files[0]; t.value = ''; if (f) mtImgCarregar(f); });
 document.addEventListener('input', e=>{ const t = e.target; if (!t || !t.dataset || !t.dataset.mtimg || !MT_IMG) return; const v = parseFloat(String(t.value).replace(',', '.')); if (!isFinite(v)) return;
-  MT_IMG[t.dataset.mtimg] = v; if (t.dataset.mtimg !== 'limiar' && t.dataset.mtimg !== 'alfa'){ delete MT_IMG.auto; }
+  MT_IMG[t.dataset.mtimg] = v; if (t.dataset.mtimg !== 'limiar' && t.dataset.mtimg !== 'alfa'){ delete MT_IMG.auto; if (S.cur) fundoSync(S.cur); }
   if (S.cur) drawMap(S.cur); const n = document.querySelector('.mt-sug span'); if (n && MT_IMG.prev && S.cur){ const S0 = mtImgPiso(S.cur); if (S0) n.textContent = S0.n + ' quadrados de chão (em verde)'; } });
 document.addEventListener('change', e=>{ const t = e.target; if (!t || !t.dataset || t.dataset.mtimgSel !== 'claro' || !MT_IMG) return; MT_IMG.claro = t.value === '1'; if (S.cur) drawMap(S.cur); render(); });
 document.addEventListener('paste', e=>{ if (!S.mt || !S.cur || S.tab!=='gerar') return; const it = [...((e.clipboardData && e.clipboardData.items) || [])].find(x=>/^image\//.test(x.type)); if (!it) return;
@@ -2291,15 +2360,17 @@ function drawMap(d){
   const cssW = S.foco ? base*S.foco : S.zoom ? m.w*(m.w>70?12:18) : base; if (!cssW) return; /* mapas antigos (grade menor) continuam com 18 px por quadrado */
   const c = cssW/m.w, cssH = c*m.h, dpr = window.devicePixelRatio||1;
   cv.width = Math.round(cssW*dpr); cv.height = Math.round(cssH*dpr); cv.style.width = cssW+'px'; cv.style.height = cssH+'px';
-  const chave = chaveMapa(d, cssW, dpr);
+  const FI = m.fundo && !(S.mt && S.mt.d===d) ? fundoImg(m.fundo) : null; /* fora do editor, a imagem de fundo toma o lugar do desenho */
+  let chave = chaveMapa(d, cssW, dpr); if (chave!==null && FI) chave += '|fundo';
   if (chave!==null && MAPA_CACHE && MAPA_CACHE.chave===chave && MAPA_CACHE.cv.width===cv.width && MAPA_CACHE.cv.height===cv.height){
-    cv.getContext('2d').drawImage(MAPA_CACHE.cv, 0, 0); MAPA_USOS++; mtImgPintar(cv, d, c, dpr); TOK.desenhar(); return; }
+    cv.getContext('2d').drawImage(MAPA_CACHE.cv, 0, 0); MAPA_USOS++; fundoEditor(cv, d, c, dpr); mtImgPintar(cv, d, c, dpr); TOK.desenhar(); return; }
   const x = cv.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0);
   const css = getComputedStyle(document.documentElement), col = n => css.getPropertyValue(n).trim();
   const G = m.grid, oculto = celulasOcultas(d), at = (i,j) => (i<0||j<0||i>=m.w||j>=m.h||(oculto&&oculto.has(j*m.w+i))) ? 0 : +G[j*m.w+i];
   const TA = TEMAS[d.params.tema];
   const TX = TEX[d.params.tema];
-  if (TA && TA.aberto) desenhaAberto(x, c, cssW, cssH, m, at, TA.cores, TX);
+  if (FI) desenhaFundo(x, c, cssW, cssH, m, at, FI, m.fundo, col);
+  else if (TA && TA.aberto) desenhaAberto(x, c, cssW, cssH, m, at, TA.cores, TX);
   else {
   const cor = n => TX ? TX[{'--rock':'rocha','--hatch':'hach','--wall':'parede','--floorgrid':'grade'}[n]] || col(n) : col(n);
   x.fillStyle = cor('--rock'); x.fillRect(0,0,cssW,cssH);
@@ -2374,7 +2445,7 @@ function drawMap(d){
   esc.forEach(e=>{ if (!e) return; const sx=(e.x+1)*c, sy=(e.y+1)*c; x.strokeStyle=col('--ink'); x.lineWidth=Math.max(1,c*.08); x.beginPath(); for(let k=0;k<5;k++){ const yy=sy+k*c/5+c*.1; x.moveTo(sx+c*.1,yy); x.lineTo(sx+c*.9,yy); } x.stroke(); });
   }
   /* objetos das salas (os de salas escondidas não vêm na cópia dos jogadores) */
-  d.salas.forEach(s=>{ if (s && Array.isArray(s.obj)) s.obj.forEach(o=>{ if (oculto && oculto.has(o.y*m.w+o.x)) return; desenhaObj(x, c, o); }); });
+  if (!FI) d.salas.forEach(s=>{ if (s && Array.isArray(s.obj)) s.obj.forEach(o=>{ if (oculto && oculto.has(o.y*m.w+o.x)) return; desenhaObj(x, c, o); }); });
   if (isMestre() && S.objEdit!=null && S.objEdit===S.sel && d.salas[S.objEdit]){ x.save(); x.strokeStyle = '#e0b555'; x.lineWidth = Math.max(1.5, c*.1); x.setLineDash([4,3]);
     (d.salas[S.objEdit].obj||[]).forEach(o=>x.strokeRect(o.x*c+1, o.y*c+1, o.w*c-2, o.h*c-2)); x.restore(); }
   /* armadilhas: ▲ nos corredores/trilhas e no canto das salas/áreas com armadilha. Só o mestre vê */
@@ -2399,21 +2470,21 @@ function drawMap(d){
   /* números das salas */
   x.textAlign='center'; x.textBaseline='middle';
   m.rooms.forEach((r,i)=>{
-    if (!salaVisivel(d,i)) return;
+    if (!salaVisivel(d,i) || (FI && !isMestre())) return; /* com fundo, os jogadores veem só a imagem e a grade */
     const fs = Math.max(10, Math.min(c*(m.w>70?2.2:1.1), 22)); x.font = `700 ${fs}px ${col('--display')}`;
     const cx=(r.x+r.w/2)*c, cy=(r.y+r.h/2)*c;
     x.fillStyle = col('--ink'); x.fillText(String(i+1), cx, cy);
     if (S.sel===i){ x.strokeStyle = col('--sel'); x.lineWidth = Math.max(2,c*.2); x.strokeRect(r.x*c+c*.2, r.y*c+c*.2, r.w*c-c*.4, r.h*c-c*.4); }
   });
   /* entrada da masmorra: etiqueta dourada no canto de baixo da sala inicial (andar 1, sala 1; todos veem) */
-  if (!(d.andar||0) && m.rooms[0] && salaVisivel(d,0)){ const r = m.rooms[0];
+  if (!(d.andar||0) && m.rooms[0] && salaVisivel(d,0) && !(FI && !isMestre())){ const r = m.rooms[0];
     const fs = Math.max(8, Math.min(c*.75, 14)); x.font = `700 ${fs}px ${col('--display')}`;
     const tw = x.measureText('Entrada').width + fs*.9, th = fs*1.5, bx = r.x*c + c*.25, by = (r.y+r.h)*c - c*.25 - th;
     x.fillStyle = '#e0b555'; x.beginPath(); x.roundRect ? x.roundRect(bx, by, tw, th, th/3) : x.rect(bx, by, tw, th); x.fill();
     x.strokeStyle = '#2a1d10'; x.lineWidth = Math.max(1, c*.08); x.stroke();
     x.fillStyle = '#2a1d10'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('Entrada', bx+tw/2, by+th/2+fs*.05); }
   if (chave!==null){ try { const k = (MAPA_CACHE && MAPA_CACHE.cv) || document.createElement('canvas'); k.width = cv.width; k.height = cv.height; k.getContext('2d').drawImage(cv, 0, 0); MAPA_CACHE = {chave, cv:k}; } catch { MAPA_CACHE = null; } }
-  mtImgPintar(cv, d, c, dpr); /* imagem de referência do editor: por cima, fora do cache (Fase 2 do mapa-de-imagem) */
+  fundoEditor(cv, d, c, dpr); mtImgPintar(cv, d, c, dpr); /* imagem de referência do editor: por cima, fora do cache (Fase 2 do mapa-de-imagem) */
   TOK.desenhar(); /* tokens no canvas de cima */
 }
 function mapClick(e, d){
@@ -3086,6 +3157,7 @@ function viewMesa(d, edit){
         <span class="salvo-st">${S.dirty?'<span class="dirty">Alterações não salvas</span>':(d.id?'<span class="ok">Salva</span>':'')}</span>
         <button class="btn salvar-b ${S.dirty||!d.id?'pri':''}" data-act="salvar" ${S.saving?'disabled':''}>${S.saving?'Salvando…':'Salvar'}</button>
         ${!S.mt && mtPode(d) ? '<button class="btn" data-act="mt-abrir" title="Mexer nas salas, corredores e portas">✏️ Editar planta</button>' : ''}
+        ${!S.mt && d.mapa && d.mapa.fundo ? '<button class="btn" data-act="mt-fundo-tirar" title="Volta ao desenho da planta; ao salvar, o arquivo é apagado do servidor">🖼 Tirar imagem de fundo</button>' : ''}
         <button class="btn" data-act="publicar" ${S.saving?'disabled':''}>${d.publicada?'Ocultar dos jogadores':'Mostrar aos jogadores'}</button>
         ${d.publicada?(sessaoAtual()?'<span class="badge gold">Visível aos jogadores</span>':'<span class="badge" title="A aba Masmorra só aparece para os jogadores quando uma masmorra está marcada como sessão de hoje">Jogadores verão quando houver sessão</span>'):'<span class="badge">Só o mestre vê</span>'}
         <button class="btn${d.sessao?'':' pri'}" data-act="sessao" ${S.saving?'disabled':''}>${d.sessao?'Encerrar sessão':'🎲 Usar na sessão de hoje'}</button>
@@ -3241,7 +3313,9 @@ async function salvar(){
   if (!d.autor && M.myId()) d.autor = M.myId();
   d.atualizada = Date.now(); S.saving = true; S.denovo = false; const marca = S.mexeu||0; render();
   const c = paraSalvar(d); if (S.mt){ if (c.luz) c.luz.on = S.mt.luz!==false; c.nevoa = S.mt.nevoa!==false; c.mtRascunho = true; } /* rascunho da planta: salva com luz e névoa como eram */
-  try { await store.save(c); if ((S.mexeu||0) === marca) S.dirty = false; S.notice = ''; }
+  const fundoAntes = fundoAssets(S.lista[d.id]);
+  try { await store.save(c); if ((S.mexeu||0) === marca) S.dirty = false; S.notice = '';
+    const fa = fundoAssets(c); fundoApagar(fundoAntes.filter(a=>!fa.includes(a)), d.id, fa); }
   catch(err){ S.notice = 'Não foi possível salvar ('+h(err && (err.code||err.message) || 'erro')+'). Tente de novo.'; }
   S.saving = false; render();
   if (S.denovo && S.cur === d){ S.denovo = false; salvar(); }
@@ -3303,7 +3377,9 @@ document.addEventListener('click', e=>{
   else if (a==='mt-abrir'){ if (S.cur) mtAbrir(S.cur); }
   else if (a==='mt-ferr'){ if (S.mt){ S.mt.ferr = t.dataset.f; S.mt.msg = ''; render(); } }
   else if (a==='mt-desfazer'){ if (S.mt && S.cur) mtDesfazer(S.cur); }
-  else if (a==='mt-img-caber'){ if (MT_IMG && S.cur){ mtImgCaber(S.cur); render(); } }
+  else if (a==='mt-img-caber'){ if (MT_IMG && S.cur){ mtImgCaber(S.cur); fundoSync(S.cur); render(); } }
+  else if (a==='mt-img-fundo'){ if (S.cur) fundoGuardar(S.cur); }
+  else if (a==='mt-fundo-tirar'){ fundoTirar(S.cur); }
   else if (a==='mt-img-tirar'){ mtImgTirar(); MAPA_CACHE = null; render(); }
   else if (a==='mt-img-sug'){ if (MT_IMG){ MT_IMG.prev = true; S.mt.ultSug = null; render(); } }
   else if (a==='mt-img-sug-x'){ if (MT_IMG){ MT_IMG.prev = false; render(); } }
@@ -3370,8 +3446,9 @@ document.addEventListener('click', e=>{
     if (S.delArm !== id){ S.delArm = id; render(); return; }
     /* o combate da masmorra excluída acaba junto: sem isso ele ficava ativo no banco e confundia o turno e os alvos dos personagens */
     if (M.cmbEncerrar) M.cmbEncerrar(id);
-    S.delArm = null; store.remove(id).catch(err=>{ S.notice='Não foi possível excluir ('+h(err && (err.code||err.message))+').'; render(); });
-    if (S.cur && S.cur.id===id){ S.cur.id = null; S.cur.publicada = false; S.dirty = true; }
+    const fundoX = fundoAssets(S.lista[id]); /* a imagem de fundo sai do servidor junto com a masmorra */
+    S.delArm = null; store.remove(id).then(()=>fundoApagar(fundoX, id), err=>{ S.notice='Não foi possível excluir ('+h(err && (err.code||err.message))+').'; render(); });
+    if (S.cur && S.cur.id===id){ S.cur.id = null; S.cur.publicada = false; S.dirty = true; (S.cur.andares ? S.cur.andares.map(x=>x.mapa) : [S.cur.mapa]).forEach(m=>{ if (m) delete m.fundo; }); MAPA_CACHE = null; }
   }
   else if (a==='ver'){ abrirPub(t.dataset.id); render(); window.scrollTo(0,0); }
   else if (a==='voltar'){ S.openPub = null; S.sel = null; render(); }
@@ -3615,6 +3692,7 @@ const ctx = () => { if (!M.ativo()) return null; const d = mapaAtual(); if (!d |
 return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam, tamCat, itens:ITENS, monstro,
   /* testes: limpar o desenho guardado do mapa e contar quantas vezes ele foi reaproveitado */
   mapaCache: {limpar(){ MAPA_CACHE = null; }, usos:() => MAPA_USOS},
+  fundo: {pronto:d => !!(d && d.mapa && d.mapa.fundo && fundoImg(d.mapa.fundo)), assets:d => fundoAssets(d), trocarAssets(a){ const v = S.assets; S.assets = a; return v; }},
   /* testes da imagem de referência: carregar um arquivo e ver o que está na memória */
   mtImg: {carregar:f => mtImgCarregar(f), atual:() => MT_IMG ? {w:MT_IMG.w, h:MT_IMG.h, larg:MT_IMG.larg, dx:MT_IMG.dx, dy:MT_IMG.dy, alfa:MT_IMG.alfa, prev:!!MT_IMG.prev, limiar:MT_IMG.limiar, auto:MT_IMG.auto} : null,
     piso:() => { const x = S.cur && MT_IMG ? mtImgPiso(S.cur) : null; return x ? {n:x.n, t:x.t} : null; }},
