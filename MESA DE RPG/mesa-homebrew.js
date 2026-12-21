@@ -212,7 +212,10 @@ function armaLida(r){
 /* ação de dano do item (varinha, cajado...): {tipo:'ataque', rot, bonus, dano, dt} ou {tipo:'res', rot, ab, cd, dano, dt, metade}.
    Na ficha vira o botão "Usar" (mesa.html itemAcao); o mestre aplica com mesa-dano.js. */
 const acaoRev = a => ({on:!!a, tipo:a && a.tipo === 'res' ? 'res' : 'ataque', rot:a && a.rot || '', bonus:String(a && a.bonus != null ? a.bonus : 5),
-  ab:a && a.ab || 'DES', cd:String(a && a.cd || 13), dano:a && a.dano || '', dt:a && a.dt || 'fogo', metade:a ? a.metade !== false : true, alc:a && +a.alc > 0 ? String(+a.alc).replace('.', ',') : ''});
+  ab:a && a.ab || 'DES', cd:String(a && a.cd || 13), dano:a && a.dano || '', dt:a && a.dt || 'fogo', metade:a ? a.metade !== false : true, alc:a && +a.alc > 0 ? String(+a.alc).replace('.', ',') : '',
+  fo:a && a.forma && a.forma.f || '', ft:a && a.forma && +a.forma.t > 0 ? String(+a.forma.t).replace('.', ',') : ''});
+/* área do efeito (mesa-areas.js): {f, t} do banco, do editor ou do texto */
+const formaOk = o => window.MESA_AREAS ? MESA_AREAS.valida(o) : null;
 /* alcance da ação em metros: "18", "18 m", "1,5"; 0 = sem limite conhecido; null = inválido */
 const alcDe = v => { const t = String(v == null ? '' : v).trim().replace(',', '.').replace(/\s*m(etros?)?$/i, ''); if (!t || t === '0') return 0; const n = +t; return Number.isFinite(n) && n > 0 && n <= 300 ? Math.round(n * 10) / 10 : null; };
 /* no texto: "alcance de 18 m", "a até 36 metros", "alcance de 60 pés" (pés → metros: ÷5 ×1,5) */
@@ -224,7 +227,7 @@ function acaoLida(r){
   const a = r.acao && typeof r.acao === 'object' ? r.acao : null; if (!a) return null;
   const dano = danoExpr(a.dano), dt = tipoDanoDe(a.tipoDano || a.dt); if (!dano || !dt) return null;
   if (norm(a.tipo).startsWith('res')){ const ab = ATR_PT[norm(a.atributo || a.ab)] || ''; const cd = Math.floor(+a.cd || 0); if (!ab || !cd) return null;
-    return {tipo:'res', rot:str(a.nome || a.rot), ab, cd, dano, dt, metade:a.metade !== false, alc:alcDe(a.alcance ?? a.alc) || 0}; }
+    const forma = formaOk(a.forma); return {tipo:'res', rot:str(a.nome || a.rot), ab, cd, dano, dt, metade:a.metade !== false, alc:alcDe(a.alcance ?? a.alc) || 0, ...(forma ? {forma} : {})}; }
   const b = Math.floor(+a.bonus); return Number.isFinite(b) ? {tipo:'ataque', rot:str(a.nome || a.rot), bonus:b, dano, dt, alc:alcDe(a.alcance ?? a.alc) || 0} : null;
 }
 /* itens antigos: tenta achar a ação no texto ("Destreza CD 15 ... 8d6 de dano de fogo ... metade" ou "+7 para acertar ... 2d6 radiante") */
@@ -235,7 +238,8 @@ function acaoDoTexto(txt){
     if (!dn || !dt) continue;
     const i = l.indexOf('. '), rot = i > 0 && i < 60 ? l.slice(0, i) : '';
     const sv = /(For[çc]a|Destreza|Constitui[çc][ãa]o|Intelig[êe]ncia|Sabedoria|Carisma)[^.]{0,50}?CD\s*(\d+)|CD\s*(\d+)[^.]{0,50}?(For[çc]a|Destreza|Constitui[çc][ãa]o|Intelig[êe]ncia|Sabedoria|Carisma)/i.exec(l);
-    if (sv) return {tipo:'res', rot, ab:ATR_PT[norm(sv[1] || sv[4])], cd:+(sv[2] || sv[3]), dano:danoExpr(dn[1]), dt, metade:/metade/i.test(l), alc:alcDoTexto(l)};
+    if (sv){ const forma = window.MESA_AREAS ? MESA_AREAS.deTexto(txt) : null;
+      return {tipo:'res', rot, ab:ATR_PT[norm(sv[1] || sv[4])], cd:+(sv[2] || sv[3]), dano:danoExpr(dn[1]), dt, metade:/metade/i.test(l), alc:alcDoTexto(l), ...(forma ? {forma} : {})}; }
     const at = /([+]\s*\d+)\s*(?:para acertar|no ataque|de ataque|na jogada de ataque)|(?:ataque|acertar)[^.]{0,30}?([+]\s*\d+)/i.exec(l);
     if (at) return {tipo:'ataque', rot, bonus:parseInt((at[1] || at[2]).replace(/\s/g, ''), 10), dano:danoExpr(dn[1]), dt, alc:alcDoTexto(l)};
   }
@@ -424,7 +428,9 @@ function montar(r){
     if (alc === null) return {erro:'Ação de dano: alcance em metros, de 1,5 a 300 (ou vazio, se não tiver limite).'};
     if (!dt) return {erro:'Ação de dano: escolha o tipo de dano.'};
     if (C.tipo === 'res'){ const cd = Math.floor(+C.cd || 0); if (!ATR.includes(C.ab) || cd < 5 || cd > 30) return {erro:'Ação de dano: escolha o atributo da resistência e uma CD de 5 a 30.'};
-      acao = {tipo:'res', rot, ab:C.ab, cd, dano, dt, metade:C.metade !== false, ...(alc ? {alc} : {})}; }
+      let forma = null;
+      if (C.fo){ forma = formaOk({f:C.fo, t:+String(C.ft || '').replace(',', '.')}); if (!forma) return {erro:'Ação de dano: área em metros, maior que zero (ou escolha "sem área").'}; }
+      acao = {tipo:'res', rot, ab:C.ab, cd, dano, dt, metade:C.metade !== false, ...(alc ? {alc} : {}), ...(forma ? {forma} : {})}; }
     else { const b = Math.floor(+C.bonus); if (!Number.isFinite(b) || b < -5 || b > 20) return {erro:'Ação de dano: bônus para acertar de −5 a +20.'};
       acao = {tipo:'ataque', rot, bonus:b, dano, dt, ...(alc ? {alc} : {})}; } }
   return {doc:{tipo:'item', nome, original:str(r.original), raridade:r.raridade, categoria:str(r.categoria), sint:str(r.sint), linhas:linhas(r.linhasTxt), tesouro:!!r.tesouro, usos, arma, acao, fonte}};
@@ -726,7 +732,8 @@ function revisar(){
       ${C.on ? `<div class="form">${sel('acao.tipo', 'Tipo', C.tipo, [['ataque', 'Ataque (rola para acertar)'], ['res', 'Teste de resistência (efeito)']])}${inp('acao.rot', 'Nome da ação', C.rot, 'half')}
         ${C.tipo === 'res' ? `${sel('acao.ab', 'Resistência de', C.ab, atrs)}${inp('acao.cd', 'CD', C.cd, 'half')}` : inp('acao.bonus', 'Bônus para acertar', C.bonus, 'half')}
         ${inp('acao.dano', 'Dano * (ex.: 8d6, 2d6+3)', C.dano, 'half')}${sel('acao.dt', 'Tipo de dano', C.dt, AX.danos.map(d => [d, d]))}${inp('acao.alc', 'Alcance em metros (ex.: 18; 1,5 = toque ou corpo a corpo; vazio = sem limite)', C.alc, 'half')}</div>
-        ${C.tipo === 'res' ? chk('acao.metade', C.metade, 'Quem passa na resistência leva metade', 'Sem marcar, quem passa não leva dano.') : ''}` : ''}
+        ${C.tipo === 'res' ? chk('acao.metade', C.metade, 'Quem passa na resistência leva metade', 'Sem marcar, quem passa não leva dano.') : ''}
+        ${C.tipo === 'res' && window.MESA_AREAS ? `<div class="form">${sel('acao.fo', 'Área no mapa', C.fo, [['', 'Sem área (marcar à mão)'], ...Object.entries(MESA_AREAS.FORMAS)])}${C.fo ? inp('acao.ft', C.fo === 'esfera' || C.fo === 'cilindro' ? 'Raio em metros *' : C.fo === 'cubo' ? 'Lado em metros *' : C.fo === 'emanacao' ? 'Distância em metros *' : 'Comprimento em metros *', C.ft, 'half') : ''}</div>` : ''}` : ''}
       ${acaoDoTexto(r.linhasTxt) ? `<div class="row" style="margin-top:6px"><button class="btn sm" data-act="hb-acao-texto">Preencher pelo texto do item</button><span class="small muted">Lê a CD, o bônus e o dano da descrição. Confira antes de salvar.</span></div>` : ''}</div>`; };
   const sel = (path, rot, val, ops) => `<div class="f"><label for="hb-r-${path}">${rot}</label><select id="hb-r-${path}" data-hbf="${path}">${ops.map(([v, l]) => `<option value="${h(v)}"${String(v) === String(val) ? ' selected' : ''}>${h(l)}</option>`).join('')}</select></div>`;
   const chk = (path, on, tit, txt) => `<label class="hb-check"><input type="checkbox" data-hbc="rev.${path}" ${on ? 'checked' : ''}> <span><b>${tit}</b>${txt ? `<br><span class="muted small">${txt}</span>` : ''}</span></label>`;
@@ -1196,7 +1203,7 @@ document.addEventListener('change', e => {
     miniatura(f).then(mini => { S.rev.img.arquivo = f; S.rev.img.mini = mini; S.erro = ''; render(); }, () => { S.erro = 'Não consegui abrir esta imagem.'; render(); });
     return;
   }
-  if (el.dataset.hbf && S.rev){ setPath(S.rev, el.dataset.hbf, el.value); if (el.dataset.hbf === 'magia' || el.dataset.hbf === 'categoria' || el.dataset.hbf === 'arma.base' || el.dataset.hbf === 'acao.tipo') render(); return; }
+  if (el.dataset.hbf && S.rev){ setPath(S.rev, el.dataset.hbf, el.value); if (el.dataset.hbf === 'magia' || el.dataset.hbf === 'categoria' || el.dataset.hbf === 'arma.base' || el.dataset.hbf === 'acao.tipo' || el.dataset.hbf === 'acao.fo') render(); return; }
   if (el.hasAttribute('data-hb-reffile') && R.ed){
     const f = el.files && el.files[0]; el.value = ''; if (!f) return;
     if (f.size > REF_MAX * 4 && !/\.pdf$/i.test(f.name) && f.type !== 'application/pdf'){ R.erro = 'Arquivo grande demais.'; render(); return; }

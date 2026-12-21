@@ -261,13 +261,157 @@ function geometria(){
   return {mapa, cv, d, m:d.mapa, cssW, cssH, c:cssW/d.mapa.w};
 }
 function raio(c, tam){ return Math.max(c*tam*.46, 7*Math.min(tam, 2)); }
+
+/* ---------------- área de efeito no mapa (spec DOCUMENTOS/areas-magia-mapa.md, Fase 3) ----------------
+   T.area = {mid, andar, forma (com x, y, ang, de), tipo (do dano, dá a cor), nome, conf (já marcada: só mostra), ao(forma, tids), fim()}
+   T.adrag = o dedo ou o mouse que está mexendo na área. A conta de quem está dentro vem do mesa-areas.js (MESA_AREAS). */
+const AR = () => window.MESA_AREAS;
+function areaAqui(d){ return T.area && AR() && d && d.id === T.area.mid && (d.andar||0) === T.area.andar ? T.area : null; }
+/* quem está dentro: tokens do andar, sem os monstros caídos */
+function areaConta(d){
+  const a = areaAqui(d); if (!a || AR().precisaDono(a.forma)) return {tids:[], n:0};
+  const tids = AR().quem(a.forma, AR().gradeDe(d), lista(d).filter(t=>!(t.mon && t.caido))); return {tids, n:tids.length};
+}
+/* alcance (Fase 4, jogador conjurando): a.alc = {de:tid de quem conjura, m:metros}; devolve os metros até a forma quando passa do alcance, senão 0 */
+function areaFora(a, d){
+  if (!a || !a.alc || !(+a.alc.m > 0)) return 0;
+  const t = lista(d).find(q=>q.tid===a.alc.de); if (!t) return 0;
+  const m = AR().alcance(t, a.forma); return m > +a.alc.m ? m : 0;
+}
+const mTxt = n => String(Math.round(n*10)/10).replace('.', ',') + ' m';
+function textoConta(d){
+  const a = areaAqui(d); if (!a) return '';
+  if (AR().precisaDono(a.forma)) return 'Toque no token de onde a área sai.';
+  { const f = areaFora(a, d); if (f) return 'Fora do alcance (' + mTxt(f) + '; alcance ' + mTxt(+a.alc.m) + ')'; }
+  const n = areaConta(d).n; return n === 1 ? '1 criatura na área' : n + ' criaturas na área';
+}
+function pintarArea(x, c, d, toks){
+  const a = areaAqui(d), A = AR(); if (!a) return;
+  if (!A.precisaDono(a.forma)){
+    const cor = areaFora(a, d) ? '#d2463c' : A.cor(a.tipo), S = A.quadrados(a.forma, A.gradeDe(d), toks);
+    x.save(); x.globalAlpha = a.conf ? .26 : .36; x.fillStyle = cor; S.forEach(k=>{ const [i, j] = k.split(',').map(Number); x.fillRect(i*c, j*c, c, c); }); x.restore();
+    const k = A.contorno(a.forma, toks);
+    if (k){
+      x.save(); x.strokeStyle = cor; x.lineWidth = 2; x.setLineDash(a.conf ? [6,4] : []); x.beginPath();
+      if (k.circ) x.arc(k.circ[0]*c, k.circ[1]*c, k.circ[2]*c, 0, Math.PI*2);
+      else if (k.poli){ k.poli.forEach(([px, py], i)=> i ? x.lineTo(px*c, py*c) : x.moveTo(px*c, py*c)); x.closePath(); }
+      else if (k.ret){ const [x0, y0, x1, y1, r] = k.ret; if (r && x.roundRect) x.roundRect(x0*c, y0*c, (x1-x0)*c, (y1-y0)*c, r*c); else x.rect(x0*c, y0*c, (x1-x0)*c, (y1-y0)*c); }
+      x.stroke(); x.setLineDash([]);
+      x.beginPath(); x.arc(k.ox*c, k.oy*c, Math.max(3, c*.12), 0, Math.PI*2); x.fillStyle = cor; x.fill(); x.lineWidth = 1.5; x.strokeStyle = '#2a1d10'; x.stroke();
+      x.restore();
+    }
+  }
+  const el = document.getElementById('tok-area-n'); if (el) el.textContent = textoConta(d);
+}
+/* começar a mexer na área: no toque num token, as formas que saem de alguém passam a sair dele; o resto segue o dedo */
+function areaPegar(G, cx, cy, id, folgaPx){
+  const a = areaAqui(G.d); if (!a || a.conf) return false;
+  const {px, py} = noPonto(G, {clientX:cx, clientY:cy}), toks = lista(G.d);
+  if ((a.forma.pessoal || a.forma.f === 'emanacao') && !a.fixo){
+    const t = acertou(G, px, py, folgaPx);
+    if (t && t.tid !== a.forma.de){ a.forma = {...a.forma, de:t.tid}; delete a.forma.x; delete a.forma.y; T.adrag = id; desenhar(); areaBar(G.d); return true; }
+  }
+  T.adrag = id; areaMexer(cx, cy); return true;
+}
+function areaMexer(cx, cy){
+  const G = geometria(), a = G && areaAqui(G.d); if (!a){ T.adrag = null; return; }
+  /* o mapa acompanha o dedo: perto da borda do quadro (foco ou zoom), ele rola para aquele lado */
+  { const w = G.mapa.parentElement; if (w && (w.scrollWidth > w.clientWidth || w.scrollHeight > w.clientHeight)){ const r = w.getBoundingClientRect(), B = 36, p = 14;
+    const dx = cx < r.left + B ? -p : cx > r.right - B ? p : 0, dy = cy < r.top + B ? -p : cy > r.bottom - B ? p : 0; if (dx || dy) w.scrollBy(dx, dy); } }
+  const {px, py} = noPonto(G, {clientX:cx, clientY:cy}), antes = !!AR().precisaDono(a.forma);
+  a.forma = AR().posicionar(a.forma, px, py, lista(G.d)); desenhar();
+  areaBar(G.d);
+}
+function areaSoltar(id){ if (!T.adrag || T.adrag !== id) return; T.adrag = null; T.engolir = Date.now() + 450; }
+/* a barra da área troca o botão de confirmar sem redesenhar a página (no meio do arraste) */
+const areaTrava = (a, d) => !!(a && (AR().precisaDono(a.forma) || areaFora(a, d)));
+function areaBar(d){ const b = document.querySelector('[data-act="tok-area-ok"]'); if (b) b.disabled = areaTrava(areaAqui(d), d); }
+/* "Como funciona?" (texto no dados-guia.js, AREA) */
+function areaAjuda(){
+  const G = window.MESA_GUIA_DADOS && MESA_GUIA_DADOS.AREA; if (!G) return '';
+  const l = [...G.comum, ...(X.mestre() ? G.mestre : G.jogador)];
+  return `<details class="tok-area-aj small"><summary>Como funciona?</summary><ul>${l.map(t=>`<li>${h(t)}</li>`).join('')}</ul></details>`;
+}
+function areaHtml(d){
+  const a = areaAqui(d); if (!a) return '';
+  const A = AR(), cor = A.cor(a.tipo), dono = a.forma.de ? lista(d).find(t=>t.tid===a.forma.de) : null, nm = dono ? h(dono.nome) : 'quem usa';
+  const dica = a.dica ? h(a.dica) : a.fixo && (a.forma.pessoal || a.forma.f === 'emanacao') ? (a.forma.f === 'emanacao' ? `Fica em volta de ${nm}.` : `Arraste em volta de ${nm} para girar.`)
+    : a.forma.f === 'emanacao' ? `Fica em volta de ${nm}; toque em outro token para trocar.`
+    : a.forma.pessoal ? `Arraste em volta de ${nm} para girar; toque em outro token para trocar de onde sai.`
+    : a.forma.f === 'cone' || a.forma.f === 'linha' ? 'Toque onde começa; depois arraste para girar.' : 'Toque ou arraste no mapa para pôr.';
+  const cab = `<span class="tok-dot" style="background:${cor}"></span><b>📐 ${h(a.nome || 'Área')}</b> <span class="small muted">${h(A.rot(a.forma))}</span>
+    <span class="small num" id="tok-area-n" aria-live="polite">${h(textoConta(d))}</span>`;
+  return a.conf
+    ? `<div class="tok-sel tok-area">${cab}<span class="small muted">marcada no mapa</span><button class="btn sm" data-act="tok-area-mover">Mover</button><button class="btn sm" data-act="tok-area-x">Tirar do mapa</button></div>`
+    : `<div class="tok-sel tok-area" role="group" aria-label="Área no mapa">${cab}<span class="small muted">${dica}</span>${areaAjuda()}
+      <button class="btn sm pri" data-act="tok-area-ok"${areaTrava(a, d) ? ' disabled' : ''}>${h(a.okRot || '✔ Marcar quem está na área')}</button><button class="btn sm" data-act="tok-area-x">${h(a.xRot || '✖ Cancelar')}</button></div>`;
+}
+/* abrir a área no mapa da masmorra aberta. op = {mid, forma, tipo, nome, de, ao(forma, tids), fim()}; false se o mapa aberto não é o da masmorra.
+   Jogador conjurando (Fase 4): fixo (a forma não troca de dono), alc (metros; conta desde op.de), okRot, xRot, dica, sai (a área some ao confirmar). */
+function areaAbrir(op){
+  const d = X.mapa(), A = AR(); if (!A || !d || !d.mapa || !op || d.id !== op.mid) return false;
+  let fo = {...op.forma}; if (!A.valida(fo)) return false;
+  const toks = lista(d);
+  if (op.de && toks.some(t=>t.tid===op.de)) fo.de = op.de;
+  if (fo.de && !toks.some(t=>t.tid===fo.de)) delete fo.de;
+  if (!fo.de && (fo.pessoal || fo.f === 'emanacao')){ const s = T.sel && toks.find(t=>t.tid===T.sel); if (s) fo.de = s.tid; }
+  if (!('ang' in fo)) fo.ang = 0;
+  if (!fo.pessoal && fo.f !== 'emanacao' && !(isFinite(+fo.x) && isFinite(+fo.y))){ const g = alvo(d); const p = g ? g.t : {x:Math.floor(d.mapa.w/2), y:Math.floor(d.mapa.h/2), tam:1};
+    fo = A.posicionar(fo, p.x + (p.tam||1)/2 + (fo.f === 'cone' || fo.f === 'linha' ? 0 : 3), p.y + (p.tam||1)/2, toks); }
+  T.area = {mid:op.mid, andar:d.andar||0, forma:fo, tipo:op.tipo||'', nome:op.nome||'', conf:false, ao:op.ao||null, fim:op.fim||null,
+    fixo:!!op.fixo, sai:!!op.sai, okRot:op.okRot||'', xRot:op.xRot||'', dica:op.dica||'', alc:+op.alc > 0 && fo.de ? {de:fo.de, m:+op.alc} : null};
+  T.sel = null; T.pend = null; X.render(); return true;
+}
+function areaFechar(mid){ if (!T.area || (mid && T.area.mid !== mid)) return; T.area = null; T.adrag = null; X.render(); }
+/* o mapa aberto (e à vista) é o desta masmorra e tem o token tid? (o jogador só escolhe onde a magia cai com o mapa na tela) */
+function areaPode(mid, tid){ const d = X.ativo() && X.mapa(); return !!(AR() && d && d.mapa && d.id === mid && lista(d).some(t=>t.tid===tid)); }
+/* depois da rolagem, todos da mesa veem a forma por 4 s, sumindo devagar (decisão D). fo = {f, t, x, y, ang, de, mid, andar} */
+const FLASH_MS = 4000;
+function areaMostrar(fo, tipo, nome, quem){
+  if (!AR() || !fo || !AR().valida(fo)) return false;
+  T.flash = (T.flash || []).filter(x=>x.ate > Date.now()); T.flash.push({forma:clone(fo), tipo:tipo||'', nome:nome||'', quem:quem||'', ate:Date.now() + FLASH_MS});
+  if (!T.flashT) T.flashT = setInterval(()=>{ T.flash = (T.flash || []).filter(x=>x.ate > Date.now()); desenhar(); if (!T.flash.length){ clearInterval(T.flashT); T.flashT = 0; } }, 80);
+  desenhar(); return true;
+}
+function pintarFlash(x, c, d, toks){
+  const A = AR(), agora = Date.now(); if (!A || !T.flash || !T.flash.length) return;
+  T.flash.forEach(fl=>{
+    const fo = fl.forma; if (fl.ate <= agora || fo.mid !== d.id || (fo.andar||0) !== (d.andar||0) || A.precisaDono(fo)) return;
+    const resta = fl.ate - agora, k = Math.min(1, resta / 1500), cor = A.cor(fl.tipo); /* some no último 1,5 s */
+    x.save(); x.globalAlpha = .34 * k; x.fillStyle = cor; A.quadrados(fo, A.gradeDe(d), toks).forEach(q=>{ const [i, j] = q.split(',').map(Number); x.fillRect(i*c, j*c, c, c); });
+    const o = A.contorno(fo, toks); x.globalAlpha = k; x.strokeStyle = cor; x.lineWidth = 2;
+    if (o){ x.beginPath();
+      if (o.circ) x.arc(o.circ[0]*c, o.circ[1]*c, o.circ[2]*c, 0, Math.PI*2);
+      else if (o.poli){ o.poli.forEach(([px, py], i)=> i ? x.lineTo(px*c, py*c) : x.moveTo(px*c, py*c)); x.closePath(); }
+      else if (o.ret){ const [x0, y0, x1, y1] = o.ret; x.rect(x0*c, y0*c, (x1-x0)*c, (y1-y0)*c); }
+      x.stroke(); }
+    x.restore();
+  });
+}
+/* toque na área durante os 4 s: o nome da magia e quem conjurou (Fase 5) */
+function flashEm(G, px, py){
+  const A = AR(); if (!A || !T.flash) return null; const k = Math.floor(px) + ',' + Math.floor(py), toks = lista(G.d);
+  return T.flash.find(fl => fl.ate > Date.now() && fl.forma.mid === G.d.id && (fl.forma.andar||0) === (G.d.andar||0) && A.quadrados(fl.forma, A.gradeDe(G.d), toks).has(k)) || null;
+}
+function flashToque(G, px, py){
+  const fl = flashEm(G, px, py); if (!fl) return false;
+  M.toast('📐 ' + (fl.nome || 'Área de magia') + (fl.quem ? ' · conjurada por ' + fl.quem : '')); return true;
+}
+/* mestre: quem está dentro de uma forma já posta, com os tokens dele (monstros escondidos inclusive). null sem a masmorra */
+function areaQuemEm(fo){
+  if (!AR() || !fo || !fo.mid || !AR().valida(fo) || AR().precisaDono(fo)) return null;
+  const ab = X.mapa(), andar = fo.andar||0;
+  const d = ab && ab.id === fo.mid && (ab.andar||0) === andar ? ab : X.masmorra ? X.masmorra(fo.mid, andar) : null; if (!d || !d.mapa) return null;
+  const toks = lista(d, true).filter(t=>(t.andar||0) === andar && !(t.mon && t.caido));
+  return AR().quem(fo, AR().gradeDe(d), toks);
+}
 function desenhar(){
   const G = geometria(); if (!G) return;
   const {cv, d, m, cssW, cssH, c} = G, dpr = window.devicePixelRatio || 1;
   if (cv.width !== Math.round(cssW*dpr) || cv.height !== Math.round(cssH*dpr)){ cv.width = Math.round(cssW*dpr); cv.height = Math.round(cssH*dpr); }
   cv.style.width = cssW+'px'; cv.style.height = cssH+'px';
   /* token selecionado: o dedo no mapa não rola a página (o arraste funciona mesmo onde o navegador só manda pointer events) */
-  G.mapa.style.touchAction = T.sel ? 'none' : '';
+  G.mapa.style.touchAction = T.sel || (areaAqui(d) && !T.area.conf) ? 'none' : '';
   const x = cv.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0); x.clearRect(0,0,cssW,cssH);
   const toks = lista(d), dr = T.drag && T.drag.moveu ? T.drag : null;
   { const E = estadoMov(d); if (E) toks.forEach(t=>{ if (t.pj && E.de(t).disp) t.conds = [...t.conds, '💨']; }); } /* selo da Disparada */
@@ -275,6 +419,8 @@ function desenhar(){
   if (!X.mestre() && X.seguir && !T.drag){ const meu = toks.find(t=>t.pj && t.dono && t.dono===M.myId()), k = (d.id||'') + '|' + (d.andar||0);
     if (meu){ const p = meu.x + ',' + meu.y; if (T.ultMeu && T.ultMeu.k===k && T.ultMeu.p!==p) X.seguir(meu); T.ultMeu = {k, p}; } }
   if (X.luz) X.luz.pintar(x, c, cssW, cssH, d, toks, dr); /* iluminação: escuro e luz por baixo dos tokens */
+  pintarFlash(x, c, d, toks); /* área de uma magia que acabou de ser conjurada (4 s, para todos) */
+  pintarArea(x, c, d, toks); /* área de efeito (Fase 3 das áreas de magia): por cima da luz, por baixo dos tokens */
   if (X.mestre() && d.id && T.mestPronto && !(T.mest[d.id] && T.mest[d.id].auto && T.mest[d.id].auto[d.andar||0])) setTimeout(()=>autoMonstros(X.mapa()));
   /* arrastando: quadrado de destino (verde = pode, vermelho = não) e régua desde a posição de origem */
   if (dr){
@@ -481,7 +627,7 @@ function tocou(ev){
   const G = geometria(); if (!G) return false;
   const toque = ev.pointerType==='touch' || !!(window.matchMedia && matchMedia('(pointer:coarse)').matches);
   const {px, py} = noPonto(G, ev), t = acertou(G, px, py, toque ? 14 : 0);
-  if (!t) return false;
+  if (!t) return flashToque(G, px, py);
   if (M.alvoToque && M.alvoToque(t.tid)) return true;
   T.sel = T.sel===t.tid ? null : t.tid; T.msg = ''; T.pend = null; X.render(); return true;
 }
@@ -553,8 +699,10 @@ function ligar(mapa){
   mapa.addEventListener('pointerdown', ev=>{
     if (ev.button && ev.button!==0) return;
     const toque = ev.pointerType==='touch';
-    if (toque && T.drag) return;
+    if (toque && (T.drag || T.adrag)) return;
     const G = geometria(); if (!G) return;
+    /* área de efeito sendo posta: o mapa é dela (os tokens não andam) */
+    if (areaPegar(G, ev.clientX, ev.clientY, 'p'+ev.pointerId, toque ? 14 : 0)){ try { mapa.setPointerCapture(ev.pointerId); } catch {} return; }
     /* toque: pega aqui também; se os touch events chegarem, o touchstart assume o arraste (id 'toque') */
     if (pegar(G, ev.clientX, ev.clientY, 'p'+ev.pointerId, toque ? 14 : 0)){ try { mapa.setPointerCapture(ev.pointerId); } catch {} }
     /* mapa no foco: dedo no chão vazio rola o quadro (o navegador não rola sozinho, por causa do touch-action:none) */
@@ -573,20 +721,23 @@ function ligar(mapa){
   mapa.addEventListener('touchstart', ev=>{
     if (ev.touches.length!==1){ if (T.drag && (T.drag.id==='toque' || T.drag.id.startsWith('p'))) soltar(T.drag.id, true); return; }
     if (T.drag && T.drag.id.startsWith('p')){ T.drag.id = 'toque'; ev.preventDefault(); return; }
+    if (T.adrag && T.adrag.startsWith('p')){ T.adrag = 'toque'; ev.preventDefault(); return; }
     const G = geometria(); if (!G) return;
     const tc = ev.touches[0];
+    if (areaPegar(G, tc.clientX, tc.clientY, 'toque', 14)){ ev.preventDefault(); return; }
     if (pegar(G, tc.clientX, tc.clientY, 'toque', 14)) ev.preventDefault();
   }, {passive:false});
   mapa.addEventListener('touchmove', ev=>{
+    if (T.adrag==='toque'){ ev.preventDefault(); const tc = ev.touches[0]; if (tc) areaMexer(tc.clientX, tc.clientY); return; }
     if (!T.drag || T.drag.id!=='toque') return;
     ev.preventDefault(); const tc = ev.touches[0]; if (tc) arrastar(tc.clientX, tc.clientY);
   }, {passive:false});
-  mapa.addEventListener('touchend', ev=>{ if (T.drag && T.drag.id==='toque'){ ev.preventDefault(); soltar('toque', false); } }, {passive:false});
-  mapa.addEventListener('touchcancel', ()=>{ if (T.drag && T.drag.id==='toque') soltar('toque', true); });
+  mapa.addEventListener('touchend', ev=>{ if (T.adrag==='toque'){ ev.preventDefault(); areaSoltar('toque'); return; } if (T.drag && T.drag.id==='toque'){ ev.preventDefault(); soltar('toque', false); } }, {passive:false});
+  mapa.addEventListener('touchcancel', ()=>{ areaSoltar('toque'); if (T.drag && T.drag.id==='toque') soltar('toque', true); });
 }
-window.addEventListener('pointermove', ev=>{ if (T.drag && T.drag.id==='p'+ev.pointerId) arrastar(ev.clientX, ev.clientY); else if (T.pan && T.pan.id==='p'+ev.pointerId) rolarPan(ev); });
-window.addEventListener('pointerup', ev=>{ fimPan(ev); soltar('p'+ev.pointerId, false); });
-window.addEventListener('pointercancel', ev=>{ fimPan(ev); soltar('p'+ev.pointerId, true); });
+window.addEventListener('pointermove', ev=>{ if (T.adrag && T.adrag==='p'+ev.pointerId) areaMexer(ev.clientX, ev.clientY); else if (T.drag && T.drag.id==='p'+ev.pointerId) arrastar(ev.clientX, ev.clientY); else if (T.pan && T.pan.id==='p'+ev.pointerId) rolarPan(ev); });
+window.addEventListener('pointerup', ev=>{ areaSoltar('p'+ev.pointerId); fimPan(ev); soltar('p'+ev.pointerId, false); });
+window.addEventListener('pointercancel', ev=>{ areaSoltar('p'+ev.pointerId); fimPan(ev); soltar('p'+ev.pointerId, true); });
 /* rolar o quadro do foco com o dedo; o quadro é procurado de novo a cada movimento (a página pode ter sido redesenhada) */
 function rolarPan(ev){
   const p = T.pan, dx = ev.clientX - p.x, dy = ev.clientY - p.y;
@@ -619,7 +770,8 @@ function painel(d, edit){
   let sel = '';
   const pt = T.pend && mestre ? toks.find(x=>x.tid===T.pend.tid) : null;
   if (T.pend && !pt) T.pend = null;
-  if (pt) sel = `<div class="tok-sel" role="alert">${T.pend.porta ? '<b>⚠ Uma porta fechada está no caminho.</b> <span class="small muted">Toque na porta no mapa para abrir, ou ponha mesmo assim.</span>' : T.pend.obj ? '<b>⚠ Esse espaço tem um objeto (móvel, pilar, rocha…).</b> <span class="small muted">Dá para pôr mesmo assim, por exemplo se a criatura subiu na mesa.</span>' : '<b>⚠ Esse espaço já tem outro token.</b> <span class="small muted">Alguns monstros podem dividir o espaço (enxames, criaturas que engolem ou atravessam).</span>'}
+  if (areaAqui(d)) sel = areaHtml(d); /* área de efeito sendo posta ou marcada no mapa */
+  else if (pt) sel = `<div class="tok-sel" role="alert">${T.pend.porta ? '<b>⚠ Uma porta fechada está no caminho.</b> <span class="small muted">Toque na porta no mapa para abrir, ou ponha mesmo assim.</span>' : T.pend.obj ? '<b>⚠ Esse espaço tem um objeto (móvel, pilar, rocha…).</b> <span class="small muted">Dá para pôr mesmo assim, por exemplo se a criatura subiu na mesa.</span>' : '<b>⚠ Esse espaço já tem outro token.</b> <span class="small muted">Alguns monstros podem dividir o espaço (enxames, criaturas que engolem ou atravessam).</span>'}
       <button class="btn sm pri" data-act="tok-pend-ok">Pôr ${h(pt.nome)} mesmo assim</button><button class="btn sm" data-act="tok-pend-x">Cancelar</button></div>`;
   else if (t && t.pj){
     const meu = t.dono && t.dono===M.myId(), E = estadoMov(d), mv = E && (mestre || meu) ? E.de(t) : null;
@@ -699,6 +851,11 @@ function acao(a, el, d){
   T.msg = '';
   if (a==='tok-sel-x'){ T.sel = null; X.render(); return; }
   if (a==='tok-pend-x'){ T.pend = null; X.render(); return; }
+  if (a==='tok-area-ok'){ const ar = areaAqui(d); if (!ar || areaTrava(ar, d)) return; const {tids} = areaConta(d); ar.conf = true;
+    const fo = {...clone(ar.forma), mid:ar.mid, andar:ar.andar}; if (ar.sai){ T.area = null; T.adrag = null; }
+    if (ar.ao) ar.ao(fo, tids); X.render(); return; }
+  if (a==='tok-area-mover'){ const ar = areaAqui(d); if (ar){ ar.conf = false; X.render(); } return; }
+  if (a==='tok-area-x'){ const ar = T.area; T.area = null; T.adrag = null; if (ar && ar.fim) ar.fim(); X.render(); return; }
   if (!X.mestre() || !d.id) return;
   if (a==='tok-pend-ok'){ const p = T.pend, pt = p && lista(d).find(x=>x.tid===p.tid); T.pend = null; if (pt && cabe(d, p.nx, p.ny, pt.tam, true)) mover(d, pt, p.nx, p.ny); X.render(); return; }
   if (a==='tok-mov-zerar'){ const E = estadoMov(d), dz = docMest(d.id), mv = dz.mov = dz.mov||{}; if (!E) return;
@@ -796,6 +953,12 @@ return {
   tamMapa: () => { const d = X.mapa(); return d && d.mapa ? {w:d.mapa.w, h:d.mapa.h} : null; }, /* usado nos testes */
   alvo: () => alvo(X.mapa()),
   engoliu: () => Date.now() < T.engolir, tocou,
+  /* área de efeito no mapa (Fase 3 das áreas de magia): abrir(op) -> true se o mapa aberto é o da masmorra; fechar(mid); atual();
+     conta() = quem está dentro agora; por(px, py) = como um toque nesse ponto do mapa (em quadrados; testes) */
+  area: {abrir:areaAbrir, fechar:areaFechar, pode:areaPode, mostrar:areaMostrar, tocarFlash:(px, py) => { const G = geometria(); return !!G && flashToque(G, px, py); }, quemEm:areaQuemEm, fora:() => areaFora(T.area, X.mapa()),
+    flash:() => (T.flash || []).filter(x=>x.ate > Date.now()).map(x=>({...x, forma:clone(x.forma)})), atual:() => T.area ? {...T.area, forma:clone(T.area.forma)} : null, conta:() => areaConta(X.mapa()),
+    por:(px, py) => { const G = geometria(); if (!G || !areaAqui(G.d)) return false; const rc = G.mapa.getBoundingClientRect(), cx = rc.left + px/G.m.w*rc.width, cy = rc.top + py/G.m.h*rc.height;
+      const ok = areaPegar(G, cx, cy, 'teste', 0); areaSoltar('teste'); return ok; }},
   limparSel: () => { const tinha = !!T.sel; T.sel = null; return tinha; }
 };
 };

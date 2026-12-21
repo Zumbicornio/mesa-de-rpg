@@ -25,7 +25,62 @@ function magia(nome){ return SPELLS[ruleKey(nome)] || null; }
 function regra(m){ return m ? ROLL()[m.en] || null : null; }
 /* em Fúria (mesa-furia.js) não se conjura: nem abrir o quadro, nem confirmar um que já estava aberto */
 const FURIA_TXT = 'Em Fúria você não pode conjurar.', emFuria = c => !!furiaDe(c);
+/* área da magia (spec areas-magia-mapa.md): a forma da regra, com o raio que cresce por círculo (Nuvem de Névoa: +6 m) */
+function formaDe(R, m, circ){
+  if (!R || !R.forma || !window.MESA_AREAS) return null;
+  const fo = {...R.forma}, x = Math.max(0, (+circ||0) - (+m.circ||0)); if (fo.sobe && x) fo.t = fo.t + fo.sobe*x; delete fo.sobe;
+  return MESA_AREAS.valida(fo);
+}
 const temConc = (m, R) => !!(R && R.conc) || /concentra/i.test(m && m.dur || '');
+/* Fase 4 das áreas: o jogador escolhe no mapa onde a magia cai. Vale com o mapa da masmorra na tela, o token do personagem nele
+   e combate rolando ali; senão conjura como antes. Só nas magias de resistência e nas que só registram (Teia, Névoa). */
+const MODOS_MAPA = {res:1, nada:1};
+function mapaDe(c){
+  const T = typeof MAS!=='undefined' && MAS.tok, cx = T && MAS.ctx ? MAS.ctx() : null;
+  if (!T || !T.area || !T.area.pode || !cx || !cx.mid || !(typeof cmbDoc==='function' && cmbDoc(cx.mid)) || !T.area.pode(cx.mid, 'pj:'+c.id)) return null;
+  return {T, mid:cx.mid};
+}
+/* círculo do quadro aberto */
+function circDe(c, d, m, Q){
+  const truque = +m.circ===0, ops = opcoes(c, d, m), op = ops.find(o=>o.v===Q.slot) || ops[0];
+  return truque ? 0 : Q.gastar ? (op ? op.circ : +m.circ) : Math.max(+m.circ, +Q.circLivre||+m.circ);
+}
+function formaQuadro(c, Q){
+  const m = magia(Q.nome), R = regra(m); if (!m || !R || !MODOS_MAPA[R.modo]) return null;
+  return formaDe(R, m, circDe(c, derive(efetiva(c)), m, Q));
+}
+/* "📐 Escolher onde": o quadro some e a área abre no mapa, saindo do token do personagem; "✔ Conjurar aqui" conjura */
+function onde(c){
+  const Q = S.conj; if (!Q || Q.charId!==c.id) return;
+  const m = magia(Q.nome), R = regra(m), fo = formaQuadro(c, Q), L = mapaDe(c);
+  if (!fo || !L){ toast('Abra o mapa da masmorra do combate, com o seu token, para escolher onde.'); return; }
+  const tipo = R.tipo==='escolha' ? (Q.tipo||'fogo') : R.tipo || '', solta = !fo.pessoal && fo.f!=='emanacao';
+  Q.mapa = true; delete Q.posta; delete Q.dentro;
+  const ok = L.T.area.abrir({mid:L.mid, forma:fo, de:'pj:'+c.id, tipo, nome:m.nome, fixo:true, sai:true, alc:fo.alc||0, okRot:'✔ Conjurar aqui', xRot:'✖ Voltar',
+    dica:solta ? 'Toque onde '+m.nome+' vai '+(fo.f==='esfera' ? 'explodir' : 'cair')+'.' : '',
+    ao:(pos, tids)=>{ const q = S.conj; if (!q || q.charId!==c.id) return; q.mapa = false; q.posta = pos; q.dentro = tids; confirmar(c); },
+    fim:()=>{ if (S.conj){ S.conj.mapa = false; render(true); } }});
+  if (!ok){ Q.mapa = false; toast('Abra o mapa da masmorra do combate, com o seu token, para escolher onde.'); }
+  render(true);
+  /* o mapa sobe para o topo da tela (a faixa da área fica embaixo, no celular) */
+  if (ok) setTimeout(()=>{ const w = document.querySelector('.mapwrap'); if (w) window.scrollTo(0, Math.max(0, w.getBoundingClientRect().top + window.scrollY - 8)); }, 60);
+}
+/* "Conjurar" do quadro (e "✔ Conjurar aqui"): com a aprovação de jogadas ligada vira pedido (mesa-jogada.js); senão rola na hora */
+async function confirmar(c){
+  const Q = S.conj; if (!Q || !c) return null;
+  if (typeof JOGADA!=='undefined' && JOGADA.usa(c)){ S.conj = null;
+    JOGADA.iniciar(c, {tipo:'magia', ref:Q.nome, slot:Q.slot, gastar:Q.gastar, circLivre:Q.circLivre, tipoDano:Q.tipo, ...(Q.posta ? {posta:Q.posta, dentro:Q.dentro||[]} : {})}); return null; }
+  return conjurar(c);
+}
+/* a área posta vai na rolagem: r.forma (pequeno, sem coleção nova) e r.alvos = quem o jogador vê dentro */
+function comForma(r, Q, alvos){
+  if (!Q || !Q.posta || !window.MESA_AREAS) return;
+  const p = Q.posta, fo = MESA_AREAS.valida(p); if (!fo) return;
+  ['x','y','ang'].forEach(k=>{ if (isFinite(+p[k])) fo[k] = +p[k]; }); if (p.de) fo.de = String(p.de); fo.mid = String(p.mid||''); fo.andar = +p.andar||0;
+  r.forma = fo;
+  if (!alvos.length && Array.isArray(Q.dentro) && Q.dentro.length) r.alvos = Q.dentro.slice(0, 40);
+  try { if (typeof MAS!=='undefined' && MAS.tok && MAS.tok.area) MAS.tok.area.mostrar(fo, r.area ? r.area.tipo : '', r.rot || '', r.nome || ''); } catch(e){}
+}
 
 /* círculos que dá para usar: [{v:'3' ou 'pacto', circ, livres, rot}] */
 function opcoes(c, d, m){
@@ -78,7 +133,7 @@ function botao(c, s){
   return ` <button type="button" class="btn sm conj-b" data-act="conj-abrir" data-n="${h(s.nome)}" title="Conjurar ${h(m.nome)}" aria-label="Conjurar ${h(m.nome)}">✨</button>`;
 }
 function painel(c, d){
-  const Q = S.conj; if (!Q || Q.charId!==c.id) return '';
+  const Q = S.conj; if (!Q || Q.charId!==c.id || Q.mapa) return '';
   const m = magia(Q.nome); if (!m) return '';
   const R = regra(m), ops = opcoes(c, d, m), truque = +m.circ===0;
   const op = ops.find(o=>o.v===Q.slot) || ops[0];
@@ -88,6 +143,7 @@ function painel(c, d){
   const circSel = truque ? '' : Q.gastar
     ? (ops.length ? `<label class="small">Círculo <select data-conj="slot">${ops.map(o=>`<option value="${o.v}"${op&&o.v===op.v?' selected':''}>${h(o.rot)}</option>`).join('')}</select></label>` : `<span class="err small">Sem espaço de ${m.circ}º círculo ou maior.</span>`)
     : `<label class="small">Círculo <select data-conj="circLivre">${[1,2,3,4,5,6,7,8,9].filter(k=>k>=m.circ).map(k=>`<option value="${k}"${k===circ?' selected':''}>${k}º</option>`).join('')}</select></label>`;
+  const onde = mapaDe(c) ? formaQuadro(c, Q) : null;
   const tipoSel = R && R.tipo==='escolha' ? `<label class="small">Tipo de dano <select data-conj="tipo">${TIPOS.map(t=>`<option${t===(Q.tipo||'fogo')?' selected':''}>${t}</option>`).join('')}</select></label>` : '';
   return `<div class="conj-fundo"><div class="conj-q" role="group" aria-label="Conjurar ${h(m.nome)}">
     <div class="row between" style="align-items:flex-start"><b>✨ Conjurar ${h(m.nome)}</b><span class="small muted">${truque?'Truque':m.circ+'º círculo'}${conc?' · Concentração':''}</span></div>
@@ -96,7 +152,8 @@ function painel(c, d){
       ${truque ? '' : `<label class="small row" style="gap:4px"><input type="checkbox" data-conj="gastar"${Q.gastar?' checked':''}> Gastar espaço</label>`}</div>
     ${!truque && !Q.gastar ? '<div class="small muted">Sem gastar espaço: para item, recurso de subclasse ou ritual que conjura de graça.</div>' : ''}
     ${velhos.length ? `<div class="small" style="color:var(--orange)">🧠 ${h(c.nome)} já mantém concentração em ${h(EF.concTxt(velhos))}: ela termina ao conjurar esta.</div>` : ''}
-    <div class="row" style="gap:6px"><button class="btn sm pri" data-act="conj-ok"${semEspaco?' disabled':''}>Conjurar</button><button class="btn sm" data-act="conj-nao">Cancelar</button></div></div></div>`;
+    ${(fo => fo ? `<div class="small muted">📐 Área: ${h(MESA_AREAS.rot(fo))}${fo.alc ? ' · alcance '+h(String(fo.alc).replace('.', ','))+' m' : ''}. Escolha no mapa onde ela cai.</div>` : '')(onde)}
+    <div class="row" style="gap:6px">${onde ? `<button class="btn sm pri" data-act="conj-onde"${semEspaco?' disabled':''}>📐 Escolher onde</button>` : ''}<button class="btn sm${onde?'':' pri'}" data-act="conj-ok"${semEspaco?' disabled':''}>${onde ? 'Conjurar sem o mapa' : 'Conjurar'}</button><button class="btn sm" data-act="conj-nao">Cancelar</button></div></div></div>`;
 }
 function abrir(c, nome){
   if (emFuria(c)){ toast('😡 '+FURIA_TXT); return; }
@@ -151,8 +208,10 @@ async function conjurar(c, o){
     const x = rollFormula(f.dano) || {total:0, dados:[]};
     const r = {...base, tipo:'efeito', texto:`conjurou ${rot}: dano ${f.dano} [${x.dados.join(', ')}] = ${x.total} ${tipo} · resistência de ${AB_NOME[R.ab]} CD ${d.magia.cd} (sucesso: ${R.metade?'metade':'nada'})`,
       area:{ab:R.ab, cd:+d.magia.cd, tipo, metade:!!R.metade, dano:{expr:f.dano, total:x.total, dados:x.dados}}};
+    const fo = formaDe(R, m, circ); if (fo) r.area.forma = fo;
     if (conc) r.conc = conc;
     if (alvos.length){ r.alvos = alvos.map(a=>a.tid); r.texto += ' · em '+nomes; }
+    comForma(r, Q, alvos);
     registrarRolagem(r); rs.push(r);
     if (S.isMaster && DANO && DANO.abrirArea) DANO.abrirArea(r.id);
   } else if (modo==='auto'){
@@ -175,6 +234,7 @@ async function conjurar(c, o){
   } else {
     const r = {...base, tipo:'magia', texto:`conjurou ${rot}${modo==='extra' ? `: +${f.dano} de dano ${tipo} nos acertos` : ''}${nomes ? ' · em '+nomes : ''}`};
     if (alvos.length) r.alvos = alvos.map(a=>a.tid); /* alvos escolhidos no pedido (Queda Suave: o efeito entra neles, mesa-reacoes.js) */
+    if (modo==='nada') comForma(r, Q, alvos);
     if (conc) r.conc = conc;
     registrarRolagem(r); rs.push(r);
   }
@@ -278,5 +338,5 @@ document.addEventListener('click', e=>{ if (S.conj && e.target.classList && e.ta
 document.addEventListener('keydown', e=>{ if (e.key==='Escape' && S.conj && !S.pop) fechar(); });
 document.addEventListener('change', e=>{ const k = e.target && e.target.dataset && e.target.dataset.conj; if (!k) return; mudar(k, k==='gastar' ? e.target.checked : e.target.value); });
 
-return {botao, painel, abrir, info, conjurar, curaBotao, curar, vigiar, recursoBotao, rolarRecurso, teste:{opcoes, somaDados, formula, durDe, regra, magia, aplicarConc, tipos:TIPOS}};
+return {botao, painel, abrir, info, conjurar, onde, confirmar, mapaDe:c => !!mapaDe(c), curaBotao, curar, vigiar, recursoBotao, rolarRecurso, teste:{opcoes, somaDados, formula, durDe, regra, magia, aplicarConc, formaDe, tipos:TIPOS}};
 };

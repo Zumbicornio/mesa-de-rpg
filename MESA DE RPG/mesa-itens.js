@@ -18,8 +18,8 @@ window.MESA_ITUSO = function(M){
 const h = M.h;
 const CARGAS = {
   'varinha de misseis magicos':{n:7, rec:'1d6+1', cinzas:1, acao:{tipo:'auto', rot:'Mísseis Mágicos', dano:'1d4+1', dt:'energia', n:3, sobeN:1, circ:1, alc:36}},
-  'varinha de bolas de fogo':{n:7, rec:'1d6+1', cinzas:1, acao:{tipo:'res', rot:'Bola de Fogo', ab:'DES', cd:15, dano:'8d6', dt:'fogo', metade:true, sobe:'1d6', circ:3, alc:45}},
-  'varinha de relampagos':{n:7, rec:'1d6+1', cinzas:1, acao:{tipo:'res', rot:'Relâmpago', ab:'DES', cd:15, dano:'8d6', dt:'elétrico', metade:true, sobe:'1d6', circ:3, alc:30}},
+  'varinha de bolas de fogo':{n:7, rec:'1d6+1', cinzas:1, acao:{tipo:'res', rot:'Bola de Fogo', ab:'DES', cd:15, dano:'8d6', dt:'fogo', metade:true, sobe:'1d6', circ:3, alc:45, forma:{f:'esfera', t:6}}},
+  'varinha de relampagos':{n:7, rec:'1d6+1', cinzas:1, acao:{tipo:'res', rot:'Relâmpago', ab:'DES', cd:15, dano:'8d6', dt:'elétrico', metade:true, sobe:'1d6', circ:3, alc:30, forma:{f:'linha', t:30, l:1.5, pessoal:true}}},
   'varinha da polimorfia':{n:7, rec:'1d6+1', cinzas:1},
   'cajado do poder':{n:20, rec:'2d8+4'},
   'cajado dos magos':{n:50, rec:'4d6+2'},
@@ -27,7 +27,7 @@ const CARGAS = {
   'anel de evasao':{n:3, rec:'1d3'},
   'anel de tres desejos':{n:3, rec:''},
   'perola do poder':{n:1, rec:'todos'},
-  'colar de bolas de fogo':{n:'1d6+3', rec:'', unidade:'conta', acao:{tipo:'res', rot:'Conta de Bola de Fogo', ab:'DES', cd:15, dano:'8d6', dt:'fogo', metade:true, sobe:'1d6', circ:3, alc:18}}
+  'colar de bolas de fogo':{n:'1d6+3', rec:'', unidade:'conta', acao:{tipo:'res', rot:'Conta de Bola de Fogo', ab:'DES', cd:15, dano:'8d6', dt:'fogo', metade:true, sobe:'1d6', circ:3, alc:18, forma:{f:'esfera', t:6}}}
 };
 const POCOES = {
   'pocao de cura':{cura:'2d4+2'},

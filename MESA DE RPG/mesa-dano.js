@@ -247,7 +247,8 @@ function lerResistencia(linha){
     while ((x = re2.exec(trecho))){ if (TIPO_RE.test(x[2])) partes.push({expr:x[1].replace(/\s/g, ''), tipo:x[2].toLowerCase()}); } }
   if (!partes.length) return null;
   const metade = su >= 0 ? /^\s*(apenas\s+)?metade/i.test(l.slice(su + 8)) : /metade/i.test(l);
-  return {nome, ab:AB_PT[sem(m[1])], cd:+m[2], partes:partes.map(p => ({expr:p.expr, tipo:nomeTipo(tipoN(p.tipo)) || p.tipo})), metade};
+  const forma = window.MESA_AREAS ? MESA_AREAS.deTexto(l) : null; /* cone, linha, emanação... (mesa-areas.js) */
+  return {nome, ab:AB_PT[sem(m[1])], cd:+m[2], partes:partes.map(p => ({expr:p.expr, tipo:nomeTipo(tipoN(p.tipo)) || p.tipo})), metade, forma};
 }
 const temResistencia = linha => !!lerResistencia(linha);
 /* 💥 na ficha do monstro: preenche o efeito em área do combate; os personagens já vêm marcados (o mestre confere) */
@@ -258,7 +259,8 @@ function areaDeMon(en, nomeMon, linha){
   if (!mid || !M.cmbAtivo(mid)){ M.toast('Comece o combate (rolar iniciativa) na masmorra para usar o efeito em área.'); return false; }
   const A = areaDe(mid);
   Object.assign(A, {ab:a.ab, cd:a.cd, tipo:a.partes[0].tipo, metade:a.metade, expr:a.partes.map(p => p.expr).join(' + '),
-    partes:a.partes.length > 1 ? a.partes : null, fixo:null, de:nomeMon + ' · ' + a.nome, res:null, abrir:true});
+    partes:a.partes.length > 1 ? a.partes : null, fixo:null, de:nomeMon + ' · ' + a.nome, forma:a.forma || null, res:null, abrir:true});
+  { const m = monsDe(mid).find(t => t.en === en && !t.caido); A.origem = m ? 'mon:' + m.id : ''; } fecharMapa(mid); /* a área sai deste monstro */
   alvosArea(mid).forEach(x => { A.sel[x.key] = !!x.pj; });
   M.toast(a.nome + ': preenchido no efeito em área do combate. Confira quem está na área e role.'); M.render(); return true;
 }
@@ -301,7 +303,7 @@ function rolarArea(mid){
     const r = M.teste(x.id, 'res:' + A.ab, {cd, local:'Efeito em área', quieto:true, mid});
     lin[x.key] = r ? {nome:x.nome, pj:true, id:x.id, total:r.total, nat:r.nat, dados:r.dados, ok:r.ok, def} : {nome:x.nome, pj:true, id:x.id, espera:true, def};
   });
-  A.res = {dano:dn, partes, tipo:A.tipo, metade:A.metade, cd, ab:A.ab, pedido, lin, at:Date.now()};
+  A.res = {dano:dn, partes, tipo:A.tipo, metade:A.metade, cd, ab:A.ab, pedido, lin, at:Date.now()}; A.depois = false;
   M.render();
 }
 /* respostas do pedido que chegaram depois */
@@ -344,10 +346,46 @@ function abrirAreaDe(rid){
   const mid = midDe(r);
   if (!mid || !M.cmbAtivo(mid)){ M.toast('Comece o combate (rolar iniciativa) na masmorra para usar o efeito em área.'); return; }
   const A = areaDe(mid), x = r.area;
-  Object.assign(A, {ab:x.ab, cd:x.cd, tipo:x.tipo, metade:x.metade !== false, expr:x.dano.expr, fixo:{expr:x.dano.expr, total:x.dano.total, dados:x.dano.dados || []}, de:(r.nome || '') + ' · ' + (r.rot || ''), res:null, abrir:true});
+  Object.assign(A, {ab:x.ab, cd:x.cd, tipo:x.tipo, metade:x.metade !== false, expr:x.dano.expr, fixo:{expr:x.dano.expr, total:x.dano.total, dados:x.dano.dados || []}, de:(r.nome || '') + ' · ' + (r.rot || ''),
+    forma:window.MESA_AREAS ? MESA_AREAS.valida(x.forma) : null, origem:r.charId ? 'pj:' + r.charId : '', res:null, abrir:true});
+  fecharMapa(mid);
   if (r.alvos && r.alvos.length){ A.sel = {}; r.alvos.forEach(k => { A.sel[k] = true; }); } /* alvos que o jogador marcou */
+  /* o jogador pôs a área no mapa (Fase 4): a conta é refeita com os tokens do mestre, e os monstros escondidos dentro entram marcados */
+  let conta = null;
+  if (r.forma && AR() && A.forma){ const p = r.forma; ['x','y','ang'].forEach(k => { if (isFinite(+p[k])) A.forma[k] = +p[k]; }); if (p.de) A.forma.de = p.de;
+    const tids = M.tok && M.tok() && M.tok().area && M.tok().area.quemEm({...A.forma, mid:p.mid || mid, andar:+p.andar || 0});
+    if (tids){ const keys = new Set(alvosArea(mid).map(k => k.key)); A.sel = {}; tids.filter(k => keys.has(k)).forEach(k => { A.sel[k] = true; }); conta = Object.keys(A.sel).length; } }
   D.feito[rid] = [{nome:'efeito em área', n:x.dano.total}]; guardarFeito();
-  M.toast('Efeito em área preenchido na barra do combate: ' + (r.alvos && r.alvos.length ? 'confira' : 'marque') + ' quem está na área e role as resistências.'); M.render();
+  M.toast(conta != null ? 'Efeito em área preenchido com a área que ' + (r.nome || 'o jogador') + ' pôs no mapa: ' + (conta === 1 ? '1 criatura marcada' : conta + ' criaturas marcadas') + '. Confira e role as resistências.'
+    : 'Efeito em área preenchido na barra do combate: ' + (r.alvos && r.alvos.length ? 'confira' : 'marque') + ' quem está na área e role as resistências.'); M.render();
+}
+/* 📐 área no mapa (spec areas-magia-mapa.md, Fase 3): forma e tamanho, e "Pôr no mapa" marca quem está dentro */
+const AR = () => window.MESA_AREAS;
+const TAM_ROT = {esfera:'Raio', cilindro:'Raio', cubo:'Lado', cone:'Comprimento', linha:'Comprimento', emanacao:'Distância'};
+const TAM_PAD = {esfera:6, cilindro:3, cubo:4.5, cone:4.5, linha:18, emanacao:3};
+function formaHtml(mid, A, opt){
+  if (!AR()) return '';
+  const fo = A.forma, sel = `<select class="btn sm" data-dn-f="formaF" data-mid="${h(mid)}" aria-label="Forma da área"><option value="">${fo ? 'sem área no mapa' : 'escolher a forma'}</option>${Object.entries(AR().FORMAS).map(([k, v]) => opt(k, v, fo ? fo.f : '')).join('')}</select>`;
+  if (!fo) return `<div class="row small dn-forma" style="gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px"><span class="muted">📐 Área no mapa (opcional):</span>${sel}</div>`;
+  const no = M.tok && M.tok() && M.tok().area && M.tok().area.atual(), noMapa = no && no.mid === mid;
+  return `<div class="row small dn-forma" style="gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px">
+    <span>📐 Área: <b>${h(AR().rot(fo))}</b>${fo.pessoal ? ' (sai de quem usa)' : fo.alc ? ' · alcance ' + h(String(fo.alc).replace('.', ',')) + ' m' : ''}</span>
+    ${sel}<label class="small">${TAM_ROT[fo.f] || 'Tamanho'} <input type="number" min="1.5" step="1.5" data-dn-f="formaT" data-mid="${h(mid)}" value="${h(fo.t)}" style="width:64px" aria-label="Tamanho da área em metros"> m</label>
+    <button class="btn sm${noMapa ? '' : ' pri'}" data-dn="area-mapa" data-mid="${h(mid)}">${noMapa ? (no.conf ? '📐 Mover no mapa' : '📐 No mapa: ponha e confirme lá') : '📐 Pôr no mapa'}</button></div>`;
+}
+function fecharMapa(mid){ try { const t = M.tok && M.tok(); if (t && t.area) t.area.fechar(mid); } catch {} }
+function porNoMapa(mid){
+  const A = areaDe(mid), t = M.tok && M.tok(); if (!A.forma || !t || !t.area) return;
+  const ok = t.area.abrir({mid, forma:A.forma, de:A.origem || '', tipo:A.partes ? A.partes[0].tipo : A.tipo, nome:A.de || 'Efeito em área',
+    ao:(fo, tids) => {
+      const keys = new Set(alvosArea(mid).map(x => x.key)), dentro = tids.filter(k => keys.has(k));
+      A.forma = fo; A.sel = {}; dentro.forEach(k => { A.sel[k] = true; }); A.abrir = true;
+      /* desfazer (Fase 5): mexer na área depois de rolar não muda o que já foi rolado */
+      if (A.res){ A.depois = true; M.toast('⚠ As resistências já foram roladas para os alvos antigos. As marcas novas valem para um novo efeito.'); M.render(); return; }
+      M.toast(dentro.length ? (dentro.length === 1 ? '1 criatura marcada' : dentro.length + ' criaturas marcadas') + ' no efeito em área. Confira e role.' : 'Ninguém dentro da área.');
+      M.render();
+    }});
+  if (!ok) M.toast('Abra o mapa desta masmorra, no andar do combate, para pôr a área.');
 }
 function areaHtml(mid){
   if (!M.mestre() || !mid) return '';
@@ -366,6 +404,7 @@ function areaHtml(mid){
     <div class="small muted" style="margin-top:6px">Quem está na área: <button class="btn sm" data-dn="sel-pj" data-mid="${h(mid)}">todos os personagens</button> <button class="btn sm" data-dn="sel-mon" data-mid="${h(mid)}">todos os monstros</button> <button class="btn sm" data-dn="sel-nada" data-mid="${h(mid)}">ninguém</button></div>
     ${A.partes ? `<div class="small" style="margin-top:6px">Da ficha${A.de ? ' (' + h(A.de) + ')' : ''}: ${A.partes.map(p => h(p.expr + ' ' + p.tipo)).join(' + ')}. Mudar o dano ou o tipo acima troca por um só.</div>` : A.de && !A.fixo ? `<div class="small muted" style="margin-top:6px">Da ficha: ${h(A.de)}</div>` : ''}
     ${A.fixo ? `<div class="small" style="margin-top:6px">🎲 Dano já rolado${A.de ? ' por ' + h(A.de) : ''}: <b>${A.fixo.total}</b> ${h(A.tipo)}${A.fixo.dados.length ? ' [' + A.fixo.dados.join(', ') + ']' : ''}. <button class="btn sm" data-dn="area-sem-fixo" data-mid="${h(mid)}">Rolar de novo aqui</button></div>` : ''}
+    ${formaHtml(mid, A, opt)}
     <div class="dn-alvos">${L.length ? L.filter(x => !x.outro).map(caixa).join('') : '<span class="small muted">Ninguém no combate. Ponha personagens na fila e monstros no mapa.</span>'}</div>
     ${L.some(x => x.outro) ? `<details class="dn-outros"${L.some(x => x.outro && A.sel[x.key]) ? ' open' : ''}><summary class="small muted">Outros monstros do mapa, fora do combate (${L.filter(x => x.outro).length})</summary><div class="dn-alvos">${L.filter(x => x.outro).map(caixa).join('')}</div></details>` : ''}
     <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px">
@@ -382,7 +421,7 @@ function areaHtml(mid){
       const fim = !d ? '' : x.aplicado ? ` · −${x.n} <span class="muted">(aplicado${x.mon && x.pvDepois != null ? ', PV ' + x.pvDepois : ''})</span>` : d.n > 0 ? ` · <button class="btn sm" data-dn="area-aplicar" data-mid="${h(mid)}" data-k="${h(k)}">Aplicar −${d.n}</button>` : ' · sem dano';
       return `<div><b>${h(x.nome)}</b>${x.mon ? ' <span class="muted small">(monstro)</span>' : ''} ${rol}${nota}${fim}</div>`; }).join('');
     const falta = Object.values(R.lin).some(x => !x.aplicado && !x.espera && (danoLinha(R, x) || {}).n > 0);
-    res = `<div class="rol-lista dn-area-r" aria-live="polite"><div class="small muted">${h('Resistência de ' + M.AB_NOME[R.ab])} CD ${R.cd} · dano ${h(R.dano.expr)}${R.dano.dados.length ? ' [' + R.dano.dados.join(', ') + ']' : ''} = <b>${R.dano.total}</b> ${R.partes ? '' : h(R.tipo)} (${R.metade ? 'sucesso: metade' : 'sucesso: nenhum'})</div>${lin}
+    res = `${A.depois ? '<div class="small n1" role="alert">⚠ As resistências já foram roladas para os alvos antigos: a área mudou de lugar depois da rolagem. Use "Novo efeito" para rolar nos novos.</div>' : ''}<div class="rol-lista dn-area-r" aria-live="polite"><div class="small muted">${h('Resistência de ' + M.AB_NOME[R.ab])} CD ${R.cd} · dano ${h(R.dano.expr)}${R.dano.dados.length ? ' [' + R.dano.dados.join(', ') + ']' : ''} = <b>${R.dano.total}</b> ${R.partes ? '' : h(R.tipo)} (${R.metade ? 'sucesso: metade' : 'sucesso: nenhum'})</div>${lin}
       <div class="row" style="gap:6px;margin-top:6px">${falta ? `<button class="btn sm pri" data-dn="area-aplicar" data-mid="${h(mid)}" data-k="">Aplicar em todos que já rolaram</button>` : ''}<button class="btn sm" data-dn="area-novo" data-mid="${h(mid)}">Novo efeito</button></div></div>`;
   }
   return `<details class="cmb-mais dn-area"${R || A.abrir ? ' open' : ''}><summary class="small">💥 Efeito em área (resistência com dano)</summary>${R ? res : form}</details>`;
@@ -399,14 +438,19 @@ document.addEventListener('click', e => {
   else if (a === 'area-rolar') rolarArea(mid);
   else if (a === 'area-aplicar') aplicarArea(mid, t.dataset.k || '');
   else if (a === 'area-de') abrirAreaDe(t.dataset.id);
-  else if (a === 'area-sem-fixo'){ const A = areaDe(mid); A.fixo = null; A.de = ''; M.render(); }
-  else if (a === 'area-novo'){ const A = areaDe(mid); A.res = null; A.partes = null; A.de = ''; A.abrir = true; M.render(); }
+  else if (a === 'area-mapa') porNoMapa(mid);
+  else if (a === 'area-sem-fixo'){ const A = areaDe(mid); A.fixo = null; A.de = ''; A.forma = null; A.origem = ''; fecharMapa(mid); M.render(); }
+  else if (a === 'area-novo'){ const A = areaDe(mid); A.res = null; A.depois = false; A.partes = null; A.de = ''; A.forma = null; A.origem = ''; fecharMapa(mid); A.abrir = true; M.render(); }
   else if (a === 'sel-pj' || a === 'sel-mon' || a === 'sel-nada'){ const A = areaDe(mid); A.abrir = true;
     alvosArea(mid).forEach(x => { if (a === 'sel-nada') A.sel[x.key] = false; else if ((a === 'sel-pj' && x.pj) || (a === 'sel-mon' && x.mon && !x.outro)) A.sel[x.key] = true; }); M.render(); }
 });
 document.addEventListener('change', e => {
   const el = e.target; if (!el.dataset || !M.mestre()) return;
   if (el.dataset.dnSel){ const A = areaDe(el.dataset.mid); A.sel[el.dataset.dnSel] = el.checked; A.abrir = true; return; }
+  if (el.dataset.dnF === 'formaF' || el.dataset.dnF === 'formaT'){ const mid = el.dataset.mid, A = areaDe(mid); A.abrir = true; fecharMapa(mid);
+    if (el.dataset.dnF === 'formaF') A.forma = el.value && AR() ? AR().valida({f:el.value, t:A.forma && A.forma.f === el.value ? A.forma.t : TAM_PAD[el.value]}) : null;
+    else if (A.forma && AR()){ const t = +String(el.value).replace(',', '.'); const fo = AR().valida({...A.forma, t}); if (fo) A.forma = {...A.forma, t:fo.t}; }
+    M.render(); return; }
   if (el.dataset.dnF){ const A = areaDe(el.dataset.mid), k = el.dataset.dnF; A.abrir = true;
     A[k] = k === 'metade' ? el.value === '1' : k === 'cd' ? +el.value : el.value; if (k === 'expr' || k === 'tipo') A.partes = null; }
 });

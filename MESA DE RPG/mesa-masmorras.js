@@ -3480,7 +3480,10 @@ const LUZ = window.MESA_LUZ ? window.MESA_LUZ(M, {
   revelar: (d, vis) => luzRevelar(d, vis), mostrarAuto: d => TOK.mostrarAuto && TOK.mostrarAuto(d)
 }) : null;
 const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
-  mapa: () => mapaAtual(), mestre: () => isMestre(), seguir: t => seguirToken(t), ocultas: d => celulasOcultas(d), render: () => render(), ativo: () => M.ativo(),
+  mapa: () => mapaAtual(), mestre: () => isMestre(), seguir: t => seguirToken(t),
+  /* uma masmorra salva no andar pedido, sem mexer na aberta (área de magia conferida pelo mestre, mesa-dano.js) */
+  masmorra: (id, andar) => { const d = S.cur && S.cur.id===id ? S.cur : S.lista[id] || S.publicas[id]; if (!d) return null; andar = +andar||0;
+    if ((d.andar||0)===andar && d.mapa) return d; const A = d.andares && d.andares[andar]; return A ? {...d, andar, mapa:A.mapa, salas:A.salas} : null; }, ocultas: d => celulasOcultas(d), render: () => render(), ativo: () => M.ativo(),
   img: en => { const x = imgDe(en); return x && (isMestre() || x.jogadores) ? imgSrc(x) : ''; },
   tamanho: en => tokTam(en),
   pv: en => tokPv(en), temFicha: en => !!MON_BY_EN[en], fichaJog: en => !!MON_BY_EN[en] && fichaJog(en), ico: en => icoDe(en), obstaculos: d => obstaculos(d), luz: LUZ,

@@ -331,5 +331,16 @@ const SUBCLASSES = {
   'Ilusionista':'Engana os sentidos com imagens e sons mais convincentes. Para quem gosta de resolver problemas com criatividade.'
 };
 
-return {SUBCLASSES, ESTILO, DIFS, CLASSES, ESPECIES, ANTECEDENTES, ATRIBUTOS, MAGIA_FRASE, EXPLICA, fraseMagia};
+/* áreas de magia no mapa (spec areas-magia-mapa.md, Fase 5): o "Como funciona?" da faixa da área (mesa-tokens.js) */
+const AREA = {
+  comum:[
+    'Toque ou arraste no mapa para pôr a área. Esfera e cilindro ficam presos nos cantos dos quadrados; cone e linha saem de um token e giram com o dedo.',
+    'Entra quem tem pelo menos metade de um quadrado dentro da área. Parede e porta fechada protegem quem está atrás delas.',
+    'O aliado dentro da área também é marcado: a explosão não escolhe lado. Se alguém não deve ser atingido, o mestre desmarca depois.'],
+  jogador:['Você vê só quem está à vista. Quando o mestre abrir o efeito, o QG confere de novo com o que só ele vê.',
+    'Fora do alcance a área fica vermelha e não dá para conjurar ali.'],
+  mestre:['As marcas continuam editáveis no Efeito em área. Mexer na área depois de rolar as resistências não muda o que já foi rolado.']
+};
+
+return {SUBCLASSES, ESTILO, DIFS, CLASSES, ESPECIES, ANTECEDENTES, ATRIBUTOS, MAGIA_FRASE, EXPLICA, AREA, fraseMagia};
 })();

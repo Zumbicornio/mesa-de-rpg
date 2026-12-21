@@ -90,11 +90,65 @@ function ler(s){
   return o;
 }
 
+// ---------- área de efeito (spec DOCUMENTOS/areas-magia-mapa.md, Fase 1) ----------
+// forma = {f:'esfera'|'cilindro'|'cubo'|'cone'|'linha'|'emanacao', t:metros (raio, lado, comprimento ou distância),
+//          l:largura da linha, pessoal:true (sai do conjurador), alc:alcance em metros, sobe:metros a mais por círculo}
+// Lida do alcance "Pessoal (cone de 4,5 m)" ou da 1ª menção de área no texto (fora luz, ilusão e objetos que "cabem num cubo").
+const FORMA_AJ = {
+  // não são área de efeito sobre criaturas (objeto, ilusão, utilidade) ou a área é de outra criatura
+  'Disintegrate':null, 'Summon Dragon':null, 'Elementalism':null, 'Purify Food and Drink':null, 'Create or Destroy Water':null,
+  'Teleportation Circle':null, 'Speak with Plants':null, 'Druidcraft':null, 'Plant Growth':null,
+  'Wall of Fire':{f:'linha', t:18, l:1.5},          // muralha reta (o anel de 6 m fica com o mestre)
+  'Meteor Swarm':{f:'esfera', t:12},                  // quatro esferas: o mapa põe uma por vez
+  'Fire Storm':{f:'cubo', t:3},                       // até dez cubos de 3 m: o mapa põe um por vez
+  'Blade Barrier':{f:'linha', t:30, l:1.5}, 'Wall of Thorns':{f:'linha', t:18, l:1.5}, 'Wind Wall':{f:'linha', t:15, l:1.5},
+  'Tsunami':{f:'linha', t:90, l:15},                  // muralhas retas (o anel fica com o mestre)
+  'Wall of Force':null, 'Prismatic Wall':null,
+  'Flaming Sphere':{f:'emanacao', t:1.5},             // a até 1,5 m da esfera (que ocupa um quadrado)
+  'Call Lightning':{f:'esfera', t:1.5},               // a até 1,5 m do ponto onde o raio cai
+  'Weird':{f:'esfera', t:9},                          // o filtro de ilusão tirava esta
+  'Ice Knife':{f:'esfera', t:1.5, alvo:true},         // explode em volta do alvo, acertando ou não
+};
+const N = s => +String(s).replace(',', '.');
+const FORMA_RE = /\b(esferas?|cilindro|cubo|quadrado|cone|linha|emanação|círculo|anel|aura|barreira|área|nuvem)\b([^.\d]{0,30}?)\b(?:de |a até )?(\d+(?:,\d+)?) ?m\b( de (?:raio|diâmetro))?/gi;
+const FORMA_F = {esfera:'esfera', esferas:'esfera', 'círculo':'cilindro', anel:'cilindro', nuvem:'esfera', cilindro:'cilindro', cubo:'cubo', quadrado:'cubo',
+  cone:'cone', linha:'linha', 'emanação':'emanacao', aura:'emanacao', barreira:'emanacao', 'área':'emanacao'};
+function alcance(a){ const m = /^(\d+(?:,\d+)?) ?(m|km)\b/.exec(a || ''); return m ? N(m[1]) * (m[2] === 'km' ? 1000 : 1) : null; }
+function lerForma(s){
+  const [, , , , , alc, , , txt] = s, corpo = String(txt).split(/\n(?=Círculos maiores|Truque melhora)/)[0].replace(/\s+/g, ' ');
+  const maior = String(txt).slice(corpo.length);
+  let o = null;
+  const p = /^Pessoal \((cone|cubo|linha|emanação) de (\d+(?:,\d+)?) ?m\)/i.exec(alc || '');
+  if (p) o = {f:FORMA_F[p[1].toLowerCase()], t:N(p[2]), pessoal:true};
+  else for (const frase of corpo.split(/(?<=\.) /)){
+    if (/luz plena|penumbra|caiba|cabe num|de até um cubo|até um cubo|tamanho (?:Grande|Médio)|ilus/i.test(frase)) continue;
+    FORMA_RE.lastIndex = 0; let m;
+    while ((m = FORMA_RE.exec(frase))){
+      const w = m[1].toLowerCase(), meio = m[2];
+      if (/^(área|nuvem|aura|barreira|círculo|anel)$/.test(w) && !m[4] && w !== 'aura' && w !== 'barreira') continue; // "área de 3 m" só com raio
+      if (/altura|comprimento|espessura/.test(meio)) continue;
+      const t = N(m[3]) / (m[4] && /diâmetro/.test(m[4]) ? 2 : 1);
+      if ((w === 'esfera' || w === 'esferas' || w === 'cilindro' || w === 'círculo' || w === 'anel' || w === 'nuvem') && !m[4]) continue; // raio obrigatório
+      o = {f:FORMA_F[w], t}; break;
+    }
+    if (o) break;
+  }
+  if (!o) return null;
+  if (/^Pessoal/i.test(alc || '')) o.pessoal = true;
+  if (o.f === 'linha'){ const w = /linha de [\d,]+ ?m (?:de comprimento )?(?:por|e) (\d+(?:,\d+)?) ?m/i.exec(corpo); o.l = w ? N(w[1]) : 1.5; }
+  if (!o.pessoal){ const a = alcance(alc); if (a) o.alc = a; }
+  const sb = /o raio aumenta (\d+(?:,\d+)?) ?m por círculo/i.exec(maior); if (sb) o.sobe = N(sb[1]);
+  return o;
+}
+
 const out = {}, rel = [];
 for (const s of L){
   const en = s[1]; let o = ler(s);
   if (Object.prototype.hasOwnProperty.call(AJUSTES, en)){ const a = AJUSTES[en]; o = a === null ? null : {...(o || {dur:s[7]}), ...a}; if (o) delete o.revisar; }
-  if (!o){ if (/concentração/i.test(s[7])) out[en] = {modo:'nada', conc:true, dur:s[7]}; continue; }
+  let fo = Object.prototype.hasOwnProperty.call(FORMA_AJ, en) ? FORMA_AJ[en] : lerForma(s);
+  if (fo && FORMA_AJ[en]){ const a = alcance(s[5]); if (a && !fo.pessoal && !fo.alc) fo = {...fo, alc:a}; }
+  if (!o){ if (/concentração/i.test(s[7])) o = {modo:'nada', conc:true, dur:s[7]}; else if (fo) o = {modo:'nada', dur:s[7]}; else continue; }
+  if (fo) o.forma = fo;
   out[en] = o; if (o.revisar) rel.push(en + ' (' + s[0] + '): ' + o.revisar);
 }
 const js = '/* Mesa de RPG — como cada magia rola (Fase 3 da spec magias-rolagens-spec.md). GERADO por FERRAMENTAS/srd/magias-rolagem.js\n'
