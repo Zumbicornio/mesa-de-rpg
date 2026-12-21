@@ -15,7 +15,7 @@ Escrita em 2026-12-20. Pedido: "tentar outra vez as imagens para masmorras", com
 - **A.** A imagem vira planta: o mestre usa a imagem como referência para montar a masmorra no editor "Montar à mão", e o QG pode
   sugerir a planta a partir dela. A masmorra fica desenhada pelo QG, como as outras.
 - **B.** **A imagem não é guardada.** Ela só existe no aparelho do mestre enquanto ele monta: não vai para o servidor, nem para o banco, nem
-  para o rascunho, nem para o armazenamento do navegador. Fechar o editor, salvar ou recarregar a página a descarta. Não há o que apagar depois.
+  para o rascunho, nem para o armazenamento do navegador. Fechar o editor ou recarregar a página a descarta. Não há o que apagar depois.
 - **C.** A imagem que ficou da última vez é apagada **pelo app**, numa limpeza de "arquivos que nada usa", só para o mestre dono.
 
 ## Como a garantia é provada
@@ -46,6 +46,8 @@ Escrita em 2026-12-20. Pedido: "tentar outra vez as imagens para masmorras", com
 - A imagem é reduzida no aparelho (no máximo 2048 px) e guardada só na memória da página (`ImageBitmap`/URL temporária, revogada ao tirar).
 - Teste 80: nenhum `assets.upload`, masmorra salva e rascunho sem `data:image`/`blob:`, `localStorage` sem a imagem, recarregar descarta.
 
+**Feita em 2026-12-20.** `MT_IMG` fica em `mesa-masmorras.js`, fora de `S`, e guarda um canvas reduzido a até 2048 px. Ela é desenhada por cima do mapa depois do cache (`mtImgPintar`), então nunca entra no cache do desenho. Ajuste à decisão B: salvar o rascunho NÃO tira a imagem da tela (ela nunca vai junto); ela some com "Tirar imagem", ao sair do editor ("Pronto", trocar de masmorra, nova masmorra) ou ao recarregar. Não cria URL de arquivo (`createObjectURL`): usa `createImageBitmap` e canvas. O teste 80 vigia `fetch`, `XMLHttpRequest`, `sendBeacon` e `createObjectURL` (todos 0) e confere que a masmorra salva e o `localStorage` não têm `data:image` nem `blob:`. Também testa colar (Ctrl+V) e a redução de 4000 px para 2048 px.
+
 ## Fase 3. O QG sugere a planta
 
 - **"✨ Sugerir planta"**: para cada quadrado, a cor média da imagem diz chão ou parede (controle "mais chão / mais parede" e
@@ -55,7 +57,17 @@ Escrita em 2026-12-20. Pedido: "tentar outra vez as imagens para masmorras", com
 - Tudo calculado no aparelho, sem IA e sem enviar nada.
 - Teste 81 com uma imagem feita no próprio teste (duas salas e um corredor).
 
+**Feita em 2026-12-20.** Funções em `mesa-masmorras.js`:
+- `mtImgTons`: tom médio de 16 pontos por quadrado; pontos transparentes não contam. Guardado até mudar a largura ou o deslocamento.
+- `mtOtsu`: o limite automático fica no meio entre o tom médio do escuro e o do claro. Com o limite exatamente no tom do fundo, uma imagem de duas cores dava erro no "chão escuro".
+- `mtImgPiso`: os quadrados de chão.
+- `mtMaiorRet` e `mtImgUsar`: maior retângulo de chão livre com pelo menos 3×3, repetido até 80 vezes, passando por `mtSala` (1 quadrado de folga entre salas). O resto do chão vira corredor (`'2'`). A troca passa por `mtFoto`, então o Desfazer volta.
+
+A prévia em verde é desenhada por cima da imagem. Depois de usar, aparece o resumo "Planta sugerida: N salas e M quadrados de corredor". Teste 81 (17 conferências), que também confere que a sugestão acompanha a imagem deslocada.
+
 ## Fase 4. Acabamento
 
 - Celular; texto de ajuda; suíte inteira (avisar antes), commit, publicação da Mesa; conferência da garantia no servidor (item "Como a garantia
   é provada").
+
+**Feita em 2026-12-20.** Teste 82 em tela de celular: tudo cabe na tela, e os botões têm o mesmo tamanho dos outros do editor. Os rótulos dos controles ficam na mesma linha. Suíte: 1609. Na Mesa com `mesa-masmorras.js` (o `index.html` não mudou nas Fases 2 a 4).

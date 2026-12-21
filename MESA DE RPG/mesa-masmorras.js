@@ -1571,10 +1571,115 @@ function mtPronto(d){
   if (primeira){ aplicarTracos(d, makeRng(d.semente+'|tracos')); genPerigos(d, makeRng(d.semente+'|perigos')); genObjetos(d, makeRng(d.semente+'|objetos')); }
   else if (temObjetos(d)) d.salas.forEach((s,k)=>{ if (!s.obj) s.obj = objSala(d, k, rng, s); });
   d.nevoa = S.mt.nevoa!==false; if (d.luz) d.luz.on = S.mt.luz!==false; d.grupoEm = d.grupoEm || {andar:0, sala:0};
-  d.mapa = m; S.mt = null; S.sel = null; S.dirty = true; MAPA_CACHE = null;
+  d.mapa = m; S.mt = null; mtImgTirar(); S.sel = null; S.dirty = true; MAPA_CACHE = null;
   return '';
 }
 /* ---- tela ---- */
+/* ---- imagem de referência (spec DOCUMENTOS/mapa-de-imagem.md, Fase 2) ----
+   A imagem de um mapa fica por cima da grade, semitransparente, para o mestre montar a planta seguindo ela.
+   Fica SÓ na memória desta página: nunca vai para o servidor (assets), nem para o banco, nem para o rascunho, nem para o localStorage.
+   Some ao tirar, ao sair do editor (S.mt vira null) ou ao recarregar. MT_IMG = {cv (canvas reduzido, até 2048 px), w, h, larg (quadrados), dx, dy, alfa} */
+let MT_IMG = null;
+const MT_IMG_MAX = 2048;
+function mtImgTirar(){ if (MT_IMG && MT_IMG.cv){ MT_IMG.cv.width = 0; MT_IMG.cv.height = 0; } MT_IMG = null; }
+async function mtImgCarregar(arq){
+  if (!S.mt || !S.cur || !arq || !/^image\//.test(arq.type || '')){ if (S.mt){ S.mt.msg = 'Escolha um arquivo de imagem (PNG, JPG ou WebP).'; render(); } return false; }
+  let bmp = null;
+  try { bmp = await createImageBitmap(arq); } catch { S.mt.msg = 'Não consegui abrir essa imagem.'; render(); return false; }
+  const k = Math.min(1, MT_IMG_MAX / Math.max(bmp.width, bmp.height)), w = Math.max(1, Math.round(bmp.width*k)), h2 = Math.max(1, Math.round(bmp.height*k));
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h2; cv.getContext('2d').drawImage(bmp, 0, 0, w, h2); if (bmp.close) bmp.close();
+  mtImgTirar(); MT_IMG = {cv, w, h:h2, larg:S.cur.mapa.w, dx:0, dy:0, alfa:.5}; S.mt.msg = ''; render(); return true;
+}
+function mtImgPintar(cv, d, c, dpr){
+  if (!MT_IMG) return; if (!S.mt || S.mt.d!==d){ mtImgTirar(); return; }
+  const x = cv.getContext('2d'), I = MT_IMG, larg = Math.max(1, +I.larg || d.mapa.w), wPx = larg*c, hPx = wPx * I.h / I.w;
+  x.save(); x.setTransform(dpr,0,0,dpr,0,0); x.globalAlpha = Math.max(.05, Math.min(1, +I.alfa)); x.drawImage(I.cv, (+I.dx||0)*c, (+I.dy||0)*c, wPx, hPx); x.restore();
+  if (I.prev){ const S0 = mtImgPiso(d); if (S0){ const m = d.mapa; x.save(); x.setTransform(dpr,0,0,dpr,0,0); x.fillStyle = 'rgba(80,200,110,.5)';
+    for (let n=0; n<m.w*m.h; n++) if (S0.P[n]){ const i = n % m.w, j = (n - i)/m.w; x.fillRect(i*c + 1, j*c + 1, c - 2, c - 2); } x.restore(); } }
+}
+/* ---- sugerir a planta pela imagem (spec mapa-de-imagem.md, Fase 3): tudo calculado aqui, sem IA e sem enviar nada ----
+   Cada quadrado da grade pega o tom médio da parte da imagem que fica embaixo dele (16 pontos). O limite entre chão e parede sai
+   sozinho (método de Otsu) e o mestre ajusta ("mais chão / mais parede") e diz se o chão é claro ou escuro. */
+function mtImgTons(d){
+  const I = MT_IMG, m = d.mapa; if (!I) return null;
+  const chave = [m.w, m.h, I.larg, I.dx, I.dy].join('|'); if (I.tons && I.tonsK === chave) return I.tons;
+  if (!I.px) I.px = I.cv.getContext('2d').getImageData(0, 0, I.w, I.h).data;
+  const P = I.px, k = I.w / Math.max(1, +I.larg || m.w), L = new Float32Array(m.w*m.h).fill(-1);
+  for (let j=0; j<m.h; j++) for (let i=0; i<m.w; i++){
+    const x0 = (i - (+I.dx||0))*k, y0 = (j - (+I.dy||0))*k; if (x0 + k <= 0 || y0 + k <= 0 || x0 >= I.w || y0 >= I.h) continue;
+    let s = 0, n = 0;
+    for (let b=0; b<4; b++) for (let a=0; a<4; a++){ const px = Math.floor(x0 + (a + .5)*k/4), py = Math.floor(y0 + (b + .5)*k/4);
+      if (px < 0 || py < 0 || px >= I.w || py >= I.h) continue; const o = (py*I.w + px)*4; if (P[o+3] < 32) continue; s += .299*P[o] + .587*P[o+1] + .114*P[o+2]; n++; }
+    if (n) L[j*m.w+i] = s/n;
+  }
+  I.tons = L; I.tonsK = chave; return L;
+}
+function mtOtsu(L){
+  const hist = new Array(256).fill(0); let tot = 0, soma = 0; L.forEach(v=>{ if (v >= 0){ hist[Math.min(255, Math.round(v))]++; tot++; soma += Math.round(v); } });
+  if (!tot) return 128; let sB = 0, wB = 0, best = -1, t = 128;
+  for (let i=0; i<256; i++){ wB += hist[i]; if (!wB) continue; const wF = tot - wB; if (!wF) break; sB += i*hist[i]; const mB = sB/wB, mF = (soma - sB)/wF, v = wB*wF*(mB - mF)*(mB - mF); if (v > best){ best = v; t = (mB + mF)/2; } } /* o limite fica no meio entre o tom médio do escuro e o do claro */
+  return t;
+}
+/* quadrados de chão (1) da sugestão, só por dentro da borda do mapa */
+function mtImgPiso(d){
+  const L = mtImgTons(d); if (!L) return null; const I = MT_IMG, m = d.mapa;
+  if (I.auto == null) I.auto = mtOtsu(L);
+  const t = I.limiar != null ? +I.limiar : I.auto, claro = I.claro !== false, P = new Uint8Array(m.w*m.h); let n = 0;
+  for (let j=1; j<m.h-1; j++) for (let i=1; i<m.w-1; i++){ const v = L[j*m.w+i]; if (v >= 0 && (claro ? v > t : v < t)){ P[j*m.w+i] = 1; n++; } }
+  return {P, n, t};
+}
+/* maior retângulo de chão livre com pelo menos 3×3 (vira sala) */
+function mtMaiorRet(L, W, H){
+  const alt = new Int32Array(W); let best = null;
+  for (let j=0; j<H; j++){
+    for (let i=0; i<W; i++) alt[i] = L[j*W+i] ? alt[i] + 1 : 0;
+    for (let i=0; i<W; i++){ let mh = 1e9;
+      for (let e=i; e<W && alt[e] >= 3; e++){ mh = Math.min(mh, alt[e]); const w = e - i + 1; if (w >= 3 && mh >= 3 && (!best || w*mh > best.w*best.h)) best = {x:i, y:j - mh + 1, w, h:mh}; } }
+  }
+  return best;
+}
+function mtImgUsar(d){
+  const S0 = mtImgPiso(d); if (!S0) return 'Abra uma imagem primeiro.'; if (!S0.n) return 'Nenhum chão na sugestão: mexa no controle "mais chão / mais parede" ou troque "o chão é claro / escuro".';
+  const m = d.mapa, W = m.w, H = m.h, P = S0.P;
+  mtFoto(d);
+  m.grid = '0'.repeat(W*H); m.rooms = []; m.doors = []; m.conex = []; m.secretas = []; d.salas = []; S.mt.ent = null; S.mt.chefe = null;
+  const livre = P.slice();
+  for (let k=0; k<80; k++){
+    const r = mtMaiorRet(livre, W, H); if (!r) break;
+    const msg = mtSala(d, [r.x, r.y], [r.x + r.w - 1, r.y + r.h - 1]);
+    for (let j=r.y-(msg?0:1); j<r.y+r.h+(msg?0:1); j++) for (let i=r.x-(msg?0:1); i<r.x+r.w+(msg?0:1); i++) if (i>=0 && j>=0 && i<W && j<H) livre[j*W+i] = 0;
+  }
+  const G = m.grid.split(''); let c = 0;
+  for (let n=0; n<W*H; n++) if (P[n] && G[n] === '0'){ const i = n % W, j = (n - i)/W; if (mtSalaEm(m, i, j) < 0 && mtSet(m, G, i, j, '2')) c++; }
+  m.grid = G.join('');
+  MT_IMG.prev = false; mtMarcar(d); S.dirty = true;
+  S.mt.ultSug = {salas:m.rooms.length, corr:c};
+  return '';
+}
+function mtImgHtml(d){
+  if (!MT_IMG) return `<div class="row small mt-img" style="gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px"><label class="btn sm">🖼 Usar imagem de um mapa<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-mtimg-file hidden></label>
+    <span class="muted">Também dá para colar (Ctrl+V). A imagem fica só neste aparelho: não é salva nem enviada, e some ao sair do editor.</span></div>`;
+  const I = MT_IMG, inp = (k, rot, min, max, st, v) => `<label class="small row" style="gap:4px;align-items:center">${rot} <input type="${k==='alfa'?'range':'number'}" data-mtimg="${k}" min="${min}" max="${max}" step="${st}" value="${v}" style="width:${k==='alfa'?'90px':'64px'}"></label>`;
+  return `<div class="row small mt-img" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px"><b>🖼 Imagem de referência</b>
+    ${inp('alfa', 'Transparência', .1, 1, .05, I.alfa)}${inp('larg', 'Largura (quadrados)', 1, 400, .5, I.larg)}${inp('dx', 'Mover →', -200, 200, .5, I.dx)}${inp('dy', '↓', -200, 200, .5, I.dy)}
+    <button class="btn sm" data-act="mt-img-tirar">Tirar imagem</button>
+    ${I.prev ? '' : '<button class="btn sm pri" data-act="mt-img-sug">✨ Sugerir planta</button>'}
+    ${(()=>{ if (!I.prev) return S.mt.ultSug ? `<span class="small" style="flex-basis:100%">✨ Planta sugerida: ${S.mt.ultSug.salas} ${S.mt.ultSug.salas===1?'sala':'salas'} e ${S.mt.ultSug.corr} quadrados de corredor. Confira, ponha as portas, a entrada 🏁 e o chefe 👑. "Desfazer" volta ao que era.</span>` : '';
+      const S0 = mtImgPiso(d) || {n:0, t:128};
+      return `<div class="row small mt-sug" style="gap:8px;flex-wrap:wrap;align-items:center;flex-basis:100%;border-top:1px solid var(--line);padding-top:6px"><b>✨ Prévia:</b> <span>${S0.n} quadrados de chão (em verde)</span>
+        <label class="small">mais chão <input type="range" data-mtimg="limiar" min="0" max="255" step="1" value="${Math.round(S0.t)}" style="width:110px" aria-label="Limite entre chão e parede"> mais parede</label>
+        <label class="small row" style="gap:4px;align-items:center">O chão é <select class="btn sm" data-mtimg-sel="claro" aria-label="O chão é claro ou escuro"><option value="1"${I.claro!==false?' selected':''}>claro</option><option value="0"${I.claro===false?' selected':''}>escuro</option></select></label>
+        <button class="btn sm pri" data-act="mt-img-usar">✔ Usar esta planta</button><button class="btn sm" data-act="mt-img-sug-x">Cancelar</button>
+        <span class="muted" style="flex-basis:100%">Usar troca a planta que está no editor (Desfazer volta). Áreas de chão de 3×3 ou mais viram salas; o resto vira corredor.</span></div>`; })()}
+    <span class="muted" style="flex-basis:100%">Só neste aparelho: a imagem não é salva nem enviada e some ao sair do editor ou recarregar a página. Ajuste a largura até os quadrados da imagem casarem com os da grade.</span></div>`;
+}
+document.addEventListener('change', e=>{ const t = e.target; if (!t || !t.matches || !t.matches('[data-mtimg-file]')) return; const f = t.files && t.files[0]; t.value = ''; if (f) mtImgCarregar(f); });
+document.addEventListener('input', e=>{ const t = e.target; if (!t || !t.dataset || !t.dataset.mtimg || !MT_IMG) return; const v = parseFloat(String(t.value).replace(',', '.')); if (!isFinite(v)) return;
+  MT_IMG[t.dataset.mtimg] = v; if (t.dataset.mtimg !== 'limiar' && t.dataset.mtimg !== 'alfa'){ delete MT_IMG.auto; }
+  if (S.cur) drawMap(S.cur); const n = document.querySelector('.mt-sug span'); if (n && MT_IMG.prev && S.cur){ const S0 = mtImgPiso(S.cur); if (S0) n.textContent = S0.n + ' quadrados de chão (em verde)'; } });
+document.addEventListener('change', e=>{ const t = e.target; if (!t || !t.dataset || t.dataset.mtimgSel !== 'claro' || !MT_IMG) return; MT_IMG.claro = t.value === '1'; if (S.cur) drawMap(S.cur); render(); });
+document.addEventListener('paste', e=>{ if (!S.mt || !S.cur || S.tab!=='gerar') return; const it = [...((e.clipboardData && e.clipboardData.items) || [])].find(x=>/^image\//.test(x.type)); if (!it) return;
+  const f = it.getAsFile(); if (f){ e.preventDefault(); mtImgCarregar(f); } });
 function mtBarra(d){
   const F = S.mt.ferr, m = d.mapa, idx = rid => m.rooms.findIndex(r=>r.rid===rid);
   const e = idx(S.mt.ent), c = idx(S.mt.chefe);
@@ -1584,11 +1689,12 @@ function mtBarra(d){
     <button class="btn sm" data-act="mt-desfazer" ${S.mt.hist.length?'':'disabled'}>↶ Desfazer</button>
     <button class="btn sm pri" data-act="mt-pronto">✅ Pronto: preencher as salas</button></div>
     <p class="small muted" style="margin:6px 0 0">${h(MT_FERR[F][2])} ${m.rooms.length} ${m.rooms.length===1?'sala':'salas'} · entrada: ${e>=0?'sala '+(e+1):'—'} · chefe: ${c>=0?'sala '+(c+1):'—'}. Use "Ampliar mapa" para quadrados maiores.</p>
+    ${mtImgHtml(d)}
     ${S.mt.msg ? `<p class="small" style="margin:6px 0 0;color:var(--orange)" role="alert">${h(S.mt.msg)}</p>` : ''}</section>`;
 }
 function mtLado(d){
   return `<div class="panel"><h3>Como funciona</h3><ol class="small" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px">
-    <li>Desenhe as salas e ligue com corredores.</li><li>Ponha portas onde quiser (comum, trancada, emperrada ou secreta). Uma sala que só se alcança por porta secreta vira sala secreta.</li>
+    <li>Desenhe as salas e ligue com corredores. Tem o mapa de uma aventura? Use <b>🖼 Usar imagem de um mapa</b> e desenhe por cima dele (a imagem fica só neste aparelho e não é salva).</li><li>Ponha portas onde quiser (comum, trancada, emperrada ou secreta). Uma sala que só se alcança por porta secreta vira sala secreta.</li>
     <li>Marque a entrada 🏁 e o chefe 👑.</li><li>Em <b>Pronto</b>, o QG numera as salas a partir da entrada e sorteia o que tem em cada uma (combates, armadilhas, tesouros...) pelo tema e pelo nível. Depois dá para trocar o tipo de qualquer sala no painel dela, como nas masmorras geradas.</li>
     <li>Para mexer na planta depois, use "✏️ Editar planta": as salas que já têm conteúdo continuam iguais.</li></ol></div>`;
 }
@@ -2181,7 +2287,7 @@ function drawMap(d){
   cv.width = Math.round(cssW*dpr); cv.height = Math.round(cssH*dpr); cv.style.width = cssW+'px'; cv.style.height = cssH+'px';
   const chave = chaveMapa(d, cssW, dpr);
   if (chave!==null && MAPA_CACHE && MAPA_CACHE.chave===chave && MAPA_CACHE.cv.width===cv.width && MAPA_CACHE.cv.height===cv.height){
-    cv.getContext('2d').drawImage(MAPA_CACHE.cv, 0, 0); MAPA_USOS++; TOK.desenhar(); return; }
+    cv.getContext('2d').drawImage(MAPA_CACHE.cv, 0, 0); MAPA_USOS++; mtImgPintar(cv, d, c, dpr); TOK.desenhar(); return; }
   const x = cv.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0);
   const css = getComputedStyle(document.documentElement), col = n => css.getPropertyValue(n).trim();
   const G = m.grid, oculto = celulasOcultas(d), at = (i,j) => (i<0||j<0||i>=m.w||j>=m.h||(oculto&&oculto.has(j*m.w+i))) ? 0 : +G[j*m.w+i];
@@ -2301,6 +2407,7 @@ function drawMap(d){
     x.strokeStyle = '#2a1d10'; x.lineWidth = Math.max(1, c*.08); x.stroke();
     x.fillStyle = '#2a1d10'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('Entrada', bx+tw/2, by+th/2+fs*.05); }
   if (chave!==null){ try { const k = (MAPA_CACHE && MAPA_CACHE.cv) || document.createElement('canvas'); k.width = cv.width; k.height = cv.height; k.getContext('2d').drawImage(cv, 0, 0); MAPA_CACHE = {chave, cv:k}; } catch { MAPA_CACHE = null; } }
+  mtImgPintar(cv, d, c, dpr); /* imagem de referência do editor: por cima, fora do cache (Fase 2 do mapa-de-imagem) */
   TOK.desenhar(); /* tokens no canvas de cima */
 }
 function mapClick(e, d){
@@ -2979,7 +3086,7 @@ function viewMesa(d, edit){
         ${d.sessao?'<span class="badge gold">🎲 Sessão de hoje</span>':''}
       </div></div>`
     : `<div class="toolbar"><h2 style="color:var(--gold2);font-size:20px">${h(d.nome)}${d.sessao?' <span class="badge gold" style="vertical-align:middle">🎲 Sessão de hoje</span>':''}</h2>${!d.sessao || Object.keys(pubVisiveis()).length>1 ? `<button class="btn" data-act="voltar">${d.sessao?'Outras masmorras':'← Todas as masmorras'}</button>` : ''}</div>`;
-  if (S.mt && S.mt.d!==d) S.mt = null;
+  if (S.mt && S.mt.d!==d){ S.mt = null; mtImgTirar(); }
   return `${toolbar}${S.mt && edit ? mtBarra(d) : ''}<div class="mesa${S.semLado?' sem-lado':''}">
     <div class="mapbox">${andaresHtml(d)}${TOK.selecao(d, edit)}<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}${S.mt?' mt-on':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="tokens" aria-hidden="true"></canvas></div>
       <div class="legend"><span>${legenda(d, edit)}</span><span class="row" style="gap:6px;flex-wrap:wrap">${botoesZoom()}<button class="btn sm lado-b" data-act="lado" aria-pressed="${!!S.semLado}" title="Só no computador: o mapa ocupa a largura toda">${S.semLado?'◀ Mostrar painel':'Esconder painel ▶'}</button></span></div>${TOK.controles(d, edit)}${LUZ && !(edit && isMestre()) ? LUZ.controles(d, edit) : ''}</div>
@@ -3185,15 +3292,19 @@ document.addEventListener('click', e=>{
     S.dirty = true; render(); M.toast(d.publicada ? 'Tirado do grupo. Salve para os jogadores verem.' : 'Tirado do grupo desta masmorra. Dá para incluir de novo pela lista "Incluir personagem no grupo".'); }
   else if (a==='mt-nova'){
     if (S.dirty && !S.mtArm){ S.mtArm = true; render(); return; }
-    S.mtArm = false; S.genArm = false; S.mt = null; S.cur = mtNova(S.params); S.dirty = true; mtAbrir(S.cur);
+    S.mtArm = false; S.genArm = false; S.mt = null; mtImgTirar(); S.cur = mtNova(S.params); S.dirty = true; mtAbrir(S.cur);
   }
   else if (a==='mt-abrir'){ if (S.cur) mtAbrir(S.cur); }
   else if (a==='mt-ferr'){ if (S.mt){ S.mt.ferr = t.dataset.f; S.mt.msg = ''; render(); } }
   else if (a==='mt-desfazer'){ if (S.mt && S.cur) mtDesfazer(S.cur); }
+  else if (a==='mt-img-tirar'){ mtImgTirar(); MAPA_CACHE = null; render(); }
+  else if (a==='mt-img-sug'){ if (MT_IMG){ MT_IMG.prev = true; S.mt.ultSug = null; render(); } }
+  else if (a==='mt-img-sug-x'){ if (MT_IMG){ MT_IMG.prev = false; render(); } }
+  else if (a==='mt-img-usar'){ if (!S.mt || !S.cur) return; const msg = mtImgUsar(S.cur); S.mt.msg = msg; MAPA_CACHE = null; render(); }
   else if (a==='mt-pronto'){ if (!S.mt || !S.cur) return; const msg = mtPronto(S.cur); if (msg){ S.mt.msg = msg; render(); return; } delete S.cur.mtRascunho; render(); M.toast('Salas numeradas e preenchidas. Confira cada uma no painel da sala e salve.'); }
   else if (a==='gerar'){
     if (S.dirty && !S.genArm){ S.genArm = true; render(); return; }
-    S.genArm = false; S.mtArm = false; S.mt = null; S.cur = genDungeon(S.params); S.sel = null; S.dirty = true; render();
+    S.genArm = false; S.mtArm = false; S.mt = null; mtImgTirar(); S.cur = genDungeon(S.params); S.sel = null; S.dirty = true; render();
   }
   else if (a==='andar'){ const d = mapaAtual(); if (!d || !d.andares) return; irAndar(d, +t.dataset.k);
     const sv = t.dataset.sel; S.sel = sv==='0' ? 0 : sv==='desce' ? Math.max(0, d.salas.findIndex(x=>ehEscada(x,'descida'))) : null; render(); }
@@ -3497,6 +3608,9 @@ const ctx = () => { if (!M.ativo()) return null; const d = mapaAtual(); if (!d |
 return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam, tamCat, itens:ITENS, monstro,
   /* testes: limpar o desenho guardado do mapa e contar quantas vezes ele foi reaproveitado */
   mapaCache: {limpar(){ MAPA_CACHE = null; }, usos:() => MAPA_USOS},
+  /* testes da imagem de referência: carregar um arquivo e ver o que está na memória */
+  mtImg: {carregar:f => mtImgCarregar(f), atual:() => MT_IMG ? {w:MT_IMG.w, h:MT_IMG.h, larg:MT_IMG.larg, dx:MT_IMG.dx, dy:MT_IMG.dy, alfa:MT_IMG.alfa, prev:!!MT_IMG.prev, limiar:MT_IMG.limiar, auto:MT_IMG.auto} : null,
+    piso:() => { const x = S.cur && MT_IMG ? mtImgPiso(S.cur) : null; return x ? {n:x.n, t:x.t} : null; }},
   mt: {estado:() => S.mt, cur:() => S.cur, ligacoes:(m, ab) => mtLigacoes(m, ab)}, /* montar à mão: só para TESTES/casos */
   /* aba Loja: descrição de um item mágico (pelo nome ou pela chave, ex.: Arma +1) e itens do Homebrew */
   loja: {desc: k => ITEM_DESC[k] || ITEM_DESC[itemKey(k)] || null, hb: () => HB_ITEM},
