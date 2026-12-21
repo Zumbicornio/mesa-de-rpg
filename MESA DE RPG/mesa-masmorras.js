@@ -1588,7 +1588,13 @@ async function mtImgCarregar(arq){
   try { bmp = await createImageBitmap(arq); } catch { S.mt.msg = 'Não consegui abrir essa imagem.'; render(); return false; }
   const k = Math.min(1, MT_IMG_MAX / Math.max(bmp.width, bmp.height)), w = Math.max(1, Math.round(bmp.width*k)), h2 = Math.max(1, Math.round(bmp.height*k));
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h2; cv.getContext('2d').drawImage(bmp, 0, 0, w, h2); if (bmp.close) bmp.close();
-  mtImgTirar(); MT_IMG = {cv, w, h:h2, larg:S.cur.mapa.w, dx:0, dy:0, alfa:.5}; S.mt.msg = ''; render(); return true;
+  mtImgTirar(); MT_IMG = {cv, w, h:h2, larg:S.cur.mapa.w, dx:0, dy:0, alfa:.5}; mtImgCaber(S.cur); S.mt.msg = ''; render(); return true;
+}
+/* a imagem inteira dentro do mapa, centralizada (foto em pé do celular não fica cortada embaixo) */
+function mtImgCaber(d){
+  const I = MT_IMG, m = d && d.mapa; if (!I || !m) return;
+  const larg = Math.max(1, Math.floor(Math.min(m.w, m.h * I.w / I.h) * 2) / 2), alt = larg * I.h / I.w;
+  I.larg = larg; I.dx = Math.max(0, Math.floor(m.w - larg) / 2); I.dy = Math.max(0, Math.floor(m.h - alt) / 2); delete I.auto;
 }
 function mtImgPintar(cv, d, c, dpr){
   if (!MT_IMG) return; if (!S.mt || S.mt.d!==d){ mtImgTirar(); return; }
@@ -1662,7 +1668,7 @@ function mtImgHtml(d){
   const I = MT_IMG, inp = (k, rot, min, max, st, v) => `<label class="small row" style="gap:4px;align-items:center">${rot} <input type="${k==='alfa'?'range':'number'}" data-mtimg="${k}" min="${min}" max="${max}" step="${st}" value="${v}" style="width:${k==='alfa'?'90px':'64px'}"></label>`;
   return `<div class="row small mt-img" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px"><b>🖼 Imagem de referência</b>
     ${inp('alfa', 'Transparência', .1, 1, .05, I.alfa)}${inp('larg', 'Largura (quadrados)', 1, 400, .5, I.larg)}${inp('dx', 'Mover →', -200, 200, .5, I.dx)}${inp('dy', '↓', -200, 200, .5, I.dy)}
-    <button class="btn sm" data-act="mt-img-tirar">Tirar imagem</button>
+    <button class="btn sm" data-act="mt-img-caber" title="Mostra a imagem inteira dentro do mapa">⤢ Caber inteira</button><button class="btn sm" data-act="mt-img-tirar">Tirar imagem</button>
     ${I.prev ? '' : '<button class="btn sm pri" data-act="mt-img-sug">✨ Sugerir planta</button>'}
     ${(()=>{ if (!I.prev) return S.mt.ultSug ? `<span class="small" style="flex-basis:100%">✨ Planta sugerida: ${S.mt.ultSug.salas} ${S.mt.ultSug.salas===1?'sala':'salas'} e ${S.mt.ultSug.corr} quadrados de corredor. Confira, ponha as portas, a entrada 🏁 e o chefe 👑. "Desfazer" volta ao que era.</span>` : '';
       const S0 = mtImgPiso(d) || {n:0, t:128};
@@ -3297,6 +3303,7 @@ document.addEventListener('click', e=>{
   else if (a==='mt-abrir'){ if (S.cur) mtAbrir(S.cur); }
   else if (a==='mt-ferr'){ if (S.mt){ S.mt.ferr = t.dataset.f; S.mt.msg = ''; render(); } }
   else if (a==='mt-desfazer'){ if (S.mt && S.cur) mtDesfazer(S.cur); }
+  else if (a==='mt-img-caber'){ if (MT_IMG && S.cur){ mtImgCaber(S.cur); render(); } }
   else if (a==='mt-img-tirar'){ mtImgTirar(); MAPA_CACHE = null; render(); }
   else if (a==='mt-img-sug'){ if (MT_IMG){ MT_IMG.prev = true; S.mt.ultSug = null; render(); } }
   else if (a==='mt-img-sug-x'){ if (MT_IMG){ MT_IMG.prev = false; render(); } }

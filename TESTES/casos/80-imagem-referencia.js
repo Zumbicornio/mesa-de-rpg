@@ -27,12 +27,14 @@ const antes = cor(5, 5);
 const arq = await imagem(600, 400);
 await MAS.mtImg.carregar(arq); await w(300);
 const I = MAS.mtImg.atual();
-ok('2a. a imagem abre na memória, com a largura do mapa e meia transparência', I && I.w === 600 && I.h === 400 && I.larg === M_().mapa.w && I.alfa === .5, JSON.stringify(I));
+{ const m = M_().mapa, alt = I && I.larg * I.h / I.w;
+  ok('2a. a imagem abre na memória, inteira dentro do mapa e com meia transparência', I && I.w === 600 && I.h === 400 && I.larg <= m.w && I.dx >= 0 && I.dy >= 0 && I.dx + I.larg <= m.w + .01 && I.dy + alt <= m.h + .01 && (I.larg >= m.w - 1 || alt >= m.h - 1) && I.alfa === .5, JSON.stringify(I) + ' mapa ' + m.w + 'x' + m.h); }
 const depois = cor(5, 5);
 ok('2b. a imagem aparece por cima do mapa (mais vermelho)', depois[0] - depois[1] > antes[0] - antes[1] + 40, antes + ' → ' + depois);
 ok('2c. a barra mostra os ajustes e "Tirar imagem"', !!$('[data-mtimg="alfa"]') && !!$('[data-mtimg="larg"]') && !!$('[data-act="mt-img-tirar"]') && /Só neste aparelho/.test($('.mt-barra').textContent));
 
 /* 3. ajustes */
+{ const el = $('[data-mtimg="dy"]'); el.value = '0'; el.dispatchEvent(new Event('input', {bubbles:true})); const e2 = $('[data-mtimg="dx"]'); e2.value = '0'; e2.dispatchEvent(new Event('input', {bubbles:true})); await w(150); }
 { const el = $('[data-mtimg="larg"]'); el.value = '10'; el.dispatchEvent(new Event('input', {bubbles:true})); await w(150); }
 ok('3a. largura em quadrados: a imagem encolhe (o quadrado 20,5 volta ao normal)', MAS.mtImg.atual().larg === 10 && Math.abs(cor(20, 5)[0] - antes[0]) < 25 && cor(5, 3)[0] - cor(5, 3)[1] > 40, cor(20, 5) + ' / ' + cor(5, 3));
 { const el = $('[data-mtimg="alfa"]'); el.value = '1'; el.dispatchEvent(new Event('input', {bubbles:true})); await w(150); }
