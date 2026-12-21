@@ -359,6 +359,18 @@ function abrirAreaDe(rid){
   M.toast(conta != null ? 'Efeito em área preenchido com a área que ' + (r.nome || 'o jogador') + ' pôs no mapa: ' + (conta === 1 ? '1 criatura marcada' : conta + ' criaturas marcadas') + '. Confira e role as resistências.'
     : 'Efeito em área preenchido na barra do combate: ' + (r.alvos && r.alvos.length ? 'confira' : 'marque') + ' quem está na área e role as resistências.'); M.render();
 }
+/* área de concentração (Fase 6): uma criatura entrou ou começou o turno nela. Abre o Efeito em área com a regra da magia,
+   o dano ainda por rolar e só essa criatura marcada */
+function areaFixa(mid, id, tid){
+  const T = M.tok && M.tok(), a = T && T.area ? T.area.fixas(mid)[id] : null;
+  if (!a || !a.res){ M.toast('Essa área não está mais no mapa.'); return; }
+  if (!M.cmbAtivo(mid)){ M.toast('Comece o combate (rolar iniciativa) na masmorra para usar o efeito em área.'); return; }
+  const A = areaDe(mid), fo = AR() ? AR().valida(a.forma) : null, p = a.forma;
+  if (fo){ ['x','y','ang'].forEach(k => { if (isFinite(+p[k])) fo[k] = +p[k]; }); if (p.de) fo.de = p.de; }
+  Object.assign(A, {ab:a.res.ab, cd:a.res.cd, tipo:a.res.tipo, metade:a.res.metade, expr:a.res.expr, fixo:null, partes:null, de:(a.quem ? a.quem + ' · ' : '') + a.nome,
+    forma:fo, origem:p.de || '', res:null, depois:false, abrir:true, sel:{[tid]:true}});
+  fecharMapa(mid); M.toast('Efeito em área de ' + a.nome + ' pronto na barra do combate: o dano rola junto com as resistências.'); M.render();
+}
 /* 📐 área no mapa (spec areas-magia-mapa.md, Fase 3): forma e tamanho, e "Pôr no mapa" marca quem está dentro */
 const AR = () => window.MESA_AREAS;
 const TAM_ROT = {esfera:'Raio', cilindro:'Raio', cubo:'Lado', cone:'Comprimento', linha:'Comprimento', emanacao:'Distância'};
@@ -439,6 +451,8 @@ document.addEventListener('click', e => {
   else if (a === 'area-aplicar') aplicarArea(mid, t.dataset.k || '');
   else if (a === 'area-de') abrirAreaDe(t.dataset.id);
   else if (a === 'area-mapa') porNoMapa(mid);
+  else if (a === 'area-fixa') areaFixa(mid, t.dataset.id, t.dataset.tid);
+  else if (a === 'area-aviso-x'){ const T = M.tok && M.tok(); if (T && T.area) T.area.avisoTirar(t.dataset.i); }
   else if (a === 'area-sem-fixo'){ const A = areaDe(mid); A.fixo = null; A.de = ''; A.forma = null; A.origem = ''; fecharMapa(mid); M.render(); }
   else if (a === 'area-novo'){ const A = areaDe(mid); A.res = null; A.depois = false; A.partes = null; A.de = ''; A.forma = null; A.origem = ''; fecharMapa(mid); A.abrir = true; M.render(); }
   else if (a === 'sel-pj' || a === 'sel-mon' || a === 'sel-nada'){ const A = areaDe(mid); A.abrir = true;

@@ -64,12 +64,14 @@ function luzDe(d, cid){ const k = d.luz && d.luz.pj && d.luz.pj[cid]; return LUZ
 function luzPj(d, cid){ const z = LUZ_PJ[luzDe(d, cid)], x = X.luzExtra && X.luzExtra(cid); return x && x.b + x.f > z.b + z.f ? x : z; }
 
 /* ---------------- grade: o que bloqueia a visão ---------------- */
+const areaOp = d => (X.opacasArea && X.opacasArea(d)) || [];
 function opacos(d){
   const m = d.mapa, W = m.w, H = m.h, G = m.grid, op = new Uint8Array(W*H), ab = new Set(m.abertas||[]);
   for (let n=0;n<W*H;n++) if (G[n]==='0') op[n] = 1;
   (m.doors||[]).forEach(p=>{ const n = p.y*W+p.x; if (!ab.has(n)) op[n] = 1; });
   (d.salas||[]).forEach(s=>{ if (s && Array.isArray(s.obj)) s.obj.forEach(o=>{ if (!opacoObj(o)) return;
     for (let j=0;j<o.h;j++) for (let i=0;i<o.w;i++){ const x = o.x+i, y = o.y+j; if (x>=0 && y>=0 && x<W && y<H) op[y*W+x] = 1; } }); });
+  areaOp(d).forEach(n=>{ if (n>=0 && n<W*H) op[n] = 1; }); /* área de magia que encobre (Névoa, Escuridão): ninguém vê através dela */
   return op;
 }
 /* sombreamento simétrico (symmetric shadowcasting), por quadrante. ver(x, y, distância) para cada quadrado visto */
@@ -101,7 +103,7 @@ function fov(ox, oy, W, H, op, maxR, ver){
 function calcular(d, pjs, quem){
   const m = d.mapa, W = m.w, H = m.h, N = W*H, amb = ambiente(d);
   const chave = JSON.stringify([d.id, d.andar||0, amb, pjs.map(p=>{ const z = luzPj(d, p.cid); return [p.cid, p.x, p.y, z.b, z.f, dvQ(p.cid)]; }), quem.map(p=>p.cid), m.abertas||[], m.luzes||[],
-    (d.salas||[]).map(s=>s && s.obj ? s.obj.map(o=>o.t+o.x+','+o.y).join(';') : '')]);
+    (d.salas||[]).map(s=>s && s.obj ? s.obj.map(o=>o.t+o.x+','+o.y).join(';') : ''), areaOp(d).join(',')]);
   if (L.cache && L.cache.chave===chave && L.cache.m===m) return L.cache.r;
   const op = opacos(d), base = amb==='claro' ? 2 : amb==='penumbra' ? 1 : 0, lit = new Uint8Array(N), fogo = new Uint8Array(N);
   if (base < 2){

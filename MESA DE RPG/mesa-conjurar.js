@@ -239,11 +239,14 @@ async function conjurar(c, o){
     registrarRolagem(r); rs.push(r);
   }
   if (conc) concentrar(c, m, rs[0]);
+  if (conc && S.isMaster && rs[0] && rs[0].forma) fixar(rs[0], m.en); /* Fase 6: a área fica no mapa enquanto durar a concentração */
   render(true);
   return rs;
 }
 
 /* ---------- concentração: efeito no próprio conjurador ---------- */
+/* área de concentração posta no mapa: fica desenhada até a concentração acabar (mesa-tokens.js, Fase 6 das áreas) */
+function fixar(r, en){ try { if (typeof MAS!=='undefined' && MAS.tok && MAS.tok.area && MAS.tok.area.fixar) MAS.tok.area.fixar(r, en || ''); } catch(e){ console.warn('área fixa', e); } }
 function durDe(t){
   t = String(t||'');
   const min = /até (\d+) minutos?/i.exec(t), hr = /até (\d+) horas?/i.exec(t), dia = /até (\d+) dias?/i.exec(t);
@@ -279,6 +282,7 @@ function vigiar(){
     if (r.by && r.by===S.myId) return;
     if (Date.now()-(r.at||0) > 3600e3) return;
     aplicarConc({charId:r.charId, nome:r.nome}, r.conc, r.id);
+    if (r.forma) fixar(r, (magia(r.magia) || {}).en);
   });
 }
 

@@ -2759,7 +2759,7 @@ function render0(force){
   const selStart = focusId && 'selectionStart' in a ? a.selectionStart : null;
   renderChrome();
   let html = S.notice ? `<div class="notice">${S.notice}</div>` : '';
-  if (S.mode!=='carregando') html += JOGADA.doMestre() + (MESA_API.reac ? MESA_API.reac.doMestre() : '') + cmbAlerta() + concAlerta() + alertaHtml([...FURIA.alertas(), ...JOGADA.alertas()]) + tempoBarra() + semCuraAlerta() + (S.aba==='inicio' ? '' : sessaoAlerta() + (S.isMaster ? BACKUP.alerta() : '')) + EF.modal() + rolEscolhaHtml() + JOGADA.painel();
+  if (S.mode!=='carregando') html += JOGADA.doMestre() + (MESA_API.reac ? MESA_API.reac.doMestre() : '') + (S.isMaster && MAS.tok && MAS.tok.area ? MAS.tok.area.avisosHtml() : '') + cmbAlerta() + concAlerta() + alertaHtml([...FURIA.alertas(), ...JOGADA.alertas()]) + tempoBarra() + semCuraAlerta() + (S.aba==='inicio' ? '' : sessaoAlerta() + (S.isMaster ? BACKUP.alerta() : '')) + EF.modal() + rolEscolhaHtml() + JOGADA.painel();
   html += S.mode==='carregando' ? `<div class="empty">Carregando…</div>` : viewAba();
   const sc = window.scrollY;
   $('#app').innerHTML = html;
@@ -4955,7 +4955,8 @@ const MESA_API = {
   desloc: id => { const c=S.chars.find(x=>x.id===id); return c ? Math.floor(derive(efetiva(c)).desl/5) : 0; },
   ehMestre: id => isMasterId(id),
   filaMov: mid => { const doc=cmbDoc(mid); if (!doc) return null; const {com}=cmbOrdem(doc, mid), v=com.find(x=>x.id===doc.vez);
-    return {inicio:doc.inicio||0, rodada:doc.rodada||1, vez:v ? v.id : null, nome:v ? v.nome : '', fila:com.map(x=>x.id), pjs:rolArr(doc.pjs).map(p=>p.charId)}; },
+    return {inicio:doc.inicio||0, rodada:doc.rodada||1, vez:v ? v.id : null, nome:v ? v.nome : '', fila:com.map(x=>x.id), pjs:rolArr(doc.pjs).map(p=>p.charId),
+      vezTok:v ? (v.pj ? 'pj:'+v.charId : v.tok ? 'mon:'+v.tok : '') : ''}; },
   passiva: id => { const c=S.chars.find(x=>x.id===id); return c ? derive(efetiva(c)).passiva : null; },
   mudarPv: (id, modo, n) => { const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, modo, n); },
   abrirFicha: id => abrirFicha(id), toast: m => toast(m), fichas: () => S.chars, visaoEscuro: id => visaoEscuro(id),

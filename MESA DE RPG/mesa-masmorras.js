@@ -3477,7 +3477,8 @@ function luzRevelar(d, vis){
 const LUZ = window.MESA_LUZ ? window.MESA_LUZ(M, {
   mapa: () => mapaAtual(), mestre: () => isMestre(), render: () => render(), mudou: () => mudouVisao(),
   tema: d => TEMAS[d.params.tema], dv: id => M.visaoEscuro ? M.visaoEscuro(id) : 0, luzExtra: id => M.luzExtra ? M.luzExtra(id) : null, tokens: () => TOK.lista(),
-  revelar: (d, vis) => luzRevelar(d, vis), mostrarAuto: d => TOK.mostrarAuto && TOK.mostrarAuto(d)
+  revelar: (d, vis) => luzRevelar(d, vis), mostrarAuto: d => TOK.mostrarAuto && TOK.mostrarAuto(d),
+  opacasArea: d => TOK.area && TOK.area.opacas ? TOK.area.opacas(d) : [] /* Névoa, Escuridão: encobrem a visão (áreas de magia, Fase 6) */
 }) : null;
 const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
   mapa: () => mapaAtual(), mestre: () => isMestre(), seguir: t => seguirToken(t),
