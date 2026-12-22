@@ -251,7 +251,9 @@ Uma sala juntada guarda o retângulo maior como principal e os outros em `partes
 
 ## Parte 3: Sugestão de planta sem IA e paredes finas
 
-Aprovado pelo mestre em 21/12/2026, ainda não implementado. A IA fica de fora por decisão do mestre.
+Aprovado pelo mestre em 21/12/2026. A IA fica de fora por decisão do mestre. **Em teste (pedido de 22/12): feita no artifact de testes e no ramo git `parte3-planta`; só vai para a Mesa depois de aprovada.** Passo 1 (B1 e B3) feito em 22/12/2026.
+
+Como ficou o passo 1: na prévia do ✨ Sugerir planta, **🟩 Chão** e **🧱 Parede** marcam amostras tocando na imagem (até 8 de cada; tocar de novo tira; girar ou cortar a imagem limpa). Com pelo menos uma de cada, cada quadrado é comparado pela cor média e pela textura (variação do tom em 25 pontos), cada medida na escala da variação dela no mapa, com a amostra mais parecida de cada tipo (`mtImgPisoAmos`); limpeza leve (chão solto sai, buraco de 1 cercado entra). "mais chão / mais parede" passa a pesar um lado. Usar a planta com amostras: chão onde cabe um bloco de 3×3 é sala e cada área contínua vira uma sala (maior retângulo principal, o resto em `partes`); passagens de 1 ou 2 quadrados viram corredor (`mtSalasArea`); depois a mesma junção e os recantos da Parte 2. Sem amostras, tudo como antes. Medido no mapa real do naufrágio (108 × 76): análise em 6 ms, planta em 150 ms; navio, praia e caminho saem como áreas contínuas, mas rochas claras parecidas com o convés entram como chão (corrigir com mais amostras de parede ou o controle; o passo 5 resolve). Teste 92 (16 conferências; mapa texturizado em que o claro/escuro erra 204 de 319 quadrados e as amostras erram 0).
 
 ### Problema
 

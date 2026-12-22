@@ -1935,7 +1935,7 @@ function mtImgMontar(){
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h2; const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high';
   x.setTransform(f, 0, 0, f, -k.x0*RW*f, -k.y0*RH*f); x.translate(RW/2, RH/2); x.rotate(th); x.drawImage(O, -O.width/2, -O.height/2);
   if (I.cv && I.cv!==O){ I.cv.width = 0; I.cv.height = 0; }
-  I.cv = cv; I.w = w; I.h = h2; I.rw = sw; delete I.px; delete I.tons; delete I.tonsK; delete I.auto; delete I.perfis;
+  I.cv = cv; I.w = w; I.h = h2; I.rw = sw; delete I.px; delete I.tons; delete I.tonsK; delete I.auto; delete I.perfis; delete I.feat; delete I.featK; delete I.amos;
 }
 const mtR2 = v => Math.round(v*100)/100;
 /* a imagem mudou de desenho: se era o fundo guardado, o fundo da masmorra continua o antigo até guardar de novo */
@@ -2100,7 +2100,8 @@ function mtImgPintar(cv, d, c, dpr){
   if (S.mt.alin && c >= 4){ const m = d.mapa; x.save(); x.setTransform(dpr,0,0,dpr,0,0); x.strokeStyle = 'rgba(0,200,255,.75)'; x.lineWidth = 1; x.beginPath();
     for (let i=0; i<=m.w; i++){ x.moveTo(i*c+.5, 0); x.lineTo(i*c+.5, m.h*c); } for (let j=0; j<=m.h; j++){ x.moveTo(0, j*c+.5); x.lineTo(m.w*c, j*c+.5); } x.stroke(); x.restore(); }
   if (I.prev){ const S0 = mtImgPiso(d); if (S0){ const m = d.mapa; x.save(); x.setTransform(dpr,0,0,dpr,0,0); x.fillStyle = 'rgba(80,200,110,.5)';
-    for (let n=0; n<m.w*m.h; n++) if (S0.P[n]){ const i = n % m.w, j = (n - i)/m.w; x.fillRect(i*c + 1, j*c + 1, c - 2, c - 2); } x.restore(); } }
+    for (let n=0; n<m.w*m.h; n++) if (S0.P[n]){ const i = n % m.w, j = (n - i)/m.w; x.fillRect(i*c + 1, j*c + 1, c - 2, c - 2); } x.restore(); }
+    x.save(); x.setTransform(dpr,0,0,dpr,0,0); mtAmosPintar(x, d, c); x.restore(); }
 }
 /* ---- sugerir a planta pela imagem (spec mapa-de-imagem.md, Fase 3): tudo calculado aqui, sem IA e sem enviar nada ----
    Cada quadrado da grade pega o tom médio da parte da imagem que fica embaixo dele (16 pontos). O limite entre chão e parede sai
@@ -2127,11 +2128,103 @@ function mtOtsu(L){
 }
 /* quadrados de chão (1) da sugestão, só por dentro da borda do mapa */
 function mtImgPiso(d){
+  if (mtAmosOk(MT_IMG)){ const A = mtImgPisoAmos(d); if (A) return A; }
   const L = mtImgTons(d); if (!L) return null; const I = MT_IMG, m = d.mapa;
   if (I.auto == null) I.auto = mtOtsu(L);
   const t = I.limiar != null ? +I.limiar : I.auto, claro = I.claro !== false, P = new Uint8Array(m.w*m.h); let n = 0;
   for (let j=1; j<m.h-1; j++) for (let i=1; i<m.w-1; i++){ const v = L[j*m.w+i]; if (v >= 0 && (claro ? v > t : v < t)){ P[j*m.w+i] = 1; n++; } }
   return {P, n, t};
+}
+/* ---- amostras de chão e parede (DOCUMENTOS/melhorias-masmorras.md, Parte 3, B1) ----
+   O mestre toca em pontos de chão e de parede (I.amos = {chao:[{x,y}], parede:[{x,y}]}, em pixels da imagem). Cada quadrado
+   ganha cor média (R, G, B) e textura (variação do tom), medidas em 25 pontos; vira chão se a amostra de chão mais parecida
+   estiver mais perto que a de parede ("mais chão / mais parede" pesa um lado). Sem amostra dos dois tipos, vale o tom (Otsu). */
+const mtAmosOk = I => !!(I && I.amos && I.amos.chao.length && I.amos.parede.length);
+function mtImgFeat(d){
+  const I = MT_IMG, m = d.mapa; if (!I) return null;
+  const chave = [m.w, m.h, I.larg, I.dx, I.dy].join('|'); if (I.feat && I.featK === chave) return I.feat;
+  if (!I.px) I.px = I.cv.getContext('2d').getImageData(0, 0, I.w, I.h).data;
+  const P = I.px, k = I.w / Math.max(1, +I.larg || m.w), N = m.w*m.h, F = new Float32Array(N*4), ok = new Uint8Array(N);
+  for (let j=0; j<m.h; j++) for (let i=0; i<m.w; i++){
+    const x0 = (i - (+I.dx||0))*k, y0 = (j - (+I.dy||0))*k; if (x0 + k <= 0 || y0 + k <= 0 || x0 >= I.w || y0 >= I.h) continue;
+    let r = 0, g = 0, b = 0, l = 0, l2 = 0, n = 0;
+    for (let bb=0; bb<5; bb++) for (let a=0; a<5; a++){ const px = Math.floor(x0 + (a + .5)*k/5), py = Math.floor(y0 + (bb + .5)*k/5);
+      if (px < 0 || py < 0 || px >= I.w || py >= I.h) continue; const o = (py*I.w + px)*4; if (P[o+3] < 32) continue;
+      const L = .299*P[o] + .587*P[o+1] + .114*P[o+2]; r += P[o]; g += P[o+1]; b += P[o+2]; l += L; l2 += L*L; n++; }
+    if (!n) continue; const c = j*m.w+i; ok[c] = 1;
+    F[c*4] = r/n; F[c*4+1] = g/n; F[c*4+2] = b/n; F[c*4+3] = Math.sqrt(Math.max(0, l2/n - (l/n)*(l/n)));
+  }
+  /* escala de cada medida: a variação dela no mapa todo (uma medida não manda mais que as outras) */
+  const esc = [0, 1, 2, 3].map(q=>{ let s = 0, s2 = 0, n = 0; for (let c=0; c<N; c++) if (ok[c]){ const v = F[c*4+q]; s += v; s2 += v*v; n++; } return n ? Math.max(4, Math.sqrt(Math.max(0, s2/n - (s/n)*(s/n)))) : 1; });
+  I.feat = {F, ok, esc, k}; I.featK = chave; return I.feat;
+}
+/* quadrado do mapa onde está um ponto da imagem */
+const mtAmosCel = (d, p) => { const I = MT_IMG, k = I.w / Math.max(1, +I.larg || d.mapa.w); return [Math.floor(p.x/k + (+I.dx||0)), Math.floor(p.y/k + (+I.dy||0))]; };
+function mtImgPisoAmos(d){
+  const I = MT_IMG, m = d.mapa, FT = mtImgFeat(d); if (!FT) return null;
+  const {F, ok, esc} = FT, W = m.w, vet = c => [0, 1, 2, 3].map(q=>F[c*4+q]/esc[q]);
+  const am = t => I.amos[t].map(p=>{ const [i, j] = mtAmosCel(d, p); const c = j*W+i; return i >= 0 && j >= 0 && i < W && j < m.h && ok[c] ? vet(c) : null; }).filter(Boolean);
+  const A = am('chao'), B = am('parede'); if (!A.length || !B.length) return null;
+  const dist = (v, L) => { let b = 1e9; for (const u of L){ const e = (v[0]-u[0])**2 + (v[1]-u[1])**2 + (v[2]-u[2])**2 + (v[3]-u[3])**2; if (e < b) b = e; } return Math.sqrt(b); };
+  const f = Math.pow(2, -(+I.vies||0)), P = new Uint8Array(W*m.h); let n = 0;
+  for (let j=1; j<m.h-1; j++) for (let i=1; i<W-1; i++){ const c = j*W+i; if (!ok[c]) continue; const v = vet(c); if (dist(v, A) < dist(v, B)*f) P[c] = 1; }
+  /* limpeza leve: chão solto (sem vizinho de chão) sai, buraco de 1 quadrado cercado de chão entra; corredor de 1 continua */
+  const Q = P.slice();
+  for (let j=1; j<m.h-1; j++) for (let i=1; i<W-1; i++){ const c = j*W+i, v = P[c-1] + P[c+1] + P[c-W] + P[c+W]; if (P[c] && !v) Q[c] = 0; else if (!P[c] && v===4 && ok[c]) Q[c] = 1; }
+  for (let c=0; c<Q.length; c++) n += Q[c];
+  return {P:Q, n, t:128, amos:true};
+}
+function mtAmosTocar(d, p){
+  const I = MT_IMG, t = S.mt.imgModo==='parede' ? 'parede' : 'chao'; if (!I) return;
+  I.amos = I.amos || {chao:[], parede:[]};
+  const k = I.w / Math.max(1, +I.larg || d.mapa.w), x = (p[0] - (+I.dx||0))*k, y = (p[1] - (+I.dy||0))*k;
+  if (x < 0 || y < 0 || x >= I.w || y >= I.h){ S.mt.msg = 'Toque em cima da imagem.'; return; }
+  const [ci, cj] = mtAmosCel(d, {x, y});
+  /* tocar de novo no mesmo quadrado tira a amostra */
+  for (const q of ['chao', 'parede']){ const z = I.amos[q].findIndex(a=>{ const [i, j] = mtAmosCel(d, a); return i===ci && j===cj; }); if (z >= 0){ I.amos[q].splice(z, 1); S.mt.msg = ''; return; } }
+  if (I.amos[t].length >= 8){ S.mt.msg = 'Já tem 8 amostras de ' + (t==='chao' ? 'chão' : 'parede') + '. Toque numa para tirar.'; return; }
+  I.amos[t].push({x, y}); S.mt.msg = '';
+}
+function mtAmosPintar(x, d, c){
+  const I = MT_IMG; if (!I || !I.amos) return; const k = I.w / Math.max(1, +I.larg || d.mapa.w);
+  for (const [t, cor] of [['chao', '#3fd06b'], ['parede', '#e0543c']]) I.amos[t].forEach(p=>{ const X = (p.x/k + (+I.dx||0))*c, Y = (p.y/k + (+I.dy||0))*c, r = Math.max(5, c*.45);
+    x.beginPath(); x.arc(X, Y, r, 0, Math.PI*2); x.fillStyle = cor; x.fill(); x.lineWidth = 2; x.strokeStyle = '#fff'; x.stroke(); });
+}
+/* ---- salas por área contínua (Parte 3, B3): chão que cabe um bloco de 3×3 é sala; onde a passagem estreita para 1 ou 2
+   quadrados, é corredor e separa as salas (a mesma regra da Parte 2: abertura de 3 ou mais junta). Cada área vira uma sala:
+   o maior retângulo é o principal, os outros vão em partes. ---- */
+function mtAbrir3(P, W, H){
+  const S3 = new Uint8Array(W*H);
+  for (let j=0; j+2<H; j++) for (let i=0; i+2<W; i++){ let t = 1;
+    for (let b=0; b<3 && t; b++) for (let a=0; a<3; a++) if (!P[(j+b)*W+i+a]){ t = 0; break; }
+    if (t) for (let b=0; b<3; b++) for (let a=0; a<3; a++) S3[(j+b)*W+i+a] = 1; }
+  return S3;
+}
+function mtRetsDe(M, W, H, bx){
+  const L = M.slice(), out = [], alt = new Int32Array(W), B = bx || {x0:0, y0:0, x1:W-1, y1:H-1};
+  for (let g=0; g<400; g++){
+    let best = null; alt.fill(0);
+    for (let j=B.y0; j<=B.y1; j++){
+      for (let i=B.x0; i<=B.x1; i++) alt[i] = L[j*W+i] ? alt[i] + 1 : 0;
+      for (let i=B.x0; i<=B.x1; i++){ if (!alt[i]) continue; let mh = 1e9;
+        for (let e=i; e<=B.x1 && alt[e]; e++){ mh = Math.min(mh, alt[e]); const w = e - i + 1; if (!best || w*mh > best.w*best.h) best = {x:i, y:j - mh + 1, w, h:mh}; } }
+    }
+    if (!best) break; out.push(best);
+    for (let j=best.y; j<best.y+best.h; j++) for (let i=best.x; i<best.x+best.w; i++) L[j*W+i] = 0;
+  }
+  return out;
+}
+function mtSalasArea(d, P){
+  const m = d.mapa, W = m.w, H = m.h, S3 = mtAbrir3(P, W, H), comp = new Int32Array(W*H).fill(-1), G = '0'.repeat(W*H).split(''), salas = [];
+  for (let n=0; n<W*H; n++){ if (!S3[n] || comp[n] >= 0) continue;
+    const id = salas.length, f = [n], M = new Uint8Array(W*H), bx = {x0:W, y0:H, x1:0, y1:0}; comp[n] = id; M[n] = 1;
+    for (let q=0; q<f.length; q++){ const c = f[q], x = c % W, y = (c - x)/W; bx.x0 = Math.min(bx.x0, x); bx.x1 = Math.max(bx.x1, x); bx.y0 = Math.min(bx.y0, y); bx.y1 = Math.max(bx.y1, y);
+      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const a = x+dx, b = y+dy, v = b*W+a; if (a<0 || b<0 || a>=W || b>=H || !S3[v] || comp[v] >= 0) continue; comp[v] = id; M[v] = 1; f.push(v); } }
+    const rets = mtRetsDe(M, W, H, bx); f.forEach(c=>{ G[c] = '1'; });
+    const R = {...rets[0], rid:mtNovoRid()}; if (rets.length > 1) R.partes = rets.slice(1); salas.push(R); }
+  let corr = 0; for (let n=0; n<W*H; n++) if (P[n] && !S3[n]){ const i = n % W, j = (n - i)/W; if (i>0 && j>0 && i<W-1 && j<H-1){ G[n] = '2'; corr++; } }
+  m.grid = G.join(''); m.rooms = salas; d.salas = salas.map((_, k)=>mtProvisoria(k));
+  return {salas:salas.length, corr};
 }
 /* maior retângulo de chão livre com pelo menos 3×3 (vira sala) */
 function mtMaiorRet(L, W, H){
@@ -2148,6 +2241,13 @@ function mtImgUsar(d){
   const m = d.mapa, W = m.w, H = m.h, P = S0.P;
   mtFoto(d);
   m.grid = '0'.repeat(W*H); m.rooms = []; m.doors = []; m.conex = []; m.secretas = []; d.salas = []; S.mt.ent = null; S.mt.chefe = null;
+  if (S0.amos){
+    const A = mtSalasArea(d, P);
+    MT_IMG.prev = false; if (['chao','parede'].includes(S.mt.imgModo)) S.mt.imgModo = null; m.daImagem = true; delete m.recantos;
+    const J = mtJuntarPedacos(d); S.dirty = true;
+    S.mt.ultSug = {salas:m.rooms.length, corr:A.corr, pedacos:J.antes, recantos:J.recantos, area:true};
+    return '';
+  }
   const livre = P.slice();
   for (let k=0; k<80; k++){
     const r = mtMaiorRet(livre, W, H); if (!r) break;
@@ -2286,15 +2386,19 @@ function mtImgHtml(d){
     ${(()=>{ if (!I.prev) return S.mt.ultSug ? `<span class="small" style="flex-basis:100%">✨ Planta sugerida: ${S.mt.ultSug.salas} ${S.mt.ultSug.salas===1?'sala':'salas'}${S.mt.ultSug.pedacos > S.mt.ultSug.salas + (S.mt.ultSug.recantos||0) ? ` (de ${S.mt.ultSug.pedacos} pedaços: os vizinhos com abertura larga viraram uma sala só)` : ''}${S.mt.ultSug.recantos ? `, ${S.mt.ultSug.recantos} ${S.mt.ultSug.recantos===1?'recanto':'recantos'} (chão pequeno, sem número)` : ''} e ${S.mt.ultSug.corr} quadrados de corredor. Corrija com 🧩 Juntar, 🔀 Separar e 🏠 Virar sala. Confira, ponha as portas, a entrada 🏁 e o chefe 👑. "Desfazer" volta ao que era.</span>` : '';
       const S0 = mtImgPiso(d) || {n:0, t:128};
       return `<div class="row small mt-sug" style="gap:8px;flex-wrap:wrap;align-items:center;flex-basis:100%;border-top:1px solid var(--line);padding-top:6px"><b>✨ Prévia:</b> <span>${S0.n} quadrados de chão (em verde)</span>
-        <label class="small">mais chão <input type="range" data-mtimg="limiar" min="0" max="255" step="1" value="${Math.round(S0.t)}" style="width:110px" aria-label="Limite entre chão e parede"> mais parede</label>
-        <label class="small row" style="gap:4px;align-items:center">O chão é <select class="btn sm" data-mtimg-sel="claro" aria-label="O chão é claro ou escuro"><option value="1"${I.claro!==false?' selected':''}>claro</option><option value="0"${I.claro===false?' selected':''}>escuro</option></select></label>
+        ${S0.amos ? `<label class="small">mais chão <input type="range" data-mtimg="vies" min="-1" max="1" step="0.05" value="${+I.vies||0}" style="width:110px" aria-label="Pesar mais o chão ou a parede"> mais parede</label>`
+          : `<label class="small">mais chão <input type="range" data-mtimg="limiar" min="0" max="255" step="1" value="${Math.round(S0.t)}" style="width:110px" aria-label="Limite entre chão e parede"> mais parede</label>
+        <label class="small row" style="gap:4px;align-items:center">O chão é <select class="btn sm" data-mtimg-sel="claro" aria-label="O chão é claro ou escuro"><option value="1"${I.claro!==false?' selected':''}>claro</option><option value="0"${I.claro===false?' selected':''}>escuro</option></select></label>`}
         <button class="btn sm pri" data-act="mt-img-usar">✔ Usar esta planta</button><button class="btn sm" data-act="mt-img-sug-x">Cancelar</button>
-        <span class="muted" style="flex-basis:100%">Usar troca a planta que está no editor (Desfazer volta). Áreas de chão de 3×3 ou mais viram salas; o resto vira corredor.${d.mapa.alinhada ? '' : ' Dica: 📐 Alinhar grade antes deixa cada quadrado no lugar certo.'}</span></div>`; })()}
+        ${(()=>{ const mo = S.mt.imgModo, na = I.amos ? I.amos.chao.length : 0, np = I.amos ? I.amos.parede.length : 0, b = (k, tx, ti) => `<button class="btn sm${mo===k?' pri':''}" data-act="mt-img-modo" data-m="${k}" aria-pressed="${mo===k}" title="${ti}">${tx}</button>`;
+          return `<div class="row small mt-amos" style="gap:6px;flex-wrap:wrap;align-items:center;flex-basis:100%"><b>Amostras:</b>${b('chao', '🟩 Chão (' + na + ')', 'Toque em pontos de chão da imagem')}${b('parede', '🧱 Parede (' + np + ')', 'Toque em pontos de parede ou de fora do mapa')}${na || np ? '<button class="btn sm" data-act="mt-amos-limpar">Limpar amostras</button>' : ''}
+            <span class="muted" style="flex-basis:100%">${S0.amos ? 'Comparando a cor e a textura de cada quadrado com as amostras. Onde a passagem estreita para 1 ou 2 quadrados vira corredor e separa as salas.' : (na || np) ? 'Falta pelo menos 1 amostra de ' + (na ? 'parede' : 'chão') + '.' : 'Erra em piso texturizado, sombra ou mapa colorido? Toque em 🟩 Chão e marque 2 ou 3 pontos de chão, depois em 🧱 Parede e marque 1 ou 2 de parede.'}${mo==='chao' || mo==='parede' ? ' Toque na imagem para marcar; tocar de novo no mesmo quadrado tira a amostra.' : ''}</span></div>`; })()}
+        <span class="muted" style="flex-basis:100%">Usar troca a planta que está no editor (Desfazer volta). ${S0.amos ? 'Cada área de chão vira uma sala, mesmo irregular; as passagens estreitas viram corredor.' : 'Áreas de chão de 3×3 ou mais viram salas; o resto vira corredor.'}${d.mapa.alinhada ? '' : ' Dica: 📐 Alinhar grade antes deixa cada quadrado no lugar certo.'}</span></div>`; })()}
     <span class="muted" style="flex-basis:100%">${I.fundo && fundoTem ? 'A imagem vai ficar no mapa no lugar do desenho, só com a grade por cima (salve a masmorra). Os jogadores veem só o que o grupo já descobriu.' : 'Só neste aparelho: a imagem não é salva nem enviada e some ao sair do editor ou recarregar a página. Com 📌 Guardar como fundo ela vai para o servidor e fica no mapa.'} Ajuste a largura até os quadrados da imagem casarem com os da grade.</span></div>`;
 }
 document.addEventListener('change', e=>{ const t = e.target; if (!t || !t.matches || !t.matches('[data-mtimg-file]')) return; const f = t.files && t.files[0]; t.value = ''; if (f) mtImgCarregar(f); });
 document.addEventListener('input', e=>{ const t = e.target; if (!t || !t.dataset || !t.dataset.mtimg || !MT_IMG) return; const v = parseFloat(String(t.value).replace(',', '.')); if (!isFinite(v)) return;
-  MT_IMG[t.dataset.mtimg] = v; if (t.dataset.mtimg !== 'limiar' && t.dataset.mtimg !== 'alfa'){ delete MT_IMG.auto; if (S.cur) fundoSync(S.cur); }
+  MT_IMG[t.dataset.mtimg] = v; if (!['limiar', 'alfa', 'vies'].includes(t.dataset.mtimg)){ delete MT_IMG.auto; if (S.cur) fundoSync(S.cur); }
   if (S.cur) drawMap(S.cur); const n = document.querySelector('.mt-sug span'); if (n && MT_IMG.prev && S.cur){ const S0 = mtImgPiso(S.cur); if (S0) n.textContent = S0.n + ' quadrados de chão (em verde)'; } });
 document.addEventListener('input', e=>{ const t = e.target; if (!t || !t.dataset || !S.mt) return;
   if (t.dataset.mtimgFino == null || !MT_IMG || !S.cur) return; const v = Math.max(-15, Math.min(15, parseFloat(t.value) || 0));
@@ -2366,6 +2470,7 @@ function mtImgDown(e){
 }
 function mtImgMove(e){
   const A = mtImgArr, p = mtPosF(e), I = MT_IMG; if (!p || !I || !A.ptrs[e.pointerId]) return; A.ptrs[e.pointerId] = p;
+  if (A.modo==='chao' || A.modo==='parede') return;
   if (A.modo==='cortar' || A.modo==='marcar'){ A.fim = p; mtCaixaF(A.ini, p, p[2], A.modo==='cortar' ? mtCorteRot(A.ini, p) : null); return; }
   const B = A.base, P = Object.values(A.ptrs);
   if (P.length===1 || B.p.length<2){ I.dx = mtR2(B.dx + P[0][0]-B.p[0][0]); I.dy = mtR2(B.dy + P[0][1]-B.p[0][1]); }
@@ -2378,7 +2483,8 @@ function mtImgUp(e){
   const A = mtImgArr; delete A.ptrs[e.pointerId];
   if (Object.keys(A.ptrs).length){ mtImgBase(); return; }
   mtImgArr = null; mtCaixaF(null); const d = S.cur; if (!d || !S.mt) return;
-  if (A.modo==='cortar'){ if (A.fim){ const msg = mtImgCortar(d, A.ini, A.fim); S.mt.msg = msg; if (!msg){ S.mt.imgModo = null; fundoSync(d); } } }
+  if (A.modo==='chao' || A.modo==='parede'){ mtAmosTocar(d, A.ini); }
+  else if (A.modo==='cortar'){ if (A.fim){ const msg = mtImgCortar(d, A.ini, A.fim); S.mt.msg = msg; if (!msg){ S.mt.imgModo = null; fundoSync(d); } } }
   else if (A.modo==='marcar'){ if (A.fim && S.mt.alin && MT_IMG){ const len = Math.max(Math.abs(A.fim[0]-A.ini[0]), Math.abs(A.fim[1]-A.ini[1]));
     if (len < .5) S.mt.msg = 'Arraste ao longo de vários quadrados da imagem, de uma linha da grade até outra.'; else { S.mt.alin.marca = len * MT_IMG.w / MT_IMG.larg; S.mt.imgModo = null; S.mt.msg = ''; } } }
   else { fundoSync(d); S.mt.msg = ''; }
@@ -4041,7 +4147,8 @@ document.addEventListener('click', e=>{
   else if (a==='mt-recalc-desf'){ if (S.cur) mtRecalcDesfazer(S.cur); }
   else if (a==='mt-img-tirar'){ mtImgTirar(); MAPA_CACHE = null; render(); }
   else if (a==='mt-img-sug'){ if (MT_IMG){ MT_IMG.prev = true; S.mt.ultSug = null; render(); } }
-  else if (a==='mt-img-sug-x'){ if (MT_IMG){ MT_IMG.prev = false; render(); } }
+  else if (a==='mt-img-sug-x'){ if (MT_IMG){ MT_IMG.prev = false; if (S.mt && ['chao','parede'].includes(S.mt.imgModo)) S.mt.imgModo = null; render(); } }
+  else if (a==='mt-amos-limpar'){ if (MT_IMG){ delete MT_IMG.amos; if (S.cur) drawMap(S.cur); render(); } }
   else if (a==='mt-img-usar'){ if (!S.mt || !S.cur) return; const msg = mtImgUsar(S.cur); S.mt.msg = msg; MAPA_CACHE = null; render(); }
   else if (a==='mt-pronto'){ if (!S.mt || !S.cur) return; S.mt.msg = mtPrevia(S.cur); render(); }
   else if (a==='mt-previa-k'){ if (S.mt && S.cur){ S.mt.inimigos = Math.max(-2, Math.min(2, (S.mt.inimigos||0) + (+t.dataset.k||0))); S.mt.msg = mtPrevia(S.cur); render(); } }
@@ -4359,7 +4466,7 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam
     banco(v){ const x = S.dbMode; S.dbMode = v; return x; }, pendentes:() => Object.keys(FUNDO_PEND).length, salvar:() => salvar()},
   /* testes da imagem de referência: carregar um arquivo e ver o que está na memória */
   mtImg: {carregar:f => mtImgCarregar(f), atual:() => MT_IMG ? {w:MT_IMG.w, h:MT_IMG.h, larg:MT_IMG.larg, dx:MT_IMG.dx, dy:MT_IMG.dy, alfa:MT_IMG.alfa, prev:!!MT_IMG.prev, limiar:MT_IMG.limiar, auto:MT_IMG.auto, rot:MT_IMG.rot, fino:MT_IMG.fino, corte:MT_IMG.corte, fundo:!!MT_IMG.fundo} : null,
-    cortar:(a, b) => mtImgCortar(S.cur, a, b), vtt:f => vttLer(f), vttAtual:() => S.mt && S.mt.vtt ? {...S.mt.vtt, blob:!!S.mt.vtt.blob} : null, detectar:() => MT_IMG ? mtGradeDetectar() : null, alin:() => S.mt && S.mt.alin ? {...S.mt.alin} : null, pixel:(px, py) => { const I = MT_IMG; return I ? [...I.cv.getContext('2d').getImageData(px, py, 1, 1).data] : null; },
+    cortar:(a, b) => mtImgCortar(S.cur, a, b), amos:() => MT_IMG && MT_IMG.amos ? JSON.parse(JSON.stringify(MT_IMG.amos)) : null, pisoAmos:() => { const P = S.cur && mtImgPiso(S.cur); return P ? {n:P.n, amos:!!P.amos, P:[...P.P]} : null; }, vtt:f => vttLer(f), vttAtual:() => S.mt && S.mt.vtt ? {...S.mt.vtt, blob:!!S.mt.vtt.blob} : null, detectar:() => MT_IMG ? mtGradeDetectar() : null, alin:() => S.mt && S.mt.alin ? {...S.mt.alin} : null, pixel:(px, py) => { const I = MT_IMG; return I ? [...I.cv.getContext('2d').getImageData(px, py, 1, 1).data] : null; },
     piso:() => { const x = S.cur && MT_IMG ? mtImgPiso(S.cur) : null; return x ? {n:x.n, t:x.t} : null; }},
   mt: {estado:() => S.mt, cur:() => S.cur, ligacoes:(m, ab) => mtLigacoes(m, ab), sala:(a, b) => mtSala(S.cur, a, b), pintar:(i, j) => { mtPintar(S.cur, i, j, '2'); }, maxSala:k => mtMaxSala(S.cur, k), resumo:d => mtResumo(d), tam:en => tokTam(en), recalc:() => S.rc, recalcPode:() => mtRecalcPode(S.cur), recalcular:k => mtRecalcular(S.cur, k), salva:id => S.lista[id] ? JSON.parse(JSON.stringify(S.lista[id])) : null}, /* montar à mão: só para TESTES/casos */
   /* aba Loja: descrição de um item mágico (pelo nome ou pela chave, ex.: Arma +1) e itens do Homebrew */
