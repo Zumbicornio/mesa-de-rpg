@@ -1,6 +1,6 @@
 # Melhorias nas masmorras por imagem
 
-QG do Aventureiro. Reúne as decisões de 21/12/2026 e substitui as versões separadas. Conferido com o código e o servidor em 22/12/2026. Andamento: Parte 5 feita (versão 250), Parte 1 feita (versões 251 e 252) e Parte 4 fase 1 feita (versão 253); as outras ainda não.
+QG do Aventureiro. Reúne as decisões de 21/12/2026 e substitui as versões separadas. Conferido com o código e o servidor em 22/12/2026. Andamento: Parte 5 feita (versão 250), Parte 1 feita (versões 251 e 252) Parte 4 fase 1 feita (versão 253) e Parte 2 Etapas 1 a 4 feitas (versão 254); faltam a Etapa 5 da Parte 2, a Parte 3 e a Parte 4 fase 2.
 
 | Parte | O que faz |
 |---|---|
@@ -108,7 +108,9 @@ Ao confirmar, a grade da masmorra passa a ter o tamanho real da imagem, mais 1 q
 
 ## Parte 2: Controle de inimigos nas masmorras por imagem
 
-Aprovado pelo mestre em 21/12/2026, ainda não implementado.
+Aprovado pelo mestre em 21/12/2026. **Etapas 1 a 4 feitas em 22/12/2026 (versão 254); Etapa 5 (Recalcular encontros) ainda não.**
+
+Como ficou: ✨ Sugerir planta junta os pedaços (`mtJuntarPedacos`: abertura de 3+ quadrados, até 1 de distância, sem porta) e marca `m.daImagem`; área < 20 vira recanto (chão de corredor, `m.recantos` guarda os retângulos, contorno de pontinhos no editor). Ferramentas 🧩 Juntar, 🔀 Separar e 🏠 Virar sala só aparecem em masmorra da imagem (`m.daImagem` ou com fundo). Sala juntada = retângulo principal + `r.partes`; as partes contam para tocar na sala, névoa, ligações, portas secretas, armadilhas de corredor, tokens (`celulasSala`, `porEncontro`) e apagar. Pronto abre o resumo (cópia da masmorra; nada muda antes de Confirmar) com Menos/Mais inimigos (±10% da cota e ±2 no teto por personagem, até 2 passos), Sortear de novo e Voltar a editar. Cota e limites só no Pronto do editor (`mtCota`, `mtLimitarEnc`, `mtTeto`); `tiposAndar` e `buildEncounter` não mudaram, então o gerador e as sementes antigas ficam iguais. Simulação com a planta salva do Mausoléu: 30 pedaços → 12 salas e 11 recantos, igual à tabela abaixo. Teste 90 (21 conferências).
 
 Depende da Parte 1, porque os limites contam quadrados por sala. As 12 salas simuladas no Mausoléu usam a grade atual e podem mudar se a planta for refeita com a grade alinhada. O botão "Recalcular encontros" não corrige a escala.
 

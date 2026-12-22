@@ -29,7 +29,7 @@ ok('1a. "Guardar como fundo" não envia nada ao servidor', env.length === 0 && F
 ok('1b. o editor avisa que vai ao servidor ao salvar', /vai ao servidor ao salvar/.test($('.mt-barra').textContent));
 ok('1c. o aviso de que a imagem se perde se fechar a página', /se fechar a página antes, ela se perde/.test(document.getElementById('toast').textContent), document.getElementById('toast').textContent);
 ok('1d. fechar a página com o fundo pendente pede confirmação', sair());
-await clicar('[data-act="mt-pronto"]', 600); await w(300); MAS.mapaCache.limpar(); render(true); await w(400);
+await clicar('[data-act="mt-pronto"]', 600); await clicar('[data-act="mt-pronto-ok"]', 600); await w(300); MAS.mapaCache.limpar(); render(true); await w(400);
 ok('2. o mapa já mostra o fundo antes de salvar', MAS.fundo.pronto(cur()) && verm(cor(41, 31)), cor(41, 31) + '');
 await clicar('[data-act="salvar"]', 900);
 const S1 = Object.values(salvo().masmorras)[0];

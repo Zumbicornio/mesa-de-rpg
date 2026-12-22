@@ -119,7 +119,7 @@ await clicar('[data-act="mt-alin"]'); await clicar('[data-act="mt-alin-ok"]'); i
 await clicar('[data-act="mt-img-sug"]'); await clicar('[data-act="mt-img-usar"]', 400);
 const erros = []; const oe = window.onerror; window.onerror = (m) => { erros.push(String(m)); };
 const nR = cur().mapa.rooms.length;
-if (nR >= 2){ await clicar('[data-act="mt-pronto"]', 800); }
+if (nR >= 2){ await clicar('[data-act="mt-pronto"]', 800); await clicar('[data-act="mt-pronto-ok"]', 800); }
 const salvoP = !MAS.mt.estado();
 if (!salvoP) { /* liga tudo que faltar e tenta de novo */ const m = cur().mapa; const corr = []; ok('8x. (Pronto pediu: ' + ($('.mt-barra [role=alert]') || {}).textContent + ')', true); }
 MAS.mapaCache.limpar(); render(true); await w(500);

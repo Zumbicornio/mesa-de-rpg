@@ -22,7 +22,7 @@ ok('2. sala por cima de outra continua recusada', M_().mapa.rooms.length === 2 &
 await arrastar([[30, 4], [35, 9]]);
 await ferr('corredor'); await arrastar([[16, 6], [22, 6], [29, 6]]);
 ok('3. salas encostadas contam como ligadas', MAS.mt.ligacoes(M_().mapa, true)[0].has(1));
-await clicar('[data-act="mt-pronto"]'); await w(300);
+await clicar('[data-act="mt-pronto"]'); await clicar('[data-act="mt-pronto-ok"]'); await w(300);
 const rid0 = M_().mapa.rooms[0], ent0 = [rid0.x, rid0.y].join();
 ok('4. Pronto aceita as salas encostadas', !MAS.mt.estado() && M_().mapa.rooms.length === 3 && M_().salas[0].tipo === 'entrada', MAS.mt.estado() && MAS.mt.estado().msg);
 /* trocar a entrada depois de preenchida */
@@ -33,7 +33,7 @@ await ferr('entrada'); await toque(32, 6);
 ok('5. 🏁 Entrada marca a sala tocada', MAS.mt.estado().ent === M_().mapa.rooms[alvo].rid && /entrada: sala/.test(document.querySelector('.mt-barra').textContent));
 ok('6. a etiqueta Entrada aparece na sala nova na hora', JSON.stringify(cor(31, 9)) !== JSON.stringify(antes), antes + ' → ' + cor(31, 9));
 await ferr('chefe'); await toque(5, 5);
-await clicar('[data-act="mt-pronto"]'); await w(300);
+await clicar('[data-act="mt-pronto"]'); await clicar('[data-act="mt-pronto-ok"]'); await w(300);
 const r0 = M_().mapa.rooms[0];
 ok('7. no Pronto a sala escolhida vira a sala 1 (Entrada)', !MAS.mt.estado() && r0.x === 30 && M_().salas[0].tipo === 'entrada', JSON.stringify(r0) + ' ' + (MAS.mt.estado() && MAS.mt.estado().msg));
 ok('8. a entrada antiga deixa de ser Entrada', M_().salas.filter(s => s.tipo === 'entrada').length === 1);

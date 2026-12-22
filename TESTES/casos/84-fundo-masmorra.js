@@ -26,7 +26,7 @@ ok('2. "📌 Guardar como fundo" guarda a imagem na masmorra, na posição da re
 { const el = $('[data-mtimg="dx"]'); el.value = '1'; el.dispatchEvent(new Event('input', {bubbles:true})); await w(150); }
 ok('3. mexer na imagem de referência move o fundo junto', MAS.mt.cur().mapa.fundo.x === 1);
 { const el = $('[data-mtimg="dx"]'); el.value = '0'; el.dispatchEvent(new Event('input', {bubbles:true})); await w(150); }
-await clicar('[data-act="mt-pronto"]', 600);
+await clicar('[data-act="mt-pronto"]', 600); await clicar('[data-act="mt-pronto-ok"]', 600);
 await w(400); MAS.mapaCache.limpar(); render(true); await w(400);
 ok('4a. fora do editor, a rocha mostra a imagem (marca vermelha), não o desenho', MAS.fundo.pronto(MAS.mt.cur()) && verm(cor(41, 31)), cor(41, 31) + '');
 ok('4b. o chão da entrada mostra a imagem (claro)', claro(cor(22, 7)), cor(22, 7) + '');

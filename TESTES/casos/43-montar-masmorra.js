@@ -55,7 +55,7 @@ ok('desfazer volta o último traço', M_().mapa.grid[13 * M_().mapa.w + 44] === 
 
 /* Pronto sem ligar a quarta sala: avisa */
 await ferr('chefe'); await toque(43, 7);
-await clicar('[data-act="mt-pronto"]');
+await clicar('[data-act="mt-pronto"]'); await clicar('[data-act="mt-pronto-ok"]');
 ok('sala solta é avisada', !!MAS.mt.estado() && /não se liga/.test(MAS.mt.estado().msg), MAS.mt.estado() && MAS.mt.estado().msg);
 
 /* liga a quarta sala por uma porta secreta: vira sala secreta */
@@ -65,7 +65,7 @@ ok('porta secreta', (M_().mapa.doors.find(x => x.x === 23 && x.y === 10) || {}).
 
 await ferr('entrada'); await toque(6, 6);
 const antes = M_().mapa.rooms.map(r => r.rid);
-await clicar('[data-act="mt-pronto"]');
+await clicar('[data-act="mt-pronto"]'); await clicar('[data-act="mt-pronto-ok"]');
 const d = M_();
 ok('Pronto fecha o editor', !MAS.mt.estado() && !document.querySelector('.mt-barra'), MAS.mt.estado() && MAS.mt.estado().msg);
 ok('entrada é a sala 1 e o chefe vem antes das secretas', d.salas[0].tipo === 'entrada' && d.salas[2].tipo === 'chefe' && d.salas[3].tipo === 'secreta', d.salas.map(s => s.tipo).join(', '));
@@ -80,7 +80,7 @@ await clicar('[data-act="mt-abrir"]');
 ok('Editar planta abre o editor de novo', !!MAS.mt.estado());
 await ferr('sala'); await arrastar([[4, 20], [10, 26]]);
 await ferr('corredor'); await arrastar([[7, 9], [7, 14], [7, 19]]);
-await clicar('[data-act="mt-pronto"]');
+await clicar('[data-act="mt-pronto"]'); await clicar('[data-act="mt-pronto-ok"]');
 const d2 = M_();
 ok('sala nova entra e as antigas continuam', d2.salas.length === 5 && d2.salas.some(s => s.desc === desc1) && d2.salas.every(s => !s.mt), d2.salas.map(s => s.tipo).join(', '));
 ok('salvar funciona', await clicar('[data-act="salvar"]'));

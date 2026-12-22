@@ -59,7 +59,7 @@ await clicar('[data-act="mt-img-sug"]'); await clicar('[data-act="mt-img-usar"]'
 ok('6. com a imagem 2 quadrados para a direita, as salas também andam', JSON.stringify(M_().mapa.rooms.map(r => r.x).sort((a, b) => a - b)) === JSON.stringify([6, 22]), JSON.stringify(M_().mapa.rooms.map(r => [r.x, r.y, r.w, r.h])));
 
 /* 7. Pronto funciona com a planta sugerida; nada saiu do aparelho */
-await clicar('[data-act="mt-pronto"]', 700);
+await clicar('[data-act="mt-pronto"]', 700); await clicar('[data-act="mt-pronto-ok"]', 700);
 ok('7a. Pronto preenche as salas e fecha o editor (a imagem some)', !MAS.mt.estado() && !MAS.mtImg.atual() && M_().salas.length === 2, M_().salas.map(s => s.tipo).join(','));
 ok('7b. nenhum envio e nenhuma URL de arquivo', ESP.fetch === 0 && ESP.url === 0, JSON.stringify(ESP));
 } catch (e){ ok('erro no caso', false, e && e.stack ? e.stack.slice(0, 500) : String(e)); }

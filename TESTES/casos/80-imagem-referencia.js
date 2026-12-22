@@ -73,7 +73,7 @@ await arrastar([[20, 4], [26, 9]]);
 { await clicar('[data-act="mt-ferr"][data-f="corredor"]'); await arrastar([[9, 6], [15, 6], [20, 6]]); }
 { await clicar('[data-act="mt-ferr"][data-f="entrada"]'); pt('pointerdown', 5, 5); pt('pointerup', 5, 5); await w(250); }
 { await clicar('[data-act="mt-ferr"][data-f="chefe"]'); pt('pointerdown', 22, 6); pt('pointerup', 22, 6); await w(250); }
-await clicar('[data-act="mt-pronto"]', 600);
+await clicar('[data-act="mt-pronto"]', 600); await clicar('[data-act="mt-pronto-ok"]', 600);
 ok('8. "Pronto" fecha o editor e a imagem some da memória', !MAS.mt.estado() && !MAS.mtImg.atual(), ($('.mt-barra') || {}).textContent || 'editor fechado');
 ok('9. no fim, nenhum envio pela rede', ESP.fetch === 0 && ESP.xhr === 0 && ESP.url === 0, JSON.stringify(ESP));
 } catch (e){ ok('erro no caso', false, e && e.stack ? e.stack.slice(0, 500) : String(e)); }

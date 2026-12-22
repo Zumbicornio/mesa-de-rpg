@@ -86,7 +86,8 @@ function grupoDe(d){ return M.grupo((d.params && d.params.campanha) || '', (d.pa
 function celulasSala(d, i){
   const r = d.mapa.rooms[i]; if (!r) return [];
   const cx = r.x + (r.w-1)/2, cy = r.y + (r.h-1)/2, out = [];
-  for (let y=r.y; y<r.y+r.h; y++) for (let x=r.x; x<r.x+r.w; x++) out.push({x, y, k:Math.max(Math.abs(x-cx), Math.abs(y-cy))*10 + Math.abs(x-cx) + Math.abs(y-cy)});
+  /* sala juntada (masmorra por imagem): as partes (r.partes) vêm depois do retângulo principal */
+  [r, ...(r.partes||[])].forEach((q, n)=>{ for (let y=q.y; y<q.y+q.h; y++) for (let x=q.x; x<q.x+q.w; x++) out.push({x, y, k:(n ? 1e4 : 0) + Math.max(Math.abs(x-cx), Math.abs(y-cy))*10 + Math.abs(x-cx) + Math.abs(y-cy)}); });
   return out.sort((a,b)=>a.k-b.k);
 }
 /* personagens sem posição guardada ficam juntos na sala do G (ou na entrada) */
@@ -918,7 +919,7 @@ function porEncontro(d, i, op){
   if (X.obstaculos) X.obstaculos(d).forEach(n=>ocupado.add(n)); /* objetos das salas */
   const cel = celulasSala(d, i), livre = (x0, y0, tam) => { for (let j=0;j<tam;j++) for (let k=0;k<tam;k++){ const x = x0+k, y = y0+j;
     if (x>=m.w || y>=m.h || m.grid[y*m.w+x]==='0' || ocupado.has(y*m.w+x)) return false; } return true; };
-  const r = m.rooms[i], dentro = (x, y, tam) => x>=r.x && y>=r.y && x+tam<=r.x+r.w && y+tam<=r.y+r.h;
+  const r = m.rooms[i], dentro = (x, y, tam) => [r, ...(r.partes||[])].some(q=>x>=q.x && y>=q.y && x+tam<=q.x+q.w && y+tam<=q.y+q.h);
   let n = 0, total = enc.grupos.reduce((a,g)=>a+(+g.qtd||1), 0), falta = 0;
   enc.grupos.forEach(g=>{
     const tam = X.tamanho(g.en), pv = X.pv(g.en), q = +g.qtd||1;
