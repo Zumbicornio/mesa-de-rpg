@@ -1,6 +1,6 @@
 # Melhorias nas masmorras por imagem
 
-QG do Aventureiro. Reúne as decisões de 21/12/2026 e substitui as versões separadas. Conferido com o código e o servidor em 22/12/2026. Andamento: Parte 5 feita (versão 250), Parte 1 feita (versões 251 e 252) Parte 4 fase 1 feita (versão 253) e Parte 2 Etapas 1 a 4 feitas (versão 254); faltam a Etapa 5 da Parte 2, a Parte 3 e a Parte 4 fase 2.
+QG do Aventureiro. Reúne as decisões de 21/12/2026 e substitui as versões separadas. Conferido com o código e o servidor em 22/12/2026. Andamento: Parte 5 feita (versão 250), Parte 1 feita (versões 251 e 252) Parte 4 fase 1 feita (versão 253) e Parte 2 feita (Etapas 1 a 4 na versão 254, Etapa 5 na versão 255); faltam a Parte 3 e a Parte 4 fase 2.
 
 | Parte | O que faz |
 |---|---|
@@ -108,9 +108,11 @@ Ao confirmar, a grade da masmorra passa a ter o tamanho real da imagem, mais 1 q
 
 ## Parte 2: Controle de inimigos nas masmorras por imagem
 
-Aprovado pelo mestre em 21/12/2026. **Etapas 1 a 4 feitas em 22/12/2026 (versão 254); Etapa 5 (Recalcular encontros) ainda não.**
+Aprovado pelo mestre em 21/12/2026. **Etapas 1 a 4 feitas em 22/12/2026 (versão 254); Etapa 5 feita em 22/12/2026 (versão 255).**
 
 Como ficou: ✨ Sugerir planta junta os pedaços (`mtJuntarPedacos`: abertura de 3+ quadrados, até 1 de distância, sem porta) e marca `m.daImagem`; área < 20 vira recanto (chão de corredor, `m.recantos` guarda os retângulos, contorno de pontinhos no editor). Ferramentas 🧩 Juntar, 🔀 Separar e 🏠 Virar sala só aparecem em masmorra da imagem (`m.daImagem` ou com fundo). Sala juntada = retângulo principal + `r.partes`; as partes contam para tocar na sala, névoa, ligações, portas secretas, armadilhas de corredor, tokens (`celulasSala`, `porEncontro`) e apagar. Pronto abre o resumo (cópia da masmorra; nada muda antes de Confirmar) com Menos/Mais inimigos (±10% da cota e ±2 no teto por personagem, até 2 passos), Sortear de novo e Voltar a editar. Cota e limites só no Pronto do editor (`mtCota`, `mtLimitarEnc`, `mtTeto`); `tiposAndar` e `buildEncounter` não mudaram, então o gerador e as sementes antigas ficam iguais. Simulação com a planta salva do Mausoléu: 30 pedaços → 12 salas e 11 recantos, igual à tabela abaixo. Teste 90 (21 conferências).
+
+Etapa 5 (versão 255): botão **⚖️ Recalcular encontros** na barra da masmorra montada já salva (`mtRecalcular`, numa cópia): junta os pedaços (só se veio da imagem; a entrada, o chefe, as secretas e a sala do grupo nunca viram recanto, e a entrada não se junta com o chefe), renumera pelo mesmo Pronto do editor (`op.recalc`), aplica a cota, o limite por sala e o teto e troca os encontros. A sala que muda de tipo guarda nome, descrição, notas, revelada, objetos, perigo e tesouro; a do chefe fica inteira. Notas, tesouro e armadilha de um pedaço que deixa de ser sala vão para a sala que fica com ele (recanto: a mais próxima pela borda). O resumo mostra antes e depois, com Menos/Mais inimigos e Sortear de novo. Confirmar troca os monstros do mapa (`TOK.monTrocar`: saem os dos encontros, entram os novos, menos na sala do grupo) e salva; ↩ Desfazer volta a masmorra e os monstros até sair dela. Em combate o botão fica bloqueado. Diferença do texto abaixo: as salas que continuam de combate ganham encontro novo, mas o resto do conteúdo de todas as salas (armadilhas, tesouros, mistérios) fica; não é preciso salvar antes (Confirmar salva tudo). Simulação com a cópia do Mausoléu (7 sorteios): 30 → 12 salas e 11 recantos, 5 combates (4 com Menos, 6 com Mais), 12 a 20 monstros, 4.300 a 5.900 XP. Teste 91 (26 conferências).
 
 Depende da Parte 1, porque os limites contam quadrados por sala. As 12 salas simuladas no Mausoléu usam a grade atual e podem mudar se a planta for refeita com a grade alinhada. O botão "Recalcular encontros" não corrige a escala.
 

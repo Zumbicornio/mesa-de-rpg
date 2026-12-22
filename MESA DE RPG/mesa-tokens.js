@@ -1022,8 +1022,23 @@ function papel(){
     T.mest = n; T.mestPronto = true; chegou(); }, falhouLeitura('tokens do mestre')) || (()=>{});
   if (!pode && T.unsubM){ try { T.unsubM(); } catch {} T.unsubM = null; T.mest = {}; }
 }
+/* Recalcular encontros (DOCUMENTOS/melhorias-masmorras.md, Parte 2, Etapa 5): os monstros dos encontros saem e os novos entram
+   (menos na sala onde o grupo está, como na primeira abertura). monFoto guarda os de antes para o Desfazer. */
+function monTrocar(d){
+  if (!d || !d.id || !X.mestre() || !T.store) return 0;
+  const andar = d.andar||0, doc = docMest(d.id);
+  Object.keys(doc.mon).forEach(k=>{ const x = doc.mon[k]; if ((x.andar||0)===andar && x.sala!=null) delete doc.mon[k]; });
+  doc.auto = Object.assign({}, doc.auto||{}, {[andar]:true}); gravarMest(d.id, doc);
+  const vis = !!(X.luz && X.luz.ativa(d)) || d.nevoa===true; let n = 0;
+  d.salas.forEach((s, i)=>{ if (!s || !s.encontro || !(s.encontro.grupos||[]).length) return;
+    if (d.grupoEm && (d.grupoEm.andar||0)===andar && d.grupoEm.sala===i) return;
+    n += porEncontro(d, i, {quieto:true, vis, auto:true}) || 0; });
+  return n;
+}
 return {
-  start, papel, desenhar, ligar, selecao, controles, botaoEnc, acao, mudou, mostrarAuto,
+  start, papel, desenhar, ligar, selecao, controles, botaoEnc, acao, mudou, mostrarAuto, monTrocar,
+  monFoto: id => clone((T.mest[id] || {}).mon || {}),
+  monVolta: (id, mon) => { if (!X.mestre() || !T.store) return; const doc = docMest(id); doc.mon = clone(mon || {}); gravarMest(id, doc); },
   lista: () => lista(X.mapa()), /* usado nos testes */ alvosDe,
   /* distância em quadrados entre dois tokens do andar aberto (borda a borda, diagonal = 1), ou null fora do mapa (Interceptação, mesa-reacoes.js) */
   dist: (ta, tb) => { const L = lista(X.mapa()), a = L.find(t=>t.tid===ta), b = L.find(t=>t.tid===tb); if (!a || !b) return null;

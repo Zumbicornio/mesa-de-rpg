@@ -1575,7 +1575,7 @@ function mtPronto(d, op){ op = op || {};
   const papel = k => k===0 ? 'entrada' : k===nb-1 ? 'chefe' : k>=nb ? 'secreta' : '';
   const primeira = !d.salas.some(s=>s && !s.mt);
   /* cota de combates (Parte 2, Etapa 2): conta as salas que já têm conteúdo e não mudam */
-  { const fica = m.rooms.map((r,k)=>{ const v = salasPorRid[r.rid], pp = papel(k); return v && !v.mt && (pp ? v.tipo===pp : !['entrada','chefe','secreta'].includes(v.tipo)) ? v : null; });
+  if (!op.recalc){ const fica = m.rooms.map((r,k)=>{ const v = salasPorRid[r.rid], pp = papel(k); return v && !v.mt && (pp ? v.tipo===pp : !['entrada','chefe','secreta'].includes(v.tipo)) ? v : null; });
     mtCota(rng, d, tipos, fica, nb); }
   d.salas = m.rooms.map((r,k)=>{
     const velha = salasPorRid[r.rid], pp = papel(k);
@@ -1585,12 +1585,12 @@ function mtPronto(d, op){ op = op || {};
     return s;
   });
   /* limite de monstros pelo tamanho da sala (Etapa 3) e teto no mapa (Etapa 2); só nas salas preenchidas agora */
-  d.salas.forEach((s,k)=>{ if (s && s.encontro && s.tipo!=='chefe' && s !== salasPorRid[m.rooms[k].rid]) mtLimitarEnc(s.encontro, mtMaxSala(d, k), p, rng); });
-  mtTeto(rng, d, nb);
+  if (!op.recalc){ d.salas.forEach((s,k)=>{ if (s && s.encontro && s.tipo!=='chefe' && s !== salasPorRid[m.rooms[k].rid]) mtLimitarEnc(s.encontro, mtMaxSala(d, k), p, rng); });
+    mtTeto(rng, d, nb); }
   d.salas.forEach((s,k)=>{ if (k>0) s.revelada = !!s.revelada; });
   d.salas[0].revelada = true;
   if (!d.errantes || !d.errantes.length) d.errantes = genErrantes(rng, d);
-  d.armCorr = genArmCorr(d, makeRng(d.semente+'|corredores|mt|'+Date.now()));
+  if (!op.recalc || op.corr) d.armCorr = genArmCorr(d, makeRng(d.semente+'|corredores|mt|'+Date.now()));
   if (primeira){ aplicarTracos(d, makeRng(d.semente+'|tracos')); genPerigos(d, makeRng(d.semente+'|perigos')); genObjetos(d, makeRng(d.semente+'|objetos')); }
   else if (temObjetos(d)) d.salas.forEach((s,k)=>{ if (!s.obj) s.obj = objSala(d, k, rng, s); });
   d.nevoa = S.mt.nevoa!==false; if (d.luz) d.luz.on = S.mt.luz!==false; d.grupoEm = d.grupoEm || {andar:0, sala:0};
@@ -1613,16 +1613,17 @@ function mtAbertura(m, A, B){
   lado(A, B, true); lado(B, A, true); lado(A, B, false); lado(B, A, false);
   return n;
 }
-function mtJuntarPedacos(d){
-  const m = d.mapa, N = m.rooms.length, pai = [...Array(N).keys()], acha = i => pai[i]===i ? i : (pai[i] = acha(pai[i]));
+function mtJuntarPedacos(d, op){
+  const fica = (op && op.fica) || new Set(), sep = (op && op.sep) || new Set(), m = d.mapa, N = m.rooms.length, pai = [...Array(N).keys()], acha = i => pai[i]===i ? i : (pai[i] = acha(pai[i]));
+  const marca = m.rooms.map(r=>sep.has(r.rid)); /* entrada e chefe (Recalcular) não viram a mesma sala */
   for (let a=0; a<N; a++) for (let b=a+1; b<N; b++){ const A = m.rooms[a], B = m.rooms[b];
-    if (salaRets(A).some(p=>salaRets(B).some(q=>mtAbertura(m, p, q) >= 3))){ const x = acha(a), y = acha(b); if (x!==y) pai[y] = x; } }
+    if (salaRets(A).some(p=>salaRets(B).some(q=>mtAbertura(m, p, q) >= 3))){ const x = acha(a), y = acha(b); if (x!==y && !(marca[x] && marca[y])){ pai[y] = x; marca[x] = marca[x] || marca[y]; } } }
   const grupos = {}; m.rooms.forEach((_, i)=>{ (grupos[acha(i)] = grupos[acha(i)] || []).push(i); });
   const novas = [], novasS = [], G = m.grid.split(''); let rec = 0; m.recantos = m.recantos || [];
   Object.values(grupos).forEach(ix=>{
     const rets = ix.flatMap(i=>salaRets(m.rooms[i]).map(q=>({x:q.x, y:q.y, w:q.w, h:q.h}))).sort((p, q)=>q.w*q.h - p.w*p.h);
     const area = rets.reduce((t, q)=>t + q.w*q.h, 0), prin = m.rooms[ix.find(i=>salaArea(m.rooms[i])===Math.max(...ix.map(k=>salaArea(m.rooms[k]))))];
-    if (area < MT_RECANTO){ rec++; rets.forEach(q=>{ for (let y=q.y; y<q.y+q.h; y++) for (let x=q.x; x<q.x+q.w; x++) G[y*m.w+x] = '2'; }); m.recantos.push(rets);
+    if (area < MT_RECANTO && !ix.some(i=>fica.has(m.rooms[i].rid))){ rec++; rets.forEach(q=>{ for (let y=q.y; y<q.y+q.h; y++) for (let x=q.x; x<q.x+q.w; x++) G[y*m.w+x] = '2'; }); m.recantos.push(rets);
       ix.forEach(i=>{ const rid = m.rooms[i].rid; if (S.mt.ent===rid) S.mt.ent = null; if (S.mt.chefe===rid) S.mt.chefe = null; }); return; }
     const R = {...prin, x:rets[0].x, y:rets[0].y, w:rets[0].w, h:rets[0].h}; if (rets.length > 1) R.partes = rets.slice(1); else delete R.partes;
     ix.forEach(i=>{ const rid = m.rooms[i].rid; if (rid!==R.rid){ if (S.mt.ent===rid) S.mt.ent = R.rid; if (S.mt.chefe===rid) S.mt.chefe = R.rid; } });
@@ -1709,7 +1710,7 @@ function mtTeto(rng, d, nb){
     const cand = d.salas.map((s, k)=>({s, k})).filter(o=>o.s && o.s.encontro && o.s.tipo!=='chefe' && encQtd(o.s.encontro) > 1).sort((a, b)=>encQtd(b.s.encontro) - encQtd(a.s.encontro));
     if (cand.length){ const e = cand[0].s.encontro, g = [...e.grupos].sort((a, b)=>(+b.qtd||1) - (+a.qtd||1))[0]; if ((+g.qtd||1) > 1) g.qtd = (+g.qtd||1) - 1; else e.grupos.splice(e.grupos.indexOf(g), 1); e.xp = encXp(e); continue; }
     const k = d.salas.findIndex((s, i)=>s && s.tipo==='combate' && i>0 && i<nb-1); if (k < 0) break;
-    const novo = genSala(rng, d, k, rng.pick(['armadilha','misterio','tesouro']), d.salas[k].nome); if (d.salas[k].notas) novo.notas = d.salas[k].notas; d.salas[k] = novo;
+    d.salas[k] = mtManter(d.salas[k], genSala(rng, d, k, rng.pick(['armadilha','misterio','tesouro']), d.salas[k].nome));
   }
 }
 /* resumo do Pronto (Etapa 4) */
@@ -1736,6 +1737,103 @@ function mtPreviaConfirmar(d){
   const P = S.mt && S.mt.previa; if (!P) return;
   Object.keys(d).forEach(k=>{ if (!(k in P.c)) delete d[k]; }); Object.assign(d, P.c);
   S.mt = null; mtImgTirar(); S.sel = null; S.dirty = true; MAPA_CACHE = null;
+}
+/* ---- Recalcular encontros (Parte 2, Etapa 5): masmorra montada (à mão ou por imagem) já salva; só age quando o mestre toca ----
+   Junta os pedaços (só se veio da imagem), renumera (o mesmo Pronto do editor), aplica a cota, o limite por sala e o teto e troca
+   os encontros. Ficam: planta, fundo, chefe (e a sala dele), notas, salas reveladas, posição dos personagens. Ao confirmar, os
+   monstros do mapa são trocados e a masmorra é salva; "Desfazer" volta tudo (inclusive os monstros) até sair da masmorra. */
+const mtRecalcPode = d => !!d && !!d.id && !!d.montada && mtPode(d) && d.mapa.rooms.length > 1 && !!(d.salas||[]).length && !(d.salas||[]).some(s=>s && s.mt);
+/* a sala nova (outro tipo) fica com o que é do lugar: nome, descrição, notas, revelada, objetos, perigo e tesouro */
+function mtManter(v, n){
+  if (!v) return n;
+  ['nome','desc','sentido','notas','revelada','obj','perigo','verTes'].forEach(k=>{ if (v[k]!=null && v[k]!=='') n[k] = v[k]; });
+  if (v.tesouro) n.tesouro = v.tesouro;
+  return n;
+}
+/* o que um pedaço que deixa de ser sala leva para a sala que fica com ele */
+function mtReunir(a, b){
+  if (!a || !b || a===b) return;
+  const nt = [a.notas, b.notas].map(x=>String(x||'').trim()).filter(Boolean); if (nt.length) a.notas = [...new Set(nt)].join('\n\n');
+  if (b.tesouro){ const A = a.tesouro; a.tesouro = A ? {moedas:[A.moedas, b.tesouro.moedas].filter(Boolean).join(' + '), itens:[...(A.itens||[]), ...(b.tesouro.itens||[])]} : b.tesouro; }
+  if (b.armadilha && !a.armadilha) a.armadilha = b.armadilha;
+  if (b.revelada===true) a.revelada = true;
+}
+function mtRecalcular(d, k){
+  const c = JSON.parse(JSON.stringify(d)), m = c.mapa, mtEra = S.mt;
+  m.rooms.forEach(r=>{ if (!r.rid) r.rid = mtNovoRid(); });
+  const velhas = m.rooms.map((r, i)=>({r, s:c.salas[i], rid:r.rid, i})), nb0 = m.rooms.length - (m.secretas||[]).length;
+  const iEnt = Math.max(0, c.salas.findIndex(s=>s && s.tipo==='entrada')), iBoss = (k=>k<0 ? nb0-1 : k)(c.salas.findIndex(s=>s && s.tipo==='chefe'));
+  const g = c.grupoEm && !(c.grupoEm.andar||0) && velhas[c.grupoEm.sala] ? velhas[c.grupoEm.sala].rid : null;
+  S.mt = {d:c, hist:[], ent:velhas[iEnt].rid, chefe:velhas[iBoss] ? velhas[iBoss].rid : null, nevoa:c.nevoa===true, luz:c.luz ? c.luz.on!==false : true, inimigos:k||0};
+  try {
+    let junta = null;
+    if (mtDaImagem(c)){
+      const fica = new Set([S.mt.ent, S.mt.chefe, g, ...(m.secretas||[]).map(x=>velhas[x.sala] && velhas[x.sala].rid)].filter(Boolean));
+      junta = mtJuntarPedacos(c, {fica, sep:new Set([S.mt.ent, S.mt.chefe].filter(Boolean))});
+      /* cada pedaço antigo: a sala nova que o contém, ou (recanto) a mais próxima pela borda */
+      const perto = q => { let b = -1, bd = 1e9; m.rooms.forEach((R, j)=>salaRets(R).forEach(p=>{ const gx = Math.max(0, p.x-(q.x+q.w), q.x-(p.x+p.w)), gy = Math.max(0, p.y-(q.y+q.h), q.y-(p.y+p.h)), dd = Math.hypot(gx, gy)*100 + Math.hypot(p.x+p.w/2-(q.x+q.w/2), p.y+p.h/2-(q.y+q.h/2)); if (dd < bd){ bd = dd; b = j; } })); return b; };
+      velhas.forEach(v=>{ v.j = m.rooms.findIndex(R=>naSala(R, v.r.x, v.r.y)); v.rec = v.j < 0; if (v.rec) v.j = perto(v.r); });
+      c.salas = m.rooms.map((R, j)=>{ const ps = velhas.filter(v=>v.j===j && !v.rec), base = ps.find(v=>v.s && v.s.tipo==='chefe') || ps.find(v=>v.s && v.s.tipo==='entrada') || ps.find(v=>v.rid===R.rid) || ps[0];
+        const s = base ? base.s : mtProvisoria(j); ps.forEach(v=>{ if (v!==base) mtReunir(s, v.s); }); return s; });
+      velhas.filter(v=>v.rec && v.j >= 0).forEach(v=>mtReunir(c.salas[v.j], v.s));
+      if (g){ const v = velhas.find(x=>x.rid===g); c.grupoEm = {andar:0, sala:v ? v.j : 0}; }
+    }
+    /* o grupo: pelo rid da sala, porque o Pronto renumera */
+    const gRid = c.grupoEm && m.rooms[c.grupoEm.sala] ? m.rooms[c.grupoEm.sala].rid : null;
+    const msg = mtPronto(c, {previa:true, recalc:true, corr:!!(junta && (junta.recantos || junta.salas < junta.antes))});
+    if (msg) return {erro:msg};
+    if (gRid){ const j = c.mapa.rooms.findIndex(R=>R.rid===gRid); c.grupoEm = {andar:0, sala:Math.max(0, j)}; }
+    /* troca os encontros: cota nas salas comuns, limite pelo tamanho e teto no mapa; o chefe fica como está */
+    const M2 = c.mapa, nb = M2.rooms.length - (M2.secretas||[]).length, rng = makeRng(c.semente+'|recalc|'+Date.now()), p = c.params;
+    const tipos = c.salas.map(s=>s.tipo), era = tipos.slice();
+    mtCota(rng, c, tipos, c.salas.map(()=>null), nb);
+    for (let j=1; j<nb-1; j++){
+      const s = c.salas[j];
+      if (tipos[j]==='combate'){ const ns = genSala(rng, c, j, 'combate', s.nome); if (era[j]==='combate'){ s.encontro = ns.encontro; delete s.verEnc; } else c.salas[j] = mtManter(s, ns); }
+      else if (era[j]==='combate') c.salas[j] = mtManter(s, genSala(rng, c, j, tipos[j], s.nome));
+    }
+    c.salas.forEach((s, j)=>{ if (s && s.encontro && s.tipo!=='chefe') mtLimitarEnc(s.encontro, mtMaxSala(c, j), p, rng); });
+    mtTeto(rng, c, nb);
+    return {c, antes:mtResumo(d), depois:mtResumo(c), junta};
+  } finally { S.mt = mtEra; }
+}
+function mtRecalcAbrir(d){
+  if (!mtRecalcPode(d)) return;
+  if (M.cmbAtivo && M.cmbAtivo(d.id)){ M.toast('Há um combate em andamento nesta masmorra. Encerre o combate para recalcular os encontros.'); return; }
+  const k = S.rc && S.rc.d===d ? S.rc.k : 0, R = mtRecalcular(d, k);
+  S.rc = R.erro ? {d, k, erro:R.erro} : {d, k, ...R}; render();
+}
+function mtRecalcHtml(d){
+  if (S.rcDesf && S.rcDesf.d!==S.cur) S.rcDesf = null;
+  if (S.rc && S.rc.d!==d) S.rc = null;
+  const U = S.rcDesf ? `<div class="mt-recalc-desf row small" style="gap:6px;margin:6px 0;align-items:center"><span class="muted">Encontros recalculados.</span><button class="btn sm" data-act="mt-recalc-desf">↩ Desfazer</button></div>` : '';
+  const P = S.rc; if (!P) return U;
+  if (P.erro) return `<div class="mt-recalc" style="border:1px solid var(--gold2);border-radius:8px;padding:8px;margin:6px 0"><b>Não deu para recalcular.</b> <span>${h(P.erro)}</span> <button class="btn sm" data-act="mt-recalc-x">Fechar</button></div>`;
+  const A = P.antes, B = P.depois, jog = +d.params.jogadores||4, k = P.k||0, J = P.junta;
+  const lin = R => `<b>${R.salas} ${R.salas===1?'sala':'salas'}</b> · ${R.combates} ${R.combates===1?'combate':'combates'} · ${R.monstros} ${R.monstros===1?'monstro':'monstros'} · ${fmt(R.xp)} XP (${fmt(Math.round(R.xp/jog))} por personagem)${R.recantos ? ` · ${R.recantos} ${R.recantos===1?'recanto':'recantos'}` : ''}`;
+  return `${U}<div class="mt-recalc" style="display:flex;flex-direction:column;gap:6px;border:1px solid var(--gold2);border-radius:8px;padding:8px;margin:6px 0">
+    <b>⚖️ Recalcular encontros: confira antes de trocar</b>
+    <span class="mt-recalc-antes">Antes: ${lin(A)}</span>
+    <span class="mt-recalc-depois">Depois: ${lin(B)}</span>
+    <span class="muted small">${J && J.salas < J.antes ? `${J.antes} pedaços viram ${J.salas} salas${J.recantos ? ` e ${J.recantos} ${J.recantos===1?'recanto':'recantos'}` : ''}; as notas e os tesouros dos pedaços vão para a sala que fica com eles. ` : ''}Ficam iguais a planta, o chefe, as notas, as salas reveladas e a posição dos personagens. Os monstros do mapa saem e os novos entram.${k ? ` Inimigos: ${k > 0 ? 'mais' : 'menos'} que o normal (${k > 0 ? '+' : ''}${k}).` : ''}</span>
+    <div class="row small" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="mt-recalc-k" data-k="-1" ${k <= -2 ? 'disabled' : ''}>Menos inimigos</button><button class="btn sm" data-act="mt-recalc-k" data-k="1" ${k >= 2 ? 'disabled' : ''}>Mais inimigos</button>
+      <button class="btn sm" data-act="mt-recalc-sortear">Sortear de novo</button><button class="btn sm pri" data-act="mt-recalc-ok">✔ Confirmar</button><button class="btn sm" data-act="mt-recalc-x">Cancelar</button></div></div>`;
+}
+function mtRecalcConfirmar(d){
+  const P = S.rc; if (!P || P.d!==d || !P.c) return;
+  if (M.cmbAtivo && M.cmbAtivo(d.id)){ S.rc = null; M.toast('Há um combate em andamento nesta masmorra. Encerre o combate para recalcular os encontros.'); render(); return; }
+  S.rcDesf = {d, antes:JSON.stringify(d), mon:TOK.monFoto ? TOK.monFoto(d.id) : null};
+  Object.keys(d).forEach(k=>{ if (!(k in P.c)) delete d[k]; }); Object.assign(d, P.c);
+  S.rc = null; S.sel = null; MAPA_CACHE = null; VISTAS[d.id] = new Set(salasRev(d));
+  const n = TOK.monTrocar ? TOK.monTrocar(d) : 0;
+  S.dirty = true; salvar(); M.toast('Encontros recalculados: ' + d.mapa.rooms.length + ' ' + palavras(d).p + ', ' + n + (n===1 ? ' monstro' : ' monstros') + ' no mapa. Para voltar, toque em Desfazer.');
+}
+function mtRecalcDesfazer(d){
+  const U = S.rcDesf; if (!U || U.d!==d) return;
+  const o = JSON.parse(U.antes); Object.keys(d).forEach(k=>{ if (!(k in o)) delete d[k]; }); Object.assign(d, o);
+  if (U.mon && TOK.monVolta) TOK.monVolta(d.id, U.mon);
+  S.rcDesf = null; S.sel = null; MAPA_CACHE = null; VISTAS[d.id] = new Set(salasRev(d));
+  S.dirty = true; salvar(); M.toast('Voltou como era antes de recalcular, inclusive os monstros do mapa.');
 }
 /* ---- tela ---- */
 /* ---- imagem de fundo da masmorra (pedido de 21/12, depois de testar Sugerir planta) ----
@@ -3674,6 +3772,7 @@ function viewMesa(d, edit){
         <span class="salvo-st">${S.dirty?'<span class="dirty">Alterações não salvas</span>':(d.id?'<span class="ok">Salva</span>':'')}</span>
         <button class="btn salvar-b ${S.dirty||!d.id?'pri':''}" data-act="salvar" ${S.saving?'disabled':''}>${S.saving?'Salvando…':'Salvar'}</button>
         ${!S.mt && mtPode(d) ? '<button class="btn" data-act="mt-abrir" title="Mexer nas salas, corredores e portas">✏️ Editar planta</button>' : ''}
+        ${!S.mt && mtRecalcPode(d) ? `<button class="btn" data-act="mt-recalc" ${M.cmbAtivo && M.cmbAtivo(d.id) ? 'disabled title="Encerre o combate para recalcular"' : 'title="Menos salas, combates e monstros: confere antes de trocar"'}>⚖️ Recalcular encontros</button>` : ''}
         ${!S.mt && d.mapa && d.mapa.fundo ? '<button class="btn" data-act="mt-fundo-tirar" title="Volta ao desenho da planta; ao salvar, o arquivo é apagado do servidor">🖼 Tirar imagem de fundo</button>' : ''}
         <button class="btn" data-act="publicar" ${S.saving?'disabled':''}>${d.publicada?'Ocultar dos jogadores':'Mostrar aos jogadores'}</button>
         ${d.publicada?(sessaoAtual()?'<span class="badge gold">Visível aos jogadores</span>':'<span class="badge" title="A aba Masmorra só aparece para os jogadores quando uma masmorra está marcada como sessão de hoje">Jogadores verão quando houver sessão</span>'):'<span class="badge">Só o mestre vê</span>'}
@@ -3682,7 +3781,7 @@ function viewMesa(d, edit){
       </div></div>`
     : `<div class="toolbar"><h2 style="color:var(--gold2);font-size:20px">${h(d.nome)}${d.sessao?' <span class="badge gold" style="vertical-align:middle">🎲 Sessão de hoje</span>':''}</h2>${!d.sessao || Object.keys(pubVisiveis()).length>1 ? `<button class="btn" data-act="voltar">${d.sessao?'Outras masmorras':'← Todas as masmorras'}</button>` : ''}</div>`;
   if (S.mt && S.mt.d!==d){ S.mt = null; mtImgTirar(); }
-  return `${toolbar}${S.mt && edit ? mtBarra(d) : ''}<div class="mesa${S.semLado?' sem-lado':''}">
+  return `${toolbar}${S.mt && edit ? mtBarra(d) : ''}${!S.mt && edit && (S.rc || S.rcDesf) ? mtRecalcHtml(d) : ''}<div class="mesa${S.semLado?' sem-lado':''}">
     <div class="mapbox">${andaresHtml(d)}${TOK.selecao(d, edit)}<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}${S.mt?' mt-on':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="tokens" aria-hidden="true"></canvas></div>
       <div class="legend"><span>${legenda(d, edit)}</span><span class="row" style="gap:6px;flex-wrap:wrap">${botoesZoom()}<button class="btn sm lado-b" data-act="lado" aria-pressed="${!!S.semLado}" title="Só no computador: o mapa ocupa a largura toda">${S.semLado?'◀ Mostrar painel':'Esconder painel ▶'}</button></span></div>${TOK.controles(d, edit)}${LUZ && !(edit && isMestre()) ? LUZ.controles(d, edit) : ''}</div>
     <aside class="side">${S.mt && edit ? mtLado(d) : ladoMesa(d, edit)}</aside></div>`;
@@ -3934,6 +4033,12 @@ document.addEventListener('click', e=>{
   else if (a==='mt-img-caber'){ if (MT_IMG && S.cur){ mtImgCaber(S.cur); fundoSync(S.cur); render(); } }
   else if (a==='mt-img-fundo'){ if (S.cur) fundoGuardar(S.cur); }
   else if (a==='mt-fundo-tirar'){ fundoTirar(S.cur); }
+  else if (a==='mt-recalc'){ if (S.cur){ S.rc = null; mtRecalcAbrir(S.cur); } }
+  else if (a==='mt-recalc-k'){ if (S.cur && S.rc){ S.rc.k = Math.max(-2, Math.min(2, (S.rc.k||0) + (+t.dataset.k||0))); mtRecalcAbrir(S.cur); } }
+  else if (a==='mt-recalc-sortear'){ if (S.cur && S.rc) mtRecalcAbrir(S.cur); }
+  else if (a==='mt-recalc-x'){ S.rc = null; render(); }
+  else if (a==='mt-recalc-ok'){ if (S.cur) mtRecalcConfirmar(S.cur); }
+  else if (a==='mt-recalc-desf'){ if (S.cur) mtRecalcDesfazer(S.cur); }
   else if (a==='mt-img-tirar'){ mtImgTirar(); MAPA_CACHE = null; render(); }
   else if (a==='mt-img-sug'){ if (MT_IMG){ MT_IMG.prev = true; S.mt.ultSug = null; render(); } }
   else if (a==='mt-img-sug-x'){ if (MT_IMG){ MT_IMG.prev = false; render(); } }
@@ -4256,7 +4361,7 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam
   mtImg: {carregar:f => mtImgCarregar(f), atual:() => MT_IMG ? {w:MT_IMG.w, h:MT_IMG.h, larg:MT_IMG.larg, dx:MT_IMG.dx, dy:MT_IMG.dy, alfa:MT_IMG.alfa, prev:!!MT_IMG.prev, limiar:MT_IMG.limiar, auto:MT_IMG.auto, rot:MT_IMG.rot, fino:MT_IMG.fino, corte:MT_IMG.corte, fundo:!!MT_IMG.fundo} : null,
     cortar:(a, b) => mtImgCortar(S.cur, a, b), vtt:f => vttLer(f), vttAtual:() => S.mt && S.mt.vtt ? {...S.mt.vtt, blob:!!S.mt.vtt.blob} : null, detectar:() => MT_IMG ? mtGradeDetectar() : null, alin:() => S.mt && S.mt.alin ? {...S.mt.alin} : null, pixel:(px, py) => { const I = MT_IMG; return I ? [...I.cv.getContext('2d').getImageData(px, py, 1, 1).data] : null; },
     piso:() => { const x = S.cur && MT_IMG ? mtImgPiso(S.cur) : null; return x ? {n:x.n, t:x.t} : null; }},
-  mt: {estado:() => S.mt, cur:() => S.cur, ligacoes:(m, ab) => mtLigacoes(m, ab), sala:(a, b) => mtSala(S.cur, a, b), pintar:(i, j) => { mtPintar(S.cur, i, j, '2'); }, maxSala:k => mtMaxSala(S.cur, k), resumo:d => mtResumo(d), tam:en => tokTam(en)}, /* montar à mão: só para TESTES/casos */
+  mt: {estado:() => S.mt, cur:() => S.cur, ligacoes:(m, ab) => mtLigacoes(m, ab), sala:(a, b) => mtSala(S.cur, a, b), pintar:(i, j) => { mtPintar(S.cur, i, j, '2'); }, maxSala:k => mtMaxSala(S.cur, k), resumo:d => mtResumo(d), tam:en => tokTam(en), recalc:() => S.rc, recalcPode:() => mtRecalcPode(S.cur), recalcular:k => mtRecalcular(S.cur, k), salva:id => S.lista[id] ? JSON.parse(JSON.stringify(S.lista[id])) : null}, /* montar à mão: só para TESTES/casos */
   /* aba Loja: descrição de um item mágico (pelo nome ou pela chave, ex.: Arma +1) e itens do Homebrew */
   loja: {desc: k => ITEM_DESC[k] || ITEM_DESC[itemKey(k)] || null, hb: () => HB_ITEM},
   /* imagem de um item do Homebrew (para a ficha): src ou '' */
