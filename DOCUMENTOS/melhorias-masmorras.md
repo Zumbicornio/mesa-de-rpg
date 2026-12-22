@@ -1,6 +1,6 @@
 # Melhorias nas masmorras por imagem
 
-QG do Aventureiro. Reúne as decisões de 21/12/2026 e substitui as versões separadas. Conferido com o código e o servidor em 22/12/2026. Andamento: Parte 5 feita (versão 250) e Parte 1 feita (versão 251); as outras ainda não.
+QG do Aventureiro. Reúne as decisões de 21/12/2026 e substitui as versões separadas. Conferido com o código e o servidor em 22/12/2026. Andamento: Parte 5 feita (versão 250), Parte 1 feita (versões 251 e 252) e Parte 4 fase 1 feita (versão 253); as outras ainda não.
 
 | Parte | O que faz |
 |---|---|
@@ -320,7 +320,9 @@ A sugestão de planta não usa IA. As decisões sobre janelas e luzes estão na 
 
 ## Parte 4: Importar mapas Universal VTT
 
-Pedido do mestre em 21/12/2026, ainda não implementado.
+Pedido do mestre em 21/12/2026. **Fase 1 feita em 22/12/2026 (versão 253); fase 2 ainda não.**
+
+Como ficou a fase 1: botão **📦 Importar mapa VTT** na barra do editor (aceita qualquer arquivo, porque o celular esconde extensões desconhecidas; o conteúdo é conferido). Resumo antes: quadrados, metros, px por quadrado, luzes, paredes e portas, tamanho do arquivo e da imagem leve (WebP) e o aviso de que o original não é guardado; opções "Usar as luzes" e "Usar a imagem como fundo". Importar troca o tamanho da grade (mesma regra e aviso do alinhamento), põe a imagem alinhada (1 quadrado do arquivo = 1 do mapa), as luzes no quadrado mais próximo (alcance do arquivo: metade luz plena, metade penumbra; `m.luzes` ganhou `b` e `f` e o `mesa-luz.js` usa quando existem) e, se marcado, a imagem como fundo (só sobe ao salvar, Parte 5). Sem imagem, só a grade e as luzes. `map_origin` desloca só as luzes. Desfazer volta tudo, inclusive o fundo que entrou. Limite do arquivo: 60 MB. Teste 89 (23 conferências), com arquivo montado no teste; ainda não testado com arquivo real do Dungeondraft.
 
 ### Objetivo
 

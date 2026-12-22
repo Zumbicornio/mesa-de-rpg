@@ -1466,7 +1466,9 @@ function mtMarcar(d){ d.mapa.rooms.forEach((r,k)=>{ const s = d.salas[k]; if (!s
 function mtFoto(d){ S.mt.hist.push(JSON.stringify({mapa:d.mapa, salas:d.salas, ent:S.mt.ent, chefe:S.mt.chefe, armCorr:d.armCorr, img:MT_IMG ? {larg:MT_IMG.larg, dx:MT_IMG.dx, dy:MT_IMG.dy} : null})); if (S.mt.hist.length>40) S.mt.hist.shift(); }
 function mtDesfazer(d){ const x = S.mt.hist.pop(); if (!x) return; const o = JSON.parse(x), fu = d.mapa.fundo, fv = o.mapa.fundo; d.mapa = o.mapa;
   /* o fundo é sempre o atual (Desfazer não ressuscita arquivo tirado); se for o mesmo arquivo, volta também a posição dele */
-  if (fu) d.mapa.fundo = fv && ['asset','url','pend'].every(k=>fu[k]===fv[k]) ? fv : fu; else delete d.mapa.fundo;
+  /* fundo que entrou depois da foto e nunca foi salvo (ex.: importar um mapa VTT) sai junto */
+  if (fu && !fv && !fu.asset){ d.mapa.fundo = fu; fundoSoltar(d); delete d.mapa.fundo; if (MT_IMG) MT_IMG.fundo = false; }
+  else if (fu) d.mapa.fundo = fv && ['asset','url','pend'].every(k=>fu[k]===fv[k]) ? fv : fu; else delete d.mapa.fundo;
   d.salas = o.salas; S.mt.ent = o.ent; S.mt.chefe = o.chefe; if ('armCorr' in o) d.armCorr = o.armCorr;
   if (o.img && MT_IMG){ MT_IMG.larg = o.img.larg; MT_IMG.dx = o.img.dx; MT_IMG.dy = o.img.dy; delete MT_IMG.auto; } if (S.mt.alin) S.mt.alin = null; S.dirty = true; MAPA_CACHE = null; render(); }
 const mtSalaEm = (m, i, j) => m.rooms.findIndex(r => i>=r.x && i<r.x+r.w && j>=r.y && j<r.y+r.h);
@@ -1931,15 +1933,90 @@ function mtAlinHtml(d){
         ${pq < 20 ? '<span style="color:var(--orange)">Pouco nítida: com menos de 20 px por quadrado, a imagem pode borrar no zoom. Se tiver, use um arquivo da imagem com mais resolução.</span>' : ''}</div>`; })()}
     <span class="muted small">A grade do mapa aparece por cima da imagem: as linhas dela devem cair em cima das da imagem. Ao confirmar, o mapa fica com ${c.nx} × ${c.ny} quadrados mais 1 de borda em cada lado (1 quadrado = 1,5 m).</span></div>`;
 }
+/* ---- importar mapa Universal VTT (.dd2vtt, .df2vtt, .uvtt) — DOCUMENTOS/melhorias-masmorras.md, Parte 4, fase 1 ----
+   O arquivo é lido só no aparelho (nunca vai ao servidor) e descartado: ficam a imagem leve (WebP, como fundo, se o mestre quiser),
+   o tamanho da grade e as luzes. Paredes e portas do arquivo (line_of_sight, portals) ficam para a fase 2 (paredes finas). */
+const VTT_MAX = 60*1024*1024;
+async function vttLer(arq){
+  if (!S.mt || !S.cur || !arq) return;
+  const erro = t => { S.mt.vtt = null; S.mt.msg = t; render(); };
+  if (arq.size > VTT_MAX) return erro(`O arquivo tem ${(arq.size/1048576).toFixed(1).replace('.', ',')} MB: o máximo é 60 MB.`);
+  let J; try { J = JSON.parse(await arq.text()); } catch { return erro('Esse arquivo não é um mapa Universal VTT (.dd2vtt, .df2vtt ou .uvtt).'); }
+  const R = J && J.resolution, ms = R && R.map_size, ppg = +(R && R.pixels_per_grid), nx = Math.round(+(ms && ms.x)), ny = Math.round(+(ms && ms.y));
+  if (!(nx > 0) || !(ny > 0) || !(ppg > 0)) return erro('O arquivo não diz o tamanho da grade do mapa (resolution). Não dá para importar.');
+  const mx = MT_GRADE.max[0]-2, my = MT_GRADE.max[1]-2;
+  if (nx > mx || ny > my) return erro(`O mapa tem ${nx} × ${ny} quadrados e não cabe: o máximo é ${mx} × ${my}.`);
+  const org = {x:+(R.map_origin && R.map_origin.x) || 0, y:+(R.map_origin && R.map_origin.y) || 0}, lst = v => Array.isArray(v) ? v : [];
+  let blob = null, iw = 0, ih = 0, peso = 0, semImg = '';
+  if (typeof J.image === 'string' && J.image.length > 32){
+    try {
+      const b64 = J.image.replace(/^data:[^,]*,/, '').replace(/\s+/g, ''), bin = atob(b64), u8 = new Uint8Array(bin.length);
+      for (let i=0; i<bin.length; i++) u8[i] = bin.charCodeAt(i);
+      const tipo = u8[0]===0x89 && u8[1]===0x50 ? 'image/png' : u8[0]===0xFF && u8[1]===0xD8 ? 'image/jpeg' : u8[8]===0x57 && u8[9]===0x45 ? 'image/webp' : 'image/png';
+      blob = new Blob([u8], {type:tipo}); const bmp = await createImageBitmap(blob); iw = bmp.width; ih = bmp.height;
+      /* o peso da imagem leve, como ela vai ficar guardada */
+      const k = Math.min(1, MT_IMG_MAX/Math.max(iw, ih)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(iw*k)); cv.height = Math.max(1, Math.round(ih*k));
+      cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height); if (bmp.close) bmp.close();
+      let lev = await new Promise(res=>cv.toBlob(res, 'image/webp', .85)); if (!lev || lev.type!=='image/webp') lev = await new Promise(res=>cv.toBlob(res, 'image/jpeg', .85));
+      peso = lev ? lev.size : 0; cv.width = 0;
+    } catch { blob = null; semImg = 'A imagem do arquivo não abriu.'; }
+  } else semImg = 'O arquivo não traz imagem.';
+  const luzes = lst(J.lights).map(l=>({x:+(l && l.position && l.position.x), y:+(l && l.position && l.position.y), r:+(l && l.range) || 0})).filter(l=>isFinite(l.x) && isFinite(l.y));
+  S.mt.vtt = {nome:String(arq.name||'mapa').slice(0, 80), tam:arq.size, nx, ny, ppg, org, luzes, paredes:lst(J.line_of_sight).length + lst(J.objects_line_of_sight).length,
+    portas:lst(J.portals).length, blob, iw, ih, peso, semImg, usarLuzes:luzes.length > 0, usarFundo:!!blob, armar:false};
+  S.mt.msg = ''; render();
+}
+const mtTam = b => b >= 1048576 ? (b/1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b/1024)) + ' KB';
+/* troca o tamanho da grade sem imagem (mapa VTT sem imagem): planta apagada, como no alinhamento */
+function mtGradeNova(d, W, H){
+  const m = d.mapa; m.w = W; m.h = H; m.grid = '0'.repeat(W*H); m.rooms = []; m.doors = []; m.conex = []; m.secretas = []; delete m.luzes; delete m.abertas;
+  d.salas = []; d.armCorr = []; S.mt.ent = null; S.mt.chefe = null; m.alinhada = true; S.mt.ultSug = null; S.dirty = true; MAPA_CACHE = null;
+}
+async function vttAplicar(d){
+  const V = S.mt && S.mt.vtt; if (!V || !d) return '';
+  const m = d.mapa; let nTok = 0; try { nTok = (TOK.lista() || []).length; } catch {}
+  const planta = m.rooms.length || /[12]/.test(m.grid);
+  if ((planta || nTok) && !V.armar){ V.armar = true;
+    return (planta ? `A grade vai mudar de tamanho e a planta desenhada (${m.rooms.length} ${m.rooms.length===1?'sala':'salas'} e corredores) será apagada. ` : '') + (nTok ? `Há ${nTok} ${nTok===1?'token':'tokens'} no mapa: eles não mudam de lugar, confira a posição depois. ` : '') + 'Toque em ✔ Importar de novo para seguir. ↶ Desfazer volta.'; }
+  if (V.blob){
+    const ok = await mtImgCarregar(new File([V.blob], V.nome.replace(/\.[^.]*$/, '') + '.' + V.blob.type.split('/')[1], {type:V.blob.type}));
+    if (!ok || !MT_IMG) return 'A imagem do arquivo não abriu.';
+    const I = MT_IMG; I.larg = V.iw / V.ppg; I.dx = 1; I.dy = 1; /* a imagem começa no canto do mapa; map_origin só desloca as coordenadas das luzes */ delete I.auto;
+    S.mt.alin = {antes:{larg:I.larg, dx:I.dx, dy:I.dy}, ok:true, armar:true};
+    const msg = mtAlinConfirmar(d); if (msg) return msg;
+  } else { mtFoto(d); mtGradeNova(d, V.nx + 2, V.ny + 2); }
+  /* luzes: no quadrado mais próximo; o alcance do arquivo (em quadrados) vira metade luz plena, metade penumbra */
+  if (V.usarLuzes && V.luzes.length){ const vis = new Set();
+    m.luzes = V.luzes.map(l=>{ const x = Math.min(m.w-2, Math.max(1, Math.floor(l.x - V.org.x) + 1)), y = Math.min(m.h-2, Math.max(1, Math.floor(l.y - V.org.y) + 1)), r = Math.max(1, Math.round(l.r || 8)), b = Math.max(1, Math.round(r/2));
+      return {x, y, b, f:Math.max(0, r - b)}; }).filter(l=>{ const k = l.x + ',' + l.y; if (vis.has(k)) return false; vis.add(k); return true; }); }
+  if (V.blob && V.usarFundo) await fundoGuardar(d);
+  S.mt.vtt = null; MAPA_CACHE = null; S.dirty = true;
+  M.toast(`Mapa importado: ${V.nx} × ${V.ny} quadrados${V.usarLuzes && V.luzes.length ? `, ${(m.luzes||[]).length} ${(m.luzes||[]).length===1?'luz':'luzes'}` : ''}. Desenhe a planta ou use ✨ Sugerir planta.`);
+  return '';
+}
+function vttHtml(d){
+  const V = S.mt.vtt, n = (k, um, varios) => `${k} ${k===1 ? um : varios}`;
+  return `<div class="mt-vtt" style="display:flex;flex-direction:column;gap:6px;margin-top:6px;border:1px solid var(--gold2);border-radius:8px;padding:8px">
+    <div class="small"><b>📦 ${h(V.nome)}</b>: <b>${V.nx} × ${V.ny} quadrados</b> (${String(V.nx*1.5).replace('.', ',')} × ${String(V.ny*1.5).replace('.', ',')} m, ${Math.round(V.ppg)} px por quadrado) · ${n(V.luzes.length, 'luz', 'luzes')} · ${n(V.paredes, 'parede', 'paredes')} e ${n(V.portas, 'porta', 'portas')}</div>
+    ${V.luzes.length ? `<label class="small" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" data-vtt="luzes" ${V.usarLuzes?'checked':''} style="margin-top:3px"><span>Usar as luzes do arquivo (desligue se a luz já está pintada na imagem)</span></label>` : ''}
+    ${V.blob ? `<label class="small" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" data-vtt="fundo" ${V.usarFundo?'checked':''} style="margin-top:3px"><span>Usar a imagem como fundo do mapa</span></label>` : `<span class="small" style="color:var(--orange)">${h(V.semImg)} O mapa fica com a grade do tamanho certo${V.luzes.length ? ' e as luzes' : ''}, sem imagem.</span>`}
+    <span class="small">Tamanho: o arquivo tem ${mtTam(V.tam)}. ${V.blob ? (V.usarFundo ? `O QG guarda só a imagem leve (cerca de ${mtTam(V.peso)}) e os dados.` : 'Sem a imagem como fundo, o QG guarda só os dados (alguns KB).') : 'O QG guarda só os dados (alguns KB).'} O arquivo original não é enviado nem guardado: guarde o seu se quiser importar de novo.</span>
+    ${V.paredes || V.portas ? '<span class="muted small">As paredes e portas do arquivo ainda não entram (próxima versão): desenhe a planta por cima da imagem ou use ✨ Sugerir planta.</span>' : ''}
+    <div class="row small" style="gap:6px;flex-wrap:wrap"><button class="btn sm pri" data-act="mt-vtt-ok">✔ Importar</button><button class="btn sm" data-act="mt-vtt-x">Cancelar</button></div></div>`;
+}
+const vttBotao = () => '<label class="btn sm" title="Mapa exportado do Dungeondraft, DungeonFog e outros (.dd2vtt, .df2vtt, .uvtt)">📦 Importar mapa VTT<input type="file" data-vtt-file hidden></label>';
+document.addEventListener('change', e=>{ const t = e.target; if (!t || !t.dataset) return;
+  if (t.dataset.vttFile != null){ const f = t.files && t.files[0]; t.value = ''; if (f) vttLer(f); return; }
+  if (t.dataset.vtt && S.mt && S.mt.vtt){ S.mt.vtt[t.dataset.vtt==='luzes' ? 'usarLuzes' : 'usarFundo'] = !!t.checked; render(); } });
 function mtImgHtml(d){
   const fundoTem = !!(d.mapa && d.mapa.fundo);
-  if (!MT_IMG) return `<div class="row small mt-img" style="gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px"><label class="btn sm">🖼 Usar imagem de um mapa<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-mtimg-file hidden></label>
+  if (!MT_IMG) return `<div class="row small mt-img" style="gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px"><label class="btn sm">🖼 Usar imagem de um mapa<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-mtimg-file hidden></label>${vttBotao()}
     ${fundoTem ? '<button class="btn sm" data-act="mt-fundo-tirar">Tirar imagem de fundo</button>' : ''}
     <span class="muted">${fundoTem ? 'Esta masmorra tem imagem de fundo (aparece meio transparente enquanto você edita). ' : ''}Também dá para colar (Ctrl+V). A imagem fica só neste aparelho e some ao sair do editor, a não ser que você toque em 📌 Guardar como fundo.</span></div>`;
   const I = MT_IMG, inp = (k, rot, min, max, st, v) => `<label class="small row" style="gap:4px;align-items:center">${rot} <input type="${k==='alfa'?'range':'number'}" data-mtimg="${k}" min="${min}" max="${max}" step="${st}" value="${v}" style="width:${k==='alfa'?'90px':'64px'}"></label>`;
   return `<div class="row small mt-img" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px"><b>🖼 Imagem de referência</b>
     ${inp('alfa', 'Transparência', .1, 1, .05, I.alfa)}${inp('larg', 'Largura (quadrados)', 1, 400, .5, I.larg)}${inp('dx', 'Mover →', -200, 200, .5, I.dx)}${inp('dy', '↓', -200, 200, .5, I.dy)}
-    <button class="btn sm" data-act="mt-img-caber" title="Mostra a imagem inteira dentro do mapa">⤢ Caber inteira</button><button class="btn sm" data-act="mt-img-tirar">Tirar imagem</button>
+    <button class="btn sm" data-act="mt-img-caber" title="Mostra a imagem inteira dentro do mapa">⤢ Caber inteira</button><button class="btn sm" data-act="mt-img-tirar">Tirar imagem</button>${vttBotao()}
     ${I.fundo && fundoTem ? '<span class="badge gold" style="font-size:12px">📌 É o fundo da masmorra' + (d.mapa.fundo.pend ? ' · vai ao servidor ao salvar' : '') + '</span><button class="btn sm" data-act="mt-fundo-tirar">Não usar como fundo</button>' : `<button class="btn sm" data-act="mt-img-fundo" ${S.fundoBusy?'disabled':''} title="Guarda a imagem no servidor e mostra no mapa no lugar do desenho, só com a grade">${S.fundoBusy?'Enviando…':fundoTem?'📌 Trocar o fundo por esta':'📌 Guardar como fundo'}</button>`}
     ${(()=>{ const mo = S.mt.imgModo, b = (k, tx, ti) => `<button class="btn sm${mo===k?' pri':''}" data-act="mt-img-modo" data-m="${k}" aria-pressed="${mo===k}" title="${ti}">${tx}</button>`;
       return `<div class="row small mt-img-aj" style="gap:6px;flex-wrap:wrap;align-items:center;flex-basis:100%"><b>Ajustar a imagem:</b>
@@ -1980,7 +2057,7 @@ function mtBarra(d){
     <button class="btn sm" data-act="mt-desfazer" ${S.mt.hist.length?'':'disabled'}>↶ Desfazer</button>
     <button class="btn sm pri" data-act="mt-pronto">✅ Pronto: preencher as salas</button></div>
     <p class="small muted" style="margin:6px 0 0">${h(MT_FERR[F][2])} ${m.rooms.length} ${m.rooms.length===1?'sala':'salas'} · entrada: ${e>=0?'sala '+(e+1):'—'} · chefe: ${c>=0?'sala '+(c+1):'—'}. Use "Ampliar mapa" para quadrados maiores.</p>
-    ${mtImgHtml(d)}
+    ${S.mt.vtt ? vttHtml(d) : mtImgHtml(d)}
     ${S.mt.msg ? `<p class="small" style="margin:6px 0 0;color:var(--orange)" role="alert">${h(S.mt.msg)}</p>` : ''}</section>`;
 }
 function mtLado(d){
@@ -3678,6 +3755,8 @@ document.addEventListener('click', e=>{
   else if (a==='mt-img-zoom'){ if (MT_IMG && S.cur){ mtImgZoom(S.cur, +t.dataset.z || 1); render(); } }
   else if (a==='mt-img-girar'){ if (MT_IMG && S.cur){ mtImgGirar(S.cur, +t.dataset.g > 0 ? 1 : -1); fundoSync(S.cur); render(); } }
   else if (a==='mt-img-original'){ if (MT_IMG && S.cur){ mtImgOriginal(S.cur); render(); } }
+  else if (a==='mt-vtt-ok'){ if (S.cur && S.mt && S.mt.vtt) vttAplicar(S.cur).then(msg=>{ if (S.mt){ S.mt.msg = msg; render(); } }); }
+  else if (a==='mt-vtt-x'){ if (S.mt){ S.mt.vtt = null; render(); } }
   else if (a==='mt-alin'){ if (MT_IMG && S.cur){ mtAlinAbrir(S.cur); render(); } }
   else if (a==='mt-alin-x'){ if (S.cur){ mtAlinCancelar(S.cur); render(); } }
   else if (a==='mt-alin-ok'){ if (S.cur && S.mt && S.mt.alin){ S.mt.msg = mtAlinConfirmar(S.cur); render(); } }
@@ -4012,7 +4091,7 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam
     banco(v){ const x = S.dbMode; S.dbMode = v; return x; }, pendentes:() => Object.keys(FUNDO_PEND).length, salvar:() => salvar()},
   /* testes da imagem de referência: carregar um arquivo e ver o que está na memória */
   mtImg: {carregar:f => mtImgCarregar(f), atual:() => MT_IMG ? {w:MT_IMG.w, h:MT_IMG.h, larg:MT_IMG.larg, dx:MT_IMG.dx, dy:MT_IMG.dy, alfa:MT_IMG.alfa, prev:!!MT_IMG.prev, limiar:MT_IMG.limiar, auto:MT_IMG.auto, rot:MT_IMG.rot, fino:MT_IMG.fino, corte:MT_IMG.corte, fundo:!!MT_IMG.fundo} : null,
-    cortar:(a, b) => mtImgCortar(S.cur, a, b), detectar:() => MT_IMG ? mtGradeDetectar() : null, alin:() => S.mt && S.mt.alin ? {...S.mt.alin} : null, pixel:(px, py) => { const I = MT_IMG; return I ? [...I.cv.getContext('2d').getImageData(px, py, 1, 1).data] : null; },
+    cortar:(a, b) => mtImgCortar(S.cur, a, b), vtt:f => vttLer(f), vttAtual:() => S.mt && S.mt.vtt ? {...S.mt.vtt, blob:!!S.mt.vtt.blob} : null, detectar:() => MT_IMG ? mtGradeDetectar() : null, alin:() => S.mt && S.mt.alin ? {...S.mt.alin} : null, pixel:(px, py) => { const I = MT_IMG; return I ? [...I.cv.getContext('2d').getImageData(px, py, 1, 1).data] : null; },
     piso:() => { const x = S.cur && MT_IMG ? mtImgPiso(S.cur) : null; return x ? {n:x.n, t:x.t} : null; }},
   mt: {estado:() => S.mt, cur:() => S.cur, ligacoes:(m, ab) => mtLigacoes(m, ab)}, /* montar à mão: só para TESTES/casos */
   /* aba Loja: descrição de um item mágico (pelo nome ou pela chave, ex.: Arma +1) e itens do Homebrew */

@@ -4,7 +4,8 @@
    luzExtra(fichaId) = luz de um item aceso da ficha ({b, f} em quadrados, ou null).
    Dados guardados na masmorra:
      d.luz = {on, amb:'escuro'|'penumbra'|'claro', pj:{fichaId:'tocha'|...}, indiv} (indiv: cada jogador vê só pelo próprio personagem; padrão ligado, só false desliga)
-     mapa de cada andar: m.luzes = [{x,y}] (tochas que o mestre põe), m.abertas = [índices das portas abertas]
+     mapa de cada andar: m.luzes = [{x,y}] (tochas que o mestre põe; as importadas de um mapa VTT trazem também b e f, o alcance
+     em quadrados), m.abertas = [índices das portas abertas]
    Visão: sombreamento simétrico na grade (paredes, portas fechadas e objetos altos bloqueiam).
    O que cada jogador já viu fica só no aparelho dele (localStorage). */
 window.MESA_LUZ = function(M, X){
@@ -107,7 +108,7 @@ function calcular(d, pjs, quem){
   if (L.cache && L.cache.chave===chave && L.cache.m===m) return L.cache.r;
   const op = opacos(d), base = amb==='claro' ? 2 : amb==='penumbra' ? 1 : 0, lit = new Uint8Array(N), fogo = new Uint8Array(N);
   if (base < 2){
-    const fontes = [...(m.luzes||[]), ...tochasFixas(d)].map(l=>({x:l.x, y:l.y, ...FIXA}));
+    const fontes = [...(m.luzes||[]), ...tochasFixas(d)].map(l=>({x:l.x, y:l.y, ...FIXA, ...(l.b != null ? {b:Math.max(0, +l.b||0), f:Math.max(0, +l.f||0)} : {})}));
     (d.salas||[]).forEach(s=>{ if (s && Array.isArray(s.obj)) s.obj.forEach(o=>{ const z = OBJ_LUZ[o.t]; if (z) fontes.push({x:o.x, y:o.y, ...z}); }); });
     pjs.forEach(p=>{ const z = luzPj(d, p.cid); if (z.b+z.f>0) fontes.push({x:p.x, y:p.y, b:z.b, f:z.f}); });
     fontes.forEach(f=>{
