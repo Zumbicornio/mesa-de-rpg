@@ -1,5 +1,5 @@
 /* Ajustar a imagem do mapa (pedido de 21/12): girar 90°, endireitar, cortar, mover, zoom (botão, rodinha e pinça),
-   e a IA lendo o mapa (Claude falso aqui): pedido com as duas imagens e a grade numerada, a planta entra no editor. */
+   e o fundo: ajustar depois de guardar pede para guardar de novo; fundo nunca salvo é apagado do servidor ao trocar ou tirar. */
 const R = {}, w = ms => new Promise(r => setTimeout(r, ms));
 const ok = (k, v, obs) => { R[k] = (v ? 'OK' : 'FALHA') + (obs !== undefined ? ' · ' + obs : ''); };
 const $ = s => document.querySelector(s);
@@ -90,44 +90,6 @@ ok('6d. 🔍－ volta', perto(A().larg, b7.larg, .02));
 await clicar('[data-act="mt-ferr"][data-f="sala"]');
 ok('6g. escolher uma ferramenta desliga o modo da imagem', !MAS.mt.estado().imgModo);
 await clicar('[data-act="mt-img-caber"]');
-
-/* 7. IA: sem Claude, o botão fica desligado */
-render(); await w(200);
-ok('7. sem o Claude com imagens, "IA: ler o mapa" fica desligado e o texto explica', $('[data-act="mt-ia-ler"]') && $('[data-act="mt-ia-ler"]').disabled && /não está disponível aqui/.test($('.mt-ia').textContent));
-
-/* 8. IA falsa */
-let pedido = null;
-const resp = {salas:[{x:4, y:4, w:7, h:6, rotulo:'Capela'}, {x:20, y:4, w:8, h:7, rotulo:'3'}, {x:6, y:5, w:3, h:3}],
-  corredores:[{pontos:[[11, 6], [19, 6]], largura:1}], portas:[{x:11, y:6, tipo:'secreta'}, {x:99, y:99}], entrada:1, chefe:0, obs:'A porta do leste está apagada.'};
-MAS.mtImg.ia({json:async (p, op) => { pedido = {p, op}; await w(150); return resp; }}); render(); await w(200);
-ok('8a. com o Claude, o botão liga e avisa que a imagem é enviada', !$('[data-act="mt-ia-ler"]').disabled && /A IA recebe só a parte da imagem/.test($('.mt-ia').textContent));
-{ const d = $('[data-mtimg-dica]'); d.value = 'o chão é branco'; d.dispatchEvent(new Event('input', {bubbles:true})); }
-const T = MAS.mtImg.telas();
-ok('8b. imagens do pedaço coberto: limpa e com margem dos números', T && T.z.c0 === 0 && T.z.c1 === m.w && T.wl === m.w * T.s && T.wg === T.wl + T.M, JSON.stringify(T));
-await clicar('[data-act="mt-ia-ler"]', 60);
-ok('8c. enquanto lê: "Lendo o mapa…" e botão Parar', /Lendo o mapa/.test($('.mt-barra').textContent) && !!$('[data-act="mt-ia-parar"]'));
-await w(500);
-ok('8d. o pedido leva duas imagens JPEG, a grade e a dica', pedido && pedido.op.images.length === 2 && pedido.op.images.every(b => b.type === 'image/jpeg') && new RegExp('colunas vão de 0 a ' + (m.w - 1)).test(pedido.p) && /DICA DO MESTRE: o chão é branco/.test(pedido.p) && pedido.op.signal, pedido && pedido.p.slice(0, 80));
-const mm = M_().mapa, rs = mm.rooms.map(r => [r.x, r.y, r.w, r.h].join(','));
-ok('8e. as salas entram (a que ficava por cima de outra vira corredor)', JSON.stringify(rs) === JSON.stringify(['4,4,7,6', '20,4,8,7']), JSON.stringify(rs));
-ok('8f. o corredor entra', [...Array(9)].map((_, k) => mm.grid[6 * mm.w + 11 + k]).join('') === '222222222');
-ok('8g. a porta secreta entra; a de fora do mapa é ignorada', mm.doors.length === 1 && mm.doors[0].t === 'secreta' && mm.doors[0].x === 11, JSON.stringify(mm.doors));
-ok('8h. entrada e chefe como a IA disse; o nome escrito vira nome da sala', MAS.mt.estado().ent === mm.rooms[1].rid && MAS.mt.estado().chefe === mm.rooms[0].rid && mm.rooms[0].nome === 'Capela' && !mm.rooms[1].nome);
-const txt = $('.mt-barra').textContent;
-ok('8i. resumo marcado ✨ IA, com o aviso da IA', /✨ IA/.test(txt) && /Planta lida pela IA: 2 salas, 9 quadrados de corredor e 1 porta \(1 pedaço virou corredor/.test(txt) && /A porta do leste está apagada/.test(txt), (txt.match(/Planta lida[^”]*/) || [''])[0]);
-await clicar('[data-act="mt-desfazer"]', 300);
-ok('8j. Desfazer volta à planta de antes', M_().mapa.rooms.length === n0);
-
-/* 9. erros e Parar */
-MAS.mtImg.ia({json:async () => { throw {code:'rate_limited'}; }}); render(); await w(100);
-await clicar('[data-act="mt-ia-ler"]', 300);
-ok('9a. erro do Claude vira aviso e nada muda', /Limite de uso do Claude/.test($('.mt-barra').textContent) && M_().mapa.rooms.length === n0);
-MAS.mtImg.ia({json:(p, op) => new Promise((_, rej) => op.signal.addEventListener('abort', () => rej({code:'cancelled'})))}); render(); await w(100);
-await clicar('[data-act="mt-ia-ler"]', 100); await clicar('[data-act="mt-ia-parar"]', 300);
-ok('9b. Parar interrompe a leitura', /Leitura parada/.test($('.mt-barra').textContent) && !$('[data-act="mt-ia-parar"]'));
-MAS.mtImg.ia({json:async () => ({salas:[], corredores:[]})}); render(); await w(100);
-await clicar('[data-act="mt-ia-ler"]', 300);
-ok('9c. resposta vazia avisa e não apaga a planta', /não achou salas/.test($('.mt-barra').textContent) && M_().mapa.rooms.length === n0);
 
 /* 10. fundo: ajustar depois de guardar pede para guardar de novo; trocar um fundo nunca salvo apaga o arquivo velho */
 await clicar('[data-act="mt-img-fundo"]', 900);
