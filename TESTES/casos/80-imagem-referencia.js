@@ -31,7 +31,7 @@ const I = MAS.mtImg.atual();
   ok('2a. a imagem abre na memória, inteira dentro do mapa e com meia transparência', I && I.w === 600 && I.h === 400 && I.larg <= m.w && I.dx >= 0 && I.dy >= 0 && I.dx + I.larg <= m.w + .01 && I.dy + alt <= m.h + .01 && (I.larg >= m.w - 1 || alt >= m.h - 1) && I.alfa === .5, JSON.stringify(I) + ' mapa ' + m.w + 'x' + m.h); }
 const depois = cor(5, 5);
 ok('2b. a imagem aparece por cima do mapa (mais vermelho)', depois[0] - depois[1] > antes[0] - antes[1] + 40, antes + ' → ' + depois);
-ok('2c. a barra mostra os ajustes e "Tirar imagem"', !!$('[data-mtimg="alfa"]') && !!$('[data-mtimg="larg"]') && !!$('[data-act="mt-img-tirar"]') && /Só neste aparelho/.test($('.mt-barra').textContent));
+ok('2c. a barra mostra os ajustes e "Tirar imagem"', !!$('[data-mtimg="alfa"]') && !!$('[data-mtimg="larg"]') && !!$('[data-act="mt-img-tirar"]') && /A imagem não é salva/.test($('.mt-barra').textContent));
 
 /* 3. ajustes */
 { const el = $('[data-mtimg="dy"]'); el.value = '0'; el.dispatchEvent(new Event('input', {bubbles:true})); const e2 = $('[data-mtimg="dx"]'); e2.value = '0'; e2.dispatchEvent(new Event('input', {bubbles:true})); await w(150); }
