@@ -10,6 +10,7 @@ const ponto = (x, y) => { const rc = cv().getBoundingClientRect(), c = rc.width 
 const ptr = (tipo, x, y, id = 1, alvo) => (alvo || cv()).dispatchEvent(new PointerEvent(tipo, {...ponto(x, y), pointerId:id, bubbles:true, cancelable:true, button:0, isPrimary:id === 1}));
 const arrastar = async (a, b) => { ptr('pointerdown', a[0], a[1]); for (let k = 1; k <= 4; k++) ptr('pointermove', a[0] + (b[0] - a[0]) * k / 4, a[1] + (b[1] - a[1]) * k / 4, 1, document); ptr('pointerup', b[0], b[1], 1, document); await w(300); };
 const vermelho = p => p && p[0] > 180 && p[1] < 80 && p[2] < 80;
+const guardarFundo = async () => { const b = document.querySelector('[data-act="mt-img-fundo"]'); if (b) b.click(); for (let k = 0; k < 100; k++){ await new Promise(r => setTimeout(r, 100)); const x = document.querySelector('[data-act="mt-img-fundo"]'); if (!x || !x.disabled) break; } await new Promise(r => setTimeout(r, 200)); return !!b; };
 try {
 entrarAba('masmorras'); render(true); await w(500);
 await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
@@ -92,13 +93,13 @@ ok('6g. escolher uma ferramenta desliga o modo da imagem', !MAS.mt.estado().imgM
 await clicar('[data-act="mt-img-caber"]');
 
 /* 10. fundo: ajustar depois de guardar pede para guardar de novo; trocar um fundo nunca salvo apaga o arquivo velho */
-await clicar('[data-act="mt-img-fundo"]', 900);
+await guardarFundo();
 ok('10a. guardado como fundo', A().fundo && !!M_().mapa.fundo);
 await clicar('[data-act="mt-img-girar"][data-g="1"]');
 ok('10b. girar depois de guardar: avisa e oferece "Trocar o fundo por esta"', !A().fundo && /A imagem mudou/.test($('.mt-barra').textContent) && /Trocar o fundo por esta/.test($('[data-act="mt-img-fundo"]').textContent));
 const apagados = [], velho = MAS.fundo.trocarAssets({delete:async id => { apagados.push(id); }, upload:async () => ({id:'novo'})});
 M_().mapa.fundo.asset = 'nunca-salvo';
-await clicar('[data-act="mt-img-fundo"]', 900);
+await guardarFundo();
 ok('10c. trocar um fundo que nunca foi salvo apaga o arquivo velho do servidor na hora', JSON.stringify(apagados) === '["nunca-salvo"]' && A().fundo && !!M_().mapa.fundo, JSON.stringify(apagados));
 M_().mapa.fundo.asset = 'nunca-2';
 await clicar('[data-act="mt-fundo-tirar"]', 300);

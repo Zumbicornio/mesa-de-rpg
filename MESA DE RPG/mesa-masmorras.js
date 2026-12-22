@@ -1579,10 +1579,13 @@ function mtPronto(d){
 /* ---- imagem de fundo da masmorra (pedido de 21/12, depois de testar Sugerir planta) ----
    m.fundo = {asset | url (demonstração), x, y, w, h em quadrados}. Com fundo, o mapa mostra só a imagem e as linhas da grade
    (o mestre vê também números das salas, armadilhas e portas secretas; os jogadores, só o que o grupo já enxerga, o resto escuro).
-   O arquivo só vai ao servidor quando o mestre toca em "📌 Guardar como fundo". Tirar o fundo (e salvar) ou excluir a masmorra
-   apaga o arquivo do servidor, se nenhuma outra masmorra usa o mesmo arquivo. */
-const FUNDO_IMG = {};
+   "📌 Guardar como fundo" só marca a imagem (m.fundo.pend, guardada na memória desta página em FUNDO_PEND); ela vai ao servidor
+   quando a masmorra é salva (DOCUMENTOS/melhorias-masmorras.md, Parte 5): recarregar sem salvar não deixa arquivo sobrando.
+   Tirar o fundo (e salvar) ou excluir a masmorra apaga o arquivo do servidor, se nenhuma outra masmorra usa o mesmo arquivo. */
+const FUNDO_IMG = {}, FUNDO_PEND = {}; /* FUNDO_PEND[pend] = {blob, bmp (para desenhar), id (depois de enviado)} */
+const fundoPendente = d => !!d && (d.andares ? d.andares.map(a=>a && a.mapa) : [d.mapa]).some(m=>m && m.fundo && m.fundo.pend);
 function fundoImg(f){
+  if (f && f.pend){ const P = FUNDO_PEND[f.pend]; return P && P.bmp ? P.bmp : null; }
   const src = imgSrc(f); if (!src) return null;
   let im = FUNDO_IMG[src];
   if (!im){ im = FUNDO_IMG[src] = new Image(); im.onload = ()=>{ MAPA_CACHE = null; if (M.ativo()){ const d = mapaAtual(); if (d) drawMap(d); } }; im.src = src; }
@@ -1607,16 +1610,17 @@ async function fundoGuardar(d){
     let blob = await new Promise(res=>I.cv.toBlob(res, 'image/webp', .85));
     if (!blob || blob.type!=='image/webp') blob = await new Promise(res=>I.cv.toBlob(res, 'image/jpeg', .85));
     let fonte;
-    if (S.dbMode){ const r = await S.assets.upload(blob, {type:blob.type}); fonte = {asset:r.id}; }
+    if (S.dbMode){ const pend = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); FUNDO_PEND[pend] = {blob, bmp:await createImageBitmap(blob)}; fonte = {pend}; }
     else fonte = {url:await lerDataUrl(await recortarImg(blob, null, 1400))};
     fundoSoltar(d);
     d.mapa.fundo = {...fonte, x:0, y:0, w:1, h:1}; I.fundo = true; fundoSync(d);
-    MAPA_CACHE = null; M.toast('Imagem guardada como fundo. Salve a masmorra para ela ficar.');
+    MAPA_CACHE = null; M.toast(S.dbMode ? 'Imagem marcada como fundo. Ela só vai para o servidor quando você salvar a masmorra: se fechar a página antes, ela se perde.' : 'Imagem guardada como fundo. Salve a masmorra para ela ficar.');
   } catch (e){ if (S.mt) S.mt.msg = erroImg(e); }
   S.fundoBusy = false; render();
 }
 /* o fundo que sai da masmorra antes de salvar: se foi enviado agora e nunca salvo, apaga do servidor já */
-function fundoSoltar(d){ const a = d && d.mapa && d.mapa.fundo && d.mapa.fundo.asset; if (!a) return; const salvo = fundoAssets(S.lista && S.lista[d.id]); if (!salvo.includes(a)) fundoApagar([a], d.id, salvo); }
+function fundoSoltar(d){ const f = d && d.mapa && d.mapa.fundo; if (f && f.pend){ const P = FUNDO_PEND[f.pend]; if (P && P.id) fundoApagar([P.id], d.id, fundoAssets(S.lista && S.lista[d.id])); if (P && P.bmp && P.bmp.close) P.bmp.close(); delete FUNDO_PEND[f.pend]; return; }
+  const a = f && f.asset; if (!a) return; const salvo = fundoAssets(S.lista && S.lista[d.id]); if (!salvo.includes(a)) fundoApagar([a], d.id, salvo); }
 function fundoTirar(d){
   if (!d || !d.mapa || !d.mapa.fundo) return; fundoSoltar(d); delete d.mapa.fundo; if (MT_IMG) MT_IMG.fundo = false;
   S.dirty = true; MAPA_CACHE = null; render(); M.toast('Imagem de fundo tirada. Ao salvar, o arquivo é apagado do servidor.');
@@ -1789,7 +1793,7 @@ function mtImgHtml(d){
   return `<div class="row small mt-img" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px"><b>🖼 Imagem de referência</b>
     ${inp('alfa', 'Transparência', .1, 1, .05, I.alfa)}${inp('larg', 'Largura (quadrados)', 1, 400, .5, I.larg)}${inp('dx', 'Mover →', -200, 200, .5, I.dx)}${inp('dy', '↓', -200, 200, .5, I.dy)}
     <button class="btn sm" data-act="mt-img-caber" title="Mostra a imagem inteira dentro do mapa">⤢ Caber inteira</button><button class="btn sm" data-act="mt-img-tirar">Tirar imagem</button>
-    ${I.fundo && fundoTem ? '<span class="badge gold" style="font-size:12px">📌 É o fundo da masmorra</span><button class="btn sm" data-act="mt-fundo-tirar">Não usar como fundo</button>' : `<button class="btn sm" data-act="mt-img-fundo" ${S.fundoBusy?'disabled':''} title="Guarda a imagem no servidor e mostra no mapa no lugar do desenho, só com a grade">${S.fundoBusy?'Enviando…':fundoTem?'📌 Trocar o fundo por esta':'📌 Guardar como fundo'}</button>`}
+    ${I.fundo && fundoTem ? '<span class="badge gold" style="font-size:12px">📌 É o fundo da masmorra' + (d.mapa.fundo.pend ? ' · vai ao servidor ao salvar' : '') + '</span><button class="btn sm" data-act="mt-fundo-tirar">Não usar como fundo</button>' : `<button class="btn sm" data-act="mt-img-fundo" ${S.fundoBusy?'disabled':''} title="Guarda a imagem no servidor e mostra no mapa no lugar do desenho, só com a grade">${S.fundoBusy?'Enviando…':fundoTem?'📌 Trocar o fundo por esta':'📌 Guardar como fundo'}</button>`}
     ${(()=>{ const mo = S.mt.imgModo, b = (k, tx, ti) => `<button class="btn sm${mo===k?' pri':''}" data-act="mt-img-modo" data-m="${k}" aria-pressed="${mo===k}" title="${ti}">${tx}</button>`;
       return `<div class="row small mt-img-aj" style="gap:6px;flex-wrap:wrap;align-items:center;flex-basis:100%"><b>Ajustar a imagem:</b>
         ${b('mover', '✋ Mover e zoom', 'Arraste a imagem no mapa; pinça ou rodinha do mouse para zoom')}${b('cortar', '✂ Cortar', 'Arraste um retângulo: só o que fica dentro dele sobra')}
@@ -3422,11 +3426,27 @@ function render(){ if (S.cur) notarVisitas(S.cur, true); M.render(); }
    só chegava aos jogadores na próxima vez que o mestre mexesse em algo). S.denovo = mudou a visão durante a gravação: grava de novo. */
 function mudouVisao(){ notarVisitas(S.cur); S.dirty = true; if (S.cur && S.cur.id && S.cur.publicada){ if (S.saving){ S.denovo = true; render(); } else salvar(); } else render(); }
 function markDirty(){ const era = S.dirty; S.dirty = true; if (!era) render(); }
+/* fundos marcados e ainda não enviados: sobem agora, uma vez só (se a gravação falhar, a próxima tentativa reaproveita o mesmo arquivo) */
+async function fundoEnviar(d){
+  const mapas = (d.andares ? d.andares.map(a=>a && a.mapa) : [d.mapa]).filter(m=>m && m.fundo && m.fundo.pend);
+  for (const m of mapas){
+    const f = m.fundo, P = FUNDO_PEND[f.pend];
+    if (!P){ delete m.fundo; if (MT_IMG && S.mt && S.mt.d===d) MT_IMG.fundo = false; continue; } /* imagem perdida (não deveria acontecer): sem fundo */
+    if (!S.assets) throw {code:'sem_permissao'};
+    if (!P.id){ const r = await S.assets.upload(P.blob, {type:P.blob.type}); P.id = r.id; }
+    if (m.fundo !== f) continue; /* o mestre trocou o fundo durante o envio */
+    const {pend, ...resto} = f; m.fundo = {asset:P.id, ...resto};
+    if (P.bmp && P.bmp.close) P.bmp.close(); delete FUNDO_PEND[pend];
+  }
+}
+window.addEventListener('beforeunload', e=>{ if (S.cur && fundoPendente(S.cur)){ e.preventDefault(); e.returnValue = ''; } });
 async function salvar(){
   const d = S.cur; if (!d || S.saving) return;
   if (!d.id) d.id = newId();
   if (!d.autor && M.myId()) d.autor = M.myId();
   d.atualizada = Date.now(); S.saving = true; S.denovo = false; const marca = S.mexeu||0; render();
+  try { await fundoEnviar(d); }
+  catch(err){ S.notice = 'Não foi possível enviar a imagem de fundo (' + h(err && (err.code||err.message) || 'erro') + '). A masmorra não foi salva: tente de novo.'; S.saving = false; render(); return; }
   const c = paraSalvar(d); if (S.mt){ if (c.luz) c.luz.on = S.mt.luz!==false; c.nevoa = S.mt.nevoa!==false; c.mtRascunho = true; } /* rascunho da planta: salva com luz e névoa como eram */
   const fundoAntes = fundoAssets(S.lista[d.id]);
   try { await store.save(c); if ((S.mexeu||0) === marca) S.dirty = false; S.notice = '';
@@ -3811,7 +3831,8 @@ const ctx = () => { if (!M.ativo()) return null; const d = mapaAtual(); if (!d |
 return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam, tamCat, itens:ITENS, monstro,
   /* testes: limpar o desenho guardado do mapa e contar quantas vezes ele foi reaproveitado */
   mapaCache: {limpar(){ MAPA_CACHE = null; }, usos:() => MAPA_USOS},
-  fundo: {pronto:d => !!(d && d.mapa && d.mapa.fundo && fundoImg(d.mapa.fundo)), assets:d => fundoAssets(d), trocarAssets(a){ const v = S.assets; S.assets = a; return v; }},
+  fundo: {pronto:d => !!(d && d.mapa && d.mapa.fundo && fundoImg(d.mapa.fundo)), assets:d => fundoAssets(d), trocarAssets(a){ const v = S.assets; S.assets = a; return v; },
+    banco(v){ const x = S.dbMode; S.dbMode = v; return x; }, pendentes:() => Object.keys(FUNDO_PEND).length, salvar:() => salvar()},
   /* testes da imagem de referência: carregar um arquivo e ver o que está na memória */
   mtImg: {carregar:f => mtImgCarregar(f), atual:() => MT_IMG ? {w:MT_IMG.w, h:MT_IMG.h, larg:MT_IMG.larg, dx:MT_IMG.dx, dy:MT_IMG.dy, alfa:MT_IMG.alfa, prev:!!MT_IMG.prev, limiar:MT_IMG.limiar, auto:MT_IMG.auto, rot:MT_IMG.rot, fino:MT_IMG.fino, corte:MT_IMG.corte, fundo:!!MT_IMG.fundo} : null,
     cortar:(a, b) => mtImgCortar(S.cur, a, b), pixel:(px, py) => { const I = MT_IMG; return I ? [...I.cv.getContext('2d').getImageData(px, py, 1, 1).data] : null; },

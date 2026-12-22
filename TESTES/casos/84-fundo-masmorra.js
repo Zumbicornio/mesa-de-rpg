@@ -9,6 +9,7 @@ const cor = (i, j) => { const c = document.getElementById('mapa'), m = MAS.mt.cu
   p = c.getContext('2d').getImageData(Math.floor((i + .5) * q), Math.floor((j + .5) * q), 1, 1).data; return [p[0], p[1], p[2]]; };
 const salvo = () => { const raw = Object.values(localStorage).find(v => v.startsWith('{"masmorras"')); return raw ? JSON.parse(raw) : {masmorras:{}, publicas:{}}; };
 const verm = p => p[0] > 150 && p[1] < 90 && p[2] < 90, claro = p => p[0] > 200 && p[1] > 200 && p[2] > 200, escuro = p => p[0] < 40 && p[1] < 40 && p[2] < 40;
+const guardarFundo = async () => { const b = document.querySelector('[data-act="mt-img-fundo"]'); if (b) b.click(); for (let k = 0; k < 100; k++){ await new Promise(r => setTimeout(r, 100)); const x = document.querySelector('[data-act="mt-img-fundo"]'); if (!x || !x.disabled) break; } await new Promise(r => setTimeout(r, 200)); return !!b; };
 try {
 entrarAba('masmorras'); render(true); await w(500);
 await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
@@ -19,7 +20,7 @@ const blob = await new Promise(r => c.toBlob(r, 'image/png'));
 await MAS.mtImg.carregar(new File([blob], 'p.png', {type:'image/png'})); await w(300);
 await clicar('[data-act="mt-img-sug"]'); await clicar('[data-act="mt-img-usar"]', 500);
 ok('1. sem guardar, a masmorra não tem fundo', !MAS.mt.cur().mapa.fundo && !!$('[data-act="mt-img-fundo"]'));
-await clicar('[data-act="mt-img-fundo"]', 900);
+await guardarFundo();
 const F = MAS.mt.cur().mapa.fundo;
 ok('2. "📌 Guardar como fundo" guarda a imagem na masmorra, na posição da referência', F && /^data:image/.test(F.url || '') && F.w === MAS.mtImg.atual().larg && F.x === MAS.mtImg.atual().dx && !!$('[data-act="mt-fundo-tirar"]'), F && JSON.stringify({...F, url:(F.url||'').slice(0, 20)}));
 { const el = $('[data-mtimg="dx"]'); el.value = '1'; el.dispatchEvent(new Event('input', {bubbles:true})); await w(150); }
