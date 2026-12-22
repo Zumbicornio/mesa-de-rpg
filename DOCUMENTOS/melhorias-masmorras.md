@@ -1,6 +1,6 @@
 # Melhorias nas masmorras por imagem
 
-QG do Aventureiro. Reúne as decisões de 21/12/2026 e substitui as versões separadas. Conferido com o código e o servidor em 22/12/2026. Andamento: Parte 5 feita (versão 250); as outras ainda não.
+QG do Aventureiro. Reúne as decisões de 21/12/2026 e substitui as versões separadas. Conferido com o código e o servidor em 22/12/2026. Andamento: Parte 5 feita (versão 250) e Parte 1 feita (versão 251); as outras ainda não.
 
 | Parte | O que faz |
 |---|---|
@@ -26,7 +26,9 @@ QG do Aventureiro. Reúne as decisões de 21/12/2026 e substitui as versões sep
 
 ## Parte 1: Alinhamento da grade nas masmorras por imagem
 
-Aprovado pelo mestre em 21/12/2026, ainda não implementado.
+Aprovado pelo mestre em 21/12/2026. **Feita em 22/12/2026 (versão 251).**
+
+Como ficou: botão **📐 Alinhar grade** na barra da imagem (`mtGradeDetectar`: perfil das bordas em cada direção; candidatos pela autocorrelação, medidos por um "pente" que conta em quantas posições há linha; ganha o menor tamanho perto do melhor; linhas alternadas viram 2× ou 3×; refino pela posição das linhas). A prévia é a grade do mapa em azul por cima da imagem. A faixa parcial de uma borda ganha quadrado próprio se tiver meio quadrado ou mais. Confirmar troca o tamanho da grade e marca `m.alinhada`; Desfazer guarda também a posição da imagem. Diferença do texto abaixo: tokens já postos no mapa **não** são tirados; o aviso antes de confirmar diz quantos são e pede para conferir a posição deles depois. Medido num mapa real (naufrágio, 1053 × 592, JPEG) com grades desenhadas por cima: acertou 5 de 6 (27,8 a 70 px, clara e escura); a grade de 2 px quase apagada caiu no "não tive certeza"; sem grade também avisa. Leva de 0,1 a 0,25 s. Teste 88 (32 conferências).
 
 ### Problema
 

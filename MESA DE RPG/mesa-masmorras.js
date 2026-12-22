@@ -1463,8 +1463,12 @@ function mtAbrir(d){
 }
 /* conteúdo provisório mostra quem é a entrada e o chefe (só nas salas ainda sem conteúdo) */
 function mtMarcar(d){ d.mapa.rooms.forEach((r,k)=>{ const s = d.salas[k]; if (!s || !s.mt) return; s.tipo = r.rid===S.mt.ent ? 'entrada' : r.rid===S.mt.chefe ? 'chefe' : 'vazia'; s.nome = s.tipo==='entrada' ? 'Entrada' : s.tipo==='chefe' ? 'Chefe' : 'Sala '+(k+1); }); }
-function mtFoto(d){ S.mt.hist.push(JSON.stringify({mapa:d.mapa, salas:d.salas, ent:S.mt.ent, chefe:S.mt.chefe})); if (S.mt.hist.length>40) S.mt.hist.shift(); }
-function mtDesfazer(d){ const x = S.mt.hist.pop(); if (!x) return; const o = JSON.parse(x), fu = d.mapa.fundo; d.mapa = o.mapa; if (fu) d.mapa.fundo = fu; else delete d.mapa.fundo; d.salas = o.salas; S.mt.ent = o.ent; S.mt.chefe = o.chefe; S.dirty = true; MAPA_CACHE = null; render(); }
+function mtFoto(d){ S.mt.hist.push(JSON.stringify({mapa:d.mapa, salas:d.salas, ent:S.mt.ent, chefe:S.mt.chefe, armCorr:d.armCorr, img:MT_IMG ? {larg:MT_IMG.larg, dx:MT_IMG.dx, dy:MT_IMG.dy} : null})); if (S.mt.hist.length>40) S.mt.hist.shift(); }
+function mtDesfazer(d){ const x = S.mt.hist.pop(); if (!x) return; const o = JSON.parse(x), fu = d.mapa.fundo, fv = o.mapa.fundo; d.mapa = o.mapa;
+  /* o fundo é sempre o atual (Desfazer não ressuscita arquivo tirado); se for o mesmo arquivo, volta também a posição dele */
+  if (fu) d.mapa.fundo = fv && ['asset','url','pend'].every(k=>fu[k]===fv[k]) ? fv : fu; else delete d.mapa.fundo;
+  d.salas = o.salas; S.mt.ent = o.ent; S.mt.chefe = o.chefe; if ('armCorr' in o) d.armCorr = o.armCorr;
+  if (o.img && MT_IMG){ MT_IMG.larg = o.img.larg; MT_IMG.dx = o.img.dx; MT_IMG.dy = o.img.dy; delete MT_IMG.auto; } if (S.mt.alin) S.mt.alin = null; S.dirty = true; MAPA_CACHE = null; render(); }
 const mtSalaEm = (m, i, j) => m.rooms.findIndex(r => i>=r.x && i<r.x+r.w && j>=r.y && j<r.y+r.h);
 function mtSet(m, G, i, j, v){ if (i<1 || j<1 || i>=m.w-1 || j>=m.h-1) return false; const n = j*m.w+i; if (G[n]===v) return false; G[n] = v; return true; }
 /* uma sala nova: retângulo de 2x2 ou mais, dentro do mapa, sem ficar por cima de outra sala. Só aqui no editor uma sala pode
@@ -1655,14 +1659,14 @@ function fundoEditor(cv, d, c, dpr){
    Some ao tirar, ao sair do editor (S.mt vira null) ou ao recarregar. MT_IMG = {cv (canvas reduzido, até 2048 px), w, h, larg (quadrados), dx, dy, alfa} */
 let MT_IMG = null;
 const MT_IMG_MAX = 2048;
-function mtImgTirar(){ if (MT_IMG) [MT_IMG.cv, MT_IMG.orig].forEach(c=>{ if (c){ c.width = 0; c.height = 0; } }); MT_IMG = null; if (S.mt) S.mt.imgModo = null; }
+function mtImgTirar(){ if (MT_IMG) [MT_IMG.cv, MT_IMG.orig].forEach(c=>{ if (c){ c.width = 0; c.height = 0; } }); MT_IMG = null; if (S.mt){ S.mt.imgModo = null; S.mt.alin = null; } }
 async function mtImgCarregar(arq){
   if (!S.mt || !S.cur || !arq || !/^image\//.test(arq.type || '')){ if (S.mt){ S.mt.msg = 'Escolha um arquivo de imagem (PNG, JPG ou WebP).'; render(); } return false; }
   let bmp = null;
   try { bmp = await createImageBitmap(arq); } catch { S.mt.msg = 'Não consegui abrir essa imagem.'; render(); return false; }
   const k = Math.min(1, MT_IMG_MAX / Math.max(bmp.width, bmp.height)), w = Math.max(1, Math.round(bmp.width*k)), h2 = Math.max(1, Math.round(bmp.height*k));
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h2; cv.getContext('2d').drawImage(bmp, 0, 0, w, h2); if (bmp.close) bmp.close();
-  mtImgTirar(); MT_IMG = {orig:cv, cv:null, rot:0, fino:0, corte:null, w, h:h2, larg:S.cur.mapa.w, dx:0, dy:0, alfa:.5}; mtImgMontar(); mtImgCaber(S.cur); S.mt.msg = ''; S.mt.ultSug = null; render(); return true;
+  mtImgTirar(); if (S.mt) S.mt.alin = null; MT_IMG = {orig:cv, cv:null, rot:0, fino:0, corte:null, w, h:h2, larg:S.cur.mapa.w, dx:0, dy:0, alfa:.5}; mtImgMontar(); mtImgCaber(S.cur); S.mt.msg = ''; S.mt.ultSug = null; render(); return true;
 }
 /* ---- ajustar a imagem (pedido de 21/12): girar de 90 em 90°, endireitar alguns graus, cortar, mover e zoom ----
    A original (orig) fica guardada; a mostrada (cv) é refeita dela: gira (rot × 90° + fino graus) e depois corta
@@ -1675,7 +1679,7 @@ function mtImgMontar(){
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h2; const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high';
   x.setTransform(f, 0, 0, f, -k.x0*RW*f, -k.y0*RH*f); x.translate(RW/2, RH/2); x.rotate(th); x.drawImage(O, -O.width/2, -O.height/2);
   if (I.cv && I.cv!==O){ I.cv.width = 0; I.cv.height = 0; }
-  I.cv = cv; I.w = w; I.h = h2; I.rw = sw; delete I.px; delete I.tons; delete I.tonsK; delete I.auto;
+  I.cv = cv; I.w = w; I.h = h2; I.rw = sw; delete I.px; delete I.tons; delete I.tonsK; delete I.auto; delete I.perfis;
 }
 const mtR2 = v => Math.round(v*100)/100;
 /* a imagem mudou de desenho: se era o fundo guardado, o fundo da masmorra continua o antigo até guardar de novo */
@@ -1711,6 +1715,120 @@ function mtImgZoom(d, z, p){
   I.dx = mtR2(p[0] - u*I.larg); I.dy = mtR2(p[1] - v*I.larg); delete I.auto; fundoSync(d);
 }
 function mtImgOriginal(d){ const I = MT_IMG; if (!I) return; I.rot = 0; I.fino = 0; I.corte = null; mtImgMontar(); mtImgCaber(d); mtImgMudou(d); fundoSync(d); }
+/* ---- alinhar a grade (DOCUMENTOS/melhorias-masmorras.md, Parte 1) ----
+   Procura na imagem linhas que se repetem à mesma distância (perfil das bordas em cada direção + autocorrelação). A prévia é a
+   própria grade do mapa: a imagem é posta com o quadrado dela do tamanho de 1 quadrado do mapa. Confirmar troca o tamanho da grade
+   pelo tamanho da imagem + 1 quadrado de borda (10×10 a 136×96). Roda no aparelho, sem IA. */
+const MT_GRADE = {min:[10, 10], max:[136, 96]};
+function mtPerfis(){
+  const I = MT_IMG; if (I.perfis) return I.perfis;
+  if (!I.px) I.px = I.cv.getContext('2d').getImageData(0, 0, I.w, I.h).data;
+  const P = I.px, W = I.w, H = I.h, L = new Float32Array(W*H), A = new Uint8Array(W*H);
+  for (let n=0; n<W*H; n++){ const o = n*4; L[n] = .299*P[o] + .587*P[o+1] + .114*P[o+2]; A[n] = P[o+3] >= 32 ? 1 : 0; }
+  const px = new Float64Array(W), py = new Float64Array(H);
+  for (let y=0; y<H; y++) for (let x=0; x<W; x++){ const n = y*W+x; if (!A[n]) continue;
+    if (x+1 < W && A[n+1]) px[x] += Math.abs(L[n+1]-L[n]); if (y+1 < H && A[n+W]) py[y] += Math.abs(L[n+W]-L[n]); }
+  return I.perfis = {px, py};
+}
+/* período (em pixels) das linhas num perfil, pelo "pente": para cada tamanho p, conta em quantos dos pontos o, o+p, o+2p... há
+   uma linha (o ponto se destaca do fundo em volta dele, então textura e linhas apagadas em parte do mapa não enganam). 2p e 3p acertam
+   as mesmas linhas, p/2 só a metade: ganha o MENOR p que chega perto do melhor. Os candidatos vêm da autocorrelação e são medidos com
+   passo fino (um quadrado de 27,8 px não pode escorregar das linhas depois de 30 repetições). Depois o p é refinado pela posição das linhas. */
+function mtPeriodo(v){
+  const n = v.length, r = 12, d = new Float64Array(n), ps = new Float64Array(n+1);
+  for (let i=0; i<n; i++) ps[i+1] = ps[i] + v[i];
+  for (let i=0; i<n; i++){ const a = Math.max(0, i-r), b = Math.min(n, i+r+1); d[i] = Math.max(0, v[i] - (ps[b]-ps[a])/(b-a)); }
+  const sm = new Float64Array(n); for (let i=1; i<n; i++) sm[i] = d[i] + d[i-1]; /* as duas bordas de uma linha fina juntas */
+  const mx = new Float64Array(n), sp = new Float64Array(n+1);
+  for (let i=0; i<n; i++){ mx[i] = Math.max(sm[i]||0, sm[i-1]||0, sm[i+1]||0); sp[i+1] = sp[i] + sm[i]; }
+  if (!(sp[n] > 0)) return null;
+  /* há linha em i se o ponto vale pelo menos 2,5× a média do quadrado em volta dele */
+  const LIM = 2.2;
+  const linha = (i, p) => { const h = Math.max(10, Math.round(p)), a = Math.max(0, i-h), b = Math.min(n, i+h+1), fundo = (sp[b]-sp[a])/(b-a); return mx[i] > 0 && mx[i] >= LIM*fundo; };
+  const taxa = (p, o) => { let k = 0, t = 0; for (let x=o; x<n-1; x+=p){ k++; if (linha(Math.round(x), p)) t++; } return k < 4 ? 0 : t/k; };
+  const melhor = p => { let best = 0, bo = 0; for (let o=0; o<p; o++){ const t = taxa(p, o); if (t > best){ best = t; bo = o; } } return [best, bo]; };
+  const pMax = Math.floor(n/4), Lmax = Math.min(n-1, pMax+2), ac = new Float64Array(Lmax+2);
+  for (let L=1; L<=Lmax; L++){ let t = 0; for (let i=0; i+L<n; i++) t += d[i]*d[i+L]; ac[L] = t/(n-L); }
+  const picos = []; for (let L=6; L<=pMax; L++) if (ac[L] > 0 && ac[L] > ac[L-1] && ac[L] >= ac[L+1]) picos.push(L);
+  picos.sort((x,y)=>ac[y]-ac[x]);
+  /* os 8 picos mais fortes e os 8 menores que ainda são fortes (paredes grandes inflam as distâncias longas) */
+  const forte = picos.length ? ac[picos[0]]*.3 : 0, curtos = picos.filter(L=>ac[L] >= forte).sort((x,y)=>x-y).slice(0, 8);
+  const centros = new Set(); [...picos.slice(0, 8), ...curtos].forEach(L=>{ for (let k=1; k<=6; k++) if (L/k >= 6) centros.add(Math.round(L/k*10)/10); });
+  const cand = [], visto = new Set();
+  centros.forEach(c0=>{ for (let p=Math.max(6, c0-.6); p<=Math.min(pMax, c0+.6); p+=.02){ const pk = Math.round(p*50); if (visto.has(pk)) continue; visto.add(pk);
+    const [t, o] = melhor(p); cand.push({p, o, t}); } });
+  if (!cand.length) return null; cand.sort((x,y)=>x.p-y.p);
+  const topo = Math.max(...cand.map(c=>c.t)); if (!(topo > 0)) return null;
+  const pri = cand.find(c=>c.t >= .85*topo);
+  /* no grupo do menor que passou, o de melhor taxa */
+  let esc = pri; cand.forEach(c=>{ if (Math.abs(c.p - pri.p) < .7 && c.t > esc.t) esc = c; });
+  /* linhas alternadas (uma sim, uma não): o quadrado de verdade é 2× ou 3× maior */
+  for (let volta=0; volta<3; volta++){ let mudou = false;
+    for (const mm of [2, 3]){ const cl = Array.from({length:mm}, ()=>[0, 0]);
+      for (let k=0; esc.o + k*esc.p < n-1; k++){ const c = cl[k%mm]; c[1]++; if (linha(Math.round(esc.o + k*esc.p), esc.p*mm)) c[0]++; }
+      const tx = cl.map(([a, b])=>b ? a/b : 0), mxT = Math.max(...tx), mnT = Math.min(...tx);
+      if (mxT >= .6 && mnT < .45*mxT && cl[0][1] >= 3){ const j = tx.indexOf(mxT); esc = {p:esc.p*mm, o:esc.o + j*esc.p, t:mxT}; mudou = true; break; } }
+    if (!mudou) break; }
+  /* refino: acha cada linha perto de o + k·p e ajusta uma reta posição = a + p·k */
+  let sx = 0, sy = 0, sxx = 0, sxy = 0, m = 0;
+  for (let k=0; esc.o + k*esc.p < n-1; k++){ const c = Math.round(esc.o + k*esc.p); let i = c; for (let j=c-2; j<=c+2; j++) if (j>0 && j<n && sm[j] > sm[i]) i = j;
+    if (!linha(i, esc.p)) continue; const y0 = sm[i-1]||0, y1 = sm[i], y2 = sm[i+1]||0, den = y0 - 2*y1 + y2, pos = (den < 0 ? i + .5*(y0-y2)/den : i);
+    sx += k; sy += pos; sxx += k*k; sxy += k*pos; m++; }
+  let p = esc.p; if (m >= 3){ const den = m*sxx - sx*sx, pr = den ? (m*sxy - sx*sy)/den : p; if (Math.abs(pr - p) < .015*p) p = pr; }
+  return {p, conf:esc.t, n:m};
+}
+/* onde caem as linhas (0 ≤ o < p, em pixels), dado o período */
+function mtFase(v, p){
+  const n = v.length; let best = 0, bs = -1;
+  for (let o=0; o<Math.ceil(p); o++){ let t = 0; for (let k=0; o + k*p < n; k++){ const i = Math.round(o + k*p); t += (v[i]||0) + (v[i-1]||0); } if (t > bs){ bs = t; best = o; } }
+  return best + .5; /* as duas bordas de uma linha fina ficam em best-1 e best: o meio é best - .5 + 1 */
+}
+function mtGradeDetectar(){
+  const {px, py} = mtPerfis(), a = mtPeriodo(px), b = mtPeriodo(py);
+  if (!a || !b) return {ok:false};
+  const perto = Math.abs(a.p - b.p) / Math.max(a.p, b.p) <= .04, conf = Math.min(a.conf, b.conf), ok = perto && conf >= .75;
+  return {ok, p:perto ? (a.p + b.p)/2 : null, conf, px:a.p, py:b.p};
+}
+/* põe a imagem com o quadrado dela = 1 quadrado do mapa (p = pixels por quadrado), com uma linha na borda de cima/esquerda do quadrado 1 */
+function mtAlinPor(p){
+  const I = MT_IMG, {px, py} = mtPerfis(); if (!(p > 2)) return;
+  const ox = mtFase(px, p)/p, oy = mtFase(py, p)/p;
+  I.larg = I.w/p; I.dx = 1 - (ox - Math.floor(ox)); I.dy = 1 - (oy - Math.floor(oy)); delete I.auto;
+  if (S.cur) fundoSync(S.cur);
+}
+const mtAlinP = () => MT_IMG.w / MT_IMG.larg;
+function mtAlinAbrir(d){
+  const I = MT_IMG; if (!I || !S.mt) return;
+  S.mt.imgModo = null; const r = mtGradeDetectar();
+  S.mt.alin = {antes:{larg:I.larg, dx:I.dx, dy:I.dy}, ok:r.ok, conf:r.conf, armar:false, marca:null, ajustar:!r.ok};
+  if (r.p) mtAlinPor(r.p);
+  S.mt.msg = '';
+}
+function mtAlinCancelar(d){ const I = MT_IMG, A = S.mt && S.mt.alin; if (!A) return; if (I){ Object.assign(I, A.antes); delete I.auto; fundoSync(d); } S.mt.alin = null; S.mt.imgModo = null; }
+/* conta: quadrados da imagem e o tamanho em metros */
+/* tamanho da grade nova: a faixa parcial da esquerda/de cima cai na borda; a da direita/de baixo ganha quadrado só se tiver meio quadrado ou mais */
+function mtAlinDims(){ const I = MT_IMG, sx = Math.ceil(I.dx) - 1, sy = Math.ceil(I.dy) - 1; let dx = I.dx - sx, dy = I.dy - sy; if (dx <= .5) dx += 1; if (dy <= .5) dy += 1; return {dx, dy, W:Math.round(dx + I.larg) + 1, H:Math.round(dy + I.larg*I.h/I.w) + 1}; }
+function mtAlinConta(){ const D = mtAlinDims(), nx = Math.max(1, D.W-2), ny = Math.max(1, D.H-2), f = v => String(Math.round(v*1.5*10)/10).replace('.', ','); return {nx, ny, mx:f(nx), my:f(ny)}; }
+function mtAlinConfirmar(d){
+  const I = MT_IMG, A = S.mt && S.mt.alin, m = d.mapa; if (!I || !A) return '';
+  let {dx, dy, W, H} = mtAlinDims();
+  if (W > MT_GRADE.max[0] || H > MT_GRADE.max[1]){ const c = mtAlinConta(); return `A imagem tem ${c.nx} × ${c.ny} quadrados e não cabe: o máximo é ${MT_GRADE.max[0]-2} × ${MT_GRADE.max[1]-2}. Corte a imagem (✂ Cortar) e alinhe de novo.`; }
+  if (W < MT_GRADE.min[0]){ const k = Math.floor((MT_GRADE.min[0]-W)/2); dx += k; W = MT_GRADE.min[0]; }
+  if (H < MT_GRADE.min[1]){ const k = Math.floor((MT_GRADE.min[1]-H)/2); dy += k; H = MT_GRADE.min[1]; }
+  let nTok = 0; try { nTok = (TOK.lista() || []).length; } catch {}
+  const planta = m.rooms.length || /[12]/.test(m.grid);
+  if ((planta || nTok) && !A.armar){ A.armar = true;
+    return (planta ? `A grade vai mudar de tamanho e a planta desenhada (${m.rooms.length} ${m.rooms.length===1?'sala':'salas'} e corredores) será apagada. ` : '') + (nTok ? `Há ${nTok} ${nTok===1?'token':'tokens'} no mapa: eles não mudam de lugar, confira a posição depois. ` : '') + 'Toque em ✔ Confirmar de novo para seguir. ↶ Desfazer volta.'; }
+  mtFoto(d);
+  const ddx = dx - I.dx, ddy = dy - I.dy;
+  m.w = W; m.h = H; m.grid = '0'.repeat(W*H); m.rooms = []; m.doors = []; m.conex = []; m.secretas = []; delete m.luzes; delete m.abertas;
+  d.salas = []; d.armCorr = []; S.mt.ent = null; S.mt.chefe = null;
+  I.dx = dx; I.dy = dy; delete I.auto;
+  if (m.fundo){ if (I.fundo) fundoSync(d); else { m.fundo.x = (+m.fundo.x||0) + ddx; m.fundo.y = (+m.fundo.y||0) + ddy; } }
+  m.alinhada = true; S.mt.alin = null; S.mt.ultSug = null; S.dirty = true; MAPA_CACHE = null;
+  M.toast(`Grade alinhada: ${W-2} × ${H-2} quadrados, mais a borda.`);
+  return '';
+}
 const mtImgMexida = I => !!(I && ((+I.rot||0) || (+I.fino||0) || I.corte));
 /* a imagem inteira dentro do mapa, centralizada (foto em pé do celular não fica cortada embaixo) */
 function mtImgCaber(d){
@@ -1722,6 +1840,9 @@ function mtImgPintar(cv, d, c, dpr){
   if (!MT_IMG) return; if (!S.mt || S.mt.d!==d){ mtImgTirar(); return; }
   const x = cv.getContext('2d'), I = MT_IMG, larg = Math.max(1, +I.larg || d.mapa.w), wPx = larg*c, hPx = wPx * I.h / I.w;
   x.save(); x.setTransform(dpr,0,0,dpr,0,0); x.globalAlpha = Math.max(.05, Math.min(1, +I.alfa)); x.drawImage(I.cv, (+I.dx||0)*c, (+I.dy||0)*c, wPx, hPx); x.restore();
+  /* alinhando a grade: as linhas do mapa por cima da imagem, para ver se casam com as dela */
+  if (S.mt.alin && c >= 4){ const m = d.mapa; x.save(); x.setTransform(dpr,0,0,dpr,0,0); x.strokeStyle = 'rgba(0,200,255,.75)'; x.lineWidth = 1; x.beginPath();
+    for (let i=0; i<=m.w; i++){ x.moveTo(i*c+.5, 0); x.lineTo(i*c+.5, m.h*c); } for (let j=0; j<=m.h; j++){ x.moveTo(0, j*c+.5); x.lineTo(m.w*c, j*c+.5); } x.stroke(); x.restore(); }
   if (I.prev){ const S0 = mtImgPiso(d); if (S0){ const m = d.mapa; x.save(); x.setTransform(dpr,0,0,dpr,0,0); x.fillStyle = 'rgba(80,200,110,.5)';
     for (let n=0; n<m.w*m.h; n++) if (S0.P[n]){ const i = n % m.w, j = (n - i)/m.w; x.fillRect(i*c + 1, j*c + 1, c - 2, c - 2); } x.restore(); } }
 }
@@ -1784,6 +1905,28 @@ function mtImgUsar(d){
   S.mt.ultSug = {salas:m.rooms.length, corr:c};
   return '';
 }
+function mtAlinHtml(d){
+  const A = S.mt.alin;
+  if (!A) return `<div class="row small" style="gap:6px;flex-wrap:wrap;align-items:center;flex-basis:100%"><button class="btn sm" data-act="mt-alin" title="Acha os quadrados da imagem e deixa a grade do mapa do mesmo tamanho">📐 Alinhar grade</button>${d.mapa.alinhada ? '<span class="muted">✔ grade alinhada com a imagem</span>' : '<span class="muted">Encaixa os quadrados da imagem nos da grade e acerta o tamanho do mapa.</span>'}</div>`;
+  const c = mtAlinConta(), mo = S.mt.imgModo, mv = (k, x, y, t) => `<button class="btn sm" data-act="mt-alin-mov" data-x="${x}" data-y="${y}" aria-label="${t}" title="${t}">${k}</button>`;
+  return `<div class="mt-alin" style="flex-basis:100%;display:flex;flex-direction:column;gap:6px;border:1px solid var(--gold2);border-radius:8px;padding:8px">
+    <div class="row small" style="gap:8px;flex-wrap:wrap;align-items:center"><b>📐 Grade:</b> <span class="mt-alin-conta"><b>${c.nx} × ${c.ny} quadrados</b> · ${c.mx} × ${c.my} m</span>
+      ${A.ok ? '' : '<span style="color:var(--orange)">Não tive certeza dos quadrados desta imagem: confira e ajuste abaixo.</span>'}</div>
+    <div class="row small" style="gap:6px;flex-wrap:wrap;align-items:center">
+      <button class="btn sm pri" data-act="mt-alin-ok">✔ Confirmar</button>
+      <button class="btn sm" data-act="mt-alin-x2" title="Cada quadrado vira 4: use se a grade pulou uma linha">Dobrar</button>
+      <button class="btn sm" data-act="mt-alin-d2" title="Junta os quadrados de 2 em 2: use se a grade contou meio quadrado">Dividir por 2</button>
+      <button class="btn sm${A.ajustar?' pri':''}" data-act="mt-alin-aj" aria-pressed="${!!A.ajustar}">Ajustar</button>
+      <button class="btn sm" data-act="mt-alin-x">Cancelar</button></div>
+    ${A.ajustar ? `<div class="row small" style="gap:6px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding-top:6px">
+      <label class="small row" style="gap:4px;align-items:center">Tamanho: <input type="number" data-alin="nx" min="1" max="400" value="${c.nx}" style="width:60px" aria-label="Largura em quadrados"> × <input type="number" data-alin="ny" min="1" max="400" value="${c.ny}" style="width:60px" aria-label="Altura em quadrados"></label><button class="btn sm" data-act="mt-alin-medida">Usar</button>
+      <button class="btn sm${mo==='marcar'?' pri':''}" data-act="mt-img-modo" data-m="marcar" aria-pressed="${mo==='marcar'}" title="Arraste sobre um trecho da imagem e diga quantos quadrados ele tem">📏 Marcar quadrados</button>
+      ${A.marca ? `<label class="small row" style="gap:4px;align-items:center">O trecho tem <input type="number" data-alin="n" min="1" max="400" value="5" style="width:56px" aria-label="Quadrados no trecho"> quadrados</label><button class="btn sm" data-act="mt-alin-trecho">Usar</button>` : ''}
+      <span class="row" style="gap:4px;align-items:center">Mover a imagem: ${mv('←', -1, 0, 'Para a esquerda')}${mv('→', 1, 0, 'Para a direita')}${mv('↑', 0, -1, 'Para cima')}${mv('↓', 0, 1, 'Para baixo')}</span>
+      <span class="row" style="gap:4px;align-items:center">Quadrado: <button class="btn sm" data-act="mt-alin-tam" data-k="0.99" title="Quadrado da imagem um pouco maior (menos quadrados)">▢ maior</button><button class="btn sm" data-act="mt-alin-tam" data-k="1.01" title="Quadrado da imagem um pouco menor (mais quadrados)">▢ menor</button></span>
+      <span class="muted" style="flex-basis:100%">${mo==='marcar' ? 'Arraste no mapa ao longo de uma fileira de quadrados da imagem, de uma linha da grade até outra. Marcar 5 ou mais dá um resultado mais certo.' : 'Informe o tamanho do mapa em quadrados, marque um trecho, ou mova e aumente aos poucos até as linhas da imagem ficarem em cima das da grade.'}</span></div>` : ''}
+    <span class="muted small">A grade do mapa aparece por cima da imagem: as linhas dela devem cair em cima das da imagem. Ao confirmar, o mapa fica com ${c.nx} × ${c.ny} quadrados mais 1 de borda em cada lado (1 quadrado = 1,5 m).</span></div>`;
+}
 function mtImgHtml(d){
   const fundoTem = !!(d.mapa && d.mapa.fundo);
   if (!MT_IMG) return `<div class="row small mt-img" style="gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px"><label class="btn sm">🖼 Usar imagem de um mapa<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-mtimg-file hidden></label>
@@ -1802,14 +1945,15 @@ function mtImgHtml(d){
         <label class="small row" style="gap:4px;align-items:center">Endireitar <input type="range" data-mtimg-fino min="-15" max="15" step="0.5" value="${+I.fino||0}" style="width:100px" aria-label="Endireitar a imagem, em graus"> <span class="mt-fino">${String(+I.fino||0).replace('.', ',')}°</span></label>
         ${mtImgMexida(I) ? '<button class="btn sm" data-act="mt-img-original" title="Volta a imagem como foi aberta: sem giro e sem corte">Desfazer ajustes</button>' : ''}
         ${mo ? `<span class="muted" style="flex-basis:100%">${mo==='mover' ? 'Arraste a imagem no mapa para mover. Zoom: pinça com dois dedos, rodinha do mouse ou 🔍.' : 'Arraste um retângulo por cima da imagem: o que fica dentro dele sobra, o resto é cortado.'} Toque de novo no botão, ou numa ferramenta, para voltar a desenhar.</span>` : ''}</div>`; })()}
-    ${I.prev ? '' : '<button class="btn sm pri" data-act="mt-img-sug">✨ Sugerir planta</button>'}
+    ${mtAlinHtml(d)}
+    ${I.prev || S.mt.alin ? '' : '<button class="btn sm pri" data-act="mt-img-sug">✨ Sugerir planta</button>'}
     ${(()=>{ if (!I.prev) return S.mt.ultSug ? `<span class="small" style="flex-basis:100%">✨ Planta sugerida: ${S.mt.ultSug.salas} ${S.mt.ultSug.salas===1?'sala':'salas'} e ${S.mt.ultSug.corr} quadrados de corredor. Confira, ponha as portas, a entrada 🏁 e o chefe 👑. "Desfazer" volta ao que era.</span>` : '';
       const S0 = mtImgPiso(d) || {n:0, t:128};
       return `<div class="row small mt-sug" style="gap:8px;flex-wrap:wrap;align-items:center;flex-basis:100%;border-top:1px solid var(--line);padding-top:6px"><b>✨ Prévia:</b> <span>${S0.n} quadrados de chão (em verde)</span>
         <label class="small">mais chão <input type="range" data-mtimg="limiar" min="0" max="255" step="1" value="${Math.round(S0.t)}" style="width:110px" aria-label="Limite entre chão e parede"> mais parede</label>
         <label class="small row" style="gap:4px;align-items:center">O chão é <select class="btn sm" data-mtimg-sel="claro" aria-label="O chão é claro ou escuro"><option value="1"${I.claro!==false?' selected':''}>claro</option><option value="0"${I.claro===false?' selected':''}>escuro</option></select></label>
         <button class="btn sm pri" data-act="mt-img-usar">✔ Usar esta planta</button><button class="btn sm" data-act="mt-img-sug-x">Cancelar</button>
-        <span class="muted" style="flex-basis:100%">Usar troca a planta que está no editor (Desfazer volta). Áreas de chão de 3×3 ou mais viram salas; o resto vira corredor.</span></div>`; })()}
+        <span class="muted" style="flex-basis:100%">Usar troca a planta que está no editor (Desfazer volta). Áreas de chão de 3×3 ou mais viram salas; o resto vira corredor.${d.mapa.alinhada ? '' : ' Dica: 📐 Alinhar grade antes deixa cada quadrado no lugar certo.'}</span></div>`; })()}
     <span class="muted" style="flex-basis:100%">${I.fundo && fundoTem ? 'A imagem vai ficar no mapa no lugar do desenho, só com a grade por cima (salve a masmorra). Os jogadores veem só o que o grupo já descobriu.' : 'Só neste aparelho: a imagem não é salva nem enviada e some ao sair do editor ou recarregar a página. Com 📌 Guardar como fundo ela vai para o servidor e fica no mapa.'} Ajuste a largura até os quadrados da imagem casarem com os da grade.</span></div>`;
 }
 document.addEventListener('change', e=>{ const t = e.target; if (!t || !t.matches || !t.matches('[data-mtimg-file]')) return; const f = t.files && t.files[0]; t.value = ''; if (f) mtImgCarregar(f); });
@@ -1874,7 +2018,7 @@ function mtImgDown(e){
 }
 function mtImgMove(e){
   const A = mtImgArr, p = mtPosF(e), I = MT_IMG; if (!p || !I || !A.ptrs[e.pointerId]) return; A.ptrs[e.pointerId] = p;
-  if (A.modo==='cortar'){ A.fim = p; mtCaixaF(A.ini, p, p[2]); return; }
+  if (A.modo==='cortar' || A.modo==='marcar'){ A.fim = p; mtCaixaF(A.ini, p, p[2]); return; }
   const B = A.base, P = Object.values(A.ptrs);
   if (P.length===1 || B.p.length<2){ I.dx = mtR2(B.dx + P[0][0]-B.p[0][0]); I.dy = mtR2(B.dy + P[0][1]-B.p[0][1]); }
   else { const mid = (a,b) => [(a[0]+b[0])/2, (a[1]+b[1])/2], dist = (a,b) => Math.hypot(a[0]-b[0], a[1]-b[1]);
@@ -1887,6 +2031,8 @@ function mtImgUp(e){
   if (Object.keys(A.ptrs).length){ mtImgBase(); return; }
   mtImgArr = null; mtCaixaF(null); const d = S.cur; if (!d || !S.mt) return;
   if (A.modo==='cortar'){ if (A.fim){ const msg = mtImgCortar(d, A.ini, A.fim); S.mt.msg = msg; if (!msg){ S.mt.imgModo = null; fundoSync(d); } } }
+  else if (A.modo==='marcar'){ if (A.fim && S.mt.alin && MT_IMG){ const len = Math.max(Math.abs(A.fim[0]-A.ini[0]), Math.abs(A.fim[1]-A.ini[1]));
+    if (len < .5) S.mt.msg = 'Arraste ao longo de vários quadrados da imagem, de uma linha da grade até outra.'; else { S.mt.alin.marca = len * MT_IMG.w / MT_IMG.larg; S.mt.imgModo = null; S.mt.msg = ''; } } }
   else { fundoSync(d); S.mt.msg = ''; }
   render();
 }
@@ -3516,6 +3662,21 @@ document.addEventListener('click', e=>{
   else if (a==='mt-img-zoom'){ if (MT_IMG && S.cur){ mtImgZoom(S.cur, +t.dataset.z || 1); render(); } }
   else if (a==='mt-img-girar'){ if (MT_IMG && S.cur){ mtImgGirar(S.cur, +t.dataset.g > 0 ? 1 : -1); fundoSync(S.cur); render(); } }
   else if (a==='mt-img-original'){ if (MT_IMG && S.cur){ mtImgOriginal(S.cur); render(); } }
+  else if (a==='mt-alin'){ if (MT_IMG && S.cur){ mtAlinAbrir(S.cur); render(); } }
+  else if (a==='mt-alin-x'){ if (S.cur){ mtAlinCancelar(S.cur); render(); } }
+  else if (a==='mt-alin-ok'){ if (S.cur && S.mt && S.mt.alin){ S.mt.msg = mtAlinConfirmar(S.cur); render(); } }
+  else if (a==='mt-alin-aj'){ if (S.mt && S.mt.alin){ S.mt.alin.ajustar = !S.mt.alin.ajustar; render(); } }
+  else if (a==='mt-alin-x2' || a==='mt-alin-d2'){ if (MT_IMG && S.mt && S.mt.alin){ mtAlinPor(mtAlinP() / (a==='mt-alin-x2' ? 2 : .5)); S.mt.alin.armar = false; fundoSync(S.cur); render(); } }
+  else if (a==='mt-alin-mov'){ if (MT_IMG && S.mt && S.mt.alin){ MT_IMG.dx = Math.round((MT_IMG.dx + .1*(+t.dataset.x||0))*1000)/1000; MT_IMG.dy = Math.round((MT_IMG.dy + .1*(+t.dataset.y||0))*1000)/1000; delete MT_IMG.auto; fundoSync(S.cur); render(); } }
+  else if (a==='mt-alin-tam'){ if (MT_IMG && S.mt && S.mt.alin){ MT_IMG.larg = Math.round(MT_IMG.larg * (+t.dataset.k||1)*1000)/1000; delete MT_IMG.auto; fundoSync(S.cur); render(); } }
+  else if (a==='mt-alin-medida'){ if (MT_IMG && S.mt && S.mt.alin){ const g = k => parseFloat(String((document.querySelector('[data-alin="'+k+'"]')||{}).value||'').replace(',', '.'));
+    const nx = g('nx'), ny = g('ny');
+    if (!(nx >= 1)) S.mt.msg = 'Informe a largura do mapa em quadrados.';
+    else { MT_IMG.larg = nx; MT_IMG.dx = 1; MT_IMG.dy = 1; delete MT_IMG.auto; fundoSync(S.cur); S.mt.alin.armar = false; const ny2 = MT_IMG.larg*MT_IMG.h/MT_IMG.w;
+      S.mt.msg = ny >= 1 && Math.abs(ny2 - ny)/ny > .04 ? `A imagem não tem a proporção de ${nx} × ${ny}: usei a largura, e a altura ficou com ${Math.round(ny2)} quadrados.` : ''; }
+    render(); } }
+  else if (a==='mt-alin-trecho'){ if (MT_IMG && S.mt && S.mt.alin && S.mt.alin.marca){ const n = parseFloat(String((document.querySelector('[data-alin="n"]')||{}).value||'').replace(',', '.'));
+    if (!(n >= 1)) S.mt.msg = 'Diga quantos quadrados tem o trecho marcado.'; else { mtAlinPor(S.mt.alin.marca/n); S.mt.alin.marca = null; S.mt.alin.armar = false; S.mt.msg = ''; } render(); } }
   else if (a==='mt-img-caber'){ if (MT_IMG && S.cur){ mtImgCaber(S.cur); fundoSync(S.cur); render(); } }
   else if (a==='mt-img-fundo'){ if (S.cur) fundoGuardar(S.cur); }
   else if (a==='mt-fundo-tirar'){ fundoTirar(S.cur); }
@@ -3835,7 +3996,7 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam
     banco(v){ const x = S.dbMode; S.dbMode = v; return x; }, pendentes:() => Object.keys(FUNDO_PEND).length, salvar:() => salvar()},
   /* testes da imagem de referência: carregar um arquivo e ver o que está na memória */
   mtImg: {carregar:f => mtImgCarregar(f), atual:() => MT_IMG ? {w:MT_IMG.w, h:MT_IMG.h, larg:MT_IMG.larg, dx:MT_IMG.dx, dy:MT_IMG.dy, alfa:MT_IMG.alfa, prev:!!MT_IMG.prev, limiar:MT_IMG.limiar, auto:MT_IMG.auto, rot:MT_IMG.rot, fino:MT_IMG.fino, corte:MT_IMG.corte, fundo:!!MT_IMG.fundo} : null,
-    cortar:(a, b) => mtImgCortar(S.cur, a, b), pixel:(px, py) => { const I = MT_IMG; return I ? [...I.cv.getContext('2d').getImageData(px, py, 1, 1).data] : null; },
+    cortar:(a, b) => mtImgCortar(S.cur, a, b), detectar:() => MT_IMG ? mtGradeDetectar() : null, alin:() => S.mt && S.mt.alin ? {...S.mt.alin} : null, pixel:(px, py) => { const I = MT_IMG; return I ? [...I.cv.getContext('2d').getImageData(px, py, 1, 1).data] : null; },
     piso:() => { const x = S.cur && MT_IMG ? mtImgPiso(S.cur) : null; return x ? {n:x.n, t:x.t} : null; }},
   mt: {estado:() => S.mt, cur:() => S.cur, ligacoes:(m, ab) => mtLigacoes(m, ab)}, /* montar à mão: só para TESTES/casos */
   /* aba Loja: descrição de um item mágico (pelo nome ou pela chave, ex.: Arma +1) e itens do Homebrew */
