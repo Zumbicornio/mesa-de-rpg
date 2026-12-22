@@ -126,5 +126,26 @@ MAS.mapaCache.limpar(); render(true); await w(500);
 window.onerror = oe;
 ok('8a. Pronto e o mapa desenham na grade 34 × 26 sem erro', cur().mapa.w === 34 && !erros.length && (!salvoP || cur().salas.length === nR), JSON.stringify({salvoP, nR, erros}));
 ok('8b. tokens e luz veem a grade nova', JSON.stringify(MAS.tok.tamMapa()) === '{"w":34,"h":26}');
+
+/* 9. referência de tamanho para o corte (o Pronto do item 8 fechou o editor) */
+if (!MAS.mt.estado()) await clicar('[data-act="mt-abrir"]', 500);
+await mapa();
+await clicar('[data-act="mt-alin"]');
+ok('9a. o painel da grade diz o ideal (até 134 × 94) e os px por quadrado desta imagem', /Ideal: até 134 × 94 quadrados/.test($('.mt-alin').textContent) && /30 px por quadrado/.test($('.mt-alin').textContent) && !/Grande demais|Pouco nítida/.test($('.mt-alin').textContent), ($('.mt-alin-ideal')||{}).textContent);
+await clicar('[data-act="mt-alin-x"]');
+await mapa({q:8, n:150, m:40, ox:2, oy:2, fx:2, fy:2});
+await clicar('[data-act="mt-alin"]');
+ok('9b. imagem grande demais: avisa para cortar', /Grande demais: use ✂ Cortar/.test($('.mt-alin').textContent) && /Pouco nítida/.test($('.mt-alin').textContent), ($('.mt-alin-ideal')||{}).textContent);
+await clicar('[data-act="mt-img-modo"][data-m="cortar"]');
+ok('9c. o texto do Cortar fala do ideal', /o ideal é até 134 × 94/.test($('.mt-img-aj').textContent));
+{ const I = A(), x0 = I.dx + 1, y0 = I.dy + 1;
+  ptr('pointerdown', x0, y0); ptr('pointermove', x0 + 140, y0 + 20, document); await w(50);
+  const e1 = $('.mt-sel-rot'), t1 = e1 ? e1.textContent : '', c1 = e1 ? e1.style.background : '';
+  ptr('pointermove', x0 + 100, y0 + 20, document); await w(50);
+  const e2 = $('.mt-sel-rot'), t2 = e2 ? e2.textContent : '', c2 = e2 ? e2.style.background : '';
+  ok('9d. arrastando: o retângulo mostra os quadrados e fica vermelho se passa de 134', /^140 × 20 quadrados · passa de 134 × 94/.test(t1) && /176, 58, 46|b03a2e/.test(c1), t1 + ' ' + c1);
+  ok('9e. e verde quando cabe', /^100 × 20 quadrados · cabe/.test(t2) && /47, 125, 58|2f7d3a/.test(c2), t2 + ' ' + c2);
+  ptr('pointerup', x0 + 100, y0 + 20, document); await w(300); }
+ok('9f. depois do corte, o painel já não diz grande demais', !/Grande demais/.test($('.mt-alin').textContent) && /100 × 2[01] quadrados/.test(conta()), conta());
 } catch (e) { R.erro = String(e && e.stack || e); }
 return R;

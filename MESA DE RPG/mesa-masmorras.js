@@ -1925,6 +1925,10 @@ function mtAlinHtml(d){
       <span class="row" style="gap:4px;align-items:center">Mover a imagem: ${mv('←', -1, 0, 'Para a esquerda')}${mv('→', 1, 0, 'Para a direita')}${mv('↑', 0, -1, 'Para cima')}${mv('↓', 0, 1, 'Para baixo')}</span>
       <span class="row" style="gap:4px;align-items:center">Quadrado: <button class="btn sm" data-act="mt-alin-tam" data-k="0.99" title="Quadrado da imagem um pouco maior (menos quadrados)">▢ maior</button><button class="btn sm" data-act="mt-alin-tam" data-k="1.01" title="Quadrado da imagem um pouco menor (mais quadrados)">▢ menor</button></span>
       <span class="muted" style="flex-basis:100%">${mo==='marcar' ? 'Arraste no mapa ao longo de uma fileira de quadrados da imagem, de uma linha da grade até outra. Marcar 5 ou mais dá um resultado mais certo.' : 'Informe o tamanho do mapa em quadrados, marque um trecho, ou mova e aumente aos poucos até as linhas da imagem ficarem em cima das da grade.'}</span></div>` : ''}
+    ${(()=>{ const mx = MT_GRADE.max[0]-2, my = MT_GRADE.max[1]-2, pq = Math.round(MT_IMG.w/MT_IMG.larg), grande = c.nx > mx || c.ny > my;
+      return `<div class="small mt-alin-ideal" style="display:flex;flex-direction:column;gap:2px"><span>📏 Ideal: até <b>${mx} × ${my} quadrados</b> (${String(mx*1.5).replace('.', ',')} × ${String(my*1.5).replace('.', ',')} m) e pelo menos 20 px por quadrado. Esta imagem: <b>${pq} px</b> por quadrado.</span>
+        ${grande ? `<span style="color:var(--orange)">Grande demais: use ✂ Cortar (acima) e deixe só a parte do mapa, até ${mx} × ${my} quadrados. O retângulo do corte mostra a conta.</span>` : ''}
+        ${pq < 20 ? '<span style="color:var(--orange)">Pouco nítida: com menos de 20 px por quadrado, a imagem pode borrar no zoom. Se tiver, use um arquivo da imagem com mais resolução.</span>' : ''}</div>`; })()}
     <span class="muted small">A grade do mapa aparece por cima da imagem: as linhas dela devem cair em cima das da imagem. Ao confirmar, o mapa fica com ${c.nx} × ${c.ny} quadrados mais 1 de borda em cada lado (1 quadrado = 1,5 m).</span></div>`;
 }
 function mtImgHtml(d){
@@ -1944,7 +1948,7 @@ function mtImgHtml(d){
         <button class="btn sm" data-act="mt-img-girar" data-g="-1" title="Girar 90° para a esquerda">↺ 90°</button><button class="btn sm" data-act="mt-img-girar" data-g="1" title="Girar 90° para a direita">↻ 90°</button>
         <label class="small row" style="gap:4px;align-items:center">Endireitar <input type="range" data-mtimg-fino min="-15" max="15" step="0.5" value="${+I.fino||0}" style="width:100px" aria-label="Endireitar a imagem, em graus"> <span class="mt-fino">${String(+I.fino||0).replace('.', ',')}°</span></label>
         ${mtImgMexida(I) ? '<button class="btn sm" data-act="mt-img-original" title="Volta a imagem como foi aberta: sem giro e sem corte">Desfazer ajustes</button>' : ''}
-        ${mo ? `<span class="muted" style="flex-basis:100%">${mo==='mover' ? 'Arraste a imagem no mapa para mover. Zoom: pinça com dois dedos, rodinha do mouse ou 🔍.' : 'Arraste um retângulo por cima da imagem: o que fica dentro dele sobra, o resto é cortado.'} Toque de novo no botão, ou numa ferramenta, para voltar a desenhar.</span>` : ''}</div>`; })()}
+        ${mo==='mover' || mo==='cortar' ? `<span class="muted" style="flex-basis:100%">${mo==='mover' ? 'Arraste a imagem no mapa para mover. Zoom: pinça com dois dedos, rodinha do mouse ou 🔍.' : `Arraste um retângulo por cima da imagem: o que fica dentro dele sobra, o resto é cortado. O retângulo mostra quantos quadrados vão sobrar: o ideal é até ${MT_GRADE.max[0]-2} × ${MT_GRADE.max[1]-2} (verde)${d.mapa.alinhada || S.mt.alin ? '' : '. Com 📐 Alinhar grade antes, a conta é em quadrados da imagem'}.`} Toque de novo no botão, ou numa ferramenta, para voltar a desenhar.</span>` : ''}</div>`; })()}
     ${mtAlinHtml(d)}
     ${I.prev || S.mt.alin ? '' : '<button class="btn sm pri" data-act="mt-img-sug">✨ Sugerir planta</button>'}
     ${(()=>{ if (!I.prev) return S.mt.ultSug ? `<span class="small" style="flex-basis:100%">✨ Planta sugerida: ${S.mt.ultSug.salas} ${S.mt.ultSug.salas===1?'sala':'salas'} e ${S.mt.ultSug.corr} quadrados de corredor. Confira, ponha as portas, a entrada 🏁 e o chefe 👑. "Desfazer" volta ao que era.</span>` : '';
@@ -1998,12 +2002,24 @@ function mtCaixa(a, b, c){
   el.style.width = ((Math.abs(a[0]-b[0])+1)*c)+'px'; el.style.height = ((Math.abs(a[1]-b[1])+1)*c)+'px';
 }
 /* retângulo do corte (sem encaixar nos quadrados) */
-function mtCaixaF(a, b, c){
+function mtCaixaF(a, b, c, rot){
   let el = document.querySelector('.mt-sel'); const cv = document.getElementById('mapa'), wrap = cv && cv.parentElement; if (!wrap) return;
   if (!a){ if (el) el.remove(); return; }
   if (!el){ el = document.createElement('div'); el.className = 'mt-sel'; wrap.appendChild(el); }
   el.style.left = (cv.offsetLeft+Math.min(a[0],b[0])*c)+'px'; el.style.top = (cv.offsetTop+Math.min(a[1],b[1])*c)+'px';
   el.style.width = (Math.abs(a[0]-b[0])*c)+'px'; el.style.height = (Math.abs(a[1]-b[1])*c)+'px';
+  /* etiqueta do corte: quantos quadrados sobram, verde se cabe na grade, vermelho se passa */
+  let et = el.querySelector('.mt-sel-rot');
+  if (!rot){ if (et) et.remove(); el.style.borderColor = ''; return; }
+  if (!et){ et = document.createElement('span'); et.className = 'mt-sel-rot'; et.style.cssText = 'position:absolute;left:0;top:-22px;white-space:nowrap;font:600 12px/1.4 system-ui,sans-serif;padding:1px 6px;border-radius:4px;color:#fff'; el.appendChild(et); }
+  et.textContent = rot.txt; et.style.background = rot.ok ? '#2f7d3a' : '#b03a2e'; el.style.borderColor = rot.ok ? '#4fbf5d' : '#e0533f';
+}
+/* tamanho que sobra do corte, em quadrados do mapa (com a grade alinhada, quadrados da imagem), e se cabe na grade */
+function mtCorteRot(a, b){
+  const I = MT_IMG; if (!I) return null; const alt = I.larg*I.h/I.w;
+  const x0 = Math.max(Math.min(a[0],b[0]), I.dx), x1 = Math.min(Math.max(a[0],b[0]), I.dx + I.larg), y0 = Math.max(Math.min(a[1],b[1]), I.dy), y1 = Math.min(Math.max(a[1],b[1]), I.dy + alt);
+  const nx = Math.max(0, Math.round(x1 - x0)), ny = Math.max(0, Math.round(y1 - y0)), mx = MT_GRADE.max[0]-2, my = MT_GRADE.max[1]-2, ok = nx <= mx && ny <= my;
+  return {txt:`${nx} × ${ny} quadrados${ok ? ' · cabe' : ` · passa de ${mx} × ${my}`}`, ok, nx, ny};
 }
 function mtPosF(e){ const cv = document.getElementById('mapa'), d = S.cur; if (!cv || !d) return null; const rc = cv.getBoundingClientRect(), c = rc.width/d.mapa.w; return [(e.clientX-rc.left)/c, (e.clientY-rc.top)/c, c]; }
 let mtImgArr = null, mtImgRaf = 0, mtRoda = 0;
@@ -2013,12 +2029,12 @@ function mtImgDown(e){
   const p = mtPosF(e); if (!p || !MT_IMG) return;
   if (!mtImgArr) mtImgArr = {modo:S.mt.imgModo, ptrs:{}, ini:p};
   mtImgArr.ptrs[e.pointerId] = p; mtImgBase();
-  if (mtImgArr.modo==='cortar') mtCaixaF(mtImgArr.ini, p, p[2]);
+  if (mtImgArr.modo==='cortar') mtCaixaF(mtImgArr.ini, p, p[2], mtCorteRot(mtImgArr.ini, p));
   try { e.target.setPointerCapture(e.pointerId); } catch {}
 }
 function mtImgMove(e){
   const A = mtImgArr, p = mtPosF(e), I = MT_IMG; if (!p || !I || !A.ptrs[e.pointerId]) return; A.ptrs[e.pointerId] = p;
-  if (A.modo==='cortar' || A.modo==='marcar'){ A.fim = p; mtCaixaF(A.ini, p, p[2]); return; }
+  if (A.modo==='cortar' || A.modo==='marcar'){ A.fim = p; mtCaixaF(A.ini, p, p[2], A.modo==='cortar' ? mtCorteRot(A.ini, p) : null); return; }
   const B = A.base, P = Object.values(A.ptrs);
   if (P.length===1 || B.p.length<2){ I.dx = mtR2(B.dx + P[0][0]-B.p[0][0]); I.dy = mtR2(B.dy + P[0][1]-B.p[0][1]); }
   else { const mid = (a,b) => [(a[0]+b[0])/2, (a[1]+b[1])/2], dist = (a,b) => Math.hypot(a[0]-b[0], a[1]-b[1]);

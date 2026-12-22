@@ -56,7 +56,7 @@ ok('4f. a imagem continua na tela enquanto o editor está aberto', !!MAS.mtImg.a
 /* 5. imagem grande é reduzida; colar também funciona */
 const g = await imagem(4000, 1000);
 const dt = new DataTransfer(); dt.items.add(g);
-document.dispatchEvent(new ClipboardEvent('paste', {clipboardData:dt, bubbles:true})); await w(600);
+document.dispatchEvent(new ClipboardEvent('paste', {clipboardData:dt, bubbles:true})); for (let k = 0; k < 60 && !(MAS.mtImg.atual() && MAS.mtImg.atual().w === 2048); k++) await w(100); await w(200);
 ok('5. colar (Ctrl+V) abre a imagem, reduzida para 2048 px', MAS.mtImg.atual() && MAS.mtImg.atual().w === 2048 && MAS.mtImg.atual().h === 512, JSON.stringify(MAS.mtImg.atual()));
 
 /* 6. tirar */
