@@ -10,7 +10,7 @@ const espera = async f => { for (let k = 0; k < 80 && !f(); k++) await w(100); }
 const c = document.createElement('canvas'); c.width = 1000; c.height = 750; { const x = c.getContext('2d'); x.fillStyle = '#c8bfa8'; x.fillRect(0, 0, 1000, 750); x.fillStyle = '#e00'; x.fillRect(0, 0, 50, 50); }
 const png = c.toDataURL('image/png').split(',')[1];
 const vtt = (extra = {}) => ({format:0.3, resolution:{map_origin:{x:0, y:0}, map_size:{x:20, y:15}, pixels_per_grid:50},
-  line_of_sight:[[{x:1, y:1}, {x:5, y:1}], [{x:5, y:1}, {x:5, y:6}], [{x:8, y:2}, {x:8, y:9}]], portals:[{position:{x:5, y:3}, bounds:[], closed:true}],
+  line_of_sight:[[{x:1, y:1}, {x:5, y:1}], [{x:5, y:1}, {x:5, y:6}], [{x:8, y:2}, {x:8, y:9}]], portals:[{position:{x:5, y:3.5}, bounds:[{x:5, y:3}, {x:5, y:4}], closed:true}],
   lights:[{position:{x:3.5, y:2.5}, range:6, intensity:1, color:'ffeccd8b', shadows:true}, {position:{x:10, y:10}, range:3, intensity:1, color:'ffffffff', shadows:true}], image:png, ...extra});
 const arquivo = (obj, nome = 'cripta.dd2vtt') => new File([typeof obj === 'string' ? obj : JSON.stringify(obj)], nome, {type:''});
 const ler = async (obj, nome) => { await MAS.mtImg.vtt(arquivo(obj, nome)); await w(300); };
@@ -26,7 +26,7 @@ const t1 = $('.mt-vtt') ? $('.mt-vtt').textContent : '';
 ok('1a. resumo: tamanho, luzes, paredes e portas', /20 × 15 quadrados/.test(t1) && /30 × 22,5 m/.test(t1) && /50 px por quadrado/.test(t1) && /2 luzes/.test(t1) && /3 paredes e 1 porta/.test(t1), t1.slice(0, 160));
 ok('1b. mostra o tamanho do arquivo e o da imagem leve, e que o original não é guardado', /o arquivo tem \d+ KB/.test(t1) && /imagem leve \(cerca de \d+ KB\)/.test(t1) && /não é enviado nem guardado/.test(t1));
 ok('1c. opções de luzes e fundo ligadas; nada muda antes de importar', $('[data-vtt="luzes"]').checked && $('[data-vtt="fundo"]').checked && cur().mapa.w === W0);
-ok('1d. avisa que paredes e portas entram depois', /paredes e portas do arquivo ainda não entram/i.test(t1));
+ok('1d. paredes e portas do arquivo: opção ligada e a dica de sugerir a planta depois', !!$('[data-vtt="paredes"]') && $('[data-vtt="paredes"]').checked && /O arquivo não traz as salas/.test(t1));
 
 /* 2. importar */
 await clicar('[data-act="mt-vtt-ok"]'); await espera(() => !$('.mt-vtt') && cur().mapa.w !== W0); await w(600);

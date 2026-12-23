@@ -13,6 +13,8 @@ window.MESA_LUZ = function(M, X){
 /* paredes finas (mesa-paredes.js): com a iluminação, porta na linha barra enquanto está fechada; sem ela, nenhuma porta barra (como as de quadrado) */
 const PW = window.MESA_PAREDES || null;
 const BQ = d => PW && d && d.mapa ? PW.bloq(d.mapa, ativa(d) ? p => !PW.aberta(d.mapa, p) : () => false) : null;
+/* para a visão e a luz: as janelas (Parte 4, fase 2) deixam ver; para andar, atacar e lançar magia, BQ (janela barra) */
+const BV = d => PW && d && d.mapa ? PW.bloq(d.mapa, ativa(d) ? p => !PW.aberta(d.mapa, p) : () => false, true) : null;
 const indiv = d => !!(d && d.luz) && d.luz.indiv !== false;
 const h = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* raios em quadrados de 1,5 m: b = luz plena, f = penumbra depois dela */
@@ -76,7 +78,7 @@ function opacos(d){
   (d.salas||[]).forEach(s=>{ if (s && Array.isArray(s.obj)) s.obj.forEach(o=>{ if (!opacoObj(o)) return;
     for (let j=0;j<o.h;j++) for (let i=0;i<o.w;i++){ const x = o.x+i, y = o.y+j; if (x>=0 && y>=0 && x<W && y<H) op[y*W+x] = 1; } }); });
   areaOp(d).forEach(n=>{ if (n>=0 && n<W*H) op[n] = 1; }); /* área de magia que encobre (Névoa, Escuridão): ninguém vê através dela */
-  { const B = BQ(d); if (B) B.diag.forEach(n=>{ op[n] = 1; }); } /* quadrado cortado por parede fina em diagonal */
+  { const B = BV(d); if (B) B.diag.forEach(n=>{ op[n] = 1; }); } /* quadrado cortado por parede fina em diagonal */
   return op;
 }
 /* sombreamento simétrico (symmetric shadowcasting), por quadrante. ver(x, y, distância) para cada quadrado visto */
@@ -131,7 +133,7 @@ function calcular(d, pjs, quem){
   const chave = JSON.stringify([d.id, d.andar||0, amb, pjs.map(p=>{ const z = luzPj(d, p.cid); return [p.cid, p.x, p.y, z.b, z.f, dvQ(p.cid)]; }), quem.map(p=>p.cid), m.abertas||[], m.luzes||[],
     (d.salas||[]).map(s=>s && s.obj ? s.obj.map(o=>o.t+o.x+','+o.y).join(';') : ''), areaOp(d).join(','), PW ? PW.assin(m) : '']);
   if (L.cache && L.cache.chave===chave && L.cache.m===m) return L.cache.r;
-  const op = opacos(d), B = BQ(d), base = amb==='claro' ? 2 : amb==='penumbra' ? 1 : 0, lit = new Uint8Array(N), fogo = new Uint8Array(N);
+  const op = opacos(d), B = BV(d), base = amb==='claro' ? 2 : amb==='penumbra' ? 1 : 0, lit = new Uint8Array(N), fogo = new Uint8Array(N);
   if (base < 2){
     const fontes = [...(m.luzes||[]), ...tochasFixas(d)].map(l=>({x:l.x, y:l.y, ...FIXA, ...(l.b != null ? {b:Math.max(0, +l.b||0), f:Math.max(0, +l.f||0)} : {})}));
     (d.salas||[]).forEach(s=>{ if (s && Array.isArray(s.obj)) s.obj.forEach(o=>{ const z = OBJ_LUZ[o.t]; if (z) fontes.push({x:o.x, y:o.y, ...z}); }); });
@@ -193,7 +195,7 @@ function caminho(d, x0, y0, x1, y1){
   const out = [], n = Math.max(Math.abs(x1-x0), Math.abs(y1-y0)); for (let k=0;k<=n;k++) out.push([Math.round(x0+(x1-x0)*k/n), Math.round(y0+(y1-y0)*k/n)]); return out;
 }
 function rastros(d, r, quem){
-  const m = d.mapa, W = m.w, H = m.h, B = BQ(d); let out = null, op = null;
+  const m = d.mapa, W = m.w, H = m.h, B = BV(d); let out = null, op = null;
   quem.forEach(p=>{
     const k = (d.id||'') + '|' + (d.andar||0) + '|' + p.cid, u = ULT.get(k); ULT.set(k, {x:p.x, y:p.y});
     if (!u || (u.x===p.x && u.y===p.y) || Math.max(Math.abs(u.x-p.x), Math.abs(u.y-p.y)) > 80) return;
@@ -251,7 +253,7 @@ function pintar(x, c, cssW, cssH, d, toks, drag){
   /* o escuro é suavizado entre os quadrados; atrás de parede ou porta fechada isso deixava ver um pouco da sala vizinha:
      o quadrado não visto que só encosta em parede ou porta vistas fica todo preto */
   if (modo==='jog'){
-    const G = d.mapa.grid, ab = new Set(d.mapa.abertas||[]), fech = new Set((d.mapa.doors||[]).map(p=>p.y*W+p.x).filter(n=>!ab.has(n))), B = BQ(d);
+    const G = d.mapa.grid, ab = new Set(d.mapa.abertas||[]), fech = new Set((d.mapa.doors||[]).map(p=>p.y*W+p.x).filter(n=>!ab.has(n))), B = BV(d);
     const visto = n => vis[n] || vist[n];
     x.fillStyle = 'rgb(6,5,4)';
     for (let j=0;j<H;j++) for (let i=0;i<W;i++){ const n = j*W+i; if (visto(n)) continue;

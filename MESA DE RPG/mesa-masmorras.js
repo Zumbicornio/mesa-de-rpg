@@ -1439,7 +1439,7 @@ const MT_FERR = {sala:['▭','Sala','Arraste no mapa para desenhar uma sala (pel
   porta:['🚪','Porta','Toque num quadrado de passagem logo fora da sala para pôr uma porta. Cada toque troca: comum, trancada, emperrada, secreta, sem porta.'],
   /* paredes finas (Parte 3, Bloco A): na linha entre dois quadrados */
   parede:['📏','Parede fina','Arraste de um canto da grade até outro para pôr uma parede na linha entre os quadrados (reta ou em diagonal; para curvas, vários trechos curtos). Toque numa parede fina para apagar o trecho.'],
-  portaL:['🚪','Porta na linha','Toque numa linha da grade (a borda entre dois quadrados) para pôr uma porta de 1 quadrado. Cada toque troca: comum, trancada, emperrada, secreta, sem porta.'],
+  portaL:['🚪','Porta na linha','Toque numa linha da grade (a borda entre dois quadrados) para pôr uma porta de 1 quadrado. Cada toque troca: comum, trancada, emperrada, secreta, janela, nada. Vale também para as portas e janelas de um mapa importado.'],
   apagar:['🧽','Apagar','Arraste para apagar passagens. Tocar numa sala apaga a sala inteira.'],
   entrada:['🏁','Entrada','Toque na sala onde o grupo chega.'],
   chefe:['👑','Chefe','Toque na sala do chefe.'],
@@ -1466,9 +1466,16 @@ function mtParede(d, a, b, f){
   }
   (m.paredes || (m.paredes = [])).push({i:mtNovoPid(), a:a.slice(), b:b.slice()}); return '';
 }
-/* toque com a Porta na linha: a borda mais perto do toque; cada toque troca o tipo, depois tira */
+/* toque com a Porta na linha: a borda mais perto do toque; cada toque troca o tipo (comum, trancada, emperrada, secreta),
+   depois vira janela, depois sai. Porta ou janela que já está ali (também as importadas, de mais de 1 quadrado) é a que muda. */
 function mtPortaL(d, fx, fy){
   const m = d.mapa, PW = mtPW(); if (!PW) return 'As paredes finas não carregaram. Recarregue a página.';
+  const q = PW.perto(m, fx, fy, 'linha');
+  if (q && q.porta){ const L = m.portasL, i = L.indexOf(q.porta), prox = MT_PORTAS.indexOf(q.porta.t) + 1;
+    if (prox < MT_PORTAS.length){ q.porta.t = MT_PORTAS[prox]; return ''; }
+    const ch = PW.chaveP(q.porta); L.splice(i, 1); if (m.abertas) m.abertas = m.abertas.filter(x=>x!==ch); if (!L.length) delete m.portasL;
+    (m.janelas || (m.janelas = [])).push({i:mtNovoPid(), a:q.porta.a.slice(), b:q.porta.b.slice()}); return ''; }
+  if (q && q.janela != null){ m.janelas.splice(q.janela, 1); if (!m.janelas.length) delete m.janelas; return ''; }
   const ex = Math.abs(fx - Math.round(fx)), ey = Math.abs(fy - Math.round(fy));
   if (Math.min(ex, ey) > .3) return 'Toque bem em cima de uma linha da grade (a borda entre dois quadrados).';
   let a, b;
@@ -1480,6 +1487,13 @@ function mtPortaL(d, fx, fy){
   if (prox < MT_PORTAS.length){ L[i].t = MT_PORTAS[prox]; return ''; }
   const ch = PW.chaveP(L[i]); L.splice(i, 1); if (m.abertas) m.abertas = m.abertas.filter(x=>x!==ch);
   if (!L.length) delete m.portasL; return '';
+}
+/* no editor, com imagem por cima (referência ou fundo), as paredes finas, portas e janelas são desenhadas de novo por cima dela, em dourado:
+   sem isso a imagem meio transparente esconde o que o mestre precisa conferir e corrigir (fora do cache do mapa) */
+function mtFinasPintar(cv, d, c, dpr){
+  const PW = mtPW(); if (!S.mt || S.mt.d!==d || !(MT_IMG || d.mapa.fundo) || !PW || !PW.tem(d.mapa)) return;
+  const x = cv.getContext('2d'), css = getComputedStyle(document.documentElement), col = n => css.getPropertyValue(n).trim();
+  x.save(); x.setTransform(dpr,0,0,dpr,0,0); desenhaFinas(x, c, d, d.mapa, null, true, '#e0b555', col('--floor'), col); x.restore();
 }
 /* prévia do trecho enquanto arrasta (fora do cache do mapa) */
 function mtParPintar(cv, d, c, dpr){
@@ -2123,7 +2137,7 @@ function mtAlinConfirmar(d){
     return (planta ? `A grade vai mudar de tamanho e a planta desenhada (${m.rooms.length} ${m.rooms.length===1?'sala':'salas'} e corredores) será apagada. ` : '') + (nTok ? `Há ${nTok} ${nTok===1?'token':'tokens'} no mapa: eles não mudam de lugar, confira a posição depois. ` : '') + 'Toque em ✔ Confirmar de novo para seguir. ↶ Desfazer volta.'; }
   mtFoto(d);
   const ddx = dx - I.dx, ddy = dy - I.dy;
-  m.w = W; m.h = H; m.grid = '0'.repeat(W*H); m.rooms = []; m.doors = []; m.conex = []; m.secretas = []; delete m.luzes; delete m.abertas; delete m.paredes; delete m.portasL;
+  m.w = W; m.h = H; m.grid = '0'.repeat(W*H); m.rooms = []; m.doors = []; m.conex = []; m.secretas = []; delete m.luzes; delete m.abertas; delete m.paredes; delete m.portasL; delete m.janelas; delete m.finasVtt;
   d.salas = []; d.armCorr = []; S.mt.ent = null; S.mt.chefe = null;
   I.dx = dx; I.dy = dy; delete I.auto;
   if (m.fundo){ if (I.fundo) fundoSync(d); else { m.fundo.x = (+m.fundo.x||0) + ddx; m.fundo.y = (+m.fundo.y||0) + ddy; } }
@@ -2283,8 +2297,10 @@ function mtImgBordas(d){
   I.bordas = {V, H:Hz}; I.bordasK = ch; return I.bordas;
 }
 /* as paredes achadas entre os quadrados de chão P: trechos {a, b} juntando os pedaços seguidos da mesma linha */
+/* as paredes vieram de um mapa VTT (Parte 4, fase 2): ficam as do arquivo e a busca nas linhas não roda */
+const mtFinasVtt = m => !!(m && m.finasVtt && mtPW() && mtPW().tem(m));
 function mtImgLinhas(d, P){
-  const I = MT_IMG, m = d.mapa; if (!I || !P || !m.alinhada || I.linhas === false) return null;
+  const I = MT_IMG, m = d.mapa; if (!I || !P || !m.alinhada || I.linhas === false || mtFinasVtt(m)) return null;
   const W = m.w, H = m.h; if (I.w / Math.max(1, +I.larg || W) < MT_LIN.kMin) return null;
   const Bd = mtImgBordas(d); if (!Bd) return null;
   const vOk = (x, y) => P[y*W+x-1] && P[y*W+x] && Bd.V[y*W+x] >= 0, hOk = (x, y) => P[(y-1)*W+x] && P[y*W+x] && Bd.H[y*W+x] >= 0, cand = [];
@@ -2376,18 +2392,21 @@ function mtMaiorRet(L, W, H, Q){
 function mtImgUsar(d){
   const S0 = mtImgPiso(d); if (!S0) return 'Abra uma imagem primeiro.'; if (!S0.n) return 'Nenhum chão na sugestão: mexa no controle "mais chão / mais parede" ou troque "o chão é claro / escuro".';
   const m = d.mapa, W = m.w, H = m.h, P = S0.P;
-  const LN = mtImgLinhas(d, P);
+  const vtt = mtFinasVtt(m), LN = vtt ? null : mtImgLinhas(d, P);
   mtFoto(d);
   m.grid = '0'.repeat(W*H); m.rooms = []; m.doors = []; m.conex = []; m.secretas = []; d.salas = []; S.mt.ent = null; S.mt.chefe = null;
-  /* paredes nas linhas (B2): a planta nova traz as dela (as finas de antes saem junto com a planta; Desfazer volta) */
-  delete m.paredes; delete m.portasL; delete m.abertas; MAPA_CACHE = null;
-  if (LN && LN.trechos.length) m.paredes = LN.trechos.map(t=>({i:mtNovoPid(), a:t.a.slice(), b:t.b.slice()}));
+  /* paredes nas linhas (B2): a planta nova traz as dela (as finas de antes saem junto com a planta; Desfazer volta).
+     Mapa VTT: as paredes, portas e janelas do arquivo ficam (e as portas abertas dele continuam abertas) */
+  MAPA_CACHE = null;
+  if (vtt){ m.abertas = (m.abertas||[]).filter(x=>typeof x === 'string'); if (!m.abertas.length) delete m.abertas; }
+  else { delete m.paredes; delete m.portasL; delete m.janelas; delete m.abertas;
+    if (LN && LN.trechos.length) m.paredes = LN.trechos.map(t=>({i:mtNovoPid(), a:t.a.slice(), b:t.b.slice()})); }
   const PW = mtPW(), B = PW && PW.bloq(m, ()=>true), nPar = (m.paredes||[]).length;
   if (S0.amos){
     const A = mtSalasArea(d, P, B);
     MT_IMG.prev = false; if (['chao','parede'].includes(S.mt.imgModo)) S.mt.imgModo = null; m.daImagem = true; delete m.recantos;
     const J = mtJuntarPedacos(d); S.dirty = true;
-    S.mt.ultSug = {salas:m.rooms.length, corr:A.corr, pedacos:J.antes, recantos:J.recantos, area:true, paredes:nPar};
+    S.mt.ultSug = {salas:m.rooms.length, corr:A.corr, pedacos:J.antes, recantos:J.recantos, area:true, paredes:nPar, parVtt:vtt};
     return '';
   }
   const livre = P.slice(), Q = B ? mtMuros(B, W, H) : null;
@@ -2401,7 +2420,7 @@ function mtImgUsar(d){
   m.grid = G.join('');
   MT_IMG.prev = false; m.daImagem = true; delete m.recantos;
   const J = mtJuntarPedacos(d); S.dirty = true;
-  S.mt.ultSug = {salas:m.rooms.length, corr:c, pedacos:J.antes, recantos:J.recantos, paredes:nPar};
+  S.mt.ultSug = {salas:m.rooms.length, corr:c, pedacos:J.antes, recantos:J.recantos, paredes:nPar, parVtt:vtt};
   return '';
 }
 function mtAlinHtml(d){
@@ -2459,14 +2478,35 @@ async function vttLer(arq){
     } catch { blob = null; semImg = 'A imagem do arquivo não abriu.'; }
   } else semImg = 'O arquivo não traz imagem.';
   const luzes = lst(J.lights).map(l=>({x:+(l && l.position && l.position.x), y:+(l && l.position && l.position.y), r:+(l && l.range) || 0})).filter(l=>isFinite(l.x) && isFinite(l.y));
-  S.mt.vtt = {nome:String(arq.name||'mapa').slice(0, 80), tam:arq.size, nx, ny, ppg, org, luzes, paredes:lst(J.line_of_sight).length + lst(J.objects_line_of_sight).length,
-    portas:lst(J.portals).length, blob, iw, ih, peso, semImg, usarLuzes:luzes.length > 0, usarFundo:!!blob, armar:false};
+  /* fase 2: paredes (line_of_sight), objetos que tapam a visão (objects_line_of_sight) e portais (portas e janelas) */
+  const pt = p => p && isFinite(+p.x) && isFinite(+p.y), pol = v => lst(v).map(L=>lst(L).filter(pt)).filter(L=>L.length >= 2);
+  const los = pol(J.line_of_sight), obj = pol(J.objects_line_of_sight), port = lst(J.portals).filter(p=>p && Array.isArray(p.bounds) && pt(p.bounds[0]) && pt(p.bounds[1]));
+  const abertos = port.filter(p=>p.closed === false).length;
+  S.mt.vtt = {nome:String(arq.name||'mapa').slice(0, 80), tam:arq.size, nx, ny, ppg, org, luzes, paredes:los.length, objetos:obj.length, portas:port.length - abertos, abertos,
+    dados:{los, obj, port}, blob, iw, ih, peso, semImg, usarLuzes:luzes.length > 0, usarFundo:!!blob, usarParedes:los.length + port.length > 0, usarObjetos:obj.length > 0, abertosComo:'janela', armar:false};
   S.mt.msg = ''; render();
 }
 const mtTam = b => b >= 1048576 ? (b/1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b/1024)) + ' KB';
 /* troca o tamanho da grade sem imagem (mapa VTT sem imagem): planta apagada, como no alinhamento */
+/* paredes, portas e janelas do arquivo, nos cantos da grade mais próximos (o QG só tem paredes de canto a canto).
+   Polilinha = trechos seguidos; trechos retos na mesma direção viram um só. Portal fechado = porta; aberto = janela (ou porta aberta). */
+function vttFinas(V, m){
+  const T = p => [Math.max(0, Math.min(m.w, Math.round(+p.x - V.org.x) + 1)), Math.max(0, Math.min(m.h, Math.round(+p.y - V.org.y) + 1))];
+  const reto = (u, v) => u[0]===v[0] || u[1]===v[1] || Math.abs(v[0]-u[0])===Math.abs(v[1]-u[1]), dir = (u, v) => Math.sign(v[0]-u[0]) + ',' + Math.sign(v[1]-u[1]);
+  const tr = [], linha = L => { const P = []; L.forEach(p=>{ const q = T(p), u = P[P.length-1]; if (!u || u[0]!==q[0] || u[1]!==q[1]) P.push(q); });
+    for (let k=1; k<P.length; k++){ const a = P[k-1], b = P[k], t = k > 1 ? tr[tr.length-1] : null;
+      if (t && reto(t.a, t.b) && reto(a, b) && dir(t.a, t.b)===dir(a, b)) t.b = b.slice(); else tr.push({a:a.slice(), b:b.slice()}); } };
+  if (V.usarParedes) V.dados.los.forEach(linha);
+  if (V.usarObjetos) V.dados.obj.forEach(linha);
+  const out = {paredes:tr.map(t=>({i:mtNovoPid(), a:t.a, b:t.b})), portas:[], janelas:[], abertas:[]}, vistos = new Set();
+  if (V.usarParedes) V.dados.port.forEach(p=>{ const a = T(p.bounds[0]), b = T(p.bounds[1]); if (a[0]===b[0] && a[1]===b[1]) return;
+    const k = [a.join(), b.join()].sort().join('|'); if (vistos.has(k)) return; vistos.add(k);
+    if (p.closed === false && V.abertosComo !== 'porta'){ out.janelas.push({i:mtNovoPid(), a, b}); return; }
+    const o = {i:mtNovoPid(), a, b, t:'normal'}; out.portas.push(o); if (p.closed === false) out.abertas.push('P' + o.i); });
+  return out;
+}
 function mtGradeNova(d, W, H){
-  const m = d.mapa; m.w = W; m.h = H; m.grid = '0'.repeat(W*H); m.rooms = []; m.doors = []; m.conex = []; m.secretas = []; delete m.luzes; delete m.abertas; delete m.paredes; delete m.portasL;
+  const m = d.mapa; m.w = W; m.h = H; m.grid = '0'.repeat(W*H); m.rooms = []; m.doors = []; m.conex = []; m.secretas = []; delete m.luzes; delete m.abertas; delete m.paredes; delete m.portasL; delete m.janelas; delete m.finasVtt;
   d.salas = []; d.armCorr = []; S.mt.ent = null; S.mt.chefe = null; m.alinhada = true; S.mt.ultSug = null; S.dirty = true; MAPA_CACHE = null;
 }
 async function vttAplicar(d){
@@ -2482,29 +2522,40 @@ async function vttAplicar(d){
     S.mt.alin = {antes:{larg:I.larg, dx:I.dx, dy:I.dy}, ok:true, armar:true};
     const msg = mtAlinConfirmar(d); if (msg) return msg;
   } else { mtFoto(d); mtGradeNova(d, V.nx + 2, V.ny + 2); }
+  /* paredes, portas e janelas (fase 2) */
+  let F = null;
+  if (V.usarParedes || V.usarObjetos){ F = vttFinas(V, m);
+    if (F.paredes.length) m.paredes = F.paredes; if (F.portas.length) m.portasL = F.portas; if (F.janelas.length) m.janelas = F.janelas;
+    if (F.abertas.length) m.abertas = [...(m.abertas||[]), ...F.abertas];
+    if (F.paredes.length || F.portas.length || F.janelas.length) m.finasVtt = true; }
   /* luzes: no quadrado mais próximo; o alcance do arquivo (em quadrados) vira metade luz plena, metade penumbra */
   if (V.usarLuzes && V.luzes.length){ const vis = new Set();
     m.luzes = V.luzes.map(l=>{ const x = Math.min(m.w-2, Math.max(1, Math.floor(l.x - V.org.x) + 1)), y = Math.min(m.h-2, Math.max(1, Math.floor(l.y - V.org.y) + 1)), r = Math.max(1, Math.round(l.r || 8)), b = Math.max(1, Math.round(r/2));
       return {x, y, b, f:Math.max(0, r - b)}; }).filter(l=>{ const k = l.x + ',' + l.y; if (vis.has(k)) return false; vis.add(k); return true; }); }
   if (V.blob && V.usarFundo) await fundoGuardar(d);
   S.mt.vtt = null; MAPA_CACHE = null; S.dirty = true;
-  M.toast(`Mapa importado: ${V.nx} × ${V.ny} quadrados${V.usarLuzes && V.luzes.length ? `, ${(m.luzes||[]).length} ${(m.luzes||[]).length===1?'luz':'luzes'}` : ''}. Desenhe a planta ou use ✨ Sugerir planta.`);
+  const nn = (k, um, varios) => `${k} ${k===1 ? um : varios}`;
+  M.toast(`Mapa importado: ${V.nx} × ${V.ny} quadrados${V.usarLuzes && V.luzes.length ? `, ${nn((m.luzes||[]).length, 'luz', 'luzes')}` : ''}${F && m.finasVtt ? `, ${nn(F.paredes.length, 'trecho de parede', 'trechos de parede')}, ${nn(F.portas.length, 'porta', 'portas')} e ${nn(F.janelas.length, 'janela', 'janelas')}` : ''}. Desenhe a planta ou use ✨ Sugerir planta.`);
   return '';
 }
 function vttHtml(d){
   const V = S.mt.vtt, n = (k, um, varios) => `${k} ${k===1 ? um : varios}`;
   return `<div class="mt-vtt" style="display:flex;flex-direction:column;gap:6px;margin-top:6px;border:1px solid var(--gold2);border-radius:8px;padding:8px">
-    <div class="small"><b>📦 ${h(V.nome)}</b>: <b>${V.nx} × ${V.ny} quadrados</b> (${String(V.nx*1.5).replace('.', ',')} × ${String(V.ny*1.5).replace('.', ',')} m, ${Math.round(V.ppg)} px por quadrado) · ${n(V.luzes.length, 'luz', 'luzes')} · ${n(V.paredes, 'parede', 'paredes')} e ${n(V.portas, 'porta', 'portas')}</div>
+    <div class="small"><b>📦 ${h(V.nome)}</b>: <b>${V.nx} × ${V.ny} quadrados</b> (${String(V.nx*1.5).replace('.', ',')} × ${String(V.ny*1.5).replace('.', ',')} m, ${Math.round(V.ppg)} px por quadrado) · ${n(V.luzes.length, 'luz', 'luzes')} · ${n(V.paredes, 'parede', 'paredes')} e ${n(V.portas, 'porta', 'portas')}${V.abertos ? ` · ${n(V.abertos, 'portal aberto', 'portais abertos')}` : ''}${V.objetos ? ` · ${n(V.objetos, 'objeto que tapa a visão', 'objetos que tapam a visão')}` : ''}</div>
+    ${V.paredes + V.portas + V.abertos ? `<label class="small" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" data-vtt="paredes" ${V.usarParedes?'checked':''} style="margin-top:3px"><span>Usar as paredes e portas do arquivo (ficam nos cantos da grade mais próximos; corrija com 📏 Parede fina e 🚪 Porta na linha)</span></label>` : ''}
+    ${V.objetos ? `<label class="small" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" data-vtt="objetos" ${V.usarObjetos?'checked':''} style="margin-top:3px"><span>Usar os objetos que tapam a visão (pilares, árvores, estátuas): viram paredes</span></label>` : ''}
+    ${V.abertos && V.usarParedes ? `<label class="small row" style="gap:6px;align-items:center;flex-wrap:wrap">Os portais abertos do arquivo entram como <select class="btn sm" data-vtt-sel="abertos" aria-label="Os portais abertos entram como"><option value="janela"${V.abertosComo!=='porta'?' selected':''}>janelas (deixam ver, não deixam passar)</option><option value="porta"${V.abertosComo==='porta'?' selected':''}>portas abertas</option></select></label>` : ''}
     ${V.luzes.length ? `<label class="small" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" data-vtt="luzes" ${V.usarLuzes?'checked':''} style="margin-top:3px"><span>Usar as luzes do arquivo (desligue se a luz já está pintada na imagem)</span></label>` : ''}
     ${V.blob ? `<label class="small" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" data-vtt="fundo" ${V.usarFundo?'checked':''} style="margin-top:3px"><span>Usar a imagem como fundo do mapa</span></label>` : `<span class="small" style="color:var(--orange)">${h(V.semImg)} O mapa fica com a grade do tamanho certo${V.luzes.length ? ' e as luzes' : ''}, sem imagem.</span>`}
     <span class="small">Tamanho: o arquivo tem ${mtTam(V.tam)}. ${V.blob ? (V.usarFundo ? `O QG guarda só a imagem leve (cerca de ${mtTam(V.peso)}) e os dados.` : 'Sem a imagem como fundo, o QG guarda só os dados (alguns KB).') : 'O QG guarda só os dados (alguns KB).'} O arquivo original não é enviado nem guardado: guarde o seu se quiser importar de novo.</span>
-    ${V.paredes || V.portas ? '<span class="muted small">As paredes e portas do arquivo ainda não entram (próxima versão): desenhe a planta por cima da imagem ou use ✨ Sugerir planta.</span>' : ''}
+    ${V.paredes + V.portas + V.abertos ? '<span class="muted small">O arquivo não traz as salas: depois de importar, use ✨ Sugerir planta (as paredes e portas do arquivo ficam e separam as salas) ou desenhe por cima.</span>' : ''}
     <div class="row small" style="gap:6px;flex-wrap:wrap"><button class="btn sm pri" data-act="mt-vtt-ok">✔ Importar</button><button class="btn sm" data-act="mt-vtt-x">Cancelar</button></div></div>`;
 }
 const vttBotao = () => '<label class="btn sm" title="Mapa exportado do Dungeondraft, DungeonFog e outros (.dd2vtt, .df2vtt, .uvtt)">📦 Importar mapa VTT<input type="file" data-vtt-file hidden></label>';
 document.addEventListener('change', e=>{ const t = e.target; if (!t || !t.dataset) return;
   if (t.dataset.vttFile != null){ const f = t.files && t.files[0]; t.value = ''; if (f) vttLer(f); return; }
-  if (t.dataset.vtt && S.mt && S.mt.vtt){ S.mt.vtt[t.dataset.vtt==='luzes' ? 'usarLuzes' : 'usarFundo'] = !!t.checked; render(); } });
+  if (t.dataset.vtt && S.mt && S.mt.vtt){ const k = {luzes:'usarLuzes', fundo:'usarFundo', paredes:'usarParedes', objetos:'usarObjetos'}[t.dataset.vtt]; if (k){ S.mt.vtt[k] = !!t.checked; render(); } return; }
+  if (t.dataset.vttSel === 'abertos' && S.mt && S.mt.vtt){ S.mt.vtt.abertosComo = t.value === 'porta' ? 'porta' : 'janela'; render(); } });
 function mtImgHtml(d){
   const fundoTem = !!(d.mapa && d.mapa.fundo);
   if (!MT_IMG) return `<div class="row small mt-img" style="gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px"><label class="btn sm">🖼 Usar imagem de um mapa<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-mtimg-file hidden></label>${vttBotao()}
@@ -2525,7 +2576,7 @@ function mtImgHtml(d){
         ${mo==='mover' || mo==='cortar' ? `<span class="muted" style="flex-basis:100%">${mo==='mover' ? 'Arraste a imagem no mapa para mover. Zoom: pinça com dois dedos, rodinha do mouse ou 🔍.' : `Arraste um retângulo por cima da imagem: o que fica dentro dele sobra, o resto é cortado. O retângulo mostra quantos quadrados vão sobrar: o ideal é até ${MT_GRADE.max[0]-2} × ${MT_GRADE.max[1]-2} (verde)${d.mapa.alinhada || S.mt.alin ? '' : '. Com 📐 Alinhar grade antes, a conta é em quadrados da imagem'}.`} Toque de novo no botão, ou numa ferramenta, para voltar a desenhar.</span>` : ''}</div>`; })()}
     ${mtAlinHtml(d)}
     ${I.prev || S.mt.alin ? '' : '<button class="btn sm pri" data-act="mt-img-sug">✨ Sugerir planta</button>'}
-    ${(()=>{ if (!I.prev) return S.mt.ultSug ? `<span class="small" style="flex-basis:100%">✨ Planta sugerida: ${S.mt.ultSug.salas} ${S.mt.ultSug.salas===1?'sala':'salas'}${S.mt.ultSug.pedacos > S.mt.ultSug.salas + (S.mt.ultSug.recantos||0) ? ` (de ${S.mt.ultSug.pedacos} pedaços: os vizinhos com abertura larga viraram uma sala só)` : ''}${S.mt.ultSug.recantos ? `, ${S.mt.ultSug.recantos} ${S.mt.ultSug.recantos===1?'recanto':'recantos'} (chão pequeno, sem número)` : ''}${S.mt.ultSug.paredes ? `, ${S.mt.ultSug.paredes} ${S.mt.ultSug.paredes===1?'parede fina':'paredes finas'} nas linhas (a errada sai tocando nela com 📏 Parede fina; onde for porta, use 🚪 Porta na linha)` : ''} e ${S.mt.ultSug.corr} quadrados de corredor. Corrija com 🧩 Juntar, 🔀 Separar e 🏠 Virar sala. Confira, ponha as portas, a entrada 🏁 e o chefe 👑. "Desfazer" volta ao que era.</span>` : '';
+    ${(()=>{ if (!I.prev) return S.mt.ultSug ? `<span class="small" style="flex-basis:100%">✨ Planta sugerida: ${S.mt.ultSug.salas} ${S.mt.ultSug.salas===1?'sala':'salas'}${S.mt.ultSug.pedacos > S.mt.ultSug.salas + (S.mt.ultSug.recantos||0) ? ` (de ${S.mt.ultSug.pedacos} pedaços: os vizinhos com abertura larga viraram uma sala só)` : ''}${S.mt.ultSug.recantos ? `, ${S.mt.ultSug.recantos} ${S.mt.ultSug.recantos===1?'recanto':'recantos'} (chão pequeno, sem número)` : ''}${S.mt.ultSug.paredes && S.mt.ultSug.parVtt ? `, com as paredes, portas e janelas do arquivo VTT` : S.mt.ultSug.paredes ? `, ${S.mt.ultSug.paredes} ${S.mt.ultSug.paredes===1?'parede fina':'paredes finas'} nas linhas (a errada sai tocando nela com 📏 Parede fina; onde for porta, use 🚪 Porta na linha)` : ''} e ${S.mt.ultSug.corr} quadrados de corredor. Corrija com 🧩 Juntar, 🔀 Separar e 🏠 Virar sala. Confira, ponha as portas, a entrada 🏁 e o chefe 👑. "Desfazer" volta ao que era.</span>` : '';
       const S0 = mtImgPiso(d) || {n:0, t:128};
       return `<div class="row small mt-sug" style="gap:8px;flex-wrap:wrap;align-items:center;flex-basis:100%;border-top:1px solid var(--line);padding-top:6px"><b>✨ Prévia:</b> <span>${S0.n} quadrados de chão (em verde)</span>
         ${S0.amos ? `<label class="small">mais chão <input type="range" data-mtimg="vies" min="-1" max="1" step="0.05" value="${+I.vies||0}" style="width:110px" aria-label="Pesar mais o chão ou a parede"> mais parede</label>`
@@ -2535,7 +2586,9 @@ function mtImgHtml(d){
         ${(()=>{ const mo = S.mt.imgModo, na = I.amos ? I.amos.chao.length : 0, np = I.amos ? I.amos.parede.length : 0, b = (k, tx, ti) => `<button class="btn sm${mo===k?' pri':''}" data-act="mt-img-modo" data-m="${k}" aria-pressed="${mo===k}" title="${ti}">${tx}</button>`;
           return `<div class="row small mt-amos" style="gap:6px;flex-wrap:wrap;align-items:center;flex-basis:100%"><b>Amostras:</b>${b('chao', '🟩 Chão (' + na + ')', 'Toque em pontos de chão da imagem')}${b('parede', '🧱 Parede (' + np + ')', 'Toque em pontos de parede ou de fora do mapa')}${na || np ? '<button class="btn sm" data-act="mt-amos-limpar">Limpar amostras</button>' : ''}
             <span class="muted" style="flex-basis:100%">${S0.amos ? 'Comparando a cor e a textura de cada quadrado com as amostras. Onde a passagem estreita para 1 ou 2 quadrados vira corredor e separa as salas.' : (na || np) ? 'Falta pelo menos 1 amostra de ' + (na ? 'parede' : 'chão') + '.' : 'Erra em piso texturizado, sombra ou mapa colorido? Toque em 🟩 Chão e marque 2 ou 3 pontos de chão, depois em 🧱 Parede e marque 1 ou 2 de parede.'}${mo==='chao' || mo==='parede' ? ' Toque na imagem para marcar; tocar de novo no mesmo quadrado tira a amostra.' : ''}</span></div>`; })()}
-        ${(()=>{ if (!d.mapa.alinhada) return '<span class="muted mt-lin" style="flex-basis:100%">🧱 Com 📐 Alinhar grade antes, o app também procura paredes finas nas linhas entre os quadrados.</span>';
+        ${(()=>{ if (mtFinasVtt(d.mapa)){ const m = d.mapa, n = (k, um, varios) => `${k} ${k===1 ? um : varios}`;
+            return `<span class="small mt-lin" style="flex-basis:100%">🧱 <b>Paredes do arquivo VTT:</b> ${n((m.paredes||[]).length, 'trecho de parede', 'trechos de parede')}, ${n((m.portasL||[]).length, 'porta', 'portas')} e ${n((m.janelas||[]).length, 'janela', 'janelas')}. Ficam na planta e separam as salas (a busca nas linhas fica desligada).</span>`; }
+          if (!d.mapa.alinhada) return '<span class="muted mt-lin" style="flex-basis:100%">🧱 Com 📐 Alinhar grade antes, o app também procura paredes finas nas linhas entre os quadrados.</span>';
           const liga = I.linhas !== false, pouco = I.w / Math.max(1, +I.larg || d.mapa.w) < MT_LIN.kMin, LN = liga && !pouco ? mtImgLinhas(d, S0.P) : null;
           return `<div class="row small mt-lin" style="gap:6px;flex-wrap:wrap;align-items:center;flex-basis:100%"><b>🧱 Paredes nas linhas:</b><label class="small row" style="gap:4px;align-items:center"><input type="checkbox" data-mtimg-lin ${liga?'checked':''}> procurar</label>
             ${liga && !pouco ? `<span class="mt-lin-n">${mtLinTxt(LN)}</span><label class="small">menos <input type="range" data-mtimg="lsens" min="-1" max="1" step="0.05" value="${+I.lsens||0}" style="width:110px" aria-label="Achar menos ou mais paredes nas linhas"> mais</label>` : ''}
@@ -3235,7 +3288,7 @@ function drawMap(d){
   const FI = m.fundo && !(S.mt && S.mt.d===d) ? fundoImg(m.fundo) : null; /* fora do editor, a imagem de fundo toma o lugar do desenho */
   let chave = chaveMapa(d, cssW, dpr); if (chave!==null && FI) chave += '|fundo';
   if (chave!==null && MAPA_CACHE && MAPA_CACHE.chave===chave && MAPA_CACHE.cv.width===cv.width && MAPA_CACHE.cv.height===cv.height){
-    cv.getContext('2d').drawImage(MAPA_CACHE.cv, 0, 0); MAPA_USOS++; fundoEditor(cv, d, c, dpr); mtRecantosPintar(cv, d, c, dpr); mtImgPintar(cv, d, c, dpr); mtParPintar(cv, d, c, dpr); TOK.desenhar(); return; }
+    cv.getContext('2d').drawImage(MAPA_CACHE.cv, 0, 0); MAPA_USOS++; fundoEditor(cv, d, c, dpr); mtRecantosPintar(cv, d, c, dpr); mtImgPintar(cv, d, c, dpr); mtFinasPintar(cv, d, c, dpr); mtParPintar(cv, d, c, dpr); TOK.desenhar(); return; }
   const x = cv.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0);
   const css = getComputedStyle(document.documentElement), col = n => css.getPropertyValue(n).trim();
   const G = m.grid, oculto = celulasOcultas(d), at = (i,j) => (i<0||j<0||i>=m.w||j>=m.h||(oculto&&oculto.has(j*m.w+i))) ? 0 : +G[j*m.w+i];
@@ -3363,7 +3416,7 @@ function drawMap(d){
     x.strokeStyle = '#2a1d10'; x.lineWidth = Math.max(1, c*.08); x.stroke();
     x.fillStyle = '#2a1d10'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('Entrada', bx+tw/2, by+th/2+fs*.05); }
   if (chave!==null){ try { const k = (MAPA_CACHE && MAPA_CACHE.cv) || document.createElement('canvas'); k.width = cv.width; k.height = cv.height; k.getContext('2d').drawImage(cv, 0, 0); MAPA_CACHE = {chave, cv:k}; } catch { MAPA_CACHE = null; } }
-  fundoEditor(cv, d, c, dpr); mtRecantosPintar(cv, d, c, dpr); mtImgPintar(cv, d, c, dpr); mtParPintar(cv, d, c, dpr); /* imagem de referência do editor: por cima, fora do cache (Fase 2 do mapa-de-imagem) */
+  fundoEditor(cv, d, c, dpr); mtRecantosPintar(cv, d, c, dpr); mtImgPintar(cv, d, c, dpr); mtFinasPintar(cv, d, c, dpr); mtParPintar(cv, d, c, dpr); /* imagem de referência do editor: por cima, fora do cache (Fase 2 do mapa-de-imagem) */
   TOK.desenhar(); /* tokens no canvas de cima */
 }
 /* paredes finas e portas na linha (mesa-paredes.js). Com a imagem de fundo, só o mestre vê (em dourado, por cima da imagem).
@@ -3378,8 +3431,12 @@ function desenhaFinas(x, c, d, m, oculto, FI, corParede, corChao, col){
   const linha = (cor, lw) => { x.strokeStyle = cor; x.lineWidth = lw; x.lineCap = 'round'; };
   /* paredes */
   x.save(); linha(FI ? 'rgba(224,181,85,.9)' : corParede, Math.max(2.5, c*.22)); x.beginPath();
-  L.forEach(q=>{ if (q.p || escondida(q)) return; x.moveTo(q.x1*c, q.y1*c); x.lineTo(q.x2*c, q.y2*c); });
+  L.forEach(q=>{ if (q.p || q.j != null || escondida(q)) return; x.moveTo(q.x1*c, q.y1*c); x.lineTo(q.x2*c, q.y2*c); });
   x.stroke();
+  /* janelas: a parede com o vidro azul no meio */
+  const jan = L.filter(q=>q.j != null && !escondida(q));
+  if (jan.length){ x.beginPath(); jan.forEach(q=>{ x.moveTo(q.x1*c, q.y1*c); x.lineTo(q.x2*c, q.y2*c); }); x.stroke();
+    linha('#9fd8ec', Math.max(1, c*.09)); x.beginPath(); jan.forEach(q=>{ x.moveTo(q.x1*c, q.y1*c); x.lineTo(q.x2*c, q.y2*c); }); x.stroke(); }
   /* portas na linha */
   L.forEach(q=>{ const p = q.p; if (!p || escondida(q)) return;
     const mx = (q.x1+q.x2)/2*c, my = (q.y1+q.y2)/2*c, deitada = q.y1===q.y2, aberta = ab && ab.has(PW.chaveP(p));
