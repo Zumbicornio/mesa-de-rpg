@@ -334,6 +334,8 @@ function clique(d, i, j, fx, fy){
 }
 
 /* ---------------- controles ---------------- */
+/* "⚙ mais" da barra de iluminação: continua aberto de um desenho para outro */
+document.addEventListener('toggle', e=>{ const t = e.target; if (t && t.classList && t.classList.contains('luz-mais')) L.mais = t.open; }, true);
 function controles(d, edit){
   if (!d || !d.mapa) return '';
   const mestre = X.mestre() && edit;
@@ -346,19 +348,22 @@ function controles(d, edit){
   const amb = ambiente(d), toks = X.tokens ? X.tokens(d) : [], pjs = toks.filter(t=>t.pj);
   const m = d.mapa, nPortas = (m.doors||[]).filter(p=>p.t!=='janela').length + (m.portasL||[]).length, nAb = (m.abertas||[]).length;
   const sel = (cid) => `<select class="btn sm" data-luz="pj" data-id="${h(cid)}" aria-label="Luz que este personagem carrega">${Object.entries(LUZ_PJ).map(([k,z])=>`<option value="${k}" ${luzDe(d,cid)===k?'selected':''}>${h(z.nome)}</option>`).join('')}</select>`;
+  /* barra compacta junto do mapa (pedido de 23/12): o dia a dia numa linha; a luz de cada personagem e as explicações em "⚙ mais" */
   return `<div class="tokbar luzbar">
-    <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><b class="small" style="color:var(--gold2)">💡 Iluminação (teste)</b>
+    <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><b class="small" style="color:var(--gold2)">💡 Iluminação</b>
       <select class="btn sm" data-luz="amb" aria-label="Luz do ambiente">${Object.entries(AMB).map(([k,n])=>`<option value="${k}" ${amb===k?'selected':''}>${n}</option>`).join('')}</select>
       <button class="btn sm${L.prev?' pri':''}" data-act="luz-prev">${L.prev?'Voltar à visão do mestre':'Ver o que o grupo vê'}</button>
-      <button class="btn sm${L.por?' pri':''}" data-act="luz-por">${L.por?'Pronto (tochas)':'🔥 Pôr tochas no mapa'}</button>
-      <button class="btn sm danger" data-act="luz-off">Desligar</button></div>
-    ${L.por ? `<span class="small" style="color:var(--gold2)">Toque num quadrado do mapa para pôr ou tirar uma tocha na parede (6 m de luz plena + 6 m de penumbra).</span>` : ''}
-    ${nPortas ? `<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="muted small">Portas abertas: ${nAb} de ${nPortas}. Toque numa porta no mapa para abrir ou fechar.</span><button class="btn sm" data-act="luz-portas" data-v="1">Abrir todas</button><button class="btn sm" data-act="luz-portas" data-v="0">Fechar todas</button></div>` : ''}
+      <button class="btn sm${L.por?' pri':''}" data-act="luz-por">${L.por?'Pronto (tochas)':'🔥 Pôr tochas'}</button>
+      ${nPortas ? `<span class="muted small" title="Toque numa porta no mapa para abrir ou fechar">Portas abertas: ${nAb} de ${nPortas}</span><button class="btn sm" data-act="luz-portas" data-v="1">Abrir todas</button><button class="btn sm" data-act="luz-portas" data-v="0">Fechar todas</button>` : ''}
+      <button class="btn sm danger" data-act="luz-off">Desligar</button>
+      <details class="luz-mais"${L.mais?' open':''}><summary class="btn sm" aria-label="Mais opções da iluminação">⚙ mais</summary><div class="luz-mais-in">
     ${pjs.length ? `<div class="row" style="gap:6px 12px;flex-wrap:wrap;align-items:center">${pjs.map(t=>{ const dv = +X.dv(t.cid)||0;
       return `<span class="row" style="gap:4px;align-items:center"><span class="small">${h(t.nome)}</span>${sel(t.cid)}${dv?`<span class="muted small">visão no escuro ${String(dv).replace('.',',')} m</span>`:''}</span>`; }).join('')}</div>` : ''}
     <label class="small row" style="gap:6px;align-items:center"><input type="checkbox" data-luz="indiv" ${indiv(d)?'checked':''}> Cada jogador vê só pelo próprio personagem (sem marcar: todos veem o que o grupo vê)</label>
-    <span class="muted small">Braseiros (luz de tocha), lareiras, 10% dos pilares e 1 em cada 4 corredores (com tocha) iluminam sozinhos. Porta fechada barra os tokens. Pilares, estantes, árvores e rochas grandes fazem sombra. ${amb==='escuro'?'Na sua visão normal, o mapa fica mais escuro onde a luz não chega.':''}</span>
+    <span class="muted small">Toque numa porta ou janela no mapa para abrir ou fechar. Braseiros (luz de tocha), lareiras, 10% dos pilares e 1 em cada 4 corredores (com tocha) iluminam sozinhos. Porta fechada barra os tokens. Pilares, estantes, árvores e rochas grandes fazem sombra. ${amb==='escuro'?'Na sua visão normal, o mapa fica mais escuro onde a luz não chega.':''}</span>
     ${d.nevoa===true ? `<span class="small" style="color:var(--gold2)">A névoa por salas está ligada: com a iluminação, o mapa dos jogadores segue a luz (eles podem entrar em qualquer sala que enxergarem). Nome, descrição e objetos de uma sala aparecem quando ela é revelada: sozinha, quando o grupo a enxerga com esta tela aberta, ou à mão.</span>` : ''}
+      </div></details></div>
+    ${L.por ? `<span class="small" style="color:var(--gold2)">Toque num quadrado do mapa para pôr ou tirar uma tocha na parede (6 m de luz plena + 6 m de penumbra).</span>` : ''}
   </div>`;
 }
 function acao(a, el, d){

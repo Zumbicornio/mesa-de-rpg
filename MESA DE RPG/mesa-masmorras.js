@@ -2571,7 +2571,7 @@ function mtAlinHtml(d){
       return `<div class="small mt-alin-ideal" style="display:flex;flex-direction:column;gap:2px"><span>📏 Ideal: até <b>${mx} × ${my} quadrados</b> (${String(mx*1.5).replace('.', ',')} × ${String(my*1.5).replace('.', ',')} m) e pelo menos 20 px por quadrado. Esta imagem: <b>${pq} px</b> por quadrado.</span>
         ${grande ? `<span style="color:var(--orange)">Grande demais: use ✂ Cortar (acima) e deixe só a parte do mapa, até ${mx} × ${my} quadrados. O retângulo do corte mostra a conta.</span>` : ''}
         ${pq < 20 ? '<span style="color:var(--orange)">Pouco nítida: com menos de 20 px por quadrado, a imagem pode borrar no zoom. Se tiver, use um arquivo da imagem com mais resolução.</span>' : ''}</div>`; })()}
-    <span class="muted small">A grade do mapa aparece por cima da imagem: as linhas dela devem cair em cima das da imagem. Ao confirmar, o mapa fica com ${c.nx} × ${c.ny} quadrados mais 1 de borda em cada lado (1 quadrado = 1,5 m).</span></div>`;
+    ${ajuda(`A grade do mapa aparece por cima da imagem: as linhas dela devem cair em cima das da imagem. Ao confirmar, o mapa fica com ${c.nx} × ${c.ny} quadrados mais 1 de borda em cada lado (1 quadrado = 1,5 m).`, 'Sobre a grade')}</div>`;
 }
 /* ---- importar mapa Universal VTT (.dd2vtt, .df2vtt, .uvtt) — DOCUMENTOS/melhorias-masmorras.md, Parte 4, fase 1 ----
    O arquivo é lido só no aparelho (nunca vai ao servidor) e descartado: ficam a imagem leve (WebP, como fundo, se o mestre quiser),
@@ -2671,7 +2671,7 @@ function vttHtml(d){
     ${V.abertos && V.usarParedes ? `<label class="small row" style="gap:6px;align-items:center;flex-wrap:wrap">Os portais abertos do arquivo entram como <select class="btn sm" data-vtt-sel="abertos" aria-label="Os portais abertos entram como"><option value="janela"${V.abertosComo!=='porta'?' selected':''}>janelas (deixam ver, não deixam passar)</option><option value="porta"${V.abertosComo==='porta'?' selected':''}>portas abertas</option></select></label>` : ''}
     ${V.luzes.length ? `<label class="small" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" data-vtt="luzes" ${V.usarLuzes?'checked':''} style="margin-top:3px"><span>Usar as luzes do arquivo (desligue se a luz já está pintada na imagem)</span></label>` : ''}
     ${V.blob ? `<label class="small" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" data-vtt="fundo" ${V.usarFundo?'checked':''} style="margin-top:3px"><span>Usar a imagem como fundo do mapa</span></label>` : `<span class="small" style="color:var(--orange)">${h(V.semImg)} O mapa fica com a grade do tamanho certo${V.luzes.length ? ' e as luzes' : ''}, sem imagem.</span>`}
-    <span class="small">Tamanho: o arquivo tem ${mtTam(V.tam)}. ${V.blob ? (V.usarFundo ? `O QG guarda só a imagem leve (cerca de ${mtTam(V.peso)}) e os dados.` : 'Sem a imagem como fundo, o QG guarda só os dados (alguns KB).') : 'O QG guarda só os dados (alguns KB).'} O arquivo original não é enviado nem guardado: guarde o seu se quiser importar de novo.</span>
+    <span class="small">Tamanho: o arquivo tem ${mtTam(V.tam)}. ${V.blob ? (V.usarFundo ? `O QG guarda só a imagem leve (cerca de ${mtTam(V.peso)}) e os dados.` : 'Sem a imagem como fundo, o QG guarda só os dados (alguns KB).') : 'O QG guarda só os dados (alguns KB).'} ${ajuda('O arquivo original não é enviado nem guardado: guarde o seu se quiser importar de novo.', 'Sobre o arquivo')}</span>
     ${V.paredes + V.portas + V.abertos ? '<span class="muted small">O arquivo não traz as salas: depois de importar, use ✨ Sugerir planta (as paredes e portas do arquivo ficam e separam as salas) ou desenhe por cima.</span>' : ''}
     <div class="row small" style="gap:6px;flex-wrap:wrap"><button class="btn sm pri" data-act="mt-vtt-ok">✔ Importar</button><button class="btn sm" data-act="mt-vtt-x">Cancelar</button></div></div>`;
 }
@@ -2680,54 +2680,68 @@ document.addEventListener('change', e=>{ const t = e.target; if (!t || !t.datase
   if (t.dataset.vttFile != null){ const f = t.files && t.files[0]; t.value = ''; if (f) vttLer(f); return; }
   if (t.dataset.vtt && S.mt && S.mt.vtt){ const k = {luzes:'usarLuzes', fundo:'usarFundo', paredes:'usarParedes', objetos:'usarObjetos'}[t.dataset.vtt]; if (k){ S.mt.vtt[k] = !!t.checked; render(); } return; }
   if (t.dataset.vttSel === 'abertos' && S.mt && S.mt.vtt){ S.mt.vtt.abertosComo = t.value === 'porta' ? 'porta' : 'janela'; render(); } });
+/* painel da imagem em abas (pedido de 23/12): Imagem, Ajustar, Grade e Sugerir planta, uma de cada vez. As outras ficam na página,
+   só escondidas (os botões continuam valendo). Alinhando a grade, fica na aba Grade. Textos longos ficam no "?" (ajudaHtml, mesa.html). */
+const MT_IMG_ABAS = [['imagem', '🖼 Imagem'], ['ajustar', '✋ Ajustar'], ['grade', '📐 Grade'], ['sug', '✨ Sugerir planta']];
+const ajuda = (t, r) => window.ajudaHtml ? window.ajudaHtml(t, r) : `<span class="muted small">${t}</span>`;
 function mtImgHtml(d){
   const fundoTem = !!(d.mapa && d.mapa.fundo);
   if (!MT_IMG) return `<div class="row small mt-img" style="gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px"><label class="btn sm">🖼 Usar imagem de um mapa<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-mtimg-file hidden></label>${vttBotao()}
     ${fundoTem ? '<button class="btn sm" data-act="mt-fundo-tirar">Tirar imagem de fundo</button>' : ''}
-    <span class="muted">${fundoTem ? 'Esta masmorra tem imagem de fundo (aparece meio transparente enquanto você edita). ' : ''}Também dá para colar (Ctrl+V). A imagem fica só neste aparelho e some ao sair do editor, a não ser que você toque em 📌 Guardar como fundo.</span></div>`;
+    ${ajuda(`${fundoTem ? 'Esta masmorra tem imagem de fundo (aparece meio transparente enquanto você edita). ' : ''}Também dá para colar (Ctrl+V). A imagem fica só neste aparelho e some ao sair do editor, a não ser que você toque em 📌 Guardar como fundo.`, 'Sobre a imagem')}</div>`;
   const I = MT_IMG, inp = (k, rot, min, max, st, v) => `<label class="small row" style="gap:4px;align-items:center">${rot} <input type="${k==='alfa'?'range':'number'}" data-mtimg="${k}" min="${min}" max="${max}" step="${st}" value="${v}" style="width:${k==='alfa'?'90px':'64px'}"></label>`;
-  return `<div class="row small mt-img" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px"><b>🖼 Imagem de referência</b>
+  const aba = S.mt.alin ? 'grade' : (S.mt.imgAba || 'imagem'), sec = (k, html) => `<div class="mt-aba${aba===k?'':' mt-oculta'}" data-aba="${k}">${html}</div>`;
+  const abas = `<div class="row small mt-img-abas" role="tablist" aria-label="Imagem de referência" style="gap:6px;flex-wrap:wrap;align-items:center"><b>🖼 Imagem de referência</b>
+    ${MT_IMG_ABAS.map(([k, n])=>`<button class="btn sm${aba===k?' pri':''}" role="tab" aria-selected="${aba===k}" data-act="mt-img-aba" data-a="${k}">${n}</button>`).join('')}</div>`;
+  const imagem = `<div class="row small" style="gap:8px;flex-wrap:wrap;align-items:center">
     ${inp('alfa', 'Transparência', .1, 1, .05, I.alfa)}${inp('larg', 'Largura (quadrados)', 1, 400, .5, I.larg)}${inp('dx', 'Mover →', -200, 200, .5, I.dx)}${inp('dy', '↓', -200, 200, .5, I.dy)}
     <button class="btn sm" data-act="mt-img-caber" title="Mostra a imagem inteira dentro do mapa">⤢ Caber inteira</button><button class="btn sm" data-act="mt-img-tirar">Tirar imagem</button>${vttBotao()}
     ${I.fundo && fundoTem ? '<span class="badge gold" style="font-size:12px">📌 É o fundo da masmorra' + (d.mapa.fundo.pend ? ' · vai ao servidor ao salvar' : '') + '</span><button class="btn sm" data-act="mt-fundo-tirar">Não usar como fundo</button>' : `<button class="btn sm" data-act="mt-img-fundo" ${S.fundoBusy?'disabled':''} title="Guarda a imagem no servidor e mostra no mapa no lugar do desenho, só com a grade">${S.fundoBusy?'Enviando…':fundoTem?'📌 Trocar o fundo por esta':'📌 Guardar como fundo'}</button>`}
-    ${(()=>{ const mo = S.mt.imgModo, b = (k, tx, ti) => `<button class="btn sm${mo===k?' pri':''}" data-act="mt-img-modo" data-m="${k}" aria-pressed="${mo===k}" title="${ti}">${tx}</button>`;
-      return `<div class="row small mt-img-aj" style="gap:6px;flex-wrap:wrap;align-items:center;flex-basis:100%"><b>Ajustar a imagem:</b>
-        ${b('mover', '✋ Mover e zoom', 'Arraste a imagem no mapa; pinça ou rodinha do mouse para zoom')}${b('cortar', '✂ Cortar', 'Arraste um retângulo: só o que fica dentro dele sobra')}
-        <button class="btn sm" data-act="mt-img-zoom" data-z="1.1" title="Aumentar a imagem" aria-label="Aumentar a imagem">🔍＋</button><button class="btn sm" data-act="mt-img-zoom" data-z="0.9090909" title="Diminuir a imagem" aria-label="Diminuir a imagem">🔍－</button>
-        <button class="btn sm" data-act="mt-img-girar" data-g="-1" title="Girar 90° para a esquerda">↺ 90°</button><button class="btn sm" data-act="mt-img-girar" data-g="1" title="Girar 90° para a direita">↻ 90°</button>
-        <label class="small row" style="gap:4px;align-items:center">Endireitar <input type="range" data-mtimg-fino min="-15" max="15" step="0.5" value="${+I.fino||0}" style="width:100px" aria-label="Endireitar a imagem, em graus"> <span class="mt-fino">${String(+I.fino||0).replace('.', ',')}°</span></label>
-        ${mtImgMexida(I) ? '<button class="btn sm" data-act="mt-img-original" title="Volta a imagem como foi aberta: sem giro e sem corte">Desfazer ajustes</button>' : ''}
-        ${mo==='mover' || mo==='cortar' ? `<span class="muted" style="flex-basis:100%">${mo==='mover' ? 'Arraste a imagem no mapa para mover. Zoom: pinça com dois dedos, rodinha do mouse ou 🔍.' : `Arraste um retângulo por cima da imagem: o que fica dentro dele sobra, o resto é cortado. O retângulo mostra quantos quadrados vão sobrar: o ideal é até ${MT_GRADE.max[0]-2} × ${MT_GRADE.max[1]-2} (verde)${d.mapa.alinhada || S.mt.alin ? '' : '. Com 📐 Alinhar grade antes, a conta é em quadrados da imagem'}.`} Toque de novo no botão, ou numa ferramenta, para voltar a desenhar.</span>` : ''}</div>`; })()}
-    ${mtAlinHtml(d)}
-    ${I.prev || S.mt.alin ? '' : '<button class="btn sm pri" data-act="mt-img-sug">✨ Sugerir planta</button>'}
-    ${(()=>{ if (!I.prev) return S.mt.ultSug ? `<span class="small" style="flex-basis:100%">✨ Planta sugerida: ${S.mt.ultSug.salas} ${S.mt.ultSug.salas===1?'sala':'salas'}${S.mt.ultSug.pedacos > S.mt.ultSug.salas + (S.mt.ultSug.recantos||0) ? ` (de ${S.mt.ultSug.pedacos} pedaços: os vizinhos com abertura larga viraram uma sala só)` : ''}${S.mt.ultSug.recantos ? `, ${S.mt.ultSug.recantos} ${S.mt.ultSug.recantos===1?'recanto':'recantos'} (chão pequeno, sem número)` : ''}${S.mt.ultSug.paredes && S.mt.ultSug.parVtt ? `, com as paredes, portas e janelas do arquivo VTT` : S.mt.ultSug.paredes ? `, ${S.mt.ultSug.paredes} ${S.mt.ultSug.paredes===1?'parede fina':'paredes finas'} nas linhas (a errada sai tocando nela com 📏 Parede fina; onde for porta, use 🚪 Porta na linha)` : ''}${S.mt.ultSug.portas ? `, ${S.mt.ultSug.portas} ${S.mt.ultSug.portas===1?'porta':'portas'} da busca por portas parecidas` : ''} e ${S.mt.ultSug.corr} quadrados de corredor. Corrija com 🧩 Juntar, 🔀 Separar e 🏠 Virar sala. Confira, ponha as portas, a entrada 🏁 e o chefe 👑. "Desfazer" volta ao que era.</span>` : '';
-      const S0 = mtImgPiso(d) || {n:0, t:128};
-      return `<div class="row small mt-sug" style="gap:8px;flex-wrap:wrap;align-items:center;flex-basis:100%;border-top:1px solid var(--line);padding-top:6px"><b>✨ Prévia:</b> <span>${mtPisoTxt(S0)}</span>
-        ${S0.amos ? `<label class="small">mais chão <input type="range" data-mtimg="vies" min="-1" max="1" step="0.05" value="${+I.vies||0}" style="width:110px" aria-label="Pesar mais o chão ou a parede"> mais parede</label>`
-          : `<label class="small">mais chão <input type="range" data-mtimg="limiar" min="0" max="255" step="1" value="${Math.round(S0.t)}" style="width:110px" aria-label="Limite entre chão e parede"> mais parede</label>
-        <label class="small row" style="gap:4px;align-items:center">O chão é <select class="btn sm" data-mtimg-sel="claro" aria-label="O chão é claro ou escuro"><option value="1"${I.claro!==false?' selected':''}>claro</option><option value="0"${I.claro===false?' selected':''}>escuro</option></select></label>`}
-        <button class="btn sm pri" data-act="mt-img-usar">✔ Usar esta planta</button><button class="btn sm" data-act="mt-img-sug-x">Cancelar</button>
-        ${(()=>{ const mo = S.mt.imgModo, na = I.amos ? I.amos.chao.length : 0, np = I.amos ? I.amos.parede.length : 0, b = (k, tx, ti) => `<button class="btn sm${mo===k?' pri':''}" data-act="mt-img-modo" data-m="${k}" aria-pressed="${mo===k}" title="${ti}">${tx}</button>`;
-          return `<div class="row small mt-amos" style="gap:6px;flex-wrap:wrap;align-items:center;flex-basis:100%"><b>Amostras:</b>${b('chao', '🟩 Chão (' + na + ')', 'Toque em pontos de chão da imagem')}${b('parede', '🧱 Parede (' + np + ')', 'Toque em pontos de parede ou de fora do mapa')}${na || np ? '<button class="btn sm" data-act="mt-amos-limpar">Limpar amostras</button>' : ''}
-            <span class="muted" style="flex-basis:100%">${S0.amos ? 'Comparando a cor e a textura de cada quadrado com as amostras. Onde a passagem estreita para 1 ou 2 quadrados vira corredor e separa as salas.' : (na || np) ? 'Falta pelo menos 1 amostra de ' + (na ? 'parede' : 'chão') + '.' : 'Erra em piso texturizado, sombra ou mapa colorido? Toque em 🟩 Chão e marque 2 ou 3 pontos de chão, depois em 🧱 Parede e marque 1 ou 2 de parede.'}${mo==='chao' || mo==='parede' ? ' Toque na imagem para marcar; tocar de novo no mesmo quadrado tira a amostra.' : ''}</span></div>
-          <div class="row small mt-pincel" style="gap:6px;flex-wrap:wrap;align-items:center;flex-basis:100%"><b>Dúvidas:</b> <span class="mt-duv-n">${S0.nd ? S0.nd + (S0.nd===1 ? ' quadrado' : ' quadrados') + ' em amarelo' : 'nenhuma'}</span>
-            ${b('pchao', '🖌 Pincel: chão', 'Arraste sobre os quadrados que são chão')}${b('pparede', '🖌 Pincel: parede', 'Arraste sobre os quadrados que são parede')}${mtPintaN() ? `<button class="btn sm" data-act="mt-pinta-limpar">Limpar pincel (${mtPintaN()})</button>` : ''}
-            <span class="muted" style="flex-basis:100%">${mo==='pchao' || mo==='pparede' ? 'Arraste por cima dos quadrados para pintar. Eles ficam como você pintou e viram amostras: a sugestão refaz a conta com eles.' : 'Em amarelo, os quadrados em que o app ficou em dúvida entre chão e parede. Corrija com o pincel: o resto da sugestão se ajusta.'}</span></div>`; })()}
-        ${(()=>{ if (mtFinasVtt(d.mapa)){ const m = d.mapa, n = (k, um, varios) => `${k} ${k===1 ? um : varios}`;
-            return `<span class="small mt-lin" style="flex-basis:100%">🧱 <b>Paredes do arquivo VTT:</b> ${n((m.paredes||[]).length, 'trecho de parede', 'trechos de parede')}, ${n((m.portasL||[]).length, 'porta', 'portas')} e ${n((m.janelas||[]).length, 'janela', 'janelas')}. Ficam na planta e separam as salas (a busca nas linhas fica desligada).</span>`; }
-          if (!d.mapa.alinhada) return '<span class="muted mt-lin" style="flex-basis:100%">🧱 Com 📐 Alinhar grade antes, o app também procura paredes finas nas linhas entre os quadrados.</span>';
-          const liga = I.linhas !== false, pouco = I.w / Math.max(1, +I.larg || d.mapa.w) < MT_LIN.kMin, LN = liga && !pouco ? mtImgLinhas(d, S0.P) : null;
-          return `<div class="row small mt-lin" style="gap:6px;flex-wrap:wrap;align-items:center;flex-basis:100%"><b>🧱 Paredes nas linhas:</b><label class="small row" style="gap:4px;align-items:center"><input type="checkbox" data-mtimg-lin ${liga?'checked':''}> procurar</label>
-            ${liga && !pouco ? `<span class="mt-lin-n">${mtLinTxt(LN)}</span><label class="small">menos <input type="range" data-mtimg="lsens" min="-1" max="1" step="0.05" value="${+I.lsens||0}" style="width:110px" aria-label="Achar menos ou mais paredes nas linhas"> mais</label>` : ''}
-            <span class="muted" style="flex-basis:100%">${pouco ? 'A imagem tem poucos pixels por quadrado para achar paredes finas.' : liga ? 'Um traço contínuo entre dois quadrados de chão vira parede fina (em vermelho); as linhas da grade não contam. Porta desenhada na linha também vira parede: use 🚪 Portas parecidas abaixo ou, depois, 🚪 Porta na linha.' : 'Desligado: a planta sai só pelos quadrados.'}</span></div>`; })()}
-        ${(()=>{ if (!d.mapa.alinhada) return '';
-          const mo = S.mt.imgModo, R = mtImgPortas(d);
-          return `<div class="row small mt-port" style="gap:6px;flex-wrap:wrap;align-items:center;flex-basis:100%"><b>🚪 Portas parecidas:</b>
-            <button class="btn sm${mo==='porta'?' pri':''}" data-act="mt-img-modo" data-m="porta" aria-pressed="${mo==='porta'}" title="Toque numa porta da imagem: o app procura as parecidas">🚪 ${R ? 'Exemplo e confirmar' : 'Tocar numa porta'}</button>
-            ${R ? `<span class="mt-port-n">${mtPortaTxt(R)}</span><label class="small">menos <input type="range" data-mtimg="portaSens" min="-1" max="1" step="0.05" value="${+MT_IMG.portaSens||0}" style="width:100px" aria-label="Achar portas menos ou mais parecidas com o exemplo"> mais</label>${R.ach.length ? '<button class="btn sm" data-act="mt-porta-todas">✔ Confirmar todas</button><button class="btn sm" data-act="mt-porta-nenhuma">✖ Nenhuma</button>' : ''}` : ''}
-            <span class="muted" style="flex-basis:100%">${R ? 'Em laranja as achadas, em verde as confirmadas (o exemplo tem borda branca). Toque numa achada para confirmar ou desfazer; só as verdes entram na planta. Tocar no exemplo tira a busca; noutra porta, ela vira o exemplo.' : 'Toque em 🚪 e depois numa porta desenhada na linha entre dois quadrados: o app procura as portas parecidas, em pé e deitadas, para você confirmar.'}</span></div>`; })()}
-        <span class="muted" style="flex-basis:100%">Usar troca a planta que está no editor (Desfazer volta). ${S0.amos ? 'Cada área de chão vira uma sala, mesmo irregular; as passagens estreitas viram corredor.' : 'Áreas de chão de 3×3 ou mais viram salas; o resto vira corredor.'}${d.mapa.alinhada ? '' : ' Dica: 📐 Alinhar grade antes deixa cada quadrado no lugar certo.'}</span></div>`; })()}
-    <span class="muted" style="flex-basis:100%">${I.fundo && fundoTem ? 'A imagem vai ficar no mapa no lugar do desenho, só com a grade por cima (salve a masmorra). Os jogadores veem só o que o grupo já descobriu.' : 'Só neste aparelho: a imagem não é salva nem enviada e some ao sair do editor ou recarregar a página. Com 📌 Guardar como fundo ela vai para o servidor e fica no mapa.'} Ajuste a largura até os quadrados da imagem casarem com os da grade.</span></div>`;
+    ${ajuda(`${I.fundo && fundoTem ? 'A imagem vai ficar no mapa no lugar do desenho, só com a grade por cima (salve a masmorra). Os jogadores veem só o que o grupo já descobriu.' : 'Só neste aparelho: a imagem não é salva nem enviada e some ao sair do editor ou recarregar a página. Com 📌 Guardar como fundo ela vai para o servidor e fica no mapa.'} Ajuste a largura até os quadrados da imagem casarem com os da grade (ou use a aba 📐 Grade).`, 'Sobre a imagem')}</div>`;
+  const mo = S.mt.imgModo, b = (k, tx, ti) => `<button class="btn sm${mo===k?' pri':''}" data-act="mt-img-modo" data-m="${k}" aria-pressed="${mo===k}" title="${ti}">${tx}</button>`;
+  const ajustar = `<div class="row small mt-img-aj" style="gap:6px;flex-wrap:wrap;align-items:center">
+    ${b('mover', '✋ Mover e zoom', 'Arraste a imagem no mapa; pinça ou rodinha do mouse para zoom')}${b('cortar', '✂ Cortar', 'Arraste um retângulo: só o que fica dentro dele sobra')}
+    <button class="btn sm" data-act="mt-img-zoom" data-z="1.1" title="Aumentar a imagem" aria-label="Aumentar a imagem">🔍＋</button><button class="btn sm" data-act="mt-img-zoom" data-z="0.9090909" title="Diminuir a imagem" aria-label="Diminuir a imagem">🔍－</button>
+    <button class="btn sm" data-act="mt-img-girar" data-g="-1" title="Girar 90° para a esquerda">↺ 90°</button><button class="btn sm" data-act="mt-img-girar" data-g="1" title="Girar 90° para a direita">↻ 90°</button>
+    <label class="small row" style="gap:4px;align-items:center">Endireitar <input type="range" data-mtimg-fino min="-15" max="15" step="0.5" value="${+I.fino||0}" style="width:100px" aria-label="Endireitar a imagem, em graus"> <span class="mt-fino">${String(+I.fino||0).replace('.', ',')}°</span></label>
+    ${mtImgMexida(I) ? '<button class="btn sm" data-act="mt-img-original" title="Volta a imagem como foi aberta: sem giro e sem corte">Desfazer ajustes</button>' : ''}
+    ${mo==='mover' || mo==='cortar' ? `<span class="muted" style="flex-basis:100%">${mo==='mover' ? 'Arraste a imagem no mapa para mover. Zoom: pinça com dois dedos, rodinha do mouse ou 🔍.' : `Arraste um retângulo por cima da imagem: o que fica dentro dele sobra, o resto é cortado. O retângulo mostra quantos quadrados vão sobrar: o ideal é até ${MT_GRADE.max[0]-2} × ${MT_GRADE.max[1]-2} (verde)${d.mapa.alinhada || S.mt.alin ? '' : '. Com 📐 Alinhar grade antes, a conta é em quadrados da imagem'}.`} Toque de novo no botão, ou numa ferramenta, para voltar a desenhar.</span>` : ''}</div>`;
+  const sug = `${I.prev || S.mt.alin ? '' : '<div><button class="btn sm pri" data-act="mt-img-sug">✨ Sugerir planta</button></div>'}${mtSugHtml(d)}`;
+  return `<div class="mt-img" style="display:flex;flex-direction:column;gap:8px;margin-top:6px">${abas}${sec('imagem', imagem)}${sec('ajustar', ajustar)}${sec('grade', mtAlinHtml(d))}${sec('sug', sug)}</div>`;
+}
+/* a aba ✨ Sugerir planta: o resultado da última sugestão ou a prévia (amostras, dúvidas, paredes nas linhas, portas parecidas) */
+function mtSugHtml(d){
+  const I = MT_IMG;
+  if (!I.prev) return S.mt.ultSug ? `<span class="small">✨ Planta sugerida: ${S.mt.ultSug.salas} ${S.mt.ultSug.salas===1?'sala':'salas'}${S.mt.ultSug.pedacos > S.mt.ultSug.salas + (S.mt.ultSug.recantos||0) ? ` (de ${S.mt.ultSug.pedacos} pedaços: os vizinhos com abertura larga viraram uma sala só)` : ''}${S.mt.ultSug.recantos ? `, ${S.mt.ultSug.recantos} ${S.mt.ultSug.recantos===1?'recanto':'recantos'} (chão pequeno, sem número)` : ''}${S.mt.ultSug.paredes && S.mt.ultSug.parVtt ? `, com as paredes, portas e janelas do arquivo VTT` : S.mt.ultSug.paredes ? `, ${S.mt.ultSug.paredes} ${S.mt.ultSug.paredes===1?'parede fina':'paredes finas'} nas linhas (a errada sai tocando nela com 📏 Parede fina; onde for porta, use 🚪 Porta na linha)` : ''}${S.mt.ultSug.portas ? `, ${S.mt.ultSug.portas} ${S.mt.ultSug.portas===1?'porta':'portas'} da busca por portas parecidas` : ''} e ${S.mt.ultSug.corr} quadrados de corredor.</span> ${ajuda('Corrija com 🧩 Juntar, 🔀 Separar e 🏠 Virar sala. Confira, ponha as portas, a entrada 🏁 e o chefe 👑. "Desfazer" volta ao que era.', 'Como corrigir a planta')}` : '';
+  const S0 = mtImgPiso(d) || {n:0, t:128}, mo = S.mt.imgModo, b = (k, tx, ti) => `<button class="btn sm${mo===k?' pri':''}" data-act="mt-img-modo" data-m="${k}" aria-pressed="${mo===k}" title="${ti}">${tx}</button>`;
+  const na = I.amos ? I.amos.chao.length : 0, np = I.amos ? I.amos.parede.length : 0;
+  const amostras = `<div class="row small mt-amos" style="gap:6px;flex-wrap:wrap;align-items:center;flex-basis:100%"><b>Amostras:</b>${b('chao', '🟩 Chão (' + na + ')', 'Toque em pontos de chão da imagem')}${b('parede', '🧱 Parede (' + np + ')', 'Toque em pontos de parede ou de fora do mapa')}${na || np ? '<button class="btn sm" data-act="mt-amos-limpar">Limpar amostras</button>' : ''}
+    ${!S0.amos && (na || np) ? `<span class="small" style="color:var(--orange)">Falta pelo menos 1 amostra de ${na ? 'parede' : 'chão'}.</span>` : ''}${mo==='chao' || mo==='parede' ? '<span class="small" style="flex-basis:100%;color:var(--gold2)">Toque na imagem para marcar; tocar de novo no mesmo quadrado tira a amostra.</span>' : ''}
+    ${ajuda(S0.amos ? 'Comparando a cor e a textura de cada quadrado com as amostras. Onde a passagem estreita para 1 ou 2 quadrados vira corredor e separa as salas.' : 'Erra em piso texturizado, sombra ou mapa colorido? Toque em 🟩 Chão e marque 2 ou 3 pontos de chão, depois em 🧱 Parede e marque 1 ou 2 de parede.', 'Sobre as amostras')}</div>`;
+  const pincel = `<div class="row small mt-pincel" style="gap:6px;flex-wrap:wrap;align-items:center;flex-basis:100%"><b>Dúvidas:</b> <span class="mt-duv-n">${S0.nd ? S0.nd + (S0.nd===1 ? ' quadrado' : ' quadrados') + ' em amarelo' : 'nenhuma'}</span>
+    ${b('pchao', '🖌 Pincel: chão', 'Arraste sobre os quadrados que são chão')}${b('pparede', '🖌 Pincel: parede', 'Arraste sobre os quadrados que são parede')}${mtPintaN() ? `<button class="btn sm" data-act="mt-pinta-limpar">Limpar pincel (${mtPintaN()})</button>` : ''}
+    ${mo==='pchao' || mo==='pparede' ? '<span class="small" style="flex-basis:100%;color:var(--gold2)">Arraste por cima dos quadrados para pintar.</span>' : ''}
+    ${ajuda('Em amarelo, os quadrados em que o app ficou em dúvida entre chão e parede. Corrija com o pincel: os quadrados pintados ficam como você pintou e viram amostras, e o resto da sugestão se ajusta.', 'Sobre as dúvidas')}</div>`;
+  const linhas = (()=>{ if (mtFinasVtt(d.mapa)){ const m = d.mapa, n = (k, um, varios) => `${k} ${k===1 ? um : varios}`;
+      return `<span class="small mt-lin" style="flex-basis:100%">🧱 <b>Paredes do arquivo VTT:</b> ${n((m.paredes||[]).length, 'trecho de parede', 'trechos de parede')}, ${n((m.portasL||[]).length, 'porta', 'portas')} e ${n((m.janelas||[]).length, 'janela', 'janelas')}. Ficam na planta e separam as salas (a busca nas linhas fica desligada).</span>`; }
+    if (!d.mapa.alinhada) return '<span class="muted mt-lin" style="flex-basis:100%">🧱 Com 📐 Alinhar grade antes, o app também procura paredes finas nas linhas entre os quadrados.</span>';
+    const liga = I.linhas !== false, pouco = I.w / Math.max(1, +I.larg || d.mapa.w) < MT_LIN.kMin, LN = liga && !pouco ? mtImgLinhas(d, S0.P) : null;
+    return `<div class="row small mt-lin" style="gap:6px;flex-wrap:wrap;align-items:center;flex-basis:100%"><b>🧱 Paredes nas linhas:</b><label class="small row" style="gap:4px;align-items:center"><input type="checkbox" data-mtimg-lin ${liga?'checked':''}> procurar</label>
+      ${liga && !pouco ? `<span class="mt-lin-n">${mtLinTxt(LN)}</span><label class="small">menos <input type="range" data-mtimg="lsens" min="-1" max="1" step="0.05" value="${+I.lsens||0}" style="width:110px" aria-label="Achar menos ou mais paredes nas linhas"> mais</label>` : ''}
+      ${pouco ? '<span class="muted small">A imagem tem poucos pixels por quadrado para achar paredes finas.</span>' : liga ? ajuda('Um traço contínuo entre dois quadrados de chão vira parede fina (em vermelho); as linhas da grade não contam. Porta desenhada na linha também vira parede: use 🚪 Portas parecidas abaixo ou, depois, 🚪 Porta na linha.', 'Sobre as paredes nas linhas') : '<span class="muted small">Desligado: a planta sai só pelos quadrados.</span>'}</div>`; })();
+  const portas = (()=>{ if (!d.mapa.alinhada) return '';
+    const R = mtImgPortas(d);
+    return `<div class="row small mt-port" style="gap:6px;flex-wrap:wrap;align-items:center;flex-basis:100%"><b>🚪 Portas parecidas:</b>
+      <button class="btn sm${mo==='porta'?' pri':''}" data-act="mt-img-modo" data-m="porta" aria-pressed="${mo==='porta'}" title="Toque numa porta da imagem: o app procura as parecidas">🚪 ${R ? 'Exemplo e confirmar' : 'Tocar numa porta'}</button>
+      ${R ? `<span class="mt-port-n">${mtPortaTxt(R)}</span><label class="small">menos <input type="range" data-mtimg="portaSens" min="-1" max="1" step="0.05" value="${+MT_IMG.portaSens||0}" style="width:100px" aria-label="Achar portas menos ou mais parecidas com o exemplo"> mais</label>${R.ach.length ? '<button class="btn sm" data-act="mt-porta-todas">✔ Confirmar todas</button><button class="btn sm" data-act="mt-porta-nenhuma">✖ Nenhuma</button>' : ''}` : ''}
+      ${ajuda(R ? 'Em laranja as achadas, em verde as confirmadas (o exemplo tem borda branca). Toque numa achada para confirmar ou desfazer; só as verdes entram na planta. Tocar no exemplo tira a busca; noutra porta, ela vira o exemplo.' : 'Toque em 🚪 e depois numa porta desenhada na linha entre dois quadrados: o app procura as portas parecidas, em pé e deitadas, para você confirmar.', 'Sobre as portas parecidas')}</div>`; })();
+  return `<div class="row small mt-sug" style="gap:8px;flex-wrap:wrap;align-items:center;flex-basis:100%"><b>✨ Prévia:</b> <span>${mtPisoTxt(S0)}</span>
+    ${S0.amos ? `<label class="small">mais chão <input type="range" data-mtimg="vies" min="-1" max="1" step="0.05" value="${+I.vies||0}" style="width:110px" aria-label="Pesar mais o chão ou a parede"> mais parede</label>`
+      : `<label class="small">mais chão <input type="range" data-mtimg="limiar" min="0" max="255" step="1" value="${Math.round(S0.t)}" style="width:110px" aria-label="Limite entre chão e parede"> mais parede</label>
+    <label class="small row" style="gap:4px;align-items:center">O chão é <select class="btn sm" data-mtimg-sel="claro" aria-label="O chão é claro ou escuro"><option value="1"${I.claro!==false?' selected':''}>claro</option><option value="0"${I.claro===false?' selected':''}>escuro</option></select></label>`}
+    <button class="btn sm pri" data-act="mt-img-usar">✔ Usar esta planta</button><button class="btn sm" data-act="mt-img-sug-x">Cancelar</button>
+    ${ajuda(`Usar troca a planta que está no editor (Desfazer volta). ${S0.amos ? 'Cada área de chão vira uma sala, mesmo irregular; as passagens estreitas viram corredor.' : 'Áreas de chão de 3×3 ou mais viram salas; o resto vira corredor.'}${d.mapa.alinhada ? '' : ' Dica: 📐 Alinhar grade antes deixa cada quadrado no lugar certo.'}`, 'Sobre a prévia')}
+    ${amostras}${pincel}${linhas}${portas}</div>`;
 }
 document.addEventListener('change', e=>{ const t = e.target; if (!t || !t.matches || !t.matches('[data-mtimg-file]')) return; const f = t.files && t.files[0]; t.value = ''; if (f) mtImgCarregar(f); });
 document.addEventListener('input', e=>{ const t = e.target; if (!t || !t.dataset || !t.dataset.mtimg || !MT_IMG) return; const v = parseFloat(String(t.value).replace(',', '.')); if (!isFinite(v)) return;
@@ -2746,15 +2760,19 @@ document.addEventListener('change', e=>{ const t = e.target; if (t && t.dataset 
 document.addEventListener('change', e=>{ const t = e.target; if (!t || !t.dataset || t.dataset.mtimgSel !== 'claro' || !MT_IMG) return; MT_IMG.claro = t.value === '1'; if (S.cur) drawMap(S.cur); render(); });
 document.addEventListener('paste', e=>{ if (!S.mt || !S.cur || S.tab!=='gerar') return; const it = [...((e.clipboardData && e.clipboardData.items) || [])].find(x=>/^image\//.test(x.type)); if (!it) return;
   const f = it.getAsFile(); if (f){ e.preventDefault(); mtImgCarregar(f); } });
+/* ferramentas em grupos (pedido de 23/12) */
+const MT_GRUPOS = [['Desenhar', ['sala', 'corredor', 'apagar']], ['Portas e paredes', ['porta', 'janela', 'portaL', 'parede']], ['Marcar', ['entrada', 'chefe']], ['Salas da imagem', ['juntar', 'separar', 'virar']]];
 function mtBarra(d){
   const F = S.mt.ferr, m = d.mapa, idx = rid => m.rooms.findIndex(r=>r.rid===rid);
   const e = idx(S.mt.ent), c = idx(S.mt.chefe);
-  return `<section class="panel mt-barra" aria-label="Montar a planta"><div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
-    <b style="color:var(--gold2)">✏️ Montando a planta</b>
-    ${Object.entries(MT_FERR).filter(([k])=>!MT_FERR_IMG.has(k) || mtDaImagem(d)).map(([k,[ic,nm]])=>`<button class="btn sm${F===k?' pri':''}" data-act="mt-ferr" data-f="${k}" aria-pressed="${F===k}">${ic} ${nm}</button>`).join('')}
-    <button class="btn sm" data-act="mt-desfazer" ${S.mt.hist.length?'':'disabled'}>↶ Desfazer</button>
-    <button class="btn sm pri" data-act="mt-pronto">✅ Pronto: preencher as salas</button></div>
-    <p class="small muted" style="margin:6px 0 0">${h(MT_FERR[F][2])} ${m.rooms.length} ${m.rooms.length===1?'sala':'salas'} · entrada: ${e>=0?'sala '+(e+1):'—'} · chefe: ${c>=0?'sala '+(c+1):'—'}. Use "Ampliar mapa" para quadrados maiores.</p>
+  const bt = k => { const [ic, nm] = MT_FERR[k]; return `<button class="btn sm${F===k?' pri':''}" data-act="mt-ferr" data-f="${k}" aria-pressed="${F===k}">${ic} ${nm}</button>`; };
+  const grupos = MT_GRUPOS.map(([nome, ks])=>{ const v = ks.filter(k=>MT_FERR[k] && (!MT_FERR_IMG.has(k) || mtDaImagem(d)));
+    return v.length ? `<span class="mt-grupo" role="group" aria-label="${nome}"><span class="mt-grupo-n">${nome}</span>${v.map(bt).join('')}</span>` : ''; }).join('');
+  return `<section class="panel mt-barra" aria-label="Montar a planta"><div class="row mt-ferrs" style="gap:8px;flex-wrap:wrap;align-items:center">
+    <b style="color:var(--gold2)">✏️ Montando a planta</b>${grupos}
+    <span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="mt-desfazer" ${S.mt.hist.length?'':'disabled'}>↶ Desfazer</button>
+    <button class="btn sm pri" data-act="mt-pronto">✅ Pronto: preencher as salas</button></span></div>
+    <p class="small" style="margin:6px 0 0"><b>${MT_FERR[F][0]} ${h(MT_FERR[F][1])}:</b> <span class="muted">${h(MT_FERR[F][2])}</span> <span class="badge">${m.rooms.length} ${m.rooms.length===1?'sala':'salas'} · entrada: ${e>=0?'sala '+(e+1):'—'} · chefe: ${c>=0?'sala '+(c+1):'—'}</span></p>
     ${S.mt.previa ? mtPreviaHtml() : S.mt.vtt ? vttHtml(d) : mtImgHtml(d)}
     ${S.mt.msg ? `<p class="small" style="margin:6px 0 0;color:var(--orange)" role="alert">${h(S.mt.msg)}</p>` : ''}</section>`;
 }
@@ -3624,16 +3642,16 @@ function mapClick(e, d){
 
 /* ================= telas ================= */
 const opt = (v, cur, label) => `<option value="${h(v)}" ${String(v)===String(cur)?'selected':''}>${h(label)}</option>`;
-/* gerador + iluminação do mestre. Com a masmorra da sessão de hoje aberta, ficam recolhidos (S.genAberto mostra de novo) */
+/* gerador: com uma masmorra aberta fica recolhido em "＋ Nova masmorra" (pedido de 23/12; S.genAberto lembra se o mestre abriu).
+   A iluminação do mestre fica numa barra compacta logo acima do mapa (viewMesa). O formulário continua na página quando recolhido. */
 function viewForm(){
-  const d = S.cur, sess = !!(d && d.sessao), luz = LUZ && d ? LUZ.controles(d, true) : '';
-  if (sess && !S.genAberto) return `<section class="panel gen-rec"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><span><b>⚙️ Gerador e iluminação</b> <span class="muted small">recolhidos durante a sessão de hoje</span></span><button class="btn sm" data-act="gen-abrir" aria-expanded="false">Mostrar</button></div></section>`;
-  return (sess ? `<div class="row" style="justify-content:flex-end;margin-bottom:6px"><button class="btn sm" data-act="gen-fechar" aria-expanded="true">Recolher gerador e iluminação</button></div>` : '')
-    + viewGerador() + (luz ? `<section class="panel luz-painel">${luz}</section>` : '');
+  const d = S.cur;
+  if (!d) return viewGerador();
+  return `<details class="panel gen-det"${S.genAberto ? ' open' : ''}><summary><b style="color:var(--gold2)">＋ Nova masmorra</b> <span class="muted small">gerar outra ou ✏️ montar à mão</span></summary>${viewGerador(true)}</details>`;
 }
-function viewGerador(){
+function viewGerador(dentro){
   const p = S.params;
-  return `<section class="panel"><div class="form">
+  return `${dentro ? '<div class="gen-in">' : '<section class="panel">'}<div class="form">
     <label class="f">Tema<select id="p-tema" data-p="tema">${temaOpts(p.tema)}</select></label>
     <label class="f">Tamanho<select id="p-tamanho" data-p="tamanho">${Object.entries(SIZES).map(([k,z])=>opt(k,p.tamanho,z.nome)).join('')}</select></label>
     <label class="f">Nível do grupo<select id="p-nivel" data-p="nivel">${Array.from({length:20},(_,i)=>opt(i+1,p.nivel,'Nível '+(i+1))).join('')}</select></label>
@@ -3646,8 +3664,9 @@ function viewGerador(){
     ${grupoForm()}
     <button class="btn pri" data-act="gerar">${S.genArm?'Gerar e descartar alterações':'Gerar masmorra'}</button>
     <button class="btn" data-act="mt-nova" title="Desenhar a planta na grade, como no mapa do mundo">${S.mtArm?'Montar e descartar alterações':'✏️ Montar à mão'}</button>
-  </div>${(+p.andares||1)>1 && !(TEMAS[p.tema]&&TEMAS[p.tema].aberto) ? `<p class="muted small" style="margin:10px 0 0">${+p.andares} andares: cada um tem o tamanho escolhido, ligados por escadas. Quanto mais fundo, mais difícil: cada andar abaixo do primeiro conta como 1 nível a mais para encontros, armadilhas e tesouro (${Array.from({length:+p.andares},(_,k)=>'andar '+(k+1)+': nível '+Math.min(20,(+p.nivel||1)+k)).join(', ')}). O chefe fica no último andar.</p>` : ''}${grupoInfo()}${S.genArm?'<p class="dirty" style="margin:10px 0 0">A masmorra aberta tem alterações não salvas. Clique de novo para gerar outra mesmo assim.</p>':''}</section>`;
+  </div>${(+p.andares||1)>1 && !(TEMAS[p.tema]&&TEMAS[p.tema].aberto) ? `<p class="muted small" style="margin:10px 0 0">${+p.andares} andares: cada um tem o tamanho escolhido, ligados por escadas. Quanto mais fundo, mais difícil: cada andar abaixo do primeiro conta como 1 nível a mais para encontros, armadilhas e tesouro (${Array.from({length:+p.andares},(_,k)=>'andar '+(k+1)+': nível '+Math.min(20,(+p.nivel||1)+k)).join(', ')}). O chefe fica no último andar.</p>` : ''}${grupoInfo()}${S.genArm?'<p class="dirty" style="margin:10px 0 0">A masmorra aberta tem alterações não salvas. Clique de novo para gerar outra mesmo assim.</p>':''}${dentro ? '</div>' : '</section>'}`;
 }
+document.addEventListener('toggle', e=>{ const t = e.target; if (t && t.classList && t.classList.contains('gen-det')) S.genAberto = t.open; }, true);
 /* ---- grupo das fichas (Mesa) ---- */
 const numBR = n => String(Math.round(n*10)/10).replace('.', ',');
 function grupoForm(){
@@ -4287,7 +4306,8 @@ function viewMesa(d, edit){
       </div></div>`
     : `<div class="toolbar"><h2 style="color:var(--gold2);font-size:20px">${h(d.nome)}${d.sessao?' <span class="badge gold" style="vertical-align:middle">🎲 Sessão de hoje</span>':''}</h2>${!d.sessao || Object.keys(pubVisiveis()).length>1 ? `<button class="btn" data-act="voltar">${d.sessao?'Outras masmorras':'← Todas as masmorras'}</button>` : ''}</div>`;
   if (S.mt && S.mt.d!==d){ S.mt = null; mtImgTirar(); }
-  return `${toolbar}${S.mt && edit ? mtBarra(d) : ''}${!S.mt && edit && (S.rc || S.rcDesf) ? mtRecalcHtml(d) : ''}<div class="mesa${S.semLado?' sem-lado':''}">
+  const luzM = !S.mt && edit && isMestre() && LUZ ? LUZ.controles(d, true) : '';
+  return `${toolbar}${S.mt && edit ? mtBarra(d) : ''}${!S.mt && edit && (S.rc || S.rcDesf) ? mtRecalcHtml(d) : ''}${luzM ? `<section class="panel luz-painel">${luzM}</section>` : ''}<div class="mesa${S.semLado?' sem-lado':''}">
     <div class="mapbox">${andaresHtml(d)}${TOK.selecao(d, edit)}<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}${S.mt?' mt-on':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="tokens" aria-hidden="true"></canvas></div>
       <div class="legend"><span>${legenda(d, edit)}</span><span class="row" style="gap:6px;flex-wrap:wrap">${botoesZoom()}<button class="btn sm lado-b" data-act="lado" aria-pressed="${!!S.semLado}" title="Só no computador: o mapa ocupa a largura toda">${S.semLado?'◀ Mostrar painel':'Esconder painel ▶'}</button></span></div>${TOK.controles(d, edit)}${LUZ && !(edit && isMestre()) ? LUZ.controles(d, edit) : ''}</div>
     <aside class="side">${S.mt && edit ? mtLado(d) : ladoMesa(d, edit)}</aside></div>`;
@@ -4512,7 +4532,7 @@ document.addEventListener('click', e=>{
     S.dirty = true; render(); M.toast(d.publicada ? 'Tirado do grupo. Salve para os jogadores verem.' : 'Tirado do grupo desta masmorra. Dá para incluir de novo pela lista "Incluir personagem no grupo".'); }
   else if (a==='mt-nova'){
     if (S.dirty && !S.mtArm){ S.mtArm = true; render(); return; }
-    S.mtArm = false; S.genArm = false; S.mt = null; mtImgTirar(); S.cur = mtNova(S.params); S.dirty = true; mtAbrir(S.cur);
+    S.mtArm = false; S.genArm = false; S.genAberto = false; S.mt = null; mtImgTirar(); S.cur = mtNova(S.params); S.dirty = true; mtAbrir(S.cur);
   }
   else if (a==='mt-abrir'){ if (S.cur) mtAbrir(S.cur); }
   else if (a==='mt-ferr'){ if (S.mt){ S.mt.ferr = t.dataset.f; S.mt.imgModo = null; S.mt.juntarA = null; S.mt.msg = ''; render(); } }
@@ -4548,7 +4568,8 @@ document.addEventListener('click', e=>{
   else if (a==='mt-recalc-ok'){ if (S.cur) mtRecalcConfirmar(S.cur); }
   else if (a==='mt-recalc-desf'){ if (S.cur) mtRecalcDesfazer(S.cur); }
   else if (a==='mt-img-tirar'){ mtImgTirar(); MAPA_CACHE = null; render(); }
-  else if (a==='mt-img-sug'){ if (MT_IMG){ MT_IMG.prev = true; S.mt.ultSug = null; render(); } }
+  else if (a==='mt-img-sug'){ if (MT_IMG){ MT_IMG.prev = true; S.mt.ultSug = null; S.mt.imgAba = 'sug'; render(); } }
+  else if (a==='mt-img-aba'){ if (S.mt && MT_IMG){ S.mt.imgAba = t.dataset.a; if (S.mt.imgModo && !S.mt.alin) S.mt.imgModo = null; S.mt.msg = ''; render(); } }
   else if (a==='mt-img-sug-x'){ if (MT_IMG){ MT_IMG.prev = false; if (S.mt && MT_MODOS_PREV.includes(S.mt.imgModo)) S.mt.imgModo = null; render(); } }
   else if (a==='mt-pinta-limpar'){ if (MT_IMG){ delete MT_IMG.pinta; if (S.cur) drawMap(S.cur); render(); } }
   else if (a==='mt-porta-todas' || a==='mt-porta-nenhuma'){ if (MT_IMG && S.cur){ const R = mtImgPortas(S.cur); if (R) MT_IMG.portaOk = new Set(a==='mt-porta-todas' ? R.ach.map(e=>e.k) : []); drawMap(S.cur); render(); } }
@@ -4561,7 +4582,7 @@ document.addEventListener('click', e=>{
   else if (a==='mt-pronto-ok'){ if (!S.mt || !S.cur || !S.mt.previa) return; mtPreviaConfirmar(S.cur); delete S.cur.mtRascunho; render(); M.toast('Salas numeradas e preenchidas. Confira cada uma no painel da sala e salve.'); }
   else if (a==='gerar'){
     if (S.dirty && !S.genArm){ S.genArm = true; render(); return; }
-    S.genArm = false; S.mtArm = false; S.mt = null; mtImgTirar(); S.cur = genDungeon(S.params); S.sel = null; S.dirty = true; render();
+    S.genArm = false; S.mtArm = false; S.genAberto = false; S.mt = null; mtImgTirar(); S.cur = genDungeon(S.params); S.sel = null; S.dirty = true; render();
   }
   else if (a==='andar'){ const d = mapaAtual(); if (!d || !d.andares) return; irAndar(d, +t.dataset.k);
     const sv = t.dataset.sel; S.sel = sv==='0' ? 0 : sv==='desce' ? Math.max(0, d.salas.findIndex(x=>ehEscada(x,'descida'))) : null; render(); }

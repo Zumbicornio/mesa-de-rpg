@@ -37,6 +37,32 @@ nav.tabs button{display:flex;align-items:center;gap:8px;background:none;border:0
 nav.tabs button.on{color:var(--gold2);border-color:var(--gold)}
 nav.tabs svg{width:18px;height:18px;flex-shrink:0}
 nav.tabs .count{background:var(--red);color:#fff;border-radius:99px;padding:0 7px;font-size:11px}
+/* celular: só as abas principais na barra; as outras numa folha que abre pelo "☰ Mais" (pedido de 23/12). No computador ficam todas. */
+nav.tabs .nav-mais,nav.tabs .nav-folha{display:none}
+nav.tabs .ic-mais{font-size:20px;line-height:22px;width:22px;text-align:center}
+/* "?" de ajuda: o texto longo fica guardado e abre ao tocar (pedido de 23/12) */
+details.ajuda{display:inline-block;vertical-align:middle}
+details.ajuda>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);color:var(--gold2);font-size:12px;font-weight:700;user-select:none}
+details.ajuda>summary::-webkit-details-marker{display:none}
+details.ajuda>summary:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
+details.ajuda[open]{display:block;flex-basis:100%;width:100%}
+details.ajuda[open]>summary{border-color:var(--gold);background:rgba(209,168,78,.12)}
+details.ajuda>div{margin-top:6px;line-height:1.5;color:var(--muted);font-size:13px}
+/* Masmorras (pedido de 23/12): gerador recolhido, iluminação compacta, ferramentas do editor em grupos e painel da imagem em abas */
+details.gen-det>summary{list-style:none;cursor:pointer;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+details.gen-det>summary::-webkit-details-marker{display:none}
+details.gen-det>summary::before{content:"▸";color:var(--gold2)}
+details.gen-det[open]>summary::before{content:"▾"}
+details.gen-det[open]>summary{margin-bottom:12px}
+details.luz-mais{display:inline-block}
+details.luz-mais>summary{list-style:none}
+details.luz-mais>summary::-webkit-details-marker{display:none}
+details.luz-mais[open]{display:block;flex-basis:100%}
+.luz-mais-in{display:flex;flex-direction:column;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.mt-grupo{display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;padding:3px 6px 3px 8px;border:1px solid var(--line);border-radius:10px}
+.mt-grupo-n{font-size:11px;color:var(--muted);margin-right:2px;letter-spacing:.03em}
+.mt-aba{display:flex;flex-direction:column;gap:6px}
+.mt-oculta{display:none!important}
 main{padding-block:18px 40px;max-width:1400px;margin:0 auto}
 .subnav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
 .subnav button{background:var(--panel);border:1px solid var(--line2);border-radius:99px;padding:6px 14px;color:var(--muted);cursor:pointer;white-space:nowrap}
@@ -274,8 +300,18 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 
 /* celular: abas viram barra fixa no rodapé, ícone em cima e nome embaixo */
 @media (max-width:720px){
-  header{padding-block:12px}
-  header h1{font-size:18px}
+  /* cabeçalho fino: título e botões numa linha só ("visão do mestre" já está nos botões Mestre/Jogador) */
+  header{padding-block:6px;gap:8px;flex-wrap:nowrap}
+  header h1{font-size:16px;white-space:nowrap}
+  header .sub{display:none}
+  .badges{gap:4px;flex-wrap:nowrap;justify-content:flex-end}
+  .badges .btn.sm{padding:5px 9px}
+  nav.tabs button.extra{display:none}
+  nav.tabs .nav-mais{display:flex}
+  nav.tabs.aberto .nav-folha{display:flex;flex-direction:column;position:fixed;right:8px;bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:9;min-width:210px;max-height:70vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.65);padding:6px}
+  nav.tabs .nav-folha button{flex:0 0 auto;flex-direction:row;justify-content:flex-start;gap:12px;min-height:46px;min-width:0;font-size:15px;border-top:0;padding:8px 12px;border-radius:8px}
+  nav.tabs .nav-folha button.on{background:rgba(209,168,78,.12)}
+  nav.tabs .nav-folha .count{position:static}
   nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:7;gap:0;padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);border-bottom:0;border-top:1px solid var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;
     /* rolagem para o lado quando as abas não cabem; sombra dourada nas bordas avisa que há mais abas */
     background:linear-gradient(to right,var(--panel) 40%,rgba(28,24,20,0)) left center/36px 100% no-repeat local,linear-gradient(to left,var(--panel) 40%,rgba(28,24,20,0)) right center/36px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,rgba(209,168,78,.45),rgba(209,168,78,0)) left center/16px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,rgba(209,168,78,.45),rgba(209,168,78,0)) right center/16px 100% no-repeat scroll,var(--panel)}
@@ -2696,6 +2732,14 @@ const ICON = {
 const AVISO_APP = '<p class="aviso-app">No app do Claude no celular, este botão pode não abrir a galeria. Se acontecer, abra o QG pelo navegador do celular (Chrome, Samsung Internet ou Safari).</p>';
 const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ICON[k]}</svg>`;
 function podeMestrar(){ return S.isOwner || (!!S.myId && S.mestres.includes(S.myId)); }
+/* "?" que guarda um texto de ajuda (abre ao tocar). rot = o que o leitor de tela diz */
+function ajudaHtml(txt, rot){ return `<details class="ajuda"><summary title="${rot||'Ajuda'}" aria-label="${rot||'Ajuda'}">?</summary><div>${txt}</div></details>`; }
+/* abas da barra do celular: até 5 cabem; com mais, ficam 4 principais e o resto vai para o "☰ Mais" */
+function abasPrincipais(t){
+  if (t.length <= 5) return new Set(t.map(x=>x[0]));
+  const ordem = S.isMaster ? ['inicio','fichas','masmorras','diario'] : ['minha','grupo','masmorra','diario','magias'];
+  return new Set(ordem.filter(k=>t.some(x=>x[0]===k)).slice(0, 4));
+}
 function abas(){
   if (S.isMaster){
     const t = [['inicio','Início','inicio'],['fichas','Fichas','ficha',pendingList().length],['magias','Magias','magia'],['masmorras','Masmorras','masmorra'],['diario','Diário','pena'],['aventuras','Aventuras','livro'],['homebrew','Homebrew','frasco'],['eventos','Eventos','dado'],['mundo','Mundo','mapa'],['loja','Loja','loja']];
@@ -2718,7 +2762,7 @@ function normalizarAba(){
   const ok = SUBS[S.aba]; if (ok && !ok.includes(S.tab)) S.tab='personagens';
 }
 function entrarAba(k){
-  S.aba=k; lsSet('mesa-aba',k); S.tab='personagens'; S.delArm=null; S.cloneArm=null; inicioAuto=false;
+  S.aba=k; lsSet('mesa-aba',k); S.tab='personagens'; S.delArm=null; S.cloneArm=null; inicioAuto=false; S.navMais=false;
   if (k==='minha'){ const mine=S.chars.filter(c=>c.ownerId===S.myId); if (mine.length===1){ S.charId=mine[0].id; S.tab='ficha'; } }
 }
 function subnav(){
@@ -2832,7 +2876,14 @@ function renderChrome(){
   const bHtml=b.join('');
   if (bHtml!==S.badgesHtml){ S.badgesHtml=bHtml; $('#badges').innerHTML=bHtml; }
   const nav=$('#nav');
-  const navHtml = abas().map(([k,l,ic,c])=>`<button class="${S.aba===k?'on':''}" data-act="aba" data-aba="${k}" ${S.aba===k?'aria-current="page"':''}>${icon(ic)}<span>${l}</span>${c?`<span class="count">${c}</span>`:''}</button>`).join('');
+  const todas = abas(), pri = abasPrincipais(todas), extras = todas.filter(x=>!pri.has(x[0]));
+  const botao = ([k,l,ic,c], cls) => `<button class="${[S.aba===k?'on':'', cls||''].join(' ').trim()}" data-act="aba" data-aba="${k}" ${S.aba===k?'aria-current="page"':''}>${icon(ic)}<span>${l}</span>${c?`<span class="count">${c}</span>`:''}</button>`;
+  /* no computador todas as abas em fila; no celular as extras somem da barra e aparecem na folha do "☰ Mais" */
+  let navHtml = todas.map(x=>botao(x, pri.has(x[0]) ? '' : 'extra')).join('');
+  if (extras.length){ const ativa = extras.find(x=>x[0]===S.aba), nc = extras.reduce((s,x)=>s+(+x[3]||0), 0);
+    navHtml += `<button class="nav-mais${ativa?' on':''}" data-act="nav-mais" aria-expanded="${!!S.navMais}" aria-haspopup="true">${ativa ? icon(ativa[2]) : '<span class="ic-mais" aria-hidden="true">☰</span>'}<span>${ativa ? ativa[1] : 'Mais'}</span>${nc?`<span class="count">${nc}</span>`:''}</button>`
+      + `<div class="nav-folha" role="menu" aria-label="Mais seções">${extras.map(x=>botao(x)).join('')}</div>`; }
+  nav.classList.toggle('aberto', !!S.navMais);
   if (navHtml!==S.navHtml || !nav.firstChild){
     S.navHtml=navHtml;
     /* a barra é redesenhada quando muda: mantém a rolagem e mostra a aba aberta inteira quando ela muda */
@@ -4670,8 +4721,11 @@ async function savePop(){
 
 function setPath(obj,path,val){ const ks=path.split('.'); let o=obj; ks.slice(0,-1).forEach(k=>o=(o[k] ??= {})); o[ks.at(-1)]=val; }
 document.addEventListener('click', async e=>{
+  /* folha do "☰ Mais" aberta: tocar fora dela fecha */
+  if (S.navMais && !(e.target.closest && e.target.closest('#nav'))){ S.navMais=false; renderChrome(); }
   const t=e.target.closest('[data-act]'); if(!t || t.tagName==='SELECT') return;
   const a=t.dataset.act;
+  if (a==='nav-mais'){ S.navMais=!S.navMais; renderChrome(); return; }
   const mf = t.closest('.mas-ficha');
   /* a janela de regra (#pop) e a de escolher como rolar (.rol-esc) ficam fora das mini abas: os botões delas valem em qualquer aba */
   if (!mf && !t.closest('#pop') && !t.closest('.rol-esc') && (MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='mundo' || S.aba==='magias' || S.aba==='loja' || S.aba==='diario') && a!=='aba' && a!=='ver-como' && a!=='sessao-entrar' && a!=='dado-rolar' && !(a==='regra' && t.dataset.ctx==='creditos')) return;
@@ -5290,7 +5344,7 @@ async function init(){
     store=makeDbStore(db);
   } else {
     S.mode='local'; S.myId='demo-mestre'; S.isMaster=true; S.isOwner=true; S.loaded=true;
-    S.notice='<b>Modo demonstração.</b> O banco compartilhado não está disponível nesta visualização, então os dados ficam só nesta aba. Use "Ver como" para testar o fluxo de jogador e mestre.';
+    S.notice='<b>Modo demonstração:</b> os dados ficam só nesta aba. '+ajudaHtml('O banco compartilhado não está disponível nesta visualização, então os dados ficam só nesta aba. Use "Ver como" para testar o fluxo de jogador e mestre.', 'Sobre o modo demonstração');
     store=makeLocalStore();
   }
   rascCarregar();
