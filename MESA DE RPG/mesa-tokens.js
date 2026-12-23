@@ -639,12 +639,16 @@ function mostrarAuto(d){
 /* ---------------- mover ---------------- */
 function cabe(d, x0, y0, tam, semObj){
   const m = d.mapa, mestre = X.mestre(), oc = mestre ? null : (T.oc || X.ocultas(d)), ob = semObj || !X.obstaculos ? null : X.obstaculos(d);
+  /* paredes finas (pedido de 23/12): o token não fica em cima de uma diagonal nem de uma janela, e o grande não tem parede passando por dentro */
+  const PW = window.MESA_PAREDES, B = PW && PW.tem(m) && X.luz && X.luz.bloq ? X.luz.bloq(d) : null, jan = (m.doors||[]).some(p=>p.t==='janela') ? new Set((m.doors||[]).filter(p=>p.t==='janela').map(p=>p.y*m.w+p.x)) : null;
   for (let j=0;j<tam;j++) for (let i=0;i<tam;i++){
     const x = x0+i, y = y0+j;
     if (x<0 || y<0 || x>=m.w || y>=m.h) return false;
     if (m.grid[y*m.w+x]==='0') return false;
     if (oc && oc.has(y*m.w+x)) return false;
     if (ob && ob.has(y*m.w+x)) return false;
+    if (jan && jan.has(y*m.w+x)) return false;
+    if (B && (B.diag.has(y*m.w+x) || (i && B.orto.has('v'+x+','+y)) || (j && B.orto.has('h'+x+','+y)))) return false;
   }
   return true;
 }
@@ -660,8 +664,15 @@ function saidas(d, t, nx, ny, cam){
   try {
     if (t.pj && RE.desengajado(t.cid)) return [];
     const L = lista(d).filter(e=>e.tid!==t.tid && !e.caido && (t.pj ? e.mon : e.pj));
-    return RE.saiu({...t, nx, ny}, cam, L, e=>e.pj ? RE.alcPj(e.cid) : RE.alcMon(e.en));
+    return RE.saiu({...t, nx, ny}, cam, L, e=>e.pj ? RE.alcPj(e.cid) : RE.alcMon(e.en), livreDe(d, t.tam||1));
   } catch (err){ console.warn('reações no movimento', err); return []; }
+}
+/* um token de tamanho ta no quadrado (x, y) alcança e? Não se houver parede fina ou porta fechada na linha entre os quadrados mais
+   próximos de cada um (pedido de 23/12). null = mapa sem paredes finas (vale só a distância) */
+function livreDe(d, ta){
+  const B = X.luz && X.luz.bloq ? X.luz.bloq(d) : null, PW = window.MESA_PAREDES, cl = (v, a, b) => Math.max(a, Math.min(b, v));
+  return !B || !PW ? null : (x, y, e) => { const te = e.tam||1, mx = cl(e.x + te/2, x + .5, x + ta - .5), my = cl(e.y + te/2, y + .5, y + ta - .5);
+    return !PW.corta(B, mx, my, cl(mx, e.x + .5, e.x + te - .5), cl(my, e.y + .5, e.y + te - .5)); };
 }
 function mover(d, t, nx, ny){
   if (!podeMover(d, t)) return;
@@ -1049,6 +1060,7 @@ return {
     const eixo = (p, tp, q, tq) => Math.max(0, q-(p+tp-1), p-(q+tq-1)); return Math.max(eixo(a.x, a.tam||1, b.x, b.tam||1), eixo(a.y, a.tam||1, b.y, b.tam||1)); },
   /* testes: mover um token como se tivesse sido arrastado (mesmo caminho do soltar) */
   moverTeste: (tid, x, y) => { const d = X.mapa(), t = lista(d).find(q=>q.tid===tid); if (!t) return false; mover(d, t, x, y); return true; },
+  livreTeste: (ta, x, y, e) => { const f = livreDe(X.mapa(), ta); return f ? f(x, y, e) : true; }, cabeTeste: (x, y, tam) => cabe(X.mapa(), x, y, tam, true),
   mov: () => { const d = X.mapa(), E = estadoMov(d); return E ? {rod:E.rod, faltam:E.faltam.map(t=>t.cid), de:cid=>{ const t = lista(d).find(x=>x.cid===cid); return t ? E.de(t) : null; }} : null; },
   disparada: cid => disparadaDe(cid), empurrar: (tid, de) => empurrarDe(tid, de), arraste: () => T.drag ? {ok:T.drag.ok, nao:T.drag.nao||'', n:T.drag.rota ? T.drag.rota.n : null, cam:T.drag.rota ? T.drag.rota.cam : null, regua:T.regua} : null, mapaTeste: () => X.mapa(),
   nomesNoMapa: () => T.nomes || [], /* etiquetas desenhadas por último (testes) */

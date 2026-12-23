@@ -43,11 +43,14 @@ function alcMon(en){
 }
 /* quem o token t deixou para trás no caminho: [{tid, ...}]. cam = [[x, y], ...] do início ao fim (sem caminho: só início e fim).
    Sai do alcance = num passo estava ao alcance e no seguinte já não está (cada inimigo conta uma vez). */
-function saiu(t, cam, inimigos, alcDe){
+/* livre(x, y, e) (opcional): do quadrado (x, y) dá para alcançar e (sem parede fina nem porta fechada no meio, mesa-tokens.js).
+   Separados só por uma parede fina, não estão ao alcance um do outro (pedido de 23/12). */
+function saiu(t, cam, inimigos, alcDe, livre){
   const passos = cam && cam.length > 1 ? cam : [[t.x, t.y], [t.nx, t.ny]];
   const eixo = (a, ta, b, tb) => Math.max(0, b - (a + ta - 1), a - (b + tb - 1));
   const dist = (x, y, e) => Math.max(eixo(x, t.tam || 1, e.x, e.tam || 1), eixo(y, t.tam || 1, e.y, e.tam || 1));
-  return inimigos.filter(e => { const r = alcDe(e); for (let i = 1; i < passos.length; i++){ const [ax, ay] = passos[i - 1], [bx, by] = passos[i]; if (dist(ax, ay, e) <= r && dist(bx, by, e) > r) return true; } return false; });
+  const perto = (x, y, e, r) => dist(x, y, e) <= r && (!livre || livre(x, y, e));
+  return inimigos.filter(e => { const r = alcDe(e); for (let i = 1; i < passos.length; i++){ const [ax, ay] = passos[i - 1], [bx, by] = passos[i]; if (perto(ax, ay, e, r) && !perto(bx, by, e, r)) return true; } return false; });
 }
 const desengajado = cid => (M.efsPj(cid) || []).some(e => e.acao === 'desengajar' || /^Desengajado$/i.test(e.nome || ''));
 

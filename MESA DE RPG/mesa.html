@@ -39,6 +39,7 @@ nav.tabs svg{width:18px;height:18px;flex-shrink:0}
 nav.tabs .count{background:var(--red);color:#fff;border-radius:99px;padding:0 7px;font-size:11px}
 /* celular: só as abas principais na barra; as outras numa folha que abre pelo "☰ Mais" (pedido de 23/12). No computador ficam todas. */
 nav.tabs .nav-mais,nav.tabs .nav-folha{display:none}
+.so-cel{display:none} /* só no celular (o par .hide-cel some no celular) */
 nav.tabs .ic-mais{font-size:20px;line-height:22px;width:22px;text-align:center}
 /* "?" de ajuda: o texto longo fica guardado e abre ao tocar (pedido de 23/12) */
 details.ajuda{display:inline-block;vertical-align:middle}
@@ -327,6 +328,8 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
   main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
   #toast{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
   .hide-cel{display:none}
+  .so-cel{display:inline}
+  .luzbar select[data-luz="amb"]{max-width:118px}
 }
 /* telefone estreito: título e botões do topo um pouco menores para caber numa linha */
 @media (max-width:380px){header h1{font-size:14px} .badges .btn.sm{padding:4px 6px;font-size:12px}}

@@ -350,13 +350,14 @@ function controles(d, edit){
   const sel = (cid) => `<select class="btn sm" data-luz="pj" data-id="${h(cid)}" aria-label="Luz que este personagem carrega">${Object.entries(LUZ_PJ).map(([k,z])=>`<option value="${k}" ${luzDe(d,cid)===k?'selected':''}>${h(z.nome)}</option>`).join('')}</select>`;
   /* barra compacta junto do mapa (pedido de 23/12): o dia a dia numa linha; a luz de cada personagem e as explicações em "⚙ mais" */
   return `<div class="tokbar luzbar">
-    <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><b class="small" style="color:var(--gold2)">💡 Iluminação</b>
+    <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><b class="small" style="color:var(--gold2)">💡<span class="hide-cel"> Iluminação</span></b>
       <select class="btn sm" data-luz="amb" aria-label="Luz do ambiente">${Object.entries(AMB).map(([k,n])=>`<option value="${k}" ${amb===k?'selected':''}>${n}</option>`).join('')}</select>
-      <button class="btn sm${L.prev?' pri':''}" data-act="luz-prev">${L.prev?'Voltar à visão do mestre':'Ver o que o grupo vê'}</button>
-      <button class="btn sm${L.por?' pri':''}" data-act="luz-por">${L.por?'Pronto (tochas)':'🔥 Pôr tochas'}</button>
-      ${nPortas ? `<span class="muted small" title="Toque numa porta no mapa para abrir ou fechar">Portas abertas: ${nAb} de ${nPortas}</span><button class="btn sm" data-act="luz-portas" data-v="1">Abrir todas</button><button class="btn sm" data-act="luz-portas" data-v="0">Fechar todas</button>` : ''}
-      <button class="btn sm danger" data-act="luz-off">Desligar</button>
+      <button class="btn sm${L.prev?' pri':''}" data-act="luz-prev" title="${L.prev?'Voltar à visão do mestre':'Ver o que o grupo vê'}">${L.prev?'<span class="hide-cel">Voltar à visão do mestre</span><span class="so-cel">👁 Mestre</span>':'<span class="hide-cel">Ver o que o grupo vê</span><span class="so-cel">👁 Grupo</span>'}</button>
+      <button class="btn sm${L.por?' pri':''}" data-act="luz-por">${L.por?'Pronto (tochas)':'🔥 <span class="hide-cel">Pôr tochas</span><span class="so-cel">Tochas</span>'}</button>
+      ${nPortas ? `<span class="muted small" title="Toque numa porta no mapa para abrir ou fechar"><span class="hide-cel">Portas abertas: ${nAb} de ${nPortas}</span><span class="so-cel">🚪 ${nAb}/${nPortas}</span></span><button class="btn sm" data-act="luz-portas" data-v="1" title="Abrir todas as portas">Abrir<span class="hide-cel"> todas</span></button><button class="btn sm" data-act="luz-portas" data-v="0" title="Fechar todas as portas">Fechar<span class="hide-cel"> todas</span></button>` : ''}
+      <button class="btn sm danger hide-cel" data-act="luz-off">Desligar</button>
       <details class="luz-mais"${L.mais?' open':''}><summary class="btn sm" aria-label="Mais opções da iluminação">⚙ mais</summary><div class="luz-mais-in">
+    <div class="so-cel"><button class="btn sm danger" data-act="luz-off">Desligar a iluminação</button></div>
     ${pjs.length ? `<div class="row" style="gap:6px 12px;flex-wrap:wrap;align-items:center">${pjs.map(t=>{ const dv = +X.dv(t.cid)||0;
       return `<span class="row" style="gap:4px;align-items:center"><span class="small">${h(t.nome)}</span>${sel(t.cid)}${dv?`<span class="muted small">visão no escuro ${String(dv).replace('.',',')} m</span>`:''}</span>`; }).join('')}</div>` : ''}
     <label class="small row" style="gap:6px;align-items:center"><input type="checkbox" data-luz="indiv" ${indiv(d)?'checked':''}> Cada jogador vê só pelo próprio personagem (sem marcar: todos veem o que o grupo vê)</label>
