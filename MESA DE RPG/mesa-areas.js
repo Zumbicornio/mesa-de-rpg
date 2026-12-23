@@ -82,7 +82,10 @@ function gradeDe(d){
   const W = m.w, H = m.h, G = m.grid || '', bloq = new Uint8Array(W*H), ab = new Set(m.abertas || []);
   for (let n = 0; n < W*H; n++) if (G[n] === '0') bloq[n] = 1;
   (m.doors || []).forEach(p => { const n = p.y*W + p.x; if (!ab.has(n)) bloq[n] = 1; });
-  return {w:W, h:H, bloq};
+  /* paredes finas (mesa-paredes.js): porta na linha fechada barra; quadrado cortado por parede em diagonal fica de fora, como parede */
+  const PW = window.MESA_PAREDES, fin = PW ? PW.bloq(m, p => !PW.aberta(m, p)) : null;
+  if (fin) fin.diag.forEach(n => { bloq[n] = 1; });
+  return {w:W, h:H, bloq, fin};
 }
 const tokDe = (toks, tid) => (toks || []).find(t => t.tid === tid) || null;
 /* ponto da borda do espaço do token na direção ang (o espaço é um quadrado de lado tam) */
@@ -132,7 +135,7 @@ function coberto(g, ox, oy, i, j){
     if (!bloqueia(g, ci, cj)) continue;
     const fx = px - ci, fy = py - cj; if (Math.min(fx, 1 - fx, fy, 1 - fy) > 0.02) return true;
   }
-  return false;
+  return !!g.fin && window.MESA_PAREDES.corta(g.fin, ox, oy, tx, ty);
 }
 /* Set de "x,y" dos quadrados da área */
 function quadrados(fo, grade, toks){

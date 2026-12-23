@@ -1437,6 +1437,9 @@ function genDungeon(params){
 const MT_FERR = {sala:['▭','Sala','Arraste no mapa para desenhar uma sala (pelo menos 2×2 quadrados; pode encostar em outra sala, mas não ficar por cima).'],
   corredor:['┅','Corredor','Arraste para abrir passagens de 1 quadrado entre as salas.'],
   porta:['🚪','Porta','Toque num quadrado de passagem logo fora da sala para pôr uma porta. Cada toque troca: comum, trancada, emperrada, secreta, sem porta.'],
+  /* paredes finas (Parte 3, Bloco A): na linha entre dois quadrados */
+  parede:['📏','Parede fina','Arraste de um canto da grade até outro para pôr uma parede na linha entre os quadrados (reta ou em diagonal; para curvas, vários trechos curtos). Toque numa parede fina para apagar o trecho.'],
+  portaL:['🚪','Porta na linha','Toque numa linha da grade (a borda entre dois quadrados) para pôr uma porta de 1 quadrado. Cada toque troca: comum, trancada, emperrada, secreta, sem porta.'],
   apagar:['🧽','Apagar','Arraste para apagar passagens. Tocar numa sala apaga a sala inteira.'],
   entrada:['🏁','Entrada','Toque na sala onde o grupo chega.'],
   chefe:['👑','Chefe','Toque na sala do chefe.'],
@@ -1450,6 +1453,41 @@ const MT_PORTAS = ['normal','trancada','emperrada','secreta'];
 let mtRid = 0;
 const mtNovoRid = () => 'r'+Date.now().toString(36)+(mtRid++);
 const mtProvisoria = k => ({tipo:'vazia', nome:'Sala '+(k+1), desc:'', notas:'', mt:true});
+/* ---- paredes finas e portas na linha (mesa-paredes.js) ---- */
+const mtPW = () => window.MESA_PAREDES || null;
+const mtNovoPid = () => Date.now().toString(36).slice(-5) + (mtRid++).toString(36);
+const mtCanto = (m, fx, fy) => [Math.max(0, Math.min(m.w, Math.round(fx))), Math.max(0, Math.min(m.h, Math.round(fy)))];
+/* soltou o arraste da Parede fina: canto a canto vira um trecho; tocar (sem arrastar) apaga o trecho mais perto */
+function mtParede(d, a, b, f){
+  const m = d.mapa, PW = mtPW(); if (!PW) return 'As paredes finas não carregaram. Recarregue a página.';
+  if (a[0]===b[0] && a[1]===b[1]){
+    const q = PW.perto(m, f[0], f[1], 'parede'); if (!q || q.parede==null) return 'Arraste de um canto da grade até outro para pôr uma parede. Para apagar, toque em cima de uma parede fina.';
+    m.paredes.splice(q.parede, 1); if (!m.paredes.length) delete m.paredes; return '';
+  }
+  (m.paredes || (m.paredes = [])).push({i:mtNovoPid(), a:a.slice(), b:b.slice()}); return '';
+}
+/* toque com a Porta na linha: a borda mais perto do toque; cada toque troca o tipo, depois tira */
+function mtPortaL(d, fx, fy){
+  const m = d.mapa, PW = mtPW(); if (!PW) return 'As paredes finas não carregaram. Recarregue a página.';
+  const ex = Math.abs(fx - Math.round(fx)), ey = Math.abs(fy - Math.round(fy));
+  if (Math.min(ex, ey) > .3) return 'Toque bem em cima de uma linha da grade (a borda entre dois quadrados).';
+  let a, b;
+  if (ex <= ey){ const X = Math.round(fx), Y = Math.floor(fy); a = [X, Y]; b = [X, Y+1]; } else { const Y = Math.round(fy), X = Math.floor(fx); a = [X, Y]; b = [X+1, Y]; }
+  if (a[0]<0 || a[1]<0 || b[0]>m.w || b[1]>m.h) return 'Toque numa linha dentro do mapa.';
+  const k = PW.chave(a[0], a[1], b[0], b[1]), L = m.portasL || (m.portasL = []), i = L.findIndex(p=>PW.chave(p.a[0], p.a[1], p.b[0], p.b[1])===k);
+  if (i < 0){ L.push({i:mtNovoPid(), a, b, t:'normal'}); return ''; }
+  const prox = MT_PORTAS.indexOf(L[i].t) + 1;
+  if (prox < MT_PORTAS.length){ L[i].t = MT_PORTAS[prox]; return ''; }
+  const ch = PW.chaveP(L[i]); L.splice(i, 1); if (m.abertas) m.abertas = m.abertas.filter(x=>x!==ch);
+  if (!L.length) delete m.portasL; return '';
+}
+/* prévia do trecho enquanto arrasta (fora do cache do mapa) */
+function mtParPintar(cv, d, c, dpr){
+  const A = mtParArr; if (!A || !S.mt || S.mt.d!==d) return; const x = cv.getContext('2d'), PW = mtPW(); if (!PW) return;
+  x.save(); x.setTransform(dpr,0,0,dpr,0,0); x.strokeStyle = 'rgba(240,205,122,.95)'; x.lineWidth = Math.max(3, c*.22); x.lineCap = 'round'; x.setLineDash([6, 4]);
+  const P = PW.pontos({a:A.a, b:A.b}); x.beginPath(); P.forEach(([px, py], k)=>{ if (k) x.lineTo(px*c, py*c); else x.moveTo(px*c, py*c); }); x.stroke();
+  x.setLineDash([]); x.fillStyle = '#f0cd7a'; [A.a, A.b].forEach(([px, py])=>{ x.beginPath(); x.arc(px*c, py*c, Math.max(3, c*.18), 0, Math.PI*2); x.fill(); }); x.restore();
+}
 function mtNova(p){
   const Z = SIZES[p.tamanho]||SIZES.media;
   return {id:null, nome:(p.nome||'').trim() || 'Masmorra do mestre', vilao:'', chefe:null, gancho:'', semente:'mao-'+randSeed(),
@@ -1530,13 +1568,16 @@ function mtLigacoes(m, secretasAbertas){
   const W = m.w, G = m.grid, dono = new Int16Array(W*m.h).fill(-1), N = m.rooms.length;
   m.rooms.forEach((r,i)=>salaRets(r).forEach(q=>{ for (let y=q.y; y<q.y+q.h; y++) for (let x=q.x; x<q.x+q.w; x++) dono[y*W+x] = i; }));
   const fechada = new Set(secretasAbertas ? [] : (m.doors||[]).filter(dr=>dr.t==='secreta').map(dr=>dr.y*W+dr.x));
+  /* paredes finas separam as salas; porta na linha liga (a secreta, só com as secretas abertas) */
+  const PW = mtPW(), B = PW && PW.bloq(m, p => !secretasAbertas && p.t==='secreta');
   const viz = Array.from({length:N}, ()=>new Set());
   for (let i=0; i<N; i++){
     const r = m.rooms[i], seen = new Uint8Array(W*m.h), f = [];
     salaRets(r).forEach(q=>{ for (let y=q.y; y<q.y+q.h; y++) for (let x=q.x; x<q.x+q.w; x++){ const n=y*W+x; if (G[n]!=='0'){ seen[n]=1; f.push(n); } } });
     for (let q=0; q<f.length; q++){ const c=f[q], x=c%W, y=(c-x)/W;
       for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const a=x+dx, b=y+dy, n=b*W+a;
-        if (a<0||b<0||a>=W||b>=m.h||seen[n]||G[n]==='0'||fechada.has(n)) continue; seen[n]=1;
+        if (a<0||b<0||a>=W||b>=m.h||seen[n]||G[n]==='0'||fechada.has(n)) continue;
+        if (B && (B.diag.has(n) || !PW.passo(B, x, y, dx, dy))) continue; seen[n]=1;
         if (dono[n]>=0 && dono[n]!==i){ viz[i].add(dono[n]); continue; } f.push(n); } }
   }
   return viz;
@@ -2072,12 +2113,12 @@ function mtAlinConfirmar(d){
   if (W < MT_GRADE.min[0]){ const k = Math.floor((MT_GRADE.min[0]-W)/2); dx += k; W = MT_GRADE.min[0]; }
   if (H < MT_GRADE.min[1]){ const k = Math.floor((MT_GRADE.min[1]-H)/2); dy += k; H = MT_GRADE.min[1]; }
   let nTok = 0; try { nTok = (TOK.lista() || []).length; } catch {}
-  const planta = m.rooms.length || /[12]/.test(m.grid);
+  const planta = m.rooms.length || /[12]/.test(m.grid) || (window.MESA_PAREDES && window.MESA_PAREDES.tem(m));
   if ((planta || nTok) && !A.armar){ A.armar = true;
     return (planta ? `A grade vai mudar de tamanho e a planta desenhada (${m.rooms.length} ${m.rooms.length===1?'sala':'salas'} e corredores) será apagada. ` : '') + (nTok ? `Há ${nTok} ${nTok===1?'token':'tokens'} no mapa: eles não mudam de lugar, confira a posição depois. ` : '') + 'Toque em ✔ Confirmar de novo para seguir. ↶ Desfazer volta.'; }
   mtFoto(d);
   const ddx = dx - I.dx, ddy = dy - I.dy;
-  m.w = W; m.h = H; m.grid = '0'.repeat(W*H); m.rooms = []; m.doors = []; m.conex = []; m.secretas = []; delete m.luzes; delete m.abertas;
+  m.w = W; m.h = H; m.grid = '0'.repeat(W*H); m.rooms = []; m.doors = []; m.conex = []; m.secretas = []; delete m.luzes; delete m.abertas; delete m.paredes; delete m.portasL;
   d.salas = []; d.armCorr = []; S.mt.ent = null; S.mt.chefe = null;
   I.dx = dx; I.dy = dy; delete I.auto;
   if (m.fundo){ if (I.fundo) fundoSync(d); else { m.fundo.x = (+m.fundo.x||0) + ddx; m.fundo.y = (+m.fundo.y||0) + ddy; } }
@@ -2324,13 +2365,13 @@ async function vttLer(arq){
 const mtTam = b => b >= 1048576 ? (b/1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b/1024)) + ' KB';
 /* troca o tamanho da grade sem imagem (mapa VTT sem imagem): planta apagada, como no alinhamento */
 function mtGradeNova(d, W, H){
-  const m = d.mapa; m.w = W; m.h = H; m.grid = '0'.repeat(W*H); m.rooms = []; m.doors = []; m.conex = []; m.secretas = []; delete m.luzes; delete m.abertas;
+  const m = d.mapa; m.w = W; m.h = H; m.grid = '0'.repeat(W*H); m.rooms = []; m.doors = []; m.conex = []; m.secretas = []; delete m.luzes; delete m.abertas; delete m.paredes; delete m.portasL;
   d.salas = []; d.armCorr = []; S.mt.ent = null; S.mt.chefe = null; m.alinhada = true; S.mt.ultSug = null; S.dirty = true; MAPA_CACHE = null;
 }
 async function vttAplicar(d){
   const V = S.mt && S.mt.vtt; if (!V || !d) return '';
   const m = d.mapa; let nTok = 0; try { nTok = (TOK.lista() || []).length; } catch {}
-  const planta = m.rooms.length || /[12]/.test(m.grid);
+  const planta = m.rooms.length || /[12]/.test(m.grid) || (window.MESA_PAREDES && window.MESA_PAREDES.tem(m));
   if ((planta || nTok) && !V.armar){ V.armar = true;
     return (planta ? `A grade vai mudar de tamanho e a planta desenhada (${m.rooms.length} ${m.rooms.length===1?'sala':'salas'} e corredores) será apagada. ` : '') + (nTok ? `Há ${nTok} ${nTok===1?'token':'tokens'} no mapa: eles não mudam de lugar, confira a posição depois. ` : '') + 'Toque em ✔ Importar de novo para seguir. ↶ Desfazer volta.'; }
   if (V.blob){
@@ -2426,7 +2467,7 @@ function mtLado(d){
     <li>Para mexer na planta depois, use "✏️ Editar planta": as salas que já têm conteúdo continuam iguais.</li></ol></div>`;
 }
 /* ---- arrastar e tocar no mapa (antes dos tokens) ---- */
-let mtArr = null;
+let mtArr = null, mtParArr = null;
 function mtCelula(e){ const cv = document.getElementById('mapa'), d = S.cur; if (!cv || !d) return null; const rc = cv.getBoundingClientRect(), c = rc.width/d.mapa.w;
   return [Math.floor((e.clientX-rc.left)/c), Math.floor((e.clientY-rc.top)/c), c, rc]; }
 function mtCaixa(a, b, c){
@@ -2511,6 +2552,10 @@ document.addEventListener('pointerdown', e=>{
   e.stopPropagation(); e.preventDefault();
   if (S.mt.imgModo && MT_IMG){ mtImgDown(e); return; }
   const cel = mtCelula(e); if (!cel) return; const d = S.cur, F = S.mt.ferr;
+  if (F==='parede' || F==='portaL'){ const p = mtPosF(e); if (!p) return;
+    if (F==='portaL'){ mtFoto(d); const msg = mtPortaL(d, p[0], p[1]); S.mt.msg = msg; if (msg) S.mt.hist.pop(); else S.dirty = true; MAPA_CACHE = null; render(); return; }
+    const a = mtCanto(d.mapa, p[0], p[1]); mtParArr = {a, b:a, f:p}; mtImgRedesenhar();
+    try { e.target.setPointerCapture(e.pointerId); } catch {} return; }
   if (F==='sala' || F==='corredor' || (F==='apagar' && mtSalaEm(d.mapa, cel[0], cel[1])<0)){
     mtFoto(d); mtArr = {ini:cel, fim:cel, mudou:false};
     if (F!=='sala'){ mtArr.mudou = mtPintar(d, cel[0], cel[1], F==='corredor' ? '2' : '0'); mtRedesenhar(); } else mtCaixa(cel, cel, cel[2]);
@@ -2519,6 +2564,7 @@ document.addEventListener('pointerdown', e=>{
 }, true);
 document.addEventListener('pointermove', e=>{
   if (mtImgArr && S.mt && S.cur){ e.preventDefault(); mtImgMove(e); return; }
+  if (mtParArr && S.mt && S.cur){ e.preventDefault(); const p = mtPosF(e); if (!p) return; const b = mtCanto(S.cur.mapa, p[0], p[1]); if (b[0]!==mtParArr.b[0] || b[1]!==mtParArr.b[1]){ mtParArr.b = b; mtImgRedesenhar(); } return; }
   if (!mtArr || !S.mt || !S.cur) return; e.preventDefault();
   const cel = mtCelula(e); if (!cel) return; const d = S.cur, F = S.mt.ferr;
   if (F==='sala'){ mtArr.fim = cel; mtCaixa(mtArr.ini, cel, cel[2]); return; }
@@ -2532,6 +2578,8 @@ document.addEventListener('pointermove', e=>{
 }, true);
 function mtSoltar(e){
   if (mtImgArr){ mtImgUp(e); return; }
+  if (mtParArr){ const A = mtParArr; mtParArr = null; const d = S.cur; if (!d || !S.mt) return;
+    mtFoto(d); const msg = mtParede(d, A.a, A.b, A.f); S.mt.msg = msg; if (msg) S.mt.hist.pop(); else S.dirty = true; MAPA_CACHE = null; render(); return; }
   if (!mtArr || !S.mt || !S.cur) return; const d = S.cur, F = S.mt.ferr, a = mtArr; mtArr = null; mtCaixa(null);
   if (F==='sala'){ const msg = mtSala(d, a.ini, a.fim); S.mt.msg = msg; if (msg) S.mt.hist.pop(); else S.dirty = true; }
   else { S.mt.msg = ''; if (!a.mudou) S.mt.hist.pop(); else S.dirty = true; }
@@ -3079,7 +3127,7 @@ function drawMap(d){
   const FI = m.fundo && !(S.mt && S.mt.d===d) ? fundoImg(m.fundo) : null; /* fora do editor, a imagem de fundo toma o lugar do desenho */
   let chave = chaveMapa(d, cssW, dpr); if (chave!==null && FI) chave += '|fundo';
   if (chave!==null && MAPA_CACHE && MAPA_CACHE.chave===chave && MAPA_CACHE.cv.width===cv.width && MAPA_CACHE.cv.height===cv.height){
-    cv.getContext('2d').drawImage(MAPA_CACHE.cv, 0, 0); MAPA_USOS++; fundoEditor(cv, d, c, dpr); mtRecantosPintar(cv, d, c, dpr); mtImgPintar(cv, d, c, dpr); TOK.desenhar(); return; }
+    cv.getContext('2d').drawImage(MAPA_CACHE.cv, 0, 0); MAPA_USOS++; fundoEditor(cv, d, c, dpr); mtRecantosPintar(cv, d, c, dpr); mtImgPintar(cv, d, c, dpr); mtParPintar(cv, d, c, dpr); TOK.desenhar(); return; }
   const x = cv.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0);
   const css = getComputedStyle(document.documentElement), col = n => css.getPropertyValue(n).trim();
   const G = m.grid, oculto = celulasOcultas(d), at = (i,j) => (i<0||j<0||i>=m.w||j>=m.h||(oculto&&oculto.has(j*m.w+i))) ? 0 : +G[j*m.w+i];
@@ -3160,6 +3208,7 @@ function drawMap(d){
   const esc = [m.rooms[0], ...m.rooms.filter((r,i)=>ehEscada(d.salas[i],'descida'))];
   esc.forEach(e=>{ if (!e) return; const sx=(e.x+1)*c, sy=(e.y+1)*c; x.strokeStyle=col('--ink'); x.lineWidth=Math.max(1,c*.08); x.beginPath(); for(let k=0;k<5;k++){ const yy=sy+k*c/5+c*.1; x.moveTo(sx+c*.1,yy); x.lineTo(sx+c*.9,yy); } x.stroke(); });
   }
+  desenhaFinas(x, c, d, m, oculto, FI, TX ? TX.parede || col('--wall') : col('--wall'), TX && TX.tons ? TX.tons[0] : col('--floor'), col);
   /* objetos das salas (os de salas escondidas não vêm na cópia dos jogadores) */
   if (!FI) d.salas.forEach(s=>{ if (s && Array.isArray(s.obj)) s.obj.forEach(o=>{ if (oculto && oculto.has(o.y*m.w+o.x)) return; desenhaObj(x, c, o); }); });
   if (isMestre() && S.objEdit!=null && S.objEdit===S.sel && d.salas[S.objEdit]){ x.save(); x.strokeStyle = '#e0b555'; x.lineWidth = Math.max(1.5, c*.1); x.setLineDash([4,3]);
@@ -3206,13 +3255,48 @@ function drawMap(d){
     x.strokeStyle = '#2a1d10'; x.lineWidth = Math.max(1, c*.08); x.stroke();
     x.fillStyle = '#2a1d10'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('Entrada', bx+tw/2, by+th/2+fs*.05); }
   if (chave!==null){ try { const k = (MAPA_CACHE && MAPA_CACHE.cv) || document.createElement('canvas'); k.width = cv.width; k.height = cv.height; k.getContext('2d').drawImage(cv, 0, 0); MAPA_CACHE = {chave, cv:k}; } catch { MAPA_CACHE = null; } }
-  fundoEditor(cv, d, c, dpr); mtRecantosPintar(cv, d, c, dpr); mtImgPintar(cv, d, c, dpr); /* imagem de referência do editor: por cima, fora do cache (Fase 2 do mapa-de-imagem) */
+  fundoEditor(cv, d, c, dpr); mtRecantosPintar(cv, d, c, dpr); mtImgPintar(cv, d, c, dpr); mtParPintar(cv, d, c, dpr); /* imagem de referência do editor: por cima, fora do cache (Fase 2 do mapa-de-imagem) */
   TOK.desenhar(); /* tokens no canvas de cima */
+}
+/* paredes finas e portas na linha (mesa-paredes.js). Com a imagem de fundo, só o mestre vê (em dourado, por cima da imagem).
+   Jogador: o trecho só aparece se algum quadrado vizinho não está escondido; porta secreta fechada parece parede. */
+function desenhaFinas(x, c, d, m, oculto, FI, corParede, corChao, col){
+  const PW = window.MESA_PAREDES; if (!PW || !PW.tem(m)) return;
+  const mestre = isMestre(); if (FI && !mestre) return;
+  const W = m.w, H = m.h, esc = (i, j) => i<0 || j<0 || i>=W || j>=H || (oculto && oculto.has(j*W+i));
+  const escondida = q => { if (!oculto) return false; const X0 = Math.min(q.x1, q.x2), Y0 = Math.min(q.y1, q.y2);
+    if (q.k[0]==='d') return esc(X0, Y0); if (q.k[0]==='h') return esc(X0, Y0-1) && esc(X0, Y0); return esc(X0-1, Y0) && esc(X0, Y0); };
+  const ab = LUZ && LUZ.ativa(d) ? new Set(m.abertas||[]) : null, L = PW.pecas(m);
+  const linha = (cor, lw) => { x.strokeStyle = cor; x.lineWidth = lw; x.lineCap = 'round'; };
+  /* paredes */
+  x.save(); linha(FI ? 'rgba(224,181,85,.9)' : corParede, Math.max(2.5, c*.22)); x.beginPath();
+  L.forEach(q=>{ if (q.p || escondida(q)) return; x.moveTo(q.x1*c, q.y1*c); x.lineTo(q.x2*c, q.y2*c); });
+  x.stroke();
+  /* portas na linha */
+  L.forEach(q=>{ const p = q.p; if (!p || escondida(q)) return;
+    const mx = (q.x1+q.x2)/2*c, my = (q.y1+q.y2)/2*c, deitada = q.y1===q.y2, aberta = ab && ab.has(PW.chaveP(p));
+    if (aberta){ /* batentes nas pontas e a folha virada */
+      const k = Math.max(2, c*.16); x.fillStyle = FI ? 'rgba(224,181,85,.9)' : corParede;
+      x.fillRect(q.x1*c - k/2, q.y1*c - k/2, k, k); x.fillRect(q.x2*c - k/2, q.y2*c - k/2, k, k);
+      linha('#6b4a2b', Math.max(1.5, c*.14)); x.beginPath(); x.moveTo(q.x1*c, q.y1*c);
+      if (deitada) x.lineTo(q.x1*c + c*.12, q.y1*c - c*.8); else x.lineTo(q.x1*c + c*.8, q.y1*c + c*.12); x.stroke(); return; }
+    if (p.t==='secreta' && !(mestre && FI)){
+      linha(FI ? 'rgba(224,181,85,.9)' : corParede, Math.max(2.5, c*.22)); x.beginPath(); x.moveTo(q.x1*c, q.y1*c); x.lineTo(q.x2*c, q.y2*c); x.stroke();
+      if (mestre){ x.fillStyle = col('--sel'); x.font = `700 ${Math.max(8, c*.6)}px ${col('--display')}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('S', mx + (deitada ? 0 : c*.32), my + (deitada ? -c*.32 : 0)); }
+      return; }
+    const dw = deitada ? c*.84 : c*.3, dh = deitada ? c*.3 : c*.84;
+    x.fillStyle = corChao; x.fillRect(mx - dw/2, my - dh/2, dw, dh);
+    x.strokeStyle = FI ? '#e0b555' : corParede; x.lineWidth = Math.max(1, c*.08); x.strokeRect(mx - dw/2, my - dh/2, dw, dh);
+    if (mestre && p.t==='secreta'){ x.fillStyle = col('--sel'); x.font = `700 ${Math.max(8, c*.55)}px ${col('--display')}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('S', mx, my); }
+    if (mestre && p.t==='emperrada'){ x.beginPath(); x.moveTo(mx - dw/2, my - dh/2); x.lineTo(mx + dw/2, my + dh/2); x.stroke(); }
+    if (mestre && p.t==='trancada'){ const k = Math.max(8, c*.5); x.fillStyle = '#e0b555'; x.fillRect(mx - k/2, my - k*.35, k, k*.7); x.strokeStyle = '#2a1d10'; x.lineWidth = Math.max(1, k*.1); x.strokeRect(mx - k/2, my - k*.35, k, k*.7); }
+  });
+  x.restore();
 }
 function mapClick(e, d){
   const cv = e.currentTarget, rc = cv.getBoundingClientRect(), m = d.mapa;
-  const i = Math.floor((e.clientX-rc.left)/rc.width*m.w), j = Math.floor((e.clientY-rc.top)/rc.height*m.h);
-  if (LUZ && LUZ.clique(d, i, j)) return; /* iluminação: mestre abre/fecha porta ou põe tocha */
+  const fx = (e.clientX-rc.left)/rc.width*m.w, fy = (e.clientY-rc.top)/rc.height*m.h, i = Math.floor(fx), j = Math.floor(fy);
+  if (LUZ && LUZ.clique(d, i, j, fx, fy)) return; /* iluminação: mestre abre/fecha porta (também a porta na linha) ou põe tocha */
   const idx = m.rooms.findIndex(r => naSala(r, i, j));
   if (idx>=0 && salaVisivel(d,idx)){ if (!(isMestre() && S.cur)) return; S.sel = S.sel===idx ? null : idx; render(); const side=document.querySelector('.side'); if (side && window.innerWidth<=920) side.scrollIntoView({behavior:'smooth', block:'start'}); return; }
   /* planta compacta com névoa: o mestre toca num corredor para revelar ou esconder dos jogadores */

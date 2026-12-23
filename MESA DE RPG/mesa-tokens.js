@@ -140,9 +140,11 @@ function rotas(d, t){
   if (!X.luz || !X.luz.inundar) return null;
   const m = d.mapa, W = m.w, oc = X.mestre() ? null : (T.oc || X.ocultas(d)), ab = new Set(m.abertas||[]), fech = new Set();
   (m.doors||[]).forEach(p=>{ const n = p.y*W+p.x; if (X.luz.ativa(d) ? !ab.has(n) : !!(oc && oc.has(n) && p.t==='secreta')) fech.add(n); });
-  const chao = (x, y) => m.grid[y*W+x]!=='0' && !fech.has(y*W+x);
-  const todo = X.luz.inundar(W, m.h, chao, t.x, t.y);
-  return {ch:(m.abertas||[]).join(','), todo, vis:oc ? X.luz.inundar(W, m.h, (x, y)=>chao(x, y) && !oc.has(y*W+x), t.x, t.y) : todo};
+  /* paredes finas (mesa-paredes.js): sempre barram; portas na linha, como as de quadrado (fechadas com a iluminação; sem ela, só a secreta escondida do jogador) */
+  const PW = window.MESA_PAREDES, B = PW && PW.bloq(m, p => X.luz.ativa(d) ? !PW.aberta(m, p) : !X.mestre() && p.t==='secreta' && !PW.aberta(m, p));
+  const chao = (x, y) => m.grid[y*W+x]!=='0' && !fech.has(y*W+x) && !(B && B.diag.has(y*W+x)), liga = B ? (x, y, dx, dy) => PW.passo(B, x, y, dx, dy) : null;
+  const todo = X.luz.inundar(W, m.h, chao, t.x, t.y, -1, liga);
+  return {ch:(m.abertas||[]).join(',') + (PW ? PW.assin(m) : ''), todo, vis:oc ? X.luz.inundar(W, m.h, (x, y)=>chao(x, y) && !oc.has(y*W+x), t.x, t.y, -1, liga) : todo};
 }
 /* passos e desenho do caminho até um quadrado; null = sem caminho */
 function rotaAte(R, x, y){ if (!R) return null; const v = R.vis.ate(x, y); if (v) return {n:v.length-1, cam:v}; const a = R.todo.ate(x, y); return a ? {n:a.length-1, cam:null} : null; }
@@ -229,9 +231,11 @@ function empurrarDe(tid, deTid){
 /* alguma linha reta do centro do atacante até um quadrado do alvo sem passar por parede ou porta fechada? */
 function linhaLivre(d, a, b){
   const m = d.mapa, ab = new Set(m.abertas||[]), fech = new Set(X.luz && X.luz.ativa(d) ? (m.doors||[]).map(p=>p.y*m.w+p.x).filter(n=>!ab.has(n)) : []);
+  const B = X.luz && X.luz.bloq ? X.luz.bloq(d) : null; /* paredes finas: a linha também não pode cruzar uma delas */
   for (let j=0;j<b.tam;j++) for (let i=0;i<b.tam;i++){
     const x0 = a.x+a.tam/2, y0 = a.y+a.tam/2, x1 = b.x+i+.5, y1 = b.y+j+.5, n = Math.ceil(Math.max(Math.abs(x1-x0), Math.abs(y1-y0))*6); let ok = true;
-    for (let k=1;k<n && ok;k++){ const q = Math.floor(y0+(y1-y0)*k/n)*m.w + Math.floor(x0+(x1-x0)*k/n); if (m.grid[q]==='0' || fech.has(q)) ok = false; }
+    for (let k=1;k<n && ok;k++){ const q = Math.floor(y0+(y1-y0)*k/n)*m.w + Math.floor(x0+(x1-x0)*k/n); if (m.grid[q]==='0' || fech.has(q) || (B && B.diag.has(q))) ok = false; }
+    if (ok && B && window.MESA_PAREDES.corta(B, x0, y0, x1, y1)) ok = false;
     if (ok) return true; }
   return false;
 }
@@ -750,7 +754,7 @@ function arrastar(cx, cy){
   dr.obst = !cabe(G.d, dr.nx, dr.ny, dr.t.tam) && cabe(G.d, dr.nx, dr.ny, dr.t.tam, true);
   dr.ok = cabe(G.d, dr.nx, dr.ny, dr.t.tam) && !dr.ocupado;
   /* iluminação ligada: porta fechada no caminho barra o token */
-  if (!dr.rotas || dr.rotas.ch!==(G.m.abertas||[]).join(',')) dr.rotas = rotas(G.d, dr.t);
+  if (!dr.rotas || dr.rotas.ch!==(G.m.abertas||[]).join(',') + (window.MESA_PAREDES ? window.MESA_PAREDES.assin(G.m) : '')) dr.rotas = rotas(G.d, dr.t);
   dr.rota = rotaAte(dr.rotas, dr.nx, dr.ny); dr.porta = false; dr.nao = '';
   if (!X.mestre()){ if (dr.ok && dr.rotas){ dr.nao = barrado(G.d, {...dr.t, nx:dr.nx, ny:dr.ny}, dr.rota, dr.mv); if (dr.nao) dr.ok = false; } desenhar(); return; }
   if ((dr.ok || dr.ocupado) && X.luz && !X.luz.passa(G.d, dr.t.x, dr.t.y, dr.nx, dr.ny)){ dr.porta = true; dr.ok = false; dr.ocupado = false; }
