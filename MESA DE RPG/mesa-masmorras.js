@@ -1644,21 +1644,26 @@ function mtPronto(d, op){ op = op || {};
    e sem porta no meio. Área com menos de 20 quadrados depois de juntar vira recanto: o chão fica (corredor), sem número nem
    encontro; m.recantos guarda os retângulos para "Virar sala". */
 const MT_RECANTO = 20;
-function mtAbertura(m, A, B){
-  const G = m.grid, porta = new Set((m.doors||[]).map(p=>p.y*m.w+p.x)), chao = (x, y) => x>=0 && y>=0 && x<m.w && y<m.h && G[y*m.w+x]!=='0' && !porta.has(y*m.w+x);
+/* Bq = paredes finas do mapa (todas as portas fechadas): a abertura não atravessa parede fina nem porta na linha */
+function mtAbertura(m, A, B, Bq){
+  const G = m.grid, porta = new Set((m.doors||[]).map(p=>p.y*m.w+p.x)), chao = (x, y) => x>=0 && y>=0 && x<m.w && y<m.h && G[y*m.w+x]!=='0' && !porta.has(y*m.w+x) && !(Bq && Bq.diag.has(y*m.w+x));
+  const PW = mtPW(), pp = (x, y, dx, dy) => !Bq || PW.passo(Bq, x, y, dx, dy);
   let n = 0;
   const lado = (a, b, vert) => { /* a à esquerda/acima de b */
     const g = vert ? b.x - (a.x + a.w) : b.y - (a.y + a.h); if (g < 0 || g > 1) return;
     const i0 = vert ? Math.max(a.y, b.y) : Math.max(a.x, b.x), i1 = vert ? Math.min(a.y+a.h, b.y+b.h) : Math.min(a.x+a.w, b.x+b.w);
-    for (let i=i0; i<i1; i++){ if (!g){ n++; continue; } if (vert ? chao(a.x+a.w, i) : chao(i, a.y+a.h)) n++; } };
+    for (let i=i0; i<i1; i++){
+      if (vert){ const x = a.x + a.w; if (!g){ if (pp(x-1, i, 1, 0)) n++; continue; } if (chao(x, i) && pp(x-1, i, 1, 0) && pp(x, i, 1, 0)) n++; }
+      else { const y = a.y + a.h; if (!g){ if (pp(i, y-1, 0, 1)) n++; continue; } if (chao(i, y) && pp(i, y-1, 0, 1) && pp(i, y, 0, 1)) n++; } } };
   lado(A, B, true); lado(B, A, true); lado(A, B, false); lado(B, A, false);
   return n;
 }
 function mtJuntarPedacos(d, op){
   const fica = (op && op.fica) || new Set(), sep = (op && op.sep) || new Set(), m = d.mapa, N = m.rooms.length, pai = [...Array(N).keys()], acha = i => pai[i]===i ? i : (pai[i] = acha(pai[i]));
   const marca = m.rooms.map(r=>sep.has(r.rid)); /* entrada e chefe (Recalcular) não viram a mesma sala */
+  const PW = mtPW(), Bq = PW && PW.bloq(m, ()=>true);
   for (let a=0; a<N; a++) for (let b=a+1; b<N; b++){ const A = m.rooms[a], B = m.rooms[b];
-    if (salaRets(A).some(p=>salaRets(B).some(q=>mtAbertura(m, p, q) >= 3))){ const x = acha(a), y = acha(b); if (x!==y && !(marca[x] && marca[y])){ pai[y] = x; marca[x] = marca[x] || marca[y]; } } }
+    if (salaRets(A).some(p=>salaRets(B).some(q=>mtAbertura(m, p, q, Bq) >= 3))){ const x = acha(a), y = acha(b); if (x!==y && !(marca[x] && marca[y])){ pai[y] = x; marca[x] = marca[x] || marca[y]; } } }
   const grupos = {}; m.rooms.forEach((_, i)=>{ (grupos[acha(i)] = grupos[acha(i)] || []).push(i); });
   const novas = [], novasS = [], G = m.grid.split(''); let rec = 0; m.recantos = m.recantos || [];
   Object.values(grupos).forEach(ix=>{
@@ -1976,7 +1981,7 @@ function mtImgMontar(){
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h2; const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high';
   x.setTransform(f, 0, 0, f, -k.x0*RW*f, -k.y0*RH*f); x.translate(RW/2, RH/2); x.rotate(th); x.drawImage(O, -O.width/2, -O.height/2);
   if (I.cv && I.cv!==O){ I.cv.width = 0; I.cv.height = 0; }
-  I.cv = cv; I.w = w; I.h = h2; I.rw = sw; delete I.px; delete I.tons; delete I.tonsK; delete I.auto; delete I.perfis; delete I.feat; delete I.featK; delete I.amos;
+  I.cv = cv; I.w = w; I.h = h2; I.rw = sw; delete I.px; delete I.tons; delete I.tonsK; delete I.auto; delete I.perfis; delete I.feat; delete I.featK; delete I.amos; delete I.bordas; delete I.bordasK;
 }
 const mtR2 = v => Math.round(v*100)/100;
 /* a imagem mudou de desenho: se era o fundo guardado, o fundo da masmorra continua o antigo até guardar de novo */
@@ -2141,7 +2146,10 @@ function mtImgPintar(cv, d, c, dpr){
   if (S.mt.alin && c >= 4){ const m = d.mapa; x.save(); x.setTransform(dpr,0,0,dpr,0,0); x.strokeStyle = 'rgba(0,200,255,.75)'; x.lineWidth = 1; x.beginPath();
     for (let i=0; i<=m.w; i++){ x.moveTo(i*c+.5, 0); x.lineTo(i*c+.5, m.h*c); } for (let j=0; j<=m.h; j++){ x.moveTo(0, j*c+.5); x.lineTo(m.w*c, j*c+.5); } x.stroke(); x.restore(); }
   if (I.prev){ const S0 = mtImgPiso(d); if (S0){ const m = d.mapa; x.save(); x.setTransform(dpr,0,0,dpr,0,0); x.fillStyle = 'rgba(80,200,110,.5)';
-    for (let n=0; n<m.w*m.h; n++) if (S0.P[n]){ const i = n % m.w, j = (n - i)/m.w; x.fillRect(i*c + 1, j*c + 1, c - 2, c - 2); } x.restore(); }
+    for (let n=0; n<m.w*m.h; n++) if (S0.P[n]){ const i = n % m.w, j = (n - i)/m.w; x.fillRect(i*c + 1, j*c + 1, c - 2, c - 2); } x.restore();
+    /* paredes achadas nas linhas (B2), em vermelho */
+    const LN = mtImgLinhas(d, S0.P); if (LN && LN.trechos.length){ x.save(); x.setTransform(dpr,0,0,dpr,0,0); x.strokeStyle = 'rgba(235,60,45,.95)'; x.lineWidth = Math.max(2, c*.18); x.lineCap = 'round'; x.beginPath();
+      LN.trechos.forEach(t=>{ x.moveTo(t.a[0]*c, t.a[1]*c); x.lineTo(t.b[0]*c, t.b[1]*c); }); x.stroke(); x.restore(); } }
     x.save(); x.setTransform(dpr,0,0,dpr,0,0); mtAmosPintar(x, d, c); x.restore(); }
 }
 /* ---- sugerir a planta pela imagem (spec mapa-de-imagem.md, Fase 3): tudo calculado aqui, sem IA e sem enviar nada ----
@@ -2231,15 +2239,91 @@ function mtAmosPintar(x, d, c){
   for (const [t, cor] of [['chao', '#3fd06b'], ['parede', '#e0543c']]) I.amos[t].forEach(p=>{ const X = (p.x/k + (+I.dx||0))*c, Y = (p.y/k + (+I.dy||0))*c, r = Math.max(5, c*.45);
     x.beginPath(); x.arc(X, Y, r, 0, Math.PI*2); x.fillStyle = cor; x.fill(); x.lineWidth = 2; x.strokeStyle = '#fff'; x.stroke(); });
 }
+/* ---- paredes nas linhas (DOCUMENTOS/melhorias-masmorras.md, Parte 3, B2): só com a grade alinhada ----
+   Cada borda entre dois quadrados é medida em 8 pontos ao longo dela, longe das pontas. Em cada ponto, procura um risco perto da
+   linha (até 20% do quadrado para cada lado): uma faixa (cerca de 8% do quadrado de largura) com cor própria, diferente das faixas
+   logo ao lado dela, e que não seja mistura das duas (a divisa entre dois pisos de cores diferentes não é risco). A borda fica com o
+   3º menor dos 8 pontos, que só é alto se o risco for contínuo (6 de 8). As linhas da grade estão em quase todas as bordas, então a
+   borda típica do mapa (mediana) é a própria linha da grade: vira parede só a borda bem acima dela. Pedaço solto de 1 quadrado no
+   meio do chão fica de fora. Medido no mapa ilustrado de um .dd2vtt (paredes do arquivo como gabarito): esta conta achou o dobro
+   das paredes da conta pela cor do meio do quadrado, com menos erros. Tudo no aparelho, sem IA. */
+const MT_LIN = {min:22, kMin:10};
+function mtImgBordas(d){
+  const I = MT_IMG, m = d.mapa; if (!I) return null;
+  const W = m.w, H = m.h, k = I.w / Math.max(1, +I.larg || W), ch = [W, H, I.larg, I.dx, I.dy, I.w, I.h].join('|');
+  if (I.bordas && I.bordasK === ch) return I.bordas;
+  if (!I.px) I.px = I.cv.getContext('2d').getImageData(0, 0, I.w, I.h).data;
+  const P = I.px, IW = I.w, IH = I.h, ox = +I.dx||0, oy = +I.dy||0;
+  /* V[y*W+x] = borda em pé na linha x (entre os quadrados x-1 e x), fileira y; Hz[y*W+x] = borda deitada na linha y, coluna x */
+  const V = new Float32Array(W*H).fill(-1), Hz = new Float32Array(W*H).fill(-1);
+  /* hw = até onde o risco pode estar; jan = largura do risco; fl = largura das faixas ao lado, g = folga entre elas */
+  const hw = Math.max(2, Math.round(.2*k)), jan = Math.max(2, Math.round(.08*k)), fl = jan, g = 1, R0 = hw + g + fl, N = 2*R0 + 1, FR = [0, 1, 2, 3, 4, 5, 6, 7].map(q=>.2 + .6*q/7);
+  const ac = new Float64Array((N + 1)*3), vals = new Float32Array(8), c = [0, 0, 0], C = [0, 0, 0], A = [0, 0, 0], Bf = [0, 0, 0];
+  const pega = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= IW || y >= IH) return false; const o = (y*IW + x)*4; if (P[o+3] < 32) return false; c[0] = P[o]; c[1] = P[o+1]; c[2] = P[o+2]; return true; };
+  /* média da cor de t0 a t1 (posições da faixa medida, -R0..R0), pelas somas acumuladas */
+  const media = (t0, t1, out) => { const a = (t0 + R0)*3, b = (t1 + R0 + 1)*3, n = t1 - t0 + 1; out[0] = (ac[b] - ac[a])/n; out[1] = (ac[b+1] - ac[a+1])/n; out[2] = (ac[b+2] - ac[a+2])/n; };
+  /* distância da cor C ao trecho de cores entre A e B (a mistura dos dois lados não conta) */
+  const fora = () => { const e0 = Bf[0]-A[0], e1 = Bf[1]-A[1], e2 = Bf[2]-A[2], l = e0*e0 + e1*e1 + e2*e2;
+    const t = l ? Math.max(0, Math.min(1, ((C[0]-A[0])*e0 + (C[1]-A[1])*e1 + (C[2]-A[2])*e2)/l)) : 0;
+    const d0 = C[0] - A[0] - e0*t, d1 = C[1] - A[1] - e1*t, d2 = C[2] - A[2] - e2*t; return Math.sqrt((d0*d0 + d1*d1 + d2*d2)/3); };
+  /* L = posição da linha (px), S0 = começo da borda ao longo dela (px); vert = linha em pé */
+  const medir = (L, S0, vert) => {
+    let falta = 0;
+    for (let p=0; p<8; p++){ const s = S0 + FR[p]*k; let ok = true;
+      for (let i=0; i<N; i++){ if (!(vert ? pega(L - R0 + i, s) : pega(s, L - R0 + i))){ ok = false; break; } const o = (i + 1)*3; ac[o] = ac[o-3] + c[0]; ac[o+1] = ac[o-2] + c[1]; ac[o+2] = ac[o-1] + c[2]; }
+      if (!ok){ vals[p] = 0; falta++; continue; }
+      let best = 0;
+      for (let t=-hw; t+jan-1<=hw; t++){ media(t, t+jan-1, C); media(t-g-fl, t-g-1, A); media(t+jan+g, t+jan+g+fl-1, Bf); const v = fora(); if (v > best) best = v; }
+      vals[p] = best; }
+    if (falta >= 4) return -1;
+    vals.sort(); return vals[2];
+  };
+  for (let y=1; y<H-1; y++) for (let x=2; x<W-1; x++) V[y*W+x] = medir((x - ox)*k, (y - oy)*k, true);
+  for (let y=2; y<H-1; y++) for (let x=1; x<W-1; x++) Hz[y*W+x] = medir((y - oy)*k, (x - ox)*k, false);
+  I.bordas = {V, H:Hz}; I.bordasK = ch; return I.bordas;
+}
+/* as paredes achadas entre os quadrados de chão P: trechos {a, b} juntando os pedaços seguidos da mesma linha */
+function mtImgLinhas(d, P){
+  const I = MT_IMG, m = d.mapa; if (!I || !P || !m.alinhada || I.linhas === false) return null;
+  const W = m.w, H = m.h; if (I.w / Math.max(1, +I.larg || W) < MT_LIN.kMin) return null;
+  const Bd = mtImgBordas(d); if (!Bd) return null;
+  const vOk = (x, y) => P[y*W+x-1] && P[y*W+x] && Bd.V[y*W+x] >= 0, hOk = (x, y) => P[(y-1)*W+x] && P[y*W+x] && Bd.H[y*W+x] >= 0, cand = [];
+  for (let y=1; y<H-1; y++) for (let x=2; x<W-1; x++) if (vOk(x, y)) cand.push(Bd.V[y*W+x]);
+  for (let y=2; y<H-1; y++) for (let x=1; x<W-1; x++) if (hOk(x, y)) cand.push(Bd.H[y*W+x]);
+  if (cand.length < 12) return {trechos:[], n:0, pecas:0};
+  cand.sort((a, b)=>a - b); const med = cand[cand.length >> 1], dv = cand.map(v=>Math.abs(v - med)).sort((a, b)=>a - b), mad = dv[dv.length >> 1];
+  const lim = med + Math.max(MT_LIN.min, 4*mad) * Math.pow(2, -(+I.lsens||0));
+  const pv = new Uint8Array(W*H), ph = new Uint8Array(W*H);
+  for (let y=1; y<H-1; y++) for (let x=2; x<W-1; x++) if (vOk(x, y) && Bd.V[y*W+x] >= lim) pv[y*W+x] = 1;
+  for (let y=2; y<H-1; y++) for (let x=1; x<W-1; x++) if (hOk(x, y) && Bd.H[y*W+x] >= lim) ph[y*W+x] = 1;
+  /* pedaço que fica: encosta noutro pedaço ou em quadrado que não é chão por uma das pontas */
+  const nC = (cx, cy) => (pv[(cy-1)*W+cx]||0) + (pv[cy*W+cx]||0) + (ph[cy*W+cx-1]||0) + (ph[cy*W+cx]||0);
+  const firme = (cx, cy) => nC(cx, cy) >= 2 || !P[(cy-1)*W+cx-1] || !P[(cy-1)*W+cx] || !P[cy*W+cx-1] || !P[cy*W+cx];
+  const fv = new Uint8Array(W*H), fh = new Uint8Array(W*H); let pecas = 0;
+  for (let n=0; n<W*H; n++){ const x = n % W, y = (n - x)/W;
+    if (pv[n] && (firme(x, y) || firme(x, y+1))){ fv[n] = 1; pecas++; }
+    if (ph[n] && (firme(x, y) || firme(x+1, y))){ fh[n] = 1; pecas++; } }
+  const trechos = [];
+  for (let x=2; x<W-1; x++){ let y0 = -1; for (let y=1; y<=H-1; y++){ const on = y < H-1 && fv[y*W+x]; if (on && y0 < 0) y0 = y; if (!on && y0 >= 0){ trechos.push({a:[x, y0], b:[x, y]}); y0 = -1; } } }
+  for (let y=2; y<H-1; y++){ let x0 = -1; for (let x=1; x<=W-1; x++){ const on = x < W-1 && fh[y*W+x]; if (on && x0 < 0) x0 = x; if (!on && x0 >= 0){ trechos.push({a:[x0, y], b:[x, y]}); x0 = -1; } } }
+  return {trechos, n:trechos.length, pecas, lim, med};
+}
+const mtLinTxt = LN => { const n = LN ? LN.n : 0; return `${n} ${n===1?'trecho':'trechos'} (em vermelho)`; };
 /* ---- salas por área contínua (Parte 3, B3): chão que cabe um bloco de 3×3 é sala; onde a passagem estreita para 1 ou 2
    quadrados, é corredor e separa as salas (a mesma regra da Parte 2: abertura de 3 ou mais junta). Cada área vira uma sala:
-   o maior retângulo é o principal, os outros vão em partes. ---- */
-function mtAbrir3(P, W, H){
-  const S3 = new Uint8Array(W*H);
+   o maior retângulo é o principal, os outros vão em partes. Com paredes finas (B), o bloco de 3×3 não pode ter parede por
+   dentro, e perto de uma parede só se passa de um quadrado ao outro onde cabe um bloco livre com os dois (vão de 1 ou 2 na
+   parede separa as salas, como o gargalo). ---- */
+function mtAbrir3(P, W, H, B){
+  const S3 = new Uint8Array(W*H), O = new Uint8Array(W*H);
+  const livre = (i, j) => { if (!B) return true;
+    for (let b=0; b<3; b++) for (let a=1; a<3; a++) if (B.orto.has('v' + (i+a) + ',' + (j+b)) || B.orto.has('h' + (i+b) + ',' + (j+a))) return false;
+    for (let b=0; b<3; b++) for (let a=0; a<3; a++) if (B.diag.has((j+b)*W + i+a)) return false;
+    return true; };
   for (let j=0; j+2<H; j++) for (let i=0; i+2<W; i++){ let t = 1;
     for (let b=0; b<3 && t; b++) for (let a=0; a<3; a++) if (!P[(j+b)*W+i+a]){ t = 0; break; }
-    if (t) for (let b=0; b<3; b++) for (let a=0; a<3; a++) S3[(j+b)*W+i+a] = 1; }
-  return S3;
+    if (t && livre(i, j)){ O[j*W+i] = 1; for (let b=0; b<3; b++) for (let a=0; a<3; a++) S3[(j+b)*W+i+a] = 1; } }
+  S3.O = O; return S3;
 }
 function mtRetsDe(M, W, H, bx){
   const L = M.slice(), out = [], alt = new Int32Array(W), B = bx || {x0:0, y0:0, x1:W-1, y1:H-1};
@@ -2255,43 +2339,60 @@ function mtRetsDe(M, W, H, bx){
   }
   return out;
 }
-function mtSalasArea(d, P){
-  const m = d.mapa, W = m.w, H = m.h, S3 = mtAbrir3(P, W, H), comp = new Int32Array(W*H).fill(-1), G = '0'.repeat(W*H).split(''), salas = [];
+function mtSalasArea(d, P, B){
+  const m = d.mapa, W = m.w, H = m.h, S3 = mtAbrir3(P, W, H, B), comp = new Int32Array(W*H).fill(-1), G = '0'.repeat(W*H).split(''), salas = [], PW = mtPW();
+  const cruza = (x, y, dx, dy) => { if (!B) return true; if (!PW.passo(B, x, y, dx, dy)) return false;
+    const ax = Math.min(x, x+dx), ay = Math.min(y, y+dy), hz = dx !== 0; let perto = false;
+    for (let t=-2; t<=2 && !perto; t++) perto = hz ? B.orto.has('v' + (ax+1) + ',' + (ay+t)) : B.orto.has('h' + (ax+t) + ',' + (ay+1));
+    if (!perto) return true;
+    for (let i=ax-(hz?1:2); i<=ax; i++) for (let j=ay-(hz?2:1); j<=ay; j++) if (i >= 0 && j >= 0 && S3.O[j*W+i]) return true;
+    return false; };
   for (let n=0; n<W*H; n++){ if (!S3[n] || comp[n] >= 0) continue;
     const id = salas.length, f = [n], M = new Uint8Array(W*H), bx = {x0:W, y0:H, x1:0, y1:0}; comp[n] = id; M[n] = 1;
     for (let q=0; q<f.length; q++){ const c = f[q], x = c % W, y = (c - x)/W; bx.x0 = Math.min(bx.x0, x); bx.x1 = Math.max(bx.x1, x); bx.y0 = Math.min(bx.y0, y); bx.y1 = Math.max(bx.y1, y);
-      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const a = x+dx, b = y+dy, v = b*W+a; if (a<0 || b<0 || a>=W || b>=H || !S3[v] || comp[v] >= 0) continue; comp[v] = id; M[v] = 1; f.push(v); } }
+      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const a = x+dx, b = y+dy, v = b*W+a; if (a<0 || b<0 || a>=W || b>=H || !S3[v] || comp[v] >= 0 || !cruza(x, y, dx, dy)) continue; comp[v] = id; M[v] = 1; f.push(v); } }
     const rets = mtRetsDe(M, W, H, bx); f.forEach(c=>{ G[c] = '1'; });
     const R = {...rets[0], rid:mtNovoRid()}; if (rets.length > 1) R.partes = rets.slice(1); salas.push(R); }
   let corr = 0; for (let n=0; n<W*H; n++) if (P[n] && !S3[n]){ const i = n % W, j = (n - i)/W; if (i>0 && j>0 && i<W-1 && j<H-1){ G[n] = '2'; corr++; } }
   m.grid = G.join(''); m.rooms = salas; d.salas = salas.map((_, k)=>mtProvisoria(k));
   return {salas:salas.length, corr};
 }
-/* maior retângulo de chão livre com pelo menos 3×3 (vira sala) */
-function mtMaiorRet(L, W, H){
+/* maior retângulo de chão livre com pelo menos 3×3 (vira sala); Q (paredes finas retas, de mtMuros) = o retângulo não tem parede por dentro */
+function mtMuros(B, W, H){
+  const hw = new Uint8Array(W*H), lw = new Int32Array(W*H);
+  for (let y=0; y<H; y++) for (let x=0; x<W; x++){ const n = y*W+x; if (B.orto.has('h' + x + ',' + y)) hw[n] = 1; lw[n] = B.orto.has('v' + x + ',' + y) ? y : (y ? lw[n-W] : -1); }
+  return {hw, lw};
+}
+function mtMaiorRet(L, W, H, Q){
   const alt = new Int32Array(W); let best = null;
   for (let j=0; j<H; j++){
-    for (let i=0; i<W; i++) alt[i] = L[j*W+i] ? alt[i] + 1 : 0;
+    for (let i=0; i<W; i++) alt[i] = L[j*W+i] ? (Q && Q.hw[j*W+i] ? 1 : alt[i] + 1) : 0;
     for (let i=0; i<W; i++){ let mh = 1e9;
-      for (let e=i; e<W && alt[e] >= 3; e++){ mh = Math.min(mh, alt[e]); const w = e - i + 1; if (w >= 3 && mh >= 3 && (!best || w*mh > best.w*best.h)) best = {x:i, y:j - mh + 1, w, h:mh}; } }
+      for (let e=i; e<W && alt[e] >= 3; e++){ mh = Math.min(mh, alt[e]); if (Q && e > i) mh = Math.min(mh, j - Q.lw[j*W+e]); if (mh < 3) break;
+        const w = e - i + 1; if (w >= 3 && mh >= 3 && (!best || w*mh > best.w*best.h)) best = {x:i, y:j - mh + 1, w, h:mh}; } }
   }
   return best;
 }
 function mtImgUsar(d){
   const S0 = mtImgPiso(d); if (!S0) return 'Abra uma imagem primeiro.'; if (!S0.n) return 'Nenhum chão na sugestão: mexa no controle "mais chão / mais parede" ou troque "o chão é claro / escuro".';
   const m = d.mapa, W = m.w, H = m.h, P = S0.P;
+  const LN = mtImgLinhas(d, P);
   mtFoto(d);
   m.grid = '0'.repeat(W*H); m.rooms = []; m.doors = []; m.conex = []; m.secretas = []; d.salas = []; S.mt.ent = null; S.mt.chefe = null;
+  /* paredes nas linhas (B2): a planta nova traz as dela (as finas de antes saem junto com a planta; Desfazer volta) */
+  delete m.paredes; delete m.portasL; delete m.abertas; MAPA_CACHE = null;
+  if (LN && LN.trechos.length) m.paredes = LN.trechos.map(t=>({i:mtNovoPid(), a:t.a.slice(), b:t.b.slice()}));
+  const PW = mtPW(), B = PW && PW.bloq(m, ()=>true), nPar = (m.paredes||[]).length;
   if (S0.amos){
-    const A = mtSalasArea(d, P);
+    const A = mtSalasArea(d, P, B);
     MT_IMG.prev = false; if (['chao','parede'].includes(S.mt.imgModo)) S.mt.imgModo = null; m.daImagem = true; delete m.recantos;
     const J = mtJuntarPedacos(d); S.dirty = true;
-    S.mt.ultSug = {salas:m.rooms.length, corr:A.corr, pedacos:J.antes, recantos:J.recantos, area:true};
+    S.mt.ultSug = {salas:m.rooms.length, corr:A.corr, pedacos:J.antes, recantos:J.recantos, area:true, paredes:nPar};
     return '';
   }
-  const livre = P.slice();
+  const livre = P.slice(), Q = B ? mtMuros(B, W, H) : null;
   for (let k=0; k<80; k++){
-    const r = mtMaiorRet(livre, W, H); if (!r) break;
+    const r = mtMaiorRet(livre, W, H, Q); if (!r) break;
     const msg = mtSala(d, [r.x, r.y], [r.x + r.w - 1, r.y + r.h - 1]);
     for (let j=r.y-(msg?0:1); j<r.y+r.h+(msg?0:1); j++) for (let i=r.x-(msg?0:1); i<r.x+r.w+(msg?0:1); i++) if (i>=0 && j>=0 && i<W && j<H) livre[j*W+i] = 0;
   }
@@ -2300,7 +2401,7 @@ function mtImgUsar(d){
   m.grid = G.join('');
   MT_IMG.prev = false; m.daImagem = true; delete m.recantos;
   const J = mtJuntarPedacos(d); S.dirty = true;
-  S.mt.ultSug = {salas:m.rooms.length, corr:c, pedacos:J.antes, recantos:J.recantos};
+  S.mt.ultSug = {salas:m.rooms.length, corr:c, pedacos:J.antes, recantos:J.recantos, paredes:nPar};
   return '';
 }
 function mtAlinHtml(d){
@@ -2424,7 +2525,7 @@ function mtImgHtml(d){
         ${mo==='mover' || mo==='cortar' ? `<span class="muted" style="flex-basis:100%">${mo==='mover' ? 'Arraste a imagem no mapa para mover. Zoom: pinça com dois dedos, rodinha do mouse ou 🔍.' : `Arraste um retângulo por cima da imagem: o que fica dentro dele sobra, o resto é cortado. O retângulo mostra quantos quadrados vão sobrar: o ideal é até ${MT_GRADE.max[0]-2} × ${MT_GRADE.max[1]-2} (verde)${d.mapa.alinhada || S.mt.alin ? '' : '. Com 📐 Alinhar grade antes, a conta é em quadrados da imagem'}.`} Toque de novo no botão, ou numa ferramenta, para voltar a desenhar.</span>` : ''}</div>`; })()}
     ${mtAlinHtml(d)}
     ${I.prev || S.mt.alin ? '' : '<button class="btn sm pri" data-act="mt-img-sug">✨ Sugerir planta</button>'}
-    ${(()=>{ if (!I.prev) return S.mt.ultSug ? `<span class="small" style="flex-basis:100%">✨ Planta sugerida: ${S.mt.ultSug.salas} ${S.mt.ultSug.salas===1?'sala':'salas'}${S.mt.ultSug.pedacos > S.mt.ultSug.salas + (S.mt.ultSug.recantos||0) ? ` (de ${S.mt.ultSug.pedacos} pedaços: os vizinhos com abertura larga viraram uma sala só)` : ''}${S.mt.ultSug.recantos ? `, ${S.mt.ultSug.recantos} ${S.mt.ultSug.recantos===1?'recanto':'recantos'} (chão pequeno, sem número)` : ''} e ${S.mt.ultSug.corr} quadrados de corredor. Corrija com 🧩 Juntar, 🔀 Separar e 🏠 Virar sala. Confira, ponha as portas, a entrada 🏁 e o chefe 👑. "Desfazer" volta ao que era.</span>` : '';
+    ${(()=>{ if (!I.prev) return S.mt.ultSug ? `<span class="small" style="flex-basis:100%">✨ Planta sugerida: ${S.mt.ultSug.salas} ${S.mt.ultSug.salas===1?'sala':'salas'}${S.mt.ultSug.pedacos > S.mt.ultSug.salas + (S.mt.ultSug.recantos||0) ? ` (de ${S.mt.ultSug.pedacos} pedaços: os vizinhos com abertura larga viraram uma sala só)` : ''}${S.mt.ultSug.recantos ? `, ${S.mt.ultSug.recantos} ${S.mt.ultSug.recantos===1?'recanto':'recantos'} (chão pequeno, sem número)` : ''}${S.mt.ultSug.paredes ? `, ${S.mt.ultSug.paredes} ${S.mt.ultSug.paredes===1?'parede fina':'paredes finas'} nas linhas (a errada sai tocando nela com 📏 Parede fina; onde for porta, use 🚪 Porta na linha)` : ''} e ${S.mt.ultSug.corr} quadrados de corredor. Corrija com 🧩 Juntar, 🔀 Separar e 🏠 Virar sala. Confira, ponha as portas, a entrada 🏁 e o chefe 👑. "Desfazer" volta ao que era.</span>` : '';
       const S0 = mtImgPiso(d) || {n:0, t:128};
       return `<div class="row small mt-sug" style="gap:8px;flex-wrap:wrap;align-items:center;flex-basis:100%;border-top:1px solid var(--line);padding-top:6px"><b>✨ Prévia:</b> <span>${S0.n} quadrados de chão (em verde)</span>
         ${S0.amos ? `<label class="small">mais chão <input type="range" data-mtimg="vies" min="-1" max="1" step="0.05" value="${+I.vies||0}" style="width:110px" aria-label="Pesar mais o chão ou a parede"> mais parede</label>`
@@ -2434,13 +2535,20 @@ function mtImgHtml(d){
         ${(()=>{ const mo = S.mt.imgModo, na = I.amos ? I.amos.chao.length : 0, np = I.amos ? I.amos.parede.length : 0, b = (k, tx, ti) => `<button class="btn sm${mo===k?' pri':''}" data-act="mt-img-modo" data-m="${k}" aria-pressed="${mo===k}" title="${ti}">${tx}</button>`;
           return `<div class="row small mt-amos" style="gap:6px;flex-wrap:wrap;align-items:center;flex-basis:100%"><b>Amostras:</b>${b('chao', '🟩 Chão (' + na + ')', 'Toque em pontos de chão da imagem')}${b('parede', '🧱 Parede (' + np + ')', 'Toque em pontos de parede ou de fora do mapa')}${na || np ? '<button class="btn sm" data-act="mt-amos-limpar">Limpar amostras</button>' : ''}
             <span class="muted" style="flex-basis:100%">${S0.amos ? 'Comparando a cor e a textura de cada quadrado com as amostras. Onde a passagem estreita para 1 ou 2 quadrados vira corredor e separa as salas.' : (na || np) ? 'Falta pelo menos 1 amostra de ' + (na ? 'parede' : 'chão') + '.' : 'Erra em piso texturizado, sombra ou mapa colorido? Toque em 🟩 Chão e marque 2 ou 3 pontos de chão, depois em 🧱 Parede e marque 1 ou 2 de parede.'}${mo==='chao' || mo==='parede' ? ' Toque na imagem para marcar; tocar de novo no mesmo quadrado tira a amostra.' : ''}</span></div>`; })()}
+        ${(()=>{ if (!d.mapa.alinhada) return '<span class="muted mt-lin" style="flex-basis:100%">🧱 Com 📐 Alinhar grade antes, o app também procura paredes finas nas linhas entre os quadrados.</span>';
+          const liga = I.linhas !== false, pouco = I.w / Math.max(1, +I.larg || d.mapa.w) < MT_LIN.kMin, LN = liga && !pouco ? mtImgLinhas(d, S0.P) : null;
+          return `<div class="row small mt-lin" style="gap:6px;flex-wrap:wrap;align-items:center;flex-basis:100%"><b>🧱 Paredes nas linhas:</b><label class="small row" style="gap:4px;align-items:center"><input type="checkbox" data-mtimg-lin ${liga?'checked':''}> procurar</label>
+            ${liga && !pouco ? `<span class="mt-lin-n">${mtLinTxt(LN)}</span><label class="small">menos <input type="range" data-mtimg="lsens" min="-1" max="1" step="0.05" value="${+I.lsens||0}" style="width:110px" aria-label="Achar menos ou mais paredes nas linhas"> mais</label>` : ''}
+            <span class="muted" style="flex-basis:100%">${pouco ? 'A imagem tem poucos pixels por quadrado para achar paredes finas.' : liga ? 'Um traço contínuo entre dois quadrados de chão vira parede fina (em vermelho); as linhas da grade não contam. Porta desenhada na linha também vira parede: depois ponha 🚪 Porta na linha em cima.' : 'Desligado: a planta sai só pelos quadrados.'}</span></div>`; })()}
         <span class="muted" style="flex-basis:100%">Usar troca a planta que está no editor (Desfazer volta). ${S0.amos ? 'Cada área de chão vira uma sala, mesmo irregular; as passagens estreitas viram corredor.' : 'Áreas de chão de 3×3 ou mais viram salas; o resto vira corredor.'}${d.mapa.alinhada ? '' : ' Dica: 📐 Alinhar grade antes deixa cada quadrado no lugar certo.'}</span></div>`; })()}
     <span class="muted" style="flex-basis:100%">${I.fundo && fundoTem ? 'A imagem vai ficar no mapa no lugar do desenho, só com a grade por cima (salve a masmorra). Os jogadores veem só o que o grupo já descobriu.' : 'Só neste aparelho: a imagem não é salva nem enviada e some ao sair do editor ou recarregar a página. Com 📌 Guardar como fundo ela vai para o servidor e fica no mapa.'} Ajuste a largura até os quadrados da imagem casarem com os da grade.</span></div>`;
 }
 document.addEventListener('change', e=>{ const t = e.target; if (!t || !t.matches || !t.matches('[data-mtimg-file]')) return; const f = t.files && t.files[0]; t.value = ''; if (f) mtImgCarregar(f); });
 document.addEventListener('input', e=>{ const t = e.target; if (!t || !t.dataset || !t.dataset.mtimg || !MT_IMG) return; const v = parseFloat(String(t.value).replace(',', '.')); if (!isFinite(v)) return;
-  MT_IMG[t.dataset.mtimg] = v; if (!['limiar', 'alfa', 'vies'].includes(t.dataset.mtimg)){ delete MT_IMG.auto; if (S.cur) fundoSync(S.cur); }
-  if (S.cur) drawMap(S.cur); const n = document.querySelector('.mt-sug span'); if (n && MT_IMG.prev && S.cur){ const S0 = mtImgPiso(S.cur); if (S0) n.textContent = S0.n + ' quadrados de chão (em verde)'; } });
+  MT_IMG[t.dataset.mtimg] = v; if (!['limiar', 'alfa', 'vies', 'lsens'].includes(t.dataset.mtimg)){ delete MT_IMG.auto; if (S.cur) fundoSync(S.cur); }
+  if (S.cur) drawMap(S.cur); const n = document.querySelector('.mt-sug span'); if (n && MT_IMG.prev && S.cur){ const S0 = mtImgPiso(S.cur); if (S0) n.textContent = S0.n + ' quadrados de chão (em verde)';
+    const ln = document.querySelector('.mt-lin-n'); if (ln && S0) ln.textContent = mtLinTxt(mtImgLinhas(S.cur, S0.P)); } });
+document.addEventListener('change', e=>{ const t = e.target; if (!t || !t.dataset || t.dataset.mtimgLin == null || !MT_IMG) return; MT_IMG.linhas = !!t.checked; if (S.cur) drawMap(S.cur); render(); });
 document.addEventListener('input', e=>{ const t = e.target; if (!t || !t.dataset || !S.mt) return;
   if (t.dataset.mtimgFino == null || !MT_IMG || !S.cur) return; const v = Math.max(-15, Math.min(15, parseFloat(t.value) || 0));
   mtImgMudar(S.cur, I=>{ I.fino = v; }); const sp = t.parentElement && t.parentElement.querySelector('.mt-fino'); if (sp) sp.textContent = String(v).replace('.', ',') + '°'; drawMap(S.cur); });
@@ -4553,7 +4661,7 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam
     banco(v){ const x = S.dbMode; S.dbMode = v; return x; }, pendentes:() => Object.keys(FUNDO_PEND).length, salvar:() => salvar()},
   /* testes da imagem de referência: carregar um arquivo e ver o que está na memória */
   mtImg: {carregar:f => mtImgCarregar(f), atual:() => MT_IMG ? {w:MT_IMG.w, h:MT_IMG.h, larg:MT_IMG.larg, dx:MT_IMG.dx, dy:MT_IMG.dy, alfa:MT_IMG.alfa, prev:!!MT_IMG.prev, limiar:MT_IMG.limiar, auto:MT_IMG.auto, rot:MT_IMG.rot, fino:MT_IMG.fino, corte:MT_IMG.corte, fundo:!!MT_IMG.fundo} : null,
-    cortar:(a, b) => mtImgCortar(S.cur, a, b), amos:() => MT_IMG && MT_IMG.amos ? JSON.parse(JSON.stringify(MT_IMG.amos)) : null, pisoAmos:() => { const P = S.cur && mtImgPiso(S.cur); return P ? {n:P.n, amos:!!P.amos, P:[...P.P]} : null; }, vtt:f => vttLer(f), vttAtual:() => S.mt && S.mt.vtt ? {...S.mt.vtt, blob:!!S.mt.vtt.blob} : null, detectar:() => MT_IMG ? mtGradeDetectar() : null, alin:() => S.mt && S.mt.alin ? {...S.mt.alin} : null, pixel:(px, py) => { const I = MT_IMG; return I ? [...I.cv.getContext('2d').getImageData(px, py, 1, 1).data] : null; },
+    cortar:(a, b) => mtImgCortar(S.cur, a, b), amos:() => MT_IMG && MT_IMG.amos ? JSON.parse(JSON.stringify(MT_IMG.amos)) : null, pisoAmos:() => { const P = S.cur && mtImgPiso(S.cur); return P ? {n:P.n, amos:!!P.amos, P:[...P.P]} : null; }, linhas:() => { const P = S.cur && mtImgPiso(S.cur), L = P && mtImgLinhas(S.cur, P.P); return L ? {n:L.n, pecas:L.pecas, lim:L.lim, med:L.med, trechos:L.trechos.map(t=>[...t.a, ...t.b])} : null; }, vtt:f => vttLer(f), vttAtual:() => S.mt && S.mt.vtt ? {...S.mt.vtt, blob:!!S.mt.vtt.blob} : null, detectar:() => MT_IMG ? mtGradeDetectar() : null, alin:() => S.mt && S.mt.alin ? {...S.mt.alin} : null, pixel:(px, py) => { const I = MT_IMG; return I ? [...I.cv.getContext('2d').getImageData(px, py, 1, 1).data] : null; },
     piso:() => { const x = S.cur && MT_IMG ? mtImgPiso(S.cur) : null; return x ? {n:x.n, t:x.t} : null; }},
   mt: {estado:() => S.mt, cur:() => S.cur, ligacoes:(m, ab) => mtLigacoes(m, ab), sala:(a, b) => mtSala(S.cur, a, b), pintar:(i, j) => { mtPintar(S.cur, i, j, '2'); }, maxSala:k => mtMaxSala(S.cur, k), resumo:d => mtResumo(d), tam:en => tokTam(en), recalc:() => S.rc, recalcPode:() => mtRecalcPode(S.cur), recalcular:k => mtRecalcular(S.cur, k), salva:id => S.lista[id] ? JSON.parse(JSON.stringify(S.lista[id])) : null}, /* montar à mão: só para TESTES/casos */
   /* aba Loja: descrição de um item mágico (pelo nome ou pela chave, ex.: Arma +1) e itens do Homebrew */
