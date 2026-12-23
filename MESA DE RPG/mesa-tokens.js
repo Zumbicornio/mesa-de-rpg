@@ -139,7 +139,7 @@ function estadoMov(d){
 function rotas(d, t){
   if (!X.luz || !X.luz.inundar) return null;
   const m = d.mapa, W = m.w, oc = X.mestre() ? null : (T.oc || X.ocultas(d)), ab = new Set(m.abertas||[]), fech = new Set();
-  (m.doors||[]).forEach(p=>{ const n = p.y*W+p.x; if (X.luz.ativa(d) ? !ab.has(n) : !!(oc && oc.has(n) && p.t==='secreta')) fech.add(n); });
+  (m.doors||[]).forEach(p=>{ const n = p.y*W+p.x; if (p.t==='janela' || (X.luz.ativa(d) ? !ab.has(n) : !!(oc && oc.has(n) && p.t==='secreta'))) fech.add(n); }); /* janela: ninguém passa */
   /* paredes finas (mesa-paredes.js): sempre barram; portas na linha, como as de quadrado (fechadas com a iluminação; sem ela, só a secreta escondida do jogador) */
   const PW = window.MESA_PAREDES, B = PW && PW.bloq(m, p => X.luz.ativa(d) ? !PW.aberta(m, p) : !X.mestre() && p.t==='secreta' && !PW.aberta(m, p));
   const chao = (x, y) => m.grid[y*W+x]!=='0' && !fech.has(y*W+x) && !(B && B.diag.has(y*W+x)), liga = B ? (x, y, dx, dy) => PW.passo(B, x, y, dx, dy) : null;
@@ -230,7 +230,7 @@ function empurrarDe(tid, deTid){
 }
 /* alguma linha reta do centro do atacante até um quadrado do alvo sem passar por parede ou porta fechada? */
 function linhaLivre(d, a, b){
-  const m = d.mapa, ab = new Set(m.abertas||[]), fech = new Set(X.luz && X.luz.ativa(d) ? (m.doors||[]).map(p=>p.y*m.w+p.x).filter(n=>!ab.has(n)) : []);
+  const m = d.mapa, ab = new Set(m.abertas||[]), fech = new Set([...(X.luz && X.luz.ativa(d) ? (m.doors||[]).map(p=>p.y*m.w+p.x).filter(n=>!ab.has(n)) : []), ...(m.doors||[]).filter(p=>p.t==='janela').map(p=>p.y*m.w+p.x)]); /* janela: não se ataca por ela */
   const B = X.luz && X.luz.bloq ? X.luz.bloq(d) : null; /* paredes finas: a linha também não pode cruzar uma delas */
   for (let j=0;j<b.tam;j++) for (let i=0;i<b.tam;i++){
     const x0 = a.x+a.tam/2, y0 = a.y+a.tam/2, x1 = b.x+i+.5, y1 = b.y+j+.5, n = Math.ceil(Math.max(Math.abs(x1-x0), Math.abs(y1-y0))*6); let ok = true;

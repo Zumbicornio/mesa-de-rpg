@@ -74,7 +74,7 @@ const areaOp = d => (X.opacasArea && X.opacasArea(d)) || [];
 function opacos(d){
   const m = d.mapa, W = m.w, H = m.h, G = m.grid, op = new Uint8Array(W*H), ab = new Set(m.abertas||[]);
   for (let n=0;n<W*H;n++) if (G[n]==='0') op[n] = 1;
-  (m.doors||[]).forEach(p=>{ const n = p.y*W+p.x; if (!ab.has(n)) op[n] = 1; });
+  (m.doors||[]).forEach(p=>{ const n = p.y*W+p.x; if (p.t==='janela' ? p.f : !ab.has(n)) op[n] = 1; }); /* janela: só a fechada tapa a visão */
   (d.salas||[]).forEach(s=>{ if (s && Array.isArray(s.obj)) s.obj.forEach(o=>{ if (!opacoObj(o)) return;
     for (let j=0;j<o.h;j++) for (let i=0;i<o.w;i++){ const x = o.x+i, y = o.y+j; if (x>=0 && y>=0 && x<W && y<H) op[y*W+x] = 1; } }); });
   areaOp(d).forEach(n=>{ if (n>=0 && n<W*H) op[n] = 1; }); /* área de magia que encobre (Névoa, Escuridão): ninguém vê através dela */
@@ -131,7 +131,7 @@ function fovP(ox, oy, W, H, op, maxR, ver, B){
 function calcular(d, pjs, quem){
   const m = d.mapa, W = m.w, H = m.h, N = W*H, amb = ambiente(d);
   const chave = JSON.stringify([d.id, d.andar||0, amb, pjs.map(p=>{ const z = luzPj(d, p.cid); return [p.cid, p.x, p.y, z.b, z.f, dvQ(p.cid)]; }), quem.map(p=>p.cid), m.abertas||[], m.luzes||[],
-    (d.salas||[]).map(s=>s && s.obj ? s.obj.map(o=>o.t+o.x+','+o.y).join(';') : ''), areaOp(d).join(','), PW ? PW.assin(m) : '']);
+    (d.salas||[]).map(s=>s && s.obj ? s.obj.map(o=>o.t+o.x+','+o.y).join(';') : ''), areaOp(d).join(','), PW ? PW.assin(m) : '', janQ(m)]);
   if (L.cache && L.cache.chave===chave && L.cache.m===m) return L.cache.r;
   const op = opacos(d), B = BV(d), base = amb==='claro' ? 2 : amb==='penumbra' ? 1 : 0, lit = new Uint8Array(N), fogo = new Uint8Array(N);
   if (base < 2){
@@ -187,9 +187,11 @@ function inundar(W, H, anda, x0, y0, fimN, liga){
       prev[k] = c; dist[k] = dist[c]+1; f.push(k); } }
   return {W, ini, prev, dist, ate:(x, y)=>{ const k = y*W+x; if (!(prev[k]>=0)) return null; const out = []; for (let c=k; c!==ini; c=prev[c]) out.push([c%W, (c-c%W)/W]); out.push([x0, y0]); return out.reverse(); }};
 }
+/* janelas de quadrado (m.doors com t 'janela'): ninguém passa por elas, abertas ou fechadas; f = fechada (tapa a visão) */
+const janQ = m => (m.doors||[]).filter(p=>p.t==='janela').map(p=>p.x+','+p.y+(p.f?'f':'')).join(';');
 function caminho(d, x0, y0, x1, y1){
-  const m = d.mapa, W = m.w, H = m.h, ab = new Set(m.abertas||[]), portas = new Set((m.doors||[]).map(p=>p.y*W+p.x));
-  const B = BQ(d), anda = (x, y) => x>=0 && y>=0 && x<W && y<H && m.grid[y*W+x]!=='0' && !(portas.has(y*W+x) && !ab.has(y*W+x)) && !(B && B.diag.has(y*W+x));
+  const m = d.mapa, W = m.w, H = m.h, ab = new Set(m.abertas||[]), portas = new Set((m.doors||[]).map(p=>p.y*W+p.x)), jan = new Set((m.doors||[]).filter(p=>p.t==='janela').map(p=>p.y*W+p.x));
+  const B = BQ(d), anda = (x, y) => x>=0 && y>=0 && x<W && y<H && m.grid[y*W+x]!=='0' && !jan.has(y*W+x) && !(portas.has(y*W+x) && !ab.has(y*W+x)) && !(B && B.diag.has(y*W+x));
   const cam = inundar(W, H, anda, x0, y0, y1*W+x1, B ? (x, y, dx, dy) => PW.passo(B, x, y, dx, dy) : null).ate(x1, y1); if (cam) return cam;
   /* sem caminho pelo chão (o mestre pôs mesmo assim): linha reta */
   const out = [], n = Math.max(Math.abs(x1-x0), Math.abs(y1-y0)); for (let k=0;k<=n;k++) out.push([Math.round(x0+(x1-x0)*k/n), Math.round(y0+(y1-y0)*k/n)]); return out;
@@ -253,7 +255,7 @@ function pintar(x, c, cssW, cssH, d, toks, drag){
   /* o escuro é suavizado entre os quadrados; atrás de parede ou porta fechada isso deixava ver um pouco da sala vizinha:
      o quadrado não visto que só encosta em parede ou porta vistas fica todo preto */
   if (modo==='jog'){
-    const G = d.mapa.grid, ab = new Set(d.mapa.abertas||[]), fech = new Set((d.mapa.doors||[]).map(p=>p.y*W+p.x).filter(n=>!ab.has(n))), B = BV(d);
+    const G = d.mapa.grid, ab = new Set(d.mapa.abertas||[]), fech = new Set((d.mapa.doors||[]).filter(p=>p.t==='janela' ? p.f : !ab.has(p.y*W+p.x)).map(p=>p.y*W+p.x)), B = BV(d);
     const visto = n => vis[n] || vist[n];
     x.fillStyle = 'rgb(6,5,4)';
     for (let j=0;j<H;j++) for (let i=0;i<W;i++){ const n = j*W+i; if (visto(n)) continue;
@@ -283,12 +285,12 @@ function filtrar(d, toks){
    passa(d, x0,y0, x1,y1): dá para ir de um quadrado ao outro andando pelo chão sem atravessar porta fechada */
 let walk = null;
 function passa(d, x0, y0, x1, y1){
-  const B = BQ(d); if (!ativa(d) && !B) return true; /* paredes finas barram mesmo sem a iluminação */
-  const m = d.mapa, W = m.w, H = m.h, chave = (m.abertas||[]).join(',') + '|' + ativa(d) + '|' + (PW ? PW.assin(m) : '');
+  const B = BQ(d), jq = janQ(d.mapa); if (!ativa(d) && !B && !jq) return true; /* paredes finas e janelas barram mesmo sem a iluminação */
+  const m = d.mapa, W = m.w, H = m.h, chave = (m.abertas||[]).join(',') + '|' + ativa(d) + '|' + (PW ? PW.assin(m) : '') + '|' + jq;
   if (!walk || walk.m!==m || walk.chave!==chave || walk.n!==(m.doors||[]).length){
     const ab = new Set(m.abertas||[]), bloq = new Uint8Array(W*H), comp = new Int32Array(W*H).fill(-1);
     for (let n=0;n<W*H;n++) if (m.grid[n]==='0') bloq[n] = 1;
-    if (ativa(d)) (m.doors||[]).forEach(p=>{ const n = p.y*W+p.x; if (!ab.has(n)) bloq[n] = 1; });
+    (m.doors||[]).forEach(p=>{ const n = p.y*W+p.x; if (p.t==='janela' || (ativa(d) && !ab.has(n))) bloq[n] = 1; });
     if (B) B.diag.forEach(n=>{ bloq[n] = 1; });
     for (let n=0;n<W*H;n++){ if (bloq[n] || comp[n]>=0) continue; comp[n] = n; const f = [n];
       while (f.length){ const c = f.pop(), x = c%W, y = (c-x)/W;
@@ -307,9 +309,11 @@ function clique(d, i, j, fx, fy){
   const m = d.mapa, W = m.w;
   if (i<0 || j<0 || i>=W || j>=m.h) return false;
   /* porta na linha (paredes finas): o toque perto dela abre ou fecha */
-  if (!L.por && PW && fx!=null && (m.portasL||[]).length){ const q = PW.perto(m, fx, fy, 'porta');
-    if (q){ const ab = new Set(m.abertas||[]), k = PW.chaveP(q.porta); if (ab.has(k)) ab.delete(k); else { ab.add(k); if (q.porta.t==='trancada') M.toast('Porta trancada aberta.'); }
-      m.abertas = [...ab]; X.mudou(); return true; } }
+  if (!L.por && PW && fx!=null && ((m.portasL||[]).length || (m.janelas||[]).length)){ const q = PW.perto(m, fx, fy, 'linha');
+    if (q && q.porta){ const ab = new Set(m.abertas||[]), k = PW.chaveP(q.porta); if (ab.has(k)) ab.delete(k); else { ab.add(k); if (q.porta.t==='trancada') M.toast('Porta trancada aberta.'); }
+      m.abertas = [...ab]; X.mudou(); return true; }
+    /* janela na linha: abre ou fecha (fechada tapa a visão; aberta ou fechada, ninguém passa) */
+    if (q && q.janela != null){ const jn = m.janelas[q.janela]; if (jn.f) delete jn.f; else jn.f = true; M.toast(jn.f ? 'Janela fechada.' : 'Janela aberta.'); X.mudou(); return true; } }
   if (L.por){
     if (m.grid[j*W+i]==='0') return true;
     const l = m.luzes || (m.luzes = []), k = l.findIndex(p=>p.x===i && p.y===j);
@@ -321,6 +325,7 @@ function clique(d, i, j, fx, fy){
   let p = doors.find(q=>q.x===i && q.y===j);
   if (!p && !dentroSala) p = doors.find(q=>Math.abs(q.x-i)<=1 && Math.abs(q.y-j)<=1);
   if (!p) return false;
+  if (p.t==='janela'){ if (p.f) delete p.f; else p.f = true; M.toast(p.f ? 'Janela fechada.' : 'Janela aberta.'); X.mudou(); return true; }
   const n = p.y*W+p.x, ab = new Set(m.abertas||[]);
   if (ab.has(n)) ab.delete(n); else ab.add(n);
   m.abertas = [...ab];
@@ -339,7 +344,7 @@ function controles(d, edit){
   }
   if (!ativa(d)) return `<div class="tokbar luzbar"><span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="luz-on">💡 Ligar iluminação dinâmica</button><span class="muted small">Teste: paredes e portas fechadas bloqueiam a visão; tochas e visão no escuro definem o que os jogadores enxergam.</span></span></div>`;
   const amb = ambiente(d), toks = X.tokens ? X.tokens(d) : [], pjs = toks.filter(t=>t.pj);
-  const m = d.mapa, nPortas = (m.doors||[]).length + (m.portasL||[]).length, nAb = (m.abertas||[]).length;
+  const m = d.mapa, nPortas = (m.doors||[]).filter(p=>p.t!=='janela').length + (m.portasL||[]).length, nAb = (m.abertas||[]).length;
   const sel = (cid) => `<select class="btn sm" data-luz="pj" data-id="${h(cid)}" aria-label="Luz que este personagem carrega">${Object.entries(LUZ_PJ).map(([k,z])=>`<option value="${k}" ${luzDe(d,cid)===k?'selected':''}>${h(z.nome)}</option>`).join('')}</select>`;
   return `<div class="tokbar luzbar">
     <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><b class="small" style="color:var(--gold2)">💡 Iluminação (teste)</b>
@@ -364,7 +369,7 @@ function acao(a, el, d){
   if (a==='luz-off'){ if (d.luz) d.luz.on = false; L.por = false; L.prev = false; X.mudou(); return; }
   if (a==='luz-prev'){ L.prev = !L.prev; L.por = false; X.render(); return; }
   if (a==='luz-por'){ L.por = !L.por; if (L.por) L.prev = false; X.render(); return; }
-  if (a==='luz-portas'){ const m = d.mapa; m.abertas = el.dataset.v==='1' ? [...(m.doors||[]).map(p=>p.y*m.w+p.x), ...(m.portasL||[]).map(p=>'P'+p.i)] : []; X.mudou(); return; }
+  if (a==='luz-portas'){ const m = d.mapa; m.abertas = el.dataset.v==='1' ? [...(m.doors||[]).filter(p=>p.t!=='janela').map(p=>p.y*m.w+p.x), ...(m.portasL||[]).map(p=>'P'+p.i)] : []; X.mudou(); return; }
 }
 function mudou(el, d){
   if (!d || !X.mestre() || !ativa(d)) return;

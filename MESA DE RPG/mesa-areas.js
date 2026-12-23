@@ -81,7 +81,7 @@ function gradeDe(d){
   const m = d && d.mapa; if (!m || !m.w || !m.h) return null;
   const W = m.w, H = m.h, G = m.grid || '', bloq = new Uint8Array(W*H), ab = new Set(m.abertas || []);
   for (let n = 0; n < W*H; n++) if (G[n] === '0') bloq[n] = 1;
-  (m.doors || []).forEach(p => { const n = p.y*W + p.x; if (!ab.has(n)) bloq[n] = 1; });
+  (m.doors || []).forEach(p => { const n = p.y*W + p.x; if (p.t === 'janela' || !ab.has(n)) bloq[n] = 1; }); /* janela: a magia não passa */
   /* paredes finas (mesa-paredes.js): porta na linha fechada barra; quadrado cortado por parede em diagonal fica de fora, como parede */
   const PW = window.MESA_PAREDES, fin = PW ? PW.bloq(m, p => !PW.aberta(m, p)) : null;
   if (fin) fin.diag.forEach(n => { bloq[n] = 1; });

@@ -1437,6 +1437,7 @@ function genDungeon(params){
 const MT_FERR = {sala:['▭','Sala','Arraste no mapa para desenhar uma sala (pelo menos 2×2 quadrados; pode encostar em outra sala, mas não ficar por cima).'],
   corredor:['┅','Corredor','Arraste para abrir passagens de 1 quadrado entre as salas.'],
   porta:['🚪','Porta','Toque num quadrado de passagem logo fora da sala para pôr uma porta. Cada toque troca: comum, trancada, emperrada, secreta, sem porta.'],
+  janela:['🪟','Janela','Toque num quadrado de passagem logo fora da sala (como a porta) ou numa linha da grade para pôr uma janela: ninguém passa, ataca ou lança magia por ela; a visão e a luz passam quando ela está aberta. No jogo, com a iluminação ligada, o mestre toca nela para abrir ou fechar. Toque de novo para tirar.'],
   /* paredes finas (Parte 3, Bloco A): na linha entre dois quadrados */
   parede:['📏','Parede fina','Arraste de um canto da grade até outro para pôr uma parede na linha entre os quadrados (reta ou em diagonal; para curvas, vários trechos curtos). Toque numa parede fina para apagar o trecho.'],
   portaL:['🚪','Porta na linha','Toque numa linha da grade (a borda entre dois quadrados) para pôr uma porta de 1 quadrado. Cada toque troca: comum, trancada, emperrada, secreta, janela, nada. Vale também para as portas e janelas de um mapa importado.'],
@@ -1465,6 +1466,30 @@ function mtParede(d, a, b, f){
     m.paredes.splice(q.parede, 1); if (!m.paredes.length) delete m.paredes; return '';
   }
   (m.paredes || (m.paredes = [])).push({i:mtNovoPid(), a:a.slice(), b:b.slice()}); return '';
+}
+/* 🪟 Janela (pedido de 23/12): num quadrado de passagem entre paredes, como a porta (m.doors com t 'janela'), ou numa linha da grade
+   (m.janelas, como a das paredes finas). Ninguém passa, ataca ou lança magia por ela; a visão e a luz passam quando está aberta
+   (começa aberta; f = fechada). Tocar de novo tira; numa porta, a porta vira janela. */
+function mtJanela(d, fx, fy){
+  const m = d.mapa, PW = mtPW(), ex = Math.abs(fx - Math.round(fx)), ey = Math.abs(fy - Math.round(fy));
+  if (PW && Math.min(ex, ey) <= .2){
+    const q = PW.perto(m, fx, fy, 'linha');
+    if (q && q.janela != null){ m.janelas.splice(q.janela, 1); if (!m.janelas.length) delete m.janelas; return ''; }
+    const L = m.janelas || [];
+    if (q && q.porta){ const P = m.portasL, ch = PW.chaveP(q.porta); P.splice(P.indexOf(q.porta), 1); if (!P.length) delete m.portasL; if (m.abertas) m.abertas = m.abertas.filter(x=>x!==ch);
+      L.push({i:mtNovoPid(), a:q.porta.a.slice(), b:q.porta.b.slice()}); m.janelas = L; return ''; }
+    let a, b; if (ex <= ey){ const X = Math.round(fx), Y = Math.floor(fy); a = [X, Y]; b = [X, Y+1]; } else { const Y = Math.round(fy), X = Math.floor(fx); a = [X, Y]; b = [X+1, Y]; }
+    if (a[0]<0 || a[1]<0 || b[0]>m.w || b[1]>m.h) return 'Toque numa linha dentro do mapa.';
+    L.push({i:mtNovoPid(), a, b}); m.janelas = L; return '';
+  }
+  const i = Math.floor(fx), j = Math.floor(fy), at = (x, y) => x<0 || y<0 || x>=m.w || y>=m.h ? false : m.grid[y*m.w+x]!=='0';
+  const k = m.doors.findIndex(dr=>dr.x===i && dr.y===j);
+  if (k >= 0 && m.doors[k].t==='janela'){ m.doors.splice(k, 1); return ''; }
+  if (!at(i, j) || mtSalaEm(m, i, j)>=0) return 'A janela vai num quadrado de passagem logo fora da sala (como a porta) ou numa linha da grade.';
+  const L = at(i-1, j), R = at(i+1, j), U = at(i, j-1), D = at(i, j+1);
+  if (!((L&&R&&!U&&!D) || (U&&D&&!L&&!R))) return 'Aqui não cabe janela: ela precisa de parede dos dois lados e passagem na frente e atrás.';
+  if (k >= 0){ const dr = m.doors[k]; dr.t = 'janela'; delete dr.f; if (m.abertas) m.abertas = m.abertas.filter(x=>x!==j*m.w+i); return ''; }
+  m.doors.push({x:i, y:j, o:L&&R ? 'h' : 'v', t:'janela'}); return '';
 }
 /* toque com a Porta na linha: a borda mais perto do toque; cada toque troca o tipo (comum, trancada, emperrada, secreta),
    depois vira janela, depois sai. Porta ou janela que já está ali (também as importadas, de mais de 1 quadrado) é a que muda. */
@@ -1574,14 +1599,14 @@ function mtPorta(d, i, j){
   const k = m.doors.findIndex(dr => dr.x===i && dr.y===j);
   if (k<0){ m.doors.push({x:i, y:j, o:L&&R ? 'h' : 'v', t:'normal'}); return ''; }
   const prox = MT_PORTAS.indexOf(m.doors[k].t)+1;
-  if (prox>=MT_PORTAS.length) m.doors.splice(k, 1); else m.doors[k].t = MT_PORTAS[prox];
+  if (prox>=MT_PORTAS.length) m.doors.splice(k, 1); else { m.doors[k].t = MT_PORTAS[prox]; delete m.doors[k].f; } /* janela que vira porta */
   return '';
 }
 /* salas ligadas pelo desenho (passagens sem atravessar uma terceira sala); secretas: portas secretas abertas ou fechadas */
 function mtLigacoes(m, secretasAbertas){
   const W = m.w, G = m.grid, dono = new Int16Array(W*m.h).fill(-1), N = m.rooms.length;
   m.rooms.forEach((r,i)=>salaRets(r).forEach(q=>{ for (let y=q.y; y<q.y+q.h; y++) for (let x=q.x; x<q.x+q.w; x++) dono[y*W+x] = i; }));
-  const fechada = new Set(secretasAbertas ? [] : (m.doors||[]).filter(dr=>dr.t==='secreta').map(dr=>dr.y*W+dr.x));
+  const fechada = new Set((m.doors||[]).filter(dr=>dr.t==='janela' || (!secretasAbertas && dr.t==='secreta')).map(dr=>dr.y*W+dr.x)); /* janela não liga as salas */
   /* paredes finas separam as salas; porta na linha liga (a secreta, só com as secretas abertas) */
   const PW = mtPW(), B = PW && PW.bloq(m, p => !secretasAbertas && p.t==='secreta');
   const viz = Array.from({length:N}, ()=>new Set());
@@ -2829,8 +2854,8 @@ document.addEventListener('pointerdown', e=>{
   e.stopPropagation(); e.preventDefault();
   if (S.mt.imgModo && MT_IMG){ mtImgDown(e); return; }
   const cel = mtCelula(e); if (!cel) return; const d = S.cur, F = S.mt.ferr;
-  if (F==='parede' || F==='portaL'){ const p = mtPosF(e); if (!p) return;
-    if (F==='portaL'){ mtFoto(d); const msg = mtPortaL(d, p[0], p[1]); S.mt.msg = msg; if (msg) S.mt.hist.pop(); else S.dirty = true; MAPA_CACHE = null; render(); return; }
+  if (F==='parede' || F==='portaL' || F==='janela'){ const p = mtPosF(e); if (!p) return;
+    if (F==='portaL' || F==='janela'){ mtFoto(d); const msg = F==='janela' ? mtJanela(d, p[0], p[1]) : mtPortaL(d, p[0], p[1]); S.mt.msg = msg; if (msg) S.mt.hist.pop(); else S.dirty = true; MAPA_CACHE = null; render(); return; }
     const a = mtCanto(d.mapa, p[0], p[1]); mtParArr = {a, b:a, f:p}; mtImgRedesenhar();
     try { e.target.setPointerCapture(e.pointerId); } catch {} return; }
   if (F==='sala' || F==='corredor' || (F==='apagar' && mtSalaEm(d.mapa, cel[0], cel[1])<0)){
@@ -3456,6 +3481,13 @@ function drawMap(d){
     x.stroke(); x.lineCap = 'square'; };
   m.doors.forEach(dr=>{
     if (oculto && oculto.has(dr.y*m.w+dr.x)) return;
+    /* janela: vidro azul no batente; fechada, cinza com a veneziana em X */
+    if (dr.t==='janela'){ const cx = dr.x*c+c/2, cy = dr.y*c+c/2, horiz = dr.o==='h', dw = horiz ? c*.36 : c*.86, dh = horiz ? c*.86 : c*.36;
+      x.fillStyle = dr.f ? '#5d6b75' : '#9fd8ec'; x.fillRect(cx-dw/2, cy-dh/2, dw, dh);
+      x.strokeStyle = cor('--wall'); x.lineWidth = Math.max(1.5, c*.1); x.strokeRect(cx-dw/2, cy-dh/2, dw, dh); x.lineWidth = Math.max(1, c*.05); x.beginPath();
+      if (dr.f){ x.moveTo(cx-dw/2, cy-dh/2); x.lineTo(cx+dw/2, cy+dh/2); x.moveTo(cx+dw/2, cy-dh/2); x.lineTo(cx-dw/2, cy+dh/2); }
+      else if (c < 16){ /* quadrado pequeno: só o vidro */ } else if (horiz){ x.moveTo(cx, cy-dh/2); x.lineTo(cx, cy+dh/2); } else { x.moveTo(cx-dw/2, cy); x.lineTo(cx+dw/2, cy); }
+      x.stroke(); return; }
     if (abertas && abertas.has(dr.y*m.w+dr.x)){ portaAberta(dr); return; }
     const revelada = !showSecret && dr.t==='secreta' && (m.secretas||[]).some(x=>x.x===dr.x&&x.y===dr.y);
     const cx=dr.x*c+c/2, cy=dr.y*c+c/2, horiz = dr.o==='h'; const dw = horiz? c*.32 : c*.86, dh = horiz? c*.86 : c*.32;
@@ -3550,9 +3582,11 @@ function desenhaFinas(x, c, d, m, oculto, FI, corParede, corChao, col){
   L.forEach(q=>{ if (q.p || q.j != null || escondida(q)) return; x.moveTo(q.x1*c, q.y1*c); x.lineTo(q.x2*c, q.y2*c); });
   x.stroke();
   /* janelas: a parede com o vidro azul no meio */
-  const jan = L.filter(q=>q.j != null && !escondida(q));
+  const jan = L.filter(q=>q.j != null && !escondida(q)), fJ = q => !!(m.janelas[q.j] && m.janelas[q.j].f);
   if (jan.length){ x.beginPath(); jan.forEach(q=>{ x.moveTo(q.x1*c, q.y1*c); x.lineTo(q.x2*c, q.y2*c); }); x.stroke();
-    linha('#9fd8ec', Math.max(1, c*.09)); x.beginPath(); jan.forEach(q=>{ x.moveTo(q.x1*c, q.y1*c); x.lineTo(q.x2*c, q.y2*c); }); x.stroke(); }
+    /* aberta: o vidro azul no meio; fechada: cinza */
+    [[false, '#9fd8ec'], [true, '#5d6b75']].forEach(([f, cor])=>{ const qs = jan.filter(q=>fJ(q)===f); if (!qs.length) return;
+      linha(cor, Math.max(1, c*.09)); x.beginPath(); qs.forEach(q=>{ x.moveTo(q.x1*c, q.y1*c); x.lineTo(q.x2*c, q.y2*c); }); x.stroke(); }); }
   /* portas na linha */
   L.forEach(q=>{ const p = q.p; if (!p || escondida(q)) return;
     const mx = (q.x1+q.x2)/2*c, my = (q.y1+q.y2)/2*c, deitada = q.y1===q.y2, aberta = ab && ab.has(PW.chaveP(p));
@@ -3899,7 +3933,7 @@ function overview(d, edit){
       <h3 style="margin:0">Gancho</h3><p class="prose" style="margin:0">${h(d.gancho)}</p>${d.aventura ? `<p class="small muted" style="margin:0">${(window.IA_TAG||'')} Salas descritas por IA a partir da aventura.</p>` : ''}
       ${edit && !temObjetos(d) ? `<div class="notice small">Esta masmorra não tem objetos nas salas (móveis, pilares, rochas). <button class="btn sm" data-act="obj-por">Pôr objetos nas salas</button></div>` : ''}
       <dl class="kv">${ondeGrupo(d)}${edit && d.aventura ? `<dt>Aventura</dt><dd>${h(d.aventura.titulo)}, capítulo ${h(d.aventura.n)}</dd>` : ''}${edit ? `<dt>${d.chefe||d.aventura?'Chefe':'Mente por trás'}</dt><dd>${h(cap(d.vilao))}${d.chefe&&MON_BY_EN[d.chefe.en]?`, <button class="rl" data-act="mon" data-en="${h(d.chefe.en)}">${h(d.chefe.b)}</button>`:''}</dd><dt>XP dos encontros</dt><dd>${fmt(xpTot)} XP ${d.andares?'neste andar':'no total'}</dd>` : ''}${d.andares?`<dt>Andares</dt><dd>${d.andares.length} · o chefe está no andar ${d.andares.length}. Cada andar abaixo do primeiro tem desafio de 1 nível a mais (${d.andares.map((_,k)=>'andar '+(k+1)+': nível '+nivelAndar(p.nivel,k)).join(', ')}).</dd>`:''}
-        ${TEMAS[p.tema].aberto || !edit ?'':`<dt>Portas</dt><dd>${portas.normal||0} comuns · ${portas.trancada||0} trancadas (Destreza (Prestidigitação) CD ${TDC.det[tierOf(pa.nivel)-1]}) · ${portas.emperrada||0} emperradas (Força (Atletismo) CD ${TDC.det[tierOf(pa.nivel)-1]-2})${edit?` · ${portas.secreta||0} secretas`:''}</dd>`}</dl>
+        ${TEMAS[p.tema].aberto || !edit ?'':`<dt>Portas</dt><dd>${portas.normal||0} comuns · ${portas.trancada||0} trancadas (Destreza (Prestidigitação) CD ${TDC.det[tierOf(pa.nivel)-1]}) · ${portas.emperrada||0} emperradas (Força (Atletismo) CD ${TDC.det[tierOf(pa.nivel)-1]-2})${edit?` · ${portas.secreta||0} secretas`:''}${portas.janela ? ` · ${portas.janela} ${portas.janela===1?'janela':'janelas'}` : ''}</dd>`}</dl>
     </div>
     ${edit ? nevoaHtml(d) : ''}
     ${grupoHtml(d, edit)}

@@ -5,7 +5,8 @@
      m.paredes = [{i, a:[x,y], b:[x,y]}]   trecho reto de parede, de um canto a outro (reto, diagonal ou inclinado)
      m.portasL = [{i, a:[x,y], b:[x,y], t}] porta numa linha (t: normal | trancada | emperrada | secreta); 1 quadrado no editor,
                                             mais no mapa importado (porta dupla: abre e fecha inteira)
-     m.janelas = [{i, a:[x,y], b:[x,y]}]    janela (Parte 4, fase 2): deixa ver e a luz passar, mas não deixa passar (nem ataque nem magia)
+     m.janelas = [{i, a:[x,y], b:[x,y], f}] janela (Parte 4, fase 2): ninguém passa, ataca ou lança magia por ela; a visão e a luz passam
+                                            quando está aberta (f = true: fechada, o mestre fecha e abre tocando nela)
      porta na linha aberta: 'P' + i dentro de m.abertas (junto dos índices das portas de quadrado)
    Cada trecho vira pedaços de 1 quadrado (em pé, deitados ou em diagonal; um trecho inclinado vira uma escadinha).
    Pedaço reto fica na borda entre dois quadrados. Pedaço diagonal corta o quadrado ao meio: esse quadrado fica bloqueado,
@@ -61,7 +62,7 @@ function bloq(m, fechada, vis){
   const canto = (x, y, q) => { const k = x + ',' + y; let a = viz.get(k); if (!a) viz.set(k, a = []); a.push(q); };
   L.forEach(q => {
     if (q.p && !fechada(q.p)) return;
-    if (vis && q.j != null) return;
+    if (vis && q.j != null && !(m.janelas[q.j] && m.janelas[q.j].f)) return; /* janela aberta: a visão passa */
     segs.push(q); canto(q.x1, q.y1, q); canto(q.x2, q.y2, q);
     if (q.k[0] === 'd'){ const x = Math.min(q.x1, q.x2), y = Math.min(q.y1, q.y2); if (x >= 0 && y >= 0 && x < W && y < H) diag.add(y*W + x); }
     else orto.add(q.k);
