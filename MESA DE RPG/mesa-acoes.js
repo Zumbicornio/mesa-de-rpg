@@ -36,7 +36,7 @@ const proprias = c => PROPRIAS.filter(k => AC[k].so === 'agarrado' ? agarrado(c)
    os aprovados pelo p.gasto gravado ao aprovar. Recusado e cancelado não gastam. O mestre pode aprovar mesmo passando do limite (só avisa).
    Custo: arma, Agarrar e Empurrar = um ataque da ação de Ataque (Ataque Extra: 2, 3 ou 4 por ação); arma Leve depois de atacar com outra Leve
    = ação bônus; magia pelo tempo de conjuração (reação não conta); item (ação Magia) e as outras ações = ação; Disparada, Desengajar e Esconder
-   viram ação bônus com Ação Ardilosa quando a ação já foi; Surto de Ação dá mais uma ação (não a ação Magia), um por turno.
+   gastam a ação bônus com Ação Ardilosa enquanto ela estiver livre (depois, a ação); Surto de Ação dá mais uma ação (não a ação Magia), um por turno.
    Espaço de magia: um por turno.
    Ação bônus gasta fora dos pedidos, sem aprovação (Entrar em Fúria, acender ou apagar a Língua Flamejante): fica no estado do personagem,
    estado/<dono>.chars[ficha].turnoBonus = {ch (a vez dele, como p.turno), n, o (o que gastou)}, e entra na conta do turno. */
@@ -66,8 +66,9 @@ function decide(S, b, c){
   }
   if (b.k === 'acao'){
     if (livreA && b.mag && S.acao >= 1) return {...g, rot:'a ação', nao:'a ação do Surto de Ação não pode ser a ação Magia'};
+    /* Ação Ardilosa: a ação bônus vai primeiro, para a ação ficar livre para atacar (pedido de 23/12) */
+    if (b.ardil && livreB && M.feats(c).includes('Ação Ardilosa')) return {...g, k:'bonus', rot:'a ação bônus (Ação Ardilosa)'};
     if (livreA) return {...g, rot:'a ação'};
-    if (b.ardil && M.feats(c).includes('Ação Ardilosa') && S.bonus < 1) return {...g, k:'bonus', rot:'a ação bônus (Ação Ardilosa)'};
     return {...g, rot:'a ação', nao:'ação já usada neste turno'};
   }
   if (b.k === 'bonus') return livreB ? {...g, rot:'a ação bônus'} : {...g, rot:'a ação bônus', nao:'ação bônus já usada neste turno'};

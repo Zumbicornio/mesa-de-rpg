@@ -117,6 +117,8 @@ await vez('pj:' + idB, true);
 /* 8. Ação Ardilosa (Ladino): Disparada, Desengajar ou Esconder como ação bônus */
 await store.saveCharacter({...P(A()), classe:'ladino', nivel:2}); await w(200);
 await vez('pj:' + idA, true);
+{ const g = AC.custo({tipo:'acao', ref:'esconder'}, A()); ok('26a. Ladino com tudo livre: Esconder gasta a ação bônus (Ação Ardilosa), não a ação', g && g.k === 'bonus' && /Ação Ardilosa/.test(g.rot) && !g.nao, g && g.rot); }
+{ const g = AC.custo({tipo:'acao', ref:'buscar'}, A()); ok('26b. Buscar continua gastando a ação', g && g.k === 'acao' && g.rot === 'a ação', g && g.rot); }
 let p7 = await pedeAcao('esquivar'); await aprova(p7);
 await painel(idA, 'acao');
 ok('26. Ladino com a ação usada: Disparada vira ação bônus (Ação Ardilosa); Buscar não dá', /gasta a ação bônus \(Ação Ardilosa\)/.test(opTx('💨 Disparada')) && /⛔ ação já usada/.test(opTx('🔎 Buscar')) && !op('⚡ Surto de Ação'), opTx('💨 Disparada') + ' | ' + opTx('🔎 Buscar')); await fecha();
