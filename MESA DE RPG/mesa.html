@@ -1613,6 +1613,8 @@ function makeLocalStore(){
     async saveMestres(ids){ mem.mestres=[...ids]; mc.forEach(f=>f({ids:[...ids], dono:'demo-mestre'})); },
     _vc:[], onVoz(cb){ this._vc.push(cb); setTimeout(()=>cb(clone(mem.voz||{convite:'',canal:''}))); },
     async saveVoz(v){ mem.voz=clone(v); this._vc.forEach(f=>f(clone(v))); },
+    _vv:[], onVia(cb){ this._vv.push(cb); setTimeout(()=>cb(mem.via!==false)); },
+    async saveVia(v){ mem.via=!!v; this._vv.forEach(f=>f(!!v)); },
     _ac:[], onAprov(cb){ this._ac.push(cb); setTimeout(()=>cb(mem.aprov||'imediata')); },
     async saveAprov(v){ mem.aprov=v; this._ac.forEach(f=>f(v)); },
     async saveRegra(slug,r){ mem.regras[slug]=clone(r); emitG(); },
@@ -1678,6 +1680,9 @@ function makeDbStore(db){
     saveMestres(ids){ return q('config/mestres', ()=>db.doc('config/mestres').set({ids:[...ids], dono:S.myId})); },
     onVoz(cb,err){ return db.doc('config/voz').onSnapshot(d => { const v=d.exists?d.data():{}; cb({convite:typeof v.convite==='string'?v.convite:'', canal:typeof v.canal==='string'?v.canal:''}); }, err); },
     saveVoz(v){ return q('config/voz', ()=>db.doc('config/voz').set({convite:v.convite, canal:v.canal})); },
+    /* via rápida: interruptor geral (config/via); sem o documento, fica ligada */
+    onVia(cb,err){ return db.doc('config/via').onSnapshot(d => { const v=d.exists?d.data():{}; cb(v.ligada!==false); }, err); },
+    saveVia(v){ return q('config/via', ()=>db.doc('config/via').set({ligada:!!v})); },
     /* modo de aprovação da mesa (config/aprovacao): imediata (padrão) ou no fim da sessão */
     onAprov(cb,err){ return db.doc('config/aprovacao').onSnapshot(d => { const v=d.exists?d.data():{}; cb(v.modo==='sessao'?'sessao':'imediata'); }, err); },
     saveAprov(v){ return q('config/aprovacao', ()=>db.doc('config/aprovacao').set({modo:v==='sessao'?'sessao':'imediata'})); },
@@ -2619,13 +2624,17 @@ function viewMestres(){
     <div class="mlist" style="margin-top:8px">${cand.length ? cand.map(id=>{ const a = S.achados.find(p=>p.id===id); return `<div class="li"><span>${h(a ? a.name : nameOf(id))}${a && a.email ? ` <span class="muted small">· ${h(a.email)}</span>` : ''}</span><button class="btn sm pri" data-act="mestre-add" data-id="${h(id)}">Tornar mestre</button></div>`; }).join('') : '<div class="muted small">Ninguém para mostrar ainda.</div>'}</div>
     <p class="muted small" style="margin-bottom:0">A pessoa precisa ter acesso de <b>Editor</b> a este app (menu Compartilhar) e aparece nesta lista depois de abrir o app uma vez.</p></div>`;
 }
-/* via rápida (mesa-via.js): estado e tempos medidos neste aparelho */
+/* via rápida (mesa-via.js): interruptor geral (config/via, só o dono muda) e tempos medidos neste aparelho */
 function viewVia(){
   if (!window.VIA) return '';
   const m=VIA.medidas(), s=v=>v==null ? '—' : v<1000 ? v+' ms' : (v/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' s';
-  const st = S.mode!=='db' ? 'Indisponível no modo demonstração.' : m.desligada ? '⏸️ Desligada neste aparelho (para comparar).' : m.ligada ? '⚡ Ligada' : 'Conectando… (se não ligar, a Mesa segue só pelo banco, como antes)';
+  const geralOff = S.viaGeral===false;
+  const st = geralOff ? '⏸️ Desligada para todos: tudo passa só pelo banco, como antes.'
+    : S.mode!=='db' ? 'Indisponível no modo demonstração.'
+    : m.desligada ? '⏸️ Desligada só neste aparelho (para comparar).'
+    : m.ligada ? '⚡ Ligada' : 'Conectando… (se não ligar, o QG segue só pelo banco, como antes)';
   return `<div class="panel" style="max-width:680px"><h3>⚡ Via rápida</h3>
-    <p class="muted small" style="margin-top:0">Tokens, rolagens, combate, PV, salas reveladas e o resto do que todos podem ver saem na hora, direto para quem está com o QG aberto. O banco continua guardando tudo e corrige o que se perder no caminho.</p>
+    <p class="muted small" style="margin-top:0">Tokens, rolagens, combate, PV, salas reveladas e o resto do que todos podem ver saem na hora, direto para quem está com o QG aberto. O banco continua guardando tudo e corrige o que se perder no caminho. Desligada, o QG funciona exatamente como antes: tudo só pelo banco.</p>
     <div class="mlist">
       <div class="li"><span>Situação</span><b>${h(st)}</b></div>
       <div class="li"><span>Pessoas com o QG aberto agora (cada aba conta)</span><b>${m.pessoas}</b></div>
@@ -2634,8 +2643,11 @@ function viewVia(){
       <div class="li"><span>Tempo que o banco levou para trazer a mesma mudança</span><b>${s(m.banco)}</b></div>
       <div class="li"><span>Tempo do banco para confirmar uma gravação daqui</span><b>${s(m.gravar)}</b></div>
     </div>
-    <p class="muted small">Os tempos são médias das últimas mudanças recebidas ou gravadas neste aparelho. O tempo da via rápida depende do relógio dos dois aparelhos estar certo.</p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="via-atualizar">Atualizar números</button><button class="btn sm" data-act="via-onoff">${m.desligada ? 'Ligar a via rápida' : 'Desligar neste aparelho (para comparar)'}</button></div></div>`;
+    <p class="muted small">Os tempos são médias das últimas mudanças recebidas ou gravadas neste aparelho. O tempo da via rápida depende do relógio dos dois aparelhos estar certo. Se as pessoas com o QG aberto não passarem de 1 com os jogadores na mesa, a via rápida não está chegando até eles (o QG segue pelo banco).</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn sm ${geralOff ? 'pri' : 'danger'}" data-act="via-geral">${geralOff ? '⚡ Ligar para todos' : 'Desligar para todos'}</button>
+      <button class="btn sm" data-act="via-onoff" ${geralOff ? 'disabled' : ''}>${m.desligada ? 'Ligar neste aparelho' : 'Desligar só neste aparelho (para comparar)'}</button>
+      <button class="btn sm" data-act="via-atualizar">Atualizar números</button></div></div>`;
 }
 /* voz no Discord: só aceita links do próprio Discord */
 const VOZ_CONVITE = /^https:\/\/(discord\.gg|(www\.)?discord\.com\/invite)\/[A-Za-z0-9-]+\/?$/;
@@ -4708,7 +4720,10 @@ document.addEventListener('click', async e=>{
   else if (a==='del'){ const id=t.dataset.id; if(S.delArm!==id){ S.delArm=id; render(true); return; }
     try{ await store.deleteCharacter(id); S.delArm=null; S.tab='personagens'; toast('Personagem excluído.'); render(true); } catch(err){ toast('Não foi possível excluir ('+(err.code||'erro')+').'); } }
   else if (a==='via-atualizar'){ render(); }
-  else if (a==='via-onoff'){ if (window.VIA){ VIA.desligar(!VIA.medidas().desligada); render(); } }
+  else if (a==='via-onoff'){ if (window.VIA && S.viaGeral!==false){ VIA.desligar(!VIA.medidas().desligada); render(); } }
+  else if (a==='via-geral'){ if(!S.isOwner) return; const v=S.viaGeral===false;
+    try { await store.saveVia(v); toast(v ? '⚡ Via rápida ligada para todos.' : 'Via rápida desligada para todos: tudo volta a passar só pelo banco, como antes.'); }
+    catch(err){ falhou('gravar via rápida', err); toast('Não foi possível mudar a via rápida ('+(err.code||'erro')+').'); } }
   else if (a==='voz-salvar'){ if(!S.isOwner) return;
     const convite=($('#voz-convite')?.value||'').trim(), canal=($('#voz-canal')?.value||'').trim();
     if (convite && !VOZ_CONVITE.test(convite)){ toast('O convite precisa ser um link do Discord, como https://discord.gg/abc123.'); return; }
@@ -5215,6 +5230,7 @@ function subscribe(){
   resubRoles();
   store.onRegras(m=>{ S.regras=m||{}; renderPop(); }, falhouLeitura('regras'));
   store.onAprov(v=>{ S.aprov=v; recalcChars(); render(); }, falhouLeitura('modo de aprovação'));
+  store.onVia(v=>{ S.viaGeral=v; if (window.VIA) VIA.geral(v); if (S.aba==='mestres') render(); }, falhouLeitura('via rápida'));
   store.onVoz(v=>{ S.voz=v||{convite:'',canal:''}; if (S.aba==='mestres') render(); else renderChrome(); }, falhouLeitura('voz'));
   if (S.mode==='db' && S.isOwner) store.onPessoas(ids=>{ S.pessoas=ids; loadNames(); render(); }, falhouLeitura('pessoas'));
   if (S.mode==='db' && S.myId && !S.isOwner) store.registrar(S.myId).catch(e=>falhou('registrar pessoa', e));

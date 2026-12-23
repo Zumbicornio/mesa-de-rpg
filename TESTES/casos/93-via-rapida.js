@@ -142,5 +142,34 @@ saiu.length = 0; await db.doc('rolagens/u1').set({lista:[], at:2}); chega(msg('p
 ok('desligada: nada sai nem entra', saiu.length === 0 && ultimo.m1.nome !== 'Desligada');
 ok('medidas', VIA.medidas().desligada === true && VIA.medidas().pessoas === 2, JSON.stringify(VIA.medidas()).slice(0, 160));
 VIA.desligar(false);
+
+/* ---------- interruptor geral (config/via) ---------- */
+let via = null; db.doc('config/via').onSnapshot(d => { via = d.exists ? d.data() : null; });
+(docOuv['config/via'] || []).forEach(f => f({exists:false, data:() => undefined, metadata:{}}));
+VIA.geral(false);
+saiu.length = 0; await db.doc('rolagens/u1').set({lista:[{id:'g'}], at:3}); await w(120);
+ok('desligada para todos: nada sai', saiu.length === 0, saiu.length + ' mensagem(ns)');
+chega(msg('publicas/m1', 'set', {nome:'Com geral desligada'}));
+ok('desligada para todos: nada entra', ultimo.m1.nome !== 'Com geral desligada');
+await db.doc('config/via').set({ligada:true}); await w(120);
+ok('o interruptor sai mesmo desligada', saiu.some(x => x.d.m && JSON.parse(x.d.m).p === 'config/via'));
+chega(msg('config/via', 'set', {ligada:true}));
+ok('e o interruptor chega mesmo desligada', via && via.ligada === true);
+VIA.geral(true);
+saiu.length = 0; await db.doc('rolagens/u1').set({lista:[{id:'g2'}], at:4}); await w(120);
+ok('ligada de novo: volta a sair', saiu.length === 1, saiu.length + ' mensagem(ns)');
+
+/* ---------- botão do painel (a aba Mestres só existe com o banco de verdade: o painel é desenhado à parte) ---------- */
+S.aba = 'inicio'; render(true); await w(200);
+const caixa = document.createElement('div'); document.body.appendChild(caixa);
+const pinta = () => { caixa.innerHTML = viewVia(); }, bt = () => caixa.querySelector('[data-act="via-geral"]');
+pinta();
+ok('botão geral no painel', !!bt() && /Desligar para todos/.test(bt().textContent));
+bt().click(); await w(300); pinta();
+ok('desligar para todos', S.viaGeral === false && VIA.medidas().geralDesligada === true && /Ligar para todos/.test(bt().textContent) && /Desligada para todos/.test(caixa.textContent));
+ok('o de comparar fica travado', caixa.querySelector('[data-act="via-onoff"]').disabled === true);
+bt().click(); await w(300); pinta();
+ok('ligar para todos', S.viaGeral === true && VIA.medidas().geralDesligada === false && /Desligar para todos/.test(bt().textContent));
+caixa.remove();
 } catch (e){ R.ERRO = 'FALHA · ' + (e && e.stack || e); }
 return R;

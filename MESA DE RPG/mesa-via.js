@@ -18,6 +18,7 @@
 const PUB = new Set(['config','regras','characters','estado','requests','publicas','monstros','homebrew','imagens','mundosPub',
   'tokensPub','tokensJog','rolagens','combate','pedidosJogo','lojasPub','sessoes','eventos','eventosArq','diarios','efeitos']);
 const TOPICO = 'db';
+const CHAVE = 'config/via'; /* interruptor geral: passa pela via rápida mesmo desligada (senão desligar ou ligar para todos levaria o tempo do banco) */
 const VIDA = 45000;        /* camada sem mensagem nova por 45 s sai (o banco relê a cada ~30 s quando o canal ao vivo falha) */
 const MAX = 96 * 1024;     /* documento maior que isso só vai pelo banco */
 const PEDACO = 3300;       /* bytes por mensagem (o limite da room é 4 KiB) */
@@ -38,7 +39,7 @@ const colDe = p => String(p).split('/')[0];
 const idDe = p => String(p).slice(String(p).indexOf('/') + 1);
 const valido = p => typeof p === 'string' && /^[A-Za-z]+\/[A-Za-z0-9_\-.~:@+]+$/.test(p) && !/\/\.\.?$/.test(p) && PUB.has(colDe(p));
 
-const V = {room:null, ligada:false, off:false, cols:new Map(), docs:new Map(), over:new Map(), ult:new Map(), pend:new Map(), cheio:new Map(), partes:new Map(),
+const V = {room:null, ligada:false, off:false, cols:new Map(), docs:new Map(), over:new Map(), ult:new Map(), pend:new Map(), cheio:new Map(), local:false, geral:true, partes:new Map(),
   med:{env:0, rec:0, via:[], banco:[], grav:[], erros:0}, seq:0, ouvintes:new Set()};
 const guarda = (arr, v) => { arr.push(Math.round(v)); if (arr.length > 40) arr.shift(); };
 
@@ -142,7 +143,7 @@ function envolver(db){
    banco mostrar, até as do meio de um arrasto que não saíram (vão em "a"). */
 const juntarMsg = (a, b) => b.o !== 'update' || a.o === 'delete' ? b : {o:a.o, d:mesclar(clone(a.d), b.d)};
 function avisar(p, o, d){
-  if (V.off || !V.room || !valido(p) || !['set','update','delete'].includes(o)) return;
+  if ((V.off && p !== CHAVE) || !V.room || !valido(p) || !['set','update','delete'].includes(o)) return;
   if (o !== 'delete' && !plano(d)) return;
   const agora = Date.now(), c = V.cheio.get(p), pe = V.pend.get(p);
   const base = c && agora - c.t < 10000 ? c.v : realDe(p);
@@ -159,36 +160,38 @@ function avisar(p, o, d){
   if (falta > 0) setTimeout(vai, falta); else Promise.resolve().then(vai);
 }
 function enviar(p, reg){
-  const r = V.room; if (!r || !V.ligada || V.off) return;
+  const r = V.room; if (!r || !V.ligada || (V.off && p !== CHAVE)) return;
   const ult = V.ult.get(p); if (ult && ult.h === reg.h) return;
   const ul = {t:Date.now(), h:reg.h, n:1}; V.ult.set(p, ul);
   const txt = JSON.stringify({p, o:reg.m.o, d:reg.m.d, h:reg.h, a:reg.ant.filter(x => x !== reg.h).slice(-20), t:Date.now()});
   if (txt.length > MAX) return;
-  if (bytes(txt) <= PEDACO){ V.med.env++; emitir([{m:txt}]); return; }
+  if (bytes(txt) <= PEDACO){ V.med.env++; emitir([{m:txt}], p === CHAVE); return; }
   /* documento grande: vai em pedaços, montados do outro lado */
   const k = (++V.seq).toString(36) + Math.random().toString(36).slice(2, 6), ps = [];
   let i = 0; while (i < txt.length){ let n = Math.min(PEDACO, txt.length - i); while (n > 1 && bytes(JSON.stringify(txt.substr(i, n))) > PEDACO) n = Math.floor(n * 0.8); ps.push(txt.substr(i, n)); i += n; }
   if (ps.length > 40) return;
-  ul.n = ps.length; V.med.env++; emitir(ps.map((s, j) => ({k, i:j, n:ps.length, s})));
+  ul.n = ps.length; V.med.env++; emitir(ps.map((s, j) => ({k, i:j, n:ps.length, s})), p === CHAVE);
 }
 
 /* fila com ritmo: os pedaços de uma mensagem saem juntos, em ordem; acima do ritmo esperam um pouco */
 const FILA = [], BALDE = {n:FOLGA, t:Date.now()}; let bombaT = 0;
 const erroEnvio = e => { V.med.erros++; if (e && /not_permitted|not_granted|revoked|capability/.test(e.code || '')){ V.ligada = false; avisarOuvintes(); } };
-function emitir(lista){ FILA.push(...lista); if (FILA.length > 400) FILA.splice(0, FILA.length - 400); bombear(); }
+function emitir(lista, sempre){ FILA.push(...lista.map(x => ({x, s:!!sempre}))); if (FILA.length > 400) FILA.splice(0, FILA.length - 400); bombear(); }
 function bombear(){
   const ag = Date.now(); BALDE.n = Math.min(FOLGA, BALDE.n + (ag - BALDE.t) * RITMO); BALDE.t = ag;
-  while (FILA.length && BALDE.n >= 1 && V.room && V.ligada && !V.off){ BALDE.n--; const x = FILA.shift(); Promise.resolve().then(() => V.room.emit(TOPICO, x)).catch(erroEnvio); }
-  if (!V.ligada || V.off) FILA.length = 0;
+  if (!V.room || !V.ligada){ FILA.length = 0; return; }
+  if (V.off) for (let i = FILA.length - 1; i >= 0; i--) if (!FILA[i].s) FILA.splice(i, 1);
+  while (FILA.length && BALDE.n >= 1){ BALDE.n--; const it = FILA.shift(); Promise.resolve().then(() => V.room.emit(TOPICO, it.x)).catch(erroEnvio); }
   if (FILA.length && !bombaT) bombaT = setTimeout(() => { bombaT = 0; bombear(); }, 50);
 }
 
 /* ---------- receber ---------- */
 function receber(msg){
-  if (V.off || !msg || msg.sameTab || !plano(msg.data)) return;
+  if (!msg || msg.sameTab || !plano(msg.data)) return;
   const t0 = Date.now(), x = msg.data;
-  const ler = txt => { let m; try { m = JSON.parse(txt); } catch { return; } try { aplicar(m, t0); } catch (e){ console.warn('via rápida', e); } };
+  const ler = txt => { let m; try { m = JSON.parse(txt); } catch { return; } if (V.off && (!plano(m) || m.p !== CHAVE)) return; try { aplicar(m, t0); } catch (e){ console.warn('via rápida', e); } };
   if (typeof x.m === 'string'){ ler(x.m); return; }
+  if (V.off) return; /* desligada: pedaços nem são montados */
   if (typeof x.k !== 'string' || typeof x.s !== 'string' || !(x.n > 0 && x.n <= 40) || !(x.i >= 0 && x.i < x.n) || x.i % 1) return;
   const chave = String(msg.peer) + ':' + x.k; let b = V.partes.get(chave);
   if (!b){ b = {n:x.n, s:[], c:0, t:t0}; V.partes.set(chave, b); }
@@ -205,16 +208,28 @@ function ligar(room){
   try { room.onPeers(() => avisarOuvintes()); } catch {}
   avisarOuvintes();
 }
+/* desligada (neste aparelho ou para todos): tira as camadas e volta ao que o banco trouxe, exatamente como antes */
+function aplicarOff(){
+  const era = V.off; V.off = V.local || !V.geral;
+  if (V.off && !era){
+    for (const p of [...V.over.keys()]) if (p !== CHAVE) V.over.delete(p);
+    for (const p of [...V.pend.keys()]) if (p !== CHAVE) V.pend.delete(p);
+    V.cheio.clear(); V.partes.clear();
+    V.cols.forEach(s => s.forEach(entregarCol)); V.docs.forEach((s, p) => { if (p !== CHAVE) s.forEach(entregarDoc); });
+  }
+  avisarOuvintes();
+}
 function avisarOuvintes(){ V.ouvintes.forEach(f => { try { f(); } catch {} }); }
 const media = a => a.length ? Math.round(a.reduce((s, v) => s + v, 0) / a.length) : null;
 function medidas(){
   const r = V.room; let pessoas = 0; try { pessoas = r ? r.peers().filter(p => p.kind === 'viewer').length : 0; } catch {}
-  return {ligada:!!(r && V.ligada), desligada:V.off, pessoas, enviadas:V.med.env, recebidas:V.med.rec, erros:V.med.erros,
+  return {ligada:!!(r && V.ligada), desligada:V.local, geralDesligada:!V.geral, pessoas, enviadas:V.med.env, recebidas:V.med.rec, erros:V.med.erros,
     via:media(V.med.via), banco:media(V.med.banco), gravar:media(V.med.grav), amostras:{via:V.med.via.slice(-8), banco:V.med.banco.slice(-8), gravar:V.med.grav.slice(-8)}};
 }
 
 window.VIA = {envolver, ligar, avisar, medidas, PUB, aoMudar:f => { V.ouvintes.add(f); return () => V.ouvintes.delete(f); },
-  desligar:v => { V.off = !!v; if (V.off){ V.over.clear(); V.pend.clear(); V.cheio.clear(); V.cols.forEach(s => s.forEach(entregarCol)); V.docs.forEach(s => s.forEach(entregarDoc)); } },
+  desligar:v => { V.local = !!v; aplicarOff(); }, /* só neste aparelho, até recarregar (para comparar) */
+  geral:v => { V.geral = v !== false; aplicarOff(); }, /* interruptor geral (config/via) */
   /* para os testes: simula uma mensagem chegando de outra pessoa */
   teste:{receber, aplicar, impressao, estado:() => ({over:[...V.over.keys()], pend:[...V.pend.keys()]})}};
 })();
