@@ -69,6 +69,8 @@ main{padding-block:18px 40px;max-width:1400px;margin:0 auto}
 .subnav button:hover{border-color:var(--gold)}
 .subnav button.on{color:#1a140c;background:var(--gold);border-color:var(--gold);font-weight:600}
 .subnav .count{background:var(--red);color:#fff;border-radius:99px;padding:0 7px;margin-left:6px;font-size:11px}
+/* mini abas da aba Mestre: ferramentas | configuração (só o dono) */
+.sub-mestre .sub-sep{width:1px;align-self:stretch;background:var(--line2);margin:2px 4px}
 .btn{display:inline-block;text-decoration:none;color:var(--text)}
 .btn:focus-visible,nav.tabs button:focus-visible,.subnav button:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
 .panel.empty{display:flex;flex-direction:column;gap:10px;align-items:center;padding:32px 20px}
@@ -77,9 +79,6 @@ main{padding-block:18px 40px;max-width:1400px;margin:0 auto}
 .mlist{display:flex;flex-direction:column;margin:0 0 14px}
 .mlist .li{align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);background:none;border-radius:0}
 .mlist .li:last-child{border-bottom:0}
-.etapas{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;text-align:left}
-.etapas li{display:flex;gap:10px;align-items:baseline}
-.etapas .st{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:1px 8px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
 .st.feito{color:var(--green)} .st.prox{color:var(--muted)}
 .stack>*+*{margin-top:14px}
 *{box-sizing:border-box}
@@ -302,13 +301,15 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 @media (max-width:720px){
   /* cabeçalho fino: título e botões numa linha só ("visão do mestre" já está nos botões Mestre/Jogador) */
   header{padding-block:6px;gap:8px;flex-wrap:nowrap}
-  header h1{font-size:16px;white-space:nowrap}
+  header h1{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header>div:first-child{min-width:0}
   header .sub{display:none}
-  .badges{gap:4px;flex-wrap:nowrap;justify-content:flex-end}
+  .badges{gap:4px;flex-wrap:nowrap;justify-content:flex-end;flex-shrink:0}
   .badges .btn.sm{padding:5px 9px}
   nav.tabs button.extra{display:none}
   nav.tabs .nav-mais{display:flex}
   nav.tabs.aberto .nav-folha{display:flex;flex-direction:column;position:fixed;right:8px;bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:9;min-width:210px;max-height:70vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.65);padding:6px}
+  nav.tabs>button>span:not(.count){max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:11.5px}
   nav.tabs .nav-folha button{flex:0 0 auto;flex-direction:row;justify-content:flex-start;gap:12px;min-height:46px;min-width:0;font-size:15px;border-top:0;padding:8px 12px;border-radius:8px}
   nav.tabs .nav-folha button.on{background:rgba(209,168,78,.12)}
   nav.tabs .nav-folha .count{position:static}
@@ -319,7 +320,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
   /* área de magia sendo posta (mesa-tokens.js): a faixa com a contagem e os botões fica fixa embaixo, acima das abas */
   .mas .tok-area-aj ul{max-height:30vh;overflow:auto}
   .mas .tok-sel.tok-area{position:fixed;left:8px;right:8px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:8;box-shadow:0 4px 18px rgba(0,0,0,.55);padding:8px 10px}
-  nav.tabs button{flex:1 0 auto;min-width:64px;flex-direction:column;gap:3px;padding:10px 8px 12px;border-bottom:0;border-top:2px solid transparent;font-size:12px;min-height:56px;justify-content:center;position:relative}
+  nav.tabs button{flex:1 1 0;min-width:0;flex-direction:column;gap:3px;padding:10px 2px 12px;border-bottom:0;border-top:2px solid transparent;font-size:12px;min-height:56px;justify-content:center;position:relative}
   nav.tabs button.on{border-color:var(--gold);font-weight:600}
   nav.tabs svg{width:22px;height:22px}
   nav.tabs .count{position:absolute;top:6px;left:calc(50% + 6px)}
@@ -327,6 +328,8 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
   #toast{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
   .hide-cel{display:none}
 }
+/* telefone estreito: título e botões do topo um pouco menores para caber numa linha */
+@media (max-width:380px){header h1{font-size:14px} .badges .btn.sm{padding:4px 6px;font-size:12px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /* ===== Eventos (aba de eventos aleatórios; usa o CSS .av) ===== */
 .ev .btn svg{width:18px;height:18px}
@@ -2734,16 +2737,39 @@ const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 function podeMestrar(){ return S.isOwner || (!!S.myId && S.mestres.includes(S.myId)); }
 /* "?" que guarda um texto de ajuda (abre ao tocar). rot = o que o leitor de tela diz */
 function ajudaHtml(txt, rot){ return `<details class="ajuda"><summary title="${rot||'Ajuda'}" aria-label="${rot||'Ajuda'}">?</summary><div>${txt}</div></details>`; }
-/* abas da barra do celular: até 5 cabem; com mais, ficam 4 principais e o resto vai para o "☰ Mais" */
+/* aba Mestre (pedido de 23/12): Aventuras, Homebrew, Eventos, Loja e a configuração (só o dono) viram mini abas dentro dela.
+   Por dentro cada uma continua sendo a sua aba (S.aba = 'aventuras' etc.; os módulos se guiam por isso): só a barra junta tudo num botão. */
+const GRUPO_MESTRE = ['aventuras','homebrew','eventos','loja','mestres'];
+const MESTRE_CFG = [['mestres','Mestres da mesa'],['voz','Voz'],['via','Via rápida'],['backup','Backup'],['arquivos','Arquivos']];
+function abasNav(){
+  const t = abas(); if (!S.isMaster) return t;
+  const g = t.filter(x=>GRUPO_MESTRE.includes(x[0])); if (!g.length) return t;
+  if (S.ultMestre===undefined) S.ultMestre = lsGet('mesa-ultmestre');
+  const alvo = g.some(x=>x[0]===S.aba) ? S.aba : (g.find(x=>x[0]===S.ultMestre) || g[0])[0];
+  return [...t.filter(x=>!GRUPO_MESTRE.includes(x[0])), [alvo, 'Mestre', 'coroa', g.reduce((s,x)=>s+(+x[3]||0), 0), GRUPO_MESTRE.includes(S.aba), 'mestre']];
+}
+/* mini abas no topo de cada parte da aba Mestre */
+function subnavMestre(){
+  if (!S.isMaster) return '';
+  const t = abas().filter(x=>GRUPO_MESTRE.includes(x[0]) && x[0]!=='mestres'), cfg = abas().some(x=>x[0]==='mestres'), sub = S.mcfg || 'mestres';
+  const b = (aba, rot, on, cf) => `<button class="${on?'on':''}" data-act="aba" data-aba="${aba}"${cf?` data-cfg="${cf}"`:''} ${on?'aria-current="page"':''}>${rot}</button>`;
+  return `<div class="subnav sub-mestre" role="group" aria-label="Mestre">${t.map(([k,l])=>b(k, l, S.aba===k)).join('')}${cfg ? `<span class="sub-sep" aria-hidden="true"></span>${MESTRE_CFG.map(([k,l])=>b('mestres', l, S.aba==='mestres' && sub===k, k)).join('')}` : ''}</div>`;
+}
+function viewMestreCfg(){
+  if (!S.isOwner) return '';
+  const sub = S.mcfg || 'mestres', v = {mestres:viewMestres, voz:viewVoz, via:viewVia, backup:()=>BACKUP.view(), arquivos:()=>ARQ.view()}[sub] || viewMestres;
+  return `<div class="stack">${v()}</div>`;
+}
+/* abas da barra do celular: até 6 cabem; com mais, ficam 5 principais e o resto vai para o "☰ Mais" */
 function abasPrincipais(t){
-  if (t.length <= 5) return new Set(t.map(x=>x[0]));
-  const ordem = S.isMaster ? ['inicio','fichas','masmorras','diario'] : ['minha','grupo','masmorra','diario','magias'];
-  return new Set(ordem.filter(k=>t.some(x=>x[0]===k)).slice(0, 4));
+  if (t.length <= 6) return new Set(t.map(x=>x[0]));
+  const ordem = S.isMaster ? ['inicio','fichas','masmorras','diario','mestre'] : ['minha','grupo','masmorra','diario','magias'];
+  return new Set(ordem.filter(k=>t.some(x=>x[0]===k)).slice(0, 5));
 }
 function abas(){
   if (S.isMaster){
     const t = [['inicio','Início','inicio'],['fichas','Fichas','ficha',pendingList().length],['magias','Magias','magia'],['masmorras','Masmorras','masmorra'],['diario','Diário','pena'],['aventuras','Aventuras','livro'],['homebrew','Homebrew','frasco'],['eventos','Eventos','dado'],['mundo','Mundo','mapa'],['loja','Loja','loja']];
-    if (S.isOwner && S.mode==='db') t.push(['mestres','Mestres','coroa',0]);
+    if (S.isOwner && S.mode!=='carregando') t.push(['mestres','Mestres','coroa',0]);
     return t;
   }
   /* Diário logo depois de Grupo e sempre à vista (no celular a barra rola e a última aba ficava fora da tela); o número = diários novos */
@@ -2763,6 +2789,7 @@ function normalizarAba(){
 }
 function entrarAba(k){
   S.aba=k; lsSet('mesa-aba',k); S.tab='personagens'; S.delArm=null; S.cloneArm=null; inicioAuto=false; S.navMais=false;
+  if (GRUPO_MESTRE.includes(k)){ S.ultMestre=k; lsSet('mesa-ultmestre',k); }
   if (k==='minha'){ const mine=S.chars.filter(c=>c.ownerId===S.myId); if (mine.length===1){ S.charId=mine[0].id; S.tab='ficha'; } }
 }
 function subnav(){
@@ -2784,16 +2811,7 @@ function viewFichas(){
   if (S.tab==='solicitacoes') return viewMine();
   return encerrarHtml()+viewList();
 }
-function etapas(){
-  const e = [
-    ['feito','Casca: abas, mestres e jogadores, versão de celular'],
-    ['feito','Fichas dentro deste app'],
-    ['feito','Gerador de masmorras dentro deste app'],
-    ['feito','Ligações: nível do grupo e vida dos personagens nas masmorras'],
-    ['feito','Cópia dos dados dos apps antigos para cá']
-  ];
-  return `<ol class="etapas">${e.map(([s,t],i)=>`<li><span class="st ${s}">${s==='feito'?'Pronta':'Etapa '+(i+1)}</span><span>${t}</span></li>`).join('')}</ol>`;
-}
+
 function emBreve(titulo, texto, link, rotulo){
   return `<div class="panel empty"><h2>${titulo}</h2><p>${texto}</p>
     ${link ? `<a class="btn pri" href="${link}" target="_blank" rel="noopener">${rotulo}</a>` : ''}</div>`;
@@ -2804,14 +2822,14 @@ function viewAba(){
     case 'grupo': return viewFichas();
     case 'inicio': return INICIO.view();
     case 'masmorras': case 'masmorra': return MAS.view();
-    case 'aventuras': return AV.view();
-    case 'homebrew': return HB.view();
-    case 'eventos': return EV.view();
+    case 'aventuras': return subnavMestre()+AV.view();
+    case 'homebrew': return subnavMestre()+HB.view();
+    case 'eventos': return subnavMestre()+EV.view();
     case 'mundo': return MUNDO.view();
     case 'magias': return MAGIAS_ABA.view();
-    case 'loja': return LOJA.view();
+    case 'loja': return (S.isMaster ? subnavMestre() : '')+LOJA.view();
     case 'diario': return DIARIO.view();
-    case 'mestres': return S.isOwner ? `<div class="stack">${viewMestres()}${viewVoz()}${viewVia()}${BACKUP.view()}${ARQ.view()}<div class="panel" style="max-width:680px"><h3>Andamento da união</h3>${etapas()}</div></div>` : '';
+    case 'mestres': return S.isOwner ? subnavMestre()+viewMestreCfg() : '';
   }
   return '';
 }
@@ -2876,11 +2894,12 @@ function renderChrome(){
   const bHtml=b.join('');
   if (bHtml!==S.badgesHtml){ S.badgesHtml=bHtml; $('#badges').innerHTML=bHtml; }
   const nav=$('#nav');
-  const todas = abas(), pri = abasPrincipais(todas), extras = todas.filter(x=>!pri.has(x[0]));
-  const botao = ([k,l,ic,c], cls) => `<button class="${[S.aba===k?'on':'', cls||''].join(' ').trim()}" data-act="aba" data-aba="${k}" ${S.aba===k?'aria-current="page"':''}>${icon(ic)}<span>${l}</span>${c?`<span class="count">${c}</span>`:''}</button>`;
+  /* x = [aba, nome, ícone, número, ligada?, chave na barra] (o botão Mestre leva à última parte aberta dele) */
+  const todas = abasNav(), chave = x => x[5] || x[0], pri = abasPrincipais(todas.map(x=>[chave(x)])), extras = todas.filter(x=>!pri.has(chave(x)));
+  const botao = ([k,l,ic,c,on0], cls) => { const on = on0 !== undefined ? on0 : S.aba===k; return `<button class="${[on?'on':'', cls||''].join(' ').trim()}" data-act="aba" data-aba="${k}" ${on?'aria-current="page"':''}>${icon(ic)}<span>${l}</span>${c?`<span class="count">${c}</span>`:''}</button>`; };
   /* no computador todas as abas em fila; no celular as extras somem da barra e aparecem na folha do "☰ Mais" */
-  let navHtml = todas.map(x=>botao(x, pri.has(x[0]) ? '' : 'extra')).join('');
-  if (extras.length){ const ativa = extras.find(x=>x[0]===S.aba), nc = extras.reduce((s,x)=>s+(+x[3]||0), 0);
+  let navHtml = todas.map(x=>botao(x, pri.has(chave(x)) ? '' : 'extra')).join('');
+  if (extras.length){ const ativa = extras.find(x=>x[4] !== undefined ? x[4] : x[0]===S.aba), nc = extras.reduce((s,x)=>s+(+x[3]||0), 0);
     navHtml += `<button class="nav-mais${ativa?' on':''}" data-act="nav-mais" aria-expanded="${!!S.navMais}" aria-haspopup="true">${ativa ? icon(ativa[2]) : '<span class="ic-mais" aria-hidden="true">☰</span>'}<span>${ativa ? ativa[1] : 'Mais'}</span>${nc?`<span class="count">${nc}</span>`:''}</button>`
       + `<div class="nav-folha" role="menu" aria-label="Mais seções">${extras.map(x=>botao(x)).join('')}</div>`; }
   nav.classList.toggle('aberto', !!S.navMais);
@@ -4743,7 +4762,7 @@ document.addEventListener('click', async e=>{
     S.delArm=null; try{ await store.deleteRegra(r.slug); S.pop.edit=false; renderPop(true); toast('Texto excluído.'); }catch(err){ toast('Não foi possível excluir ('+(err.code||'erro')+').'); } return; }
   if (a==='tab'){ S.tab=t.dataset.tab; S.delArm=null; S.cloneArm=null; if(S.tab==='criar'&&!S.draft) S.draft=newDraft(); render(true); }
   else if (a==='open'){ S.charId=t.dataset.id; S.tab='ficha'; S.delArm=null; S.cloneArm=null; render(true); window.scrollTo(0,0); }
-  else if (a==='aba'){ entrarAba(t.dataset.aba); render(true); window.scrollTo(0,0); }
+  else if (a==='aba'){ entrarAba(t.dataset.aba); if (t.dataset.cfg) S.mcfg=t.dataset.cfg; render(true); window.scrollTo(0,0); }
   else if (a==='ver-como'){ if(!podeMestrar()) return; S.viewAs=t.dataset.v;
     /* na demonstração, "Jogador" vira outra pessoa (demo-jogador), como no app de fichas */
     if (S.mode==='local') S.myId = S.viewAs==='mestre' ? 'demo-mestre' : 'demo-jogador';
