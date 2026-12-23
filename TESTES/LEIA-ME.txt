@@ -43,6 +43,7 @@ e 56-resumo-subclasses (texto curto embaixo da escolha da subclasse: subir de n�
 e 57-movimento (deslocamento, caminho pelas portas, rodada fora de combate, vez no combate, Disparada, mestre sem limite),
 e 58-furia (dano, vantagem em Força, resistência, sem magia, pergunta no fim do turno, dano extra das subclasses, fins automáticos),
 e 59-jogada-alvo (alcance, alvo pelo mapa e pela lista, pedido ao mestre, aprovar/recusar, acerto pela CA, magias com vários alvos; celular).
+e 93-via-rapida (via rápida com banco e room FALSOS: só coleções que todos leem saem, pedaços de 4 KiB, ritmo, camada por cima do banco até ele alcançar, versão nunca vista = o banco vence, arrasto sem voltar, desligar).
 No fim de cada caso, os erros que a Mesa registrou em Problemas recentes aparecem como INFO ("problema registrado"): o esperado é não aparecer nenhum fora do caso 12.
   01-fichas-e-rolagens.js  rolagem de perícia, histórico e limpar, iniciativa e desempate,
                            arma do Homebrew vira ataque, PV sem aprovação, magia com aprovação

@@ -650,6 +650,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="dados-magias-rolagem.js"></script>
 <script src="dados-eventos.js"></script>
 <script src="dados-icones.js"></script>
+<script src="mesa-via.js"></script>
 <script src="mesa-areas.js"></script>
 <script src="mesa-masmorras.js"></script>
 <script src="mesa-eventos-aba.js"></script>
@@ -1649,6 +1650,7 @@ function makeDbStore(db){
        As fichas do mesmo dono que mudam enquanto uma gravação espera vão juntas na próxima, cada uma na última versão. */
     setEstado(owner,charId,e){
       const p='estado/'+owner; (estPend[p] ||= {})[charId]=clone(e);
+      if (globalThis.VIA) VIA.avisar(p, 'update', {chars:{[charId]:e}}); /* sai na hora, mesmo com a gravação esperando na fila */
       return qUlt(p, async ()=>{ const pend=estPend[p]||{}; delete estPend[p]; if (!Object.keys(pend).length) return; const ref=db.doc(p);
         try { await ref.update({chars:pend}); } catch(err){ const snap=await ref.get(); if (snap.exists) throw err; await ref.set({chars:pend}); } });
     },
@@ -2617,6 +2619,24 @@ function viewMestres(){
     <div class="mlist" style="margin-top:8px">${cand.length ? cand.map(id=>{ const a = S.achados.find(p=>p.id===id); return `<div class="li"><span>${h(a ? a.name : nameOf(id))}${a && a.email ? ` <span class="muted small">· ${h(a.email)}</span>` : ''}</span><button class="btn sm pri" data-act="mestre-add" data-id="${h(id)}">Tornar mestre</button></div>`; }).join('') : '<div class="muted small">Ninguém para mostrar ainda.</div>'}</div>
     <p class="muted small" style="margin-bottom:0">A pessoa precisa ter acesso de <b>Editor</b> a este app (menu Compartilhar) e aparece nesta lista depois de abrir o app uma vez.</p></div>`;
 }
+/* via rápida (mesa-via.js): estado e tempos medidos neste aparelho */
+function viewVia(){
+  if (!window.VIA) return '';
+  const m=VIA.medidas(), s=v=>v==null ? '—' : v<1000 ? v+' ms' : (v/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' s';
+  const st = S.mode!=='db' ? 'Indisponível no modo demonstração.' : m.desligada ? '⏸️ Desligada neste aparelho (para comparar).' : m.ligada ? '⚡ Ligada' : 'Conectando… (se não ligar, a Mesa segue só pelo banco, como antes)';
+  return `<div class="panel" style="max-width:680px"><h3>⚡ Via rápida</h3>
+    <p class="muted small" style="margin-top:0">Tokens, rolagens, combate, PV, salas reveladas e o resto do que todos podem ver saem na hora, direto para quem está com o QG aberto. O banco continua guardando tudo e corrige o que se perder no caminho.</p>
+    <div class="mlist">
+      <div class="li"><span>Situação</span><b>${h(st)}</b></div>
+      <div class="li"><span>Pessoas com o QG aberto agora (cada aba conta)</span><b>${m.pessoas}</b></div>
+      <div class="li"><span>Mudanças enviadas / recebidas pela via rápida</span><b>${m.enviadas} / ${m.recebidas}</b></div>
+      <div class="li"><span>Tempo até chegar pela via rápida</span><b>${s(m.via)}</b></div>
+      <div class="li"><span>Tempo que o banco levou para trazer a mesma mudança</span><b>${s(m.banco)}</b></div>
+      <div class="li"><span>Tempo do banco para confirmar uma gravação daqui</span><b>${s(m.gravar)}</b></div>
+    </div>
+    <p class="muted small">Os tempos são médias das últimas mudanças recebidas ou gravadas neste aparelho. O tempo da via rápida depende do relógio dos dois aparelhos estar certo.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="via-atualizar">Atualizar números</button><button class="btn sm" data-act="via-onoff">${m.desligada ? 'Ligar a via rápida' : 'Desligar neste aparelho (para comparar)'}</button></div></div>`;
+}
 /* voz no Discord: só aceita links do próprio Discord */
 const VOZ_CONVITE = /^https:\/\/(discord\.gg|(www\.)?discord\.com\/invite)\/[A-Za-z0-9-]+\/?$/;
 const VOZ_CANAL = /^https:\/\/((ptb|canary|www)\.)?discord\.com\/channels\/\d+\/\d+\/?$/;
@@ -2734,7 +2754,7 @@ function viewAba(){
     case 'magias': return MAGIAS_ABA.view();
     case 'loja': return LOJA.view();
     case 'diario': return DIARIO.view();
-    case 'mestres': return S.isOwner ? `<div class="stack">${viewMestres()}${viewVoz()}${BACKUP.view()}${ARQ.view()}<div class="panel" style="max-width:680px"><h3>Andamento da união</h3>${etapas()}</div></div>` : '';
+    case 'mestres': return S.isOwner ? `<div class="stack">${viewMestres()}${viewVoz()}${viewVia()}${BACKUP.view()}${ARQ.view()}<div class="panel" style="max-width:680px"><h3>Andamento da união</h3>${etapas()}</div></div>` : '';
   }
   return '';
 }
@@ -4687,6 +4707,8 @@ document.addEventListener('click', async e=>{
     S.delArm=null; await submitPortrait(c,''); render(true); }
   else if (a==='del'){ const id=t.dataset.id; if(S.delArm!==id){ S.delArm=id; render(true); return; }
     try{ await store.deleteCharacter(id); S.delArm=null; S.tab='personagens'; toast('Personagem excluído.'); render(true); } catch(err){ toast('Não foi possível excluir ('+(err.code||'erro')+').'); } }
+  else if (a==='via-atualizar'){ render(); }
+  else if (a==='via-onoff'){ if (window.VIA){ VIA.desligar(!VIA.medidas().desligada); render(); } }
   else if (a==='voz-salvar'){ if(!S.isOwner) return;
     const convite=($('#voz-convite')?.value||'').trim(), canal=($('#voz-canal')?.value||'').trim();
     if (convite && !VOZ_CONVITE.test(convite)){ toast('O convite precisa ser um link do Discord, como https://discord.gg/abc123.'); return; }
@@ -5242,6 +5264,8 @@ async function init(){
   let id=null;
   if (db && user){ try { id=await user.id(); } catch {} }
   if (db && user && id){
+    /* via rápida: as gravações também saem na hora para quem está com a Mesa aberta (mesa-via.js) */
+    if (window.VIA){ db=VIA.envolver(db); window.claude.use('room').then(r=>{ if (r) VIA.ligar(r); }).catch(()=>{}); }
     S.mode='db'; S.user=user; S.myId=id;
     /* Mestre = dono do app. Jogadores convidados de fora da organização só gravam dados como Editores, então Editor não basta para ser mestre. */
     try { S.isOwner = !!(await user.isOwner()); } catch { S.isOwner=false; }

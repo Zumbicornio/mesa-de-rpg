@@ -2615,6 +2615,7 @@ function makeDbStore(db){
     onPublicas(cb, err){ return db.collection('publicas').onSnapshot(s=>cb(toMap(s)), err); },
     /* a cópia do mestre e a dos jogadores vão juntas (antes a dos jogadores esperava a do mestre terminar) */
     save(d){ const {id, ...rest} = clone(d), pub = d.publicada ? playerCopy(d) : null; if (pub) delete pub.id;
+      if (globalThis.VIA) VIA.avisar('publicas/'+id, pub ? 'set' : 'delete', pub); /* sai na hora, mesmo com a gravação anterior esperando */
       return qUlt(id, ()=>Promise.all([db.doc('masmorras/'+id).set(rest), pub ? db.doc('publicas/'+id).set(pub) : db.doc('publicas/'+id).delete().catch(()=>{})])); },
     remove(id){ return q(id, async ()=>{ await db.doc('publicas/'+id).delete().catch(()=>{}); await db.doc('masmorras/'+id).delete(); }); },
     onMestres(cb, err){ return db.collection('config').onSnapshot(s=>{ const m = toMap(s).mestres; cb(m && Array.isArray(m.ids) ? m.ids.filter(x=>typeof x==='string') : []); }, err); },
@@ -4027,7 +4028,9 @@ function render(){ if (S.cur) notarVisitas(S.cur, true); M.render(); }
 /* mudança no que os jogadores veem: com a masmorra à vista deles, salva na hora */
 /* S.mexeu conta as mudanças (o setter de S.dirty, logo depois do S): o que mudou DURANTE uma gravação não pode ficar marcado como salvo (antes ficava, e a mudança
    só chegava aos jogadores na próxima vez que o mestre mexesse em algo). S.denovo = mudou a visão durante a gravação: grava de novo. */
-function mudouVisao(){ notarVisitas(S.cur); S.dirty = true; if (S.cur && S.cur.id && S.cur.publicada){ if (S.saving){ S.denovo = true; render(); } else salvar(); } else render(); }
+function mudouVisao(){ notarVisitas(S.cur); S.dirty = true; if (S.cur && S.cur.id && S.cur.publicada){ if (S.saving){ S.denovo = true; viaPub(S.cur); render(); } else salvar(); } else render(); }
+/* via rápida (mesa-via.js): com a gravação anterior ainda esperando o banco, a cópia dos jogadores sai na hora mesmo assim */
+function viaPub(d){ if (!globalThis.VIA || !S.dbMode || !d || !d.id || !d.publicada || S.mt) return; try { const pub = playerCopy(d); delete pub.id; VIA.avisar('publicas/'+d.id, 'set', pub); } catch(e){ console.warn('via rápida', e); } }
 function markDirty(){ const era = S.dirty; S.dirty = true; if (!era) render(); }
 /* fundos marcados e ainda não enviados: sobem agora, uma vez só (se a gravação falhar, a próxima tentativa reaproveita o mesmo arquivo) */
 async function fundoEnviar(d){

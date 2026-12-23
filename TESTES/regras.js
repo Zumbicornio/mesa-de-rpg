@@ -61,6 +61,13 @@ for (const c of segredos){
 }
 const cfg = regras.find(r => r.path === 'config');
 ok('config: só o dono grava (mestres, voz, aprovação)', cfg && cfg.write === 'owner');
+/* via rápida (mesa-via.js): a room chega a todos com o QG aberto, então só podem ir por ela coleções que todos leem */
+const via = fs.readFileSync(path.join(MESA, 'mesa-via.js'), 'utf8');
+const viaPub = [...(((/const PUB = new Set\(\[([\s\S]*?)\]\)/.exec(via)) || [])[1] || '').matchAll(/'([A-Za-z]+)'/g)].map(m => m[1]);
+const viaRuim = viaPub.filter(c => { const r = regras.find(x => x.path === c); return !r || r.read !== 'view' || segredos.includes(c); });
+const viaFalta = regras.filter(r => !r.path.includes('/') && r.read === 'view' && !viaPub.includes(r.path)).map(r => r.path);
+ok('via rápida: só coleções que todos leem', viaPub.length && !viaRuim.length, viaRuim.length ? 'não podem: ' + viaRuim.join(', ') : viaPub.length + ' coleções');
+ok('via rápida: cobre todas as coleções que todos leem', !viaFalta.length, viaFalta.length ? 'fora: ' + viaFalta.join(', ') : '');
 
 console.log('\n== 4. backup');
 const bk = fs.readFileSync(path.join(MESA, 'mesa-backup.js'), 'utf8');
@@ -85,7 +92,7 @@ if (vivoArq){
   ok('nenhuma regra a mais no ar', !sobram.length, sobram.join(', '));
   ok('nenhum nível diferente', !mudaram.length, mudaram.join('; '));
   const outras = o => JSON.stringify(Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'db').sort()));
-  ok('demais capabilities iguais (assets, downloads, sample, user)', outras(vivo) === outras(esperado.capabilities), outras(vivo) === outras(esperado.capabilities) ? '' : 'publicadas ' + outras(vivo));
+  ok('demais capabilities iguais (assets, downloads, room, sample, user)', outras(vivo) === outras(esperado.capabilities), outras(vivo) === outras(esperado.capabilities) ? '' : 'publicadas ' + outras(vivo));
 } else console.log('\n(sem vivo.json: as regras publicadas não foram comparadas)');
 
 console.log('\n' + (falhas ? falhas + ' de ' + total + ' conferências falharam.' : 'Todas as ' + total + ' conferências passaram.'));

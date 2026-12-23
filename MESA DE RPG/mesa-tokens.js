@@ -41,10 +41,10 @@ function makeStore(db){
       onMest: (cb, err) => db.collection('tokens').onSnapshot(s=>cb(toMap(s)), err),
       onPub: (cb, err) => db.collection('tokensPub').onSnapshot(s=>cb(toMap(s)), err),
       onJog: (cb, err) => db.collection('tokensJog').onSnapshot(s=>cb(toMap(s)), err),
-      saveMest: (id, doc, pub) => qUlt('t:'+id, ()=>Promise.all([db.doc('tokens/'+id).set(doc), db.doc('tokensPub/'+id).set(pub)])),
+      saveMest: (id, doc, pub) => (globalThis.VIA && VIA.avisar('tokensPub/'+id, 'set', pub), qUlt('t:'+id, ()=>Promise.all([db.doc('tokens/'+id).set(doc), db.doc('tokensPub/'+id).set(pub)]))),
       /* update mescla os objetos aninhados: cada personagem fica na sua chave. Grava direto (sem ler antes); só o documento que
          ainda não existe cai no set. As posições que chegam enquanto uma gravação espera vão juntas na próxima. */
-      saveJog: (uid, k, pos) => { (jogPend[uid] ||= {})[k] = pos;
+      saveJog: (uid, k, pos) => { (jogPend[uid] ||= {})[k] = pos; if (globalThis.VIA) VIA.avisar('tokensJog/'+uid, 'update', {pos:{[k]:pos}});
         return qUlt('j:'+uid, async ()=>{ const p = jogPend[uid] || {}; delete jogPend[uid]; if (!Object.keys(p).length) return; const ref = db.doc('tokensJog/'+uid);
           try { await ref.update({pos:p}); } catch (e){ const sn = await ref.get(); if (sn.exists) throw e; await ref.set({pos:p}); } }); }
     };

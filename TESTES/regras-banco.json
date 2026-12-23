@@ -48,6 +48,7 @@
       ]
     },
     "downloads": {},
+    "room": {"topics": {"db": "interact"}},
     "sample": {"images": true},
     "user": {"scopes": ["profile", "email"]}
   },
