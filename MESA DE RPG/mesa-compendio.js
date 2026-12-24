@@ -9,7 +9,9 @@
 window.MESA_COMP = function(M){
 'use strict';
 const h = M.h, REC = 'mesa-comp-rec';
-const C = {aberto:false, q:'', cat:'tudo', ver:null, pilha:[], mon:false, idx:null, porId:null, html:'', de:null};
+const C = {aberto:false, q:'', cat:'tudo', ver:null, pilha:[], mon:false, idx:null, porId:null, html:'', de:null, lim:80, ficha:'',
+  f:{cls:'', circ:'', esc:'', conc:false, rit:false}}; /* f = filtros das magias (vieram da antiga aba Magias, tirada em 23/12) */
+const CLS_MAG = [['bardo','Bardo'],['bruxo','Bruxo'],['clerigo','Clérigo'],['druida','Druida'],['feiticeiro','Feiticeiro'],['mago','Mago'],['paladino','Paladino'],['patrulheiro','Patrulheiro']];
 const norm = s => String(s==null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const CATS = [['tudo','Tudo'], ['cond','Condições'], ['regra','Regras'], ['magia','Magias'], ['item','Itens'], ['pers','Personagem'], ['mon','Monstros']];
 const ORD = {cond:0, regra:1, magia:2, item:3, pers:4, mon:5};
@@ -36,10 +38,11 @@ function indice(){
     `<p class="comp-ico" aria-hidden="true">${h(c.ico || '')}</p>${para(c.txt)}${c.contra ? `<p><b>Ataques contra quem está assim:</b> ${h(c.contra)}</p>` : ''}`
     + lista('Traz junto', (c.inclui || []).map(k => { const o = (D.cond || []).find(x => x.k === k); return o ? link('c:' + k, o.nome) : ''; }).filter(Boolean))));
   /* magias */
-  (D.spells || []).forEach(([nome, en, circ, escola, , , , , txt, alias]) => {
-    const cls = String((D.magiaCls || {})[en] || '').split(',').filter(Boolean).map(k => D.CLASSES[k] ? D.CLASSES[k].nome : k);
+  (D.spells || []).forEach(([nome, en, circ, escola, , , , dur, txt, alias]) => {
+    const ks = String((D.magiaCls || {})[en] || '').split(',').filter(Boolean), cls = ks.map(k => D.CLASSES[k] ? D.CLASSES[k].nome : k);
     add('m:' + nome, 'magia', nome, (+circ === 0 ? 'Truque' : circ + 'º círculo') + ' · ' + escola, [en, ...(alias || [])].join(' '), txt,
-      () => M.magiaHtml(nome) + (cls.length ? `<p class="small muted">Lista de: ${h(cls.join(', '))}.</p>` : ''));
+      () => M.magiaHtml(nome) + (cls.length ? `<p class="small muted">Lista de: ${h(cls.join(', '))}.</p>` : ''),
+      {circ:+circ, ks, esc:String(escola).replace(/\s*·\s*ritual/i, '').trim(), rit:/ritual/i.test(escola), conc:/concentra/i.test(dur || '')});
   });
   /* itens mágicos, armas, armaduras, escudo e itens do Homebrew */
   (D.itens || []).forEach(([nome, sint, txt]) => { const s = String(sint || '').trim(), comS = !!s && !/n[aã]o exige/i.test(s);
@@ -102,9 +105,11 @@ const idx = () => (C.idx && C.de === M.mestre()) ? C.idx : indice();
 const porId = id => { idx(); return C.porId.get(id) || null; };
 
 /* ===== busca: todas as palavras precisam aparecer (no nome, nos outros nomes ou no texto); o nome pesa muito mais ===== */
+const passaF = e => { const F = C.f; return e.cat !== 'magia' || ((!F.cls || e.ks.includes(F.cls)) && (F.circ === '' || e.circ === +F.circ) && (!F.esc || e.esc === F.esc) && (!F.conc || e.conc) && (!F.rit || e.rit)); };
+const filtrando = () => { const F = C.f; return !!(F.cls || F.circ !== '' || F.esc || F.conc || F.rit); };
 function buscar(q, cat){
-  const w = norm(q).split(' ').filter(Boolean), pool = idx().filter(e => cat === 'tudo' || e.cat === cat);
-  if (!w.length) return cat === 'tudo' ? [] : pool.slice().sort((a, b) => a.nome.localeCompare(b.nome)).slice(0, 400);
+  const w = norm(q).split(' ').filter(Boolean), pool = idx().filter(e => (cat === 'tudo' || e.cat === cat) && (cat !== 'magia' || passaF(e)));
+  if (!w.length) return cat === 'tudo' ? [] : pool.slice().sort((a, b) => cat === 'magia' ? a.circ - b.circ || a.nome.localeCompare(b.nome) : a.nome.localeCompare(b.nome));
   const tudo = w.join(' '), out = [];
   for (const e of pool){
     let s = 0, ok = true;
@@ -122,6 +127,28 @@ function buscar(q, cat){
 }
 
 /* ===== tela ===== */
+const opt = (v, l, a) => `<option value="${h(v)}"${String(v) === String(a) ? ' selected' : ''}>${h(l)}</option>`;
+/* filtros das magias (os da antiga aba Magias) e o atalho para a classe da minha ficha */
+function filtrosHtml(){
+  const F = C.f, escolas = [...new Set(idx().filter(e => e.cat === 'magia').map(e => e.esc))].sort((a, b) => a.localeCompare(b));
+  const meu = (M.fichas() || []).find(c => CLS_MAG.some(x => x[0] === c.classe));
+  return `<div class="comp-filtros">
+    <select data-compf="cls" aria-label="Classe">${opt('', 'Todas as classes', F.cls)}${CLS_MAG.map(([k, l]) => opt(k, l, F.cls)).join('')}</select>
+    <select data-compf="circ" aria-label="Círculo">${opt('', 'Todos os círculos', F.circ)}${[0,1,2,3,4,5,6,7,8,9].map(n => opt(n, n ? n + 'º círculo' : 'Truques', F.circ)).join('')}</select>
+    <select data-compf="esc" aria-label="Escola">${opt('', 'Todas as escolas', F.esc)}${escolas.map(x => opt(x, x, F.esc)).join('')}</select>
+    <label class="small"><input type="checkbox" data-compf="conc"${F.conc ? ' checked' : ''}> Concentração</label>
+    <label class="small"><input type="checkbox" data-compf="rit"${F.rit ? ' checked' : ''}> Ritual</label>
+    ${meu && F.cls !== meu.classe ? `<button type="button" class="btn sm" data-act="comp-mcls" data-cls="${h(meu.classe)}">Só magias de ${h(meu.classeNome || meu.classe)}</button>` : ''}
+    ${filtrando() ? '<button type="button" class="btn sm" data-act="comp-limpar">Limpar filtros</button>' : ''}</div>`;
+}
+/* magia aberta: pôr na ficha (abre o pedido "Aprender magia" já preenchido, como fazia a aba Magias) */
+function addHtml(e){
+  const F = M.fichas() || []; if (!F.length) return '';
+  const fc = F.find(c => c.id === C.ficha) || F[0], fora = fc.classe && e.ks.length && !e.ks.includes(fc.classe);
+  return `<div class="comp-add row" style="gap:8px;align-items:center;margin-top:8px">${F.length > 1 ? `<select data-compf="ficha" aria-label="Ficha">${F.map(c => opt(c.id, c.nome + (c.classeNome ? ' (' + c.classeNome + ')' : ''), fc.id)).join('')}</select>` : ''}
+    <button type="button" class="btn sm pri" data-act="comp-add" data-id="${h(e.id)}">Adicionar à ficha de ${h(fc.nome)}</button>
+    ${fora ? `<span class="small muted">Esta magia não é da lista de ${h(fc.classeNome || fc.classe)}: no pedido, marque que não conta no limite (vem de talento ou item).</span>` : ''}</div>`;
+}
 const itemHtml = e => `<button type="button" class="comp-it" data-act="comp-ver" data-id="${h(e.id)}"><span class="comp-n">${h(e.nome)}</span><span class="comp-t">${h(e.tipo)}</span>${e.x ? `<span class="comp-x">${h(e.x)}${e.x.length >= 120 ? '…' : ''}</span>` : ''}</button>`;
 function resultadosHtml(){
   const cats = CATS.filter(([k]) => k !== 'mon' || M.mestre());
@@ -135,14 +162,14 @@ function resultadosHtml(){
       + `<h4>Condições</h4><div class="comp-conds">${cond.map(e => `<button type="button" class="btn sm" data-act="comp-ver" data-id="${h(e.id)}">${h(e.nome)}</button>`).join('')}</div>`
       + `<p class="small muted">Digite um nome ou uma palavra: "agarrado", "bola de fogo", "descanso", "espada longa", "fúria"${M.mestre() ? ', "goblin"' : ''}. Também acha pelo nome em inglês.</p>`;
   } else if (!r.length) corpo = `<p class="muted">Nada encontrado${q ? ` para "${h(C.q)}"` : ''}.${M.mestre() || C.cat === 'mon' ? '' : ' As fichas dos monstros ficam só com o mestre.'}</p>`;
-  else corpo = r.slice(0, 80).map(itemHtml).join('') + (r.length > 80 ? `<p class="small muted">Mostrando 80 de ${r.length}. Digite mais para afinar.</p>` : '');
-  return chips + `<div class="comp-res" id="comp-res">${corpo}</div>`;
+  else corpo = r.slice(0, C.lim).map(itemHtml).join('') + (r.length > C.lim ? `<p class="small muted">Mostrando ${C.lim} de ${r.length}. <button type="button" class="btn sm" data-act="comp-mais">Mostrar mais</button></p>` : '');
+  return chips + (C.cat === 'magia' ? filtrosHtml() : '') + `<div class="comp-res" id="comp-res">${corpo}</div>`;
 }
 function detalheHtml(e){
   const g = M.regraMesa(e.nome);
   return `<div class="comp-topo"><button type="button" class="btn sm" data-act="comp-voltar">← ${C.pilha.length ? 'Voltar' : 'Resultados'}</button><button type="button" class="btn sm" data-act="comp-fechar" aria-label="Fechar o Compêndio">✕</button></div>
     <div><div class="small muted">${h(e.tipo)}</div><h3 id="comp-t">${h(e.nome)}</h3></div>
-    <div class="comp-corpo">${e.html ? e.html() : ''}${g ? `<div class="pop-sec"><div class="small muted">Texto do mestre</div>${para(g)}</div>` : ''}</div>
+    <div class="comp-corpo">${e.html ? e.html() : ''}${e.cat === 'magia' ? addHtml(e) : ''}${g ? `<div class="pop-sec"><div class="small muted">Texto do mestre</div>${para(g)}</div>` : ''}</div>
     <p class="small muted comp-cred">${e.cat === 'item' && e.id.startsWith('h:') ? 'Item do Homebrew desta mesa.' : 'Resumo próprio, escrito com ajuda de IA, baseado nas regras da 5E (SRD 5.2.1, CC BY 4.0).'} ${M.creditos}</p>`;
 }
 function html(){
@@ -188,11 +215,18 @@ function voltar(){ C.ver = C.pilha.pop() || null; desenhar(); if (!C.ver){ const
 function acao(a, t){
   if (a === 'comp-abrir'){ C.aberto ? fechar() : abrir(); return; }
   if (a === 'comp-fechar'){ fechar(); return; }
-  if (a === 'comp-cat'){ C.cat = t.dataset.cat || 'tudo'; atualizarLista(); return; }
+  if (a === 'comp-cat'){ C.cat = t.dataset.cat || 'tudo'; C.lim = 80; atualizarLista(); return; }
+  if (a === 'comp-mais'){ C.lim += 80; atualizarLista(); return; }
+  if (a === 'comp-mcls'){ C.f.cls = t.dataset.cls || ''; C.lim = 80; atualizarLista(); return; }
+  if (a === 'comp-limpar'){ C.f = {cls:'', circ:'', esc:'', conc:false, rit:false}; C.lim = 80; atualizarLista(); return; }
+  if (a === 'comp-add'){ const e = porId(t.dataset.id), F = M.fichas() || [], fc = F.find(c => c.id === C.ficha) || F[0]; if (!e || !fc) return; fechar(); M.addMagia(fc.id, e.nome, e.circ); return; }
   if (a === 'comp-ver'){ ver(t.dataset.id, !!t.closest('.comp-corpo')); return; }
   if (a === 'comp-voltar'){ voltar(); return; }
 }
-document.addEventListener('input', e => { if (e.target && e.target.id === 'comp-q'){ C.q = e.target.value; atualizarLista(); } });
+document.addEventListener('input', e => { if (e.target && e.target.id === 'comp-q'){ C.q = e.target.value; C.lim = 80; atualizarLista(); } });
+document.addEventListener('change', e => { const t = e.target, k = t && t.dataset && t.dataset.compf; if (!k) return;
+  if (k === 'ficha'){ C.ficha = t.value; desenhar(); return; }
+  C.f[k] = t.type === 'checkbox' ? t.checked : t.value; C.lim = 80; atualizarLista(); });
 document.addEventListener('keydown', e => {
   const t = e.target, digitando = t && /INPUT|TEXTAREA|SELECT/.test(t.tagName) || (t && t.isContentEditable);
   if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')){ e.preventDefault(); C.aberto && !C.ver ? fechar() : abrir(); return; }
@@ -205,5 +239,5 @@ document.addEventListener('keydown', e => {
 });
 const botao = () => `<button class="btn sm comp-b" data-act="comp-abrir" aria-expanded="${C.aberto}" title="Compêndio: regras, condições, magias, itens${M.mestre() ? ' e monstros' : ''} (Ctrl+K)">🔍<span class="hide-cel"> Compêndio</span></button>`;
 return {botao, acao, desenhar, abrir, fechar, aberto:() => C.aberto, monAberto:() => C.aberto && C.mon,
-  /* testes */ buscar:(q, cat) => buscar(q, cat || 'tudo').map(e => ({id:e.id, cat:e.cat, nome:e.nome, tipo:e.tipo})), ver, estado:() => C, indice:() => idx().length};
+  /* testes */ filtros:f => { Object.assign(C.f, f || {}); }, buscar:(q, cat) => buscar(q, cat || 'tudo').map(e => ({id:e.id, cat:e.cat, nome:e.nome, tipo:e.tipo})), ver, estado:() => C, indice:() => idx().length};
 };

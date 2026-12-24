@@ -222,6 +222,7 @@ button.cond-chip{cursor:pointer}button.cond-chip:hover{border-color:var(--red)}.
 .comp-box h3{margin:2px 0 0}.comp-box h4{margin:10px 0 4px;color:var(--gold2);font-size:.95em}
 #comp-q{width:100%;font-size:16px}
 .comp-cats{display:flex;flex-wrap:wrap;gap:6px}
+.comp-filtros{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.comp-filtros select{width:auto;max-width:100%}.comp-filtros label{display:flex;gap:4px;align-items:center;cursor:pointer}.comp-filtros input{width:auto}
 #comp-lista{display:flex;flex-direction:column;gap:10px;flex:1 1 auto;min-height:0}
 .comp-res,.comp-corpo{overflow:auto;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:4px;overscroll-behavior:contain}
 .comp-corpo{display:block}.comp-corpo p{margin:0 0 8px}
@@ -723,7 +724,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-eventos-aba.js"></script>
 <script src="mesa-aventuras.js"></script>
 <script src="mesa-homebrew.js"></script>
-<script src="mesa-magias.js"></script>
+
 <script src="mapa-mundo.js"></script>
 <script src="mesa-arquivos.js"></script>
 <script src="mesa-loja.js"></script>
@@ -2797,17 +2798,17 @@ function viewMestreCfg(){
 /* abas da barra do celular: até 6 cabem; com mais, ficam 5 principais e o resto vai para o "☰ Mais" */
 function abasPrincipais(t){
   if (t.length <= 6) return new Set(t.map(x=>x[0]));
-  const ordem = S.isMaster ? ['inicio','fichas','masmorras','diario','mestre'] : ['minha','grupo','masmorra','diario','magias'];
+  const ordem = S.isMaster ? ['inicio','fichas','masmorras','diario','mestre'] : ['minha','grupo','masmorra','diario','mundo'];
   return new Set(ordem.filter(k=>t.some(x=>x[0]===k)).slice(0, 5));
 }
 function abas(){
   if (S.isMaster){
-    const t = [['inicio','Início','inicio'],['fichas','Fichas','ficha',pendingList().length],['magias','Magias','magia'],['masmorras','Masmorras','masmorra'],['diario','Diário','pena'],['aventuras','Aventuras','livro'],['homebrew','Homebrew','frasco'],['eventos','Eventos','dado'],['mundo','Mundo','mapa'],['loja','Loja','loja']];
+    const t = [['inicio','Início','inicio'],['fichas','Fichas','ficha',pendingList().length],['masmorras','Masmorras','masmorra'],['diario','Diário','pena'],['aventuras','Aventuras','livro'],['homebrew','Homebrew','frasco'],['eventos','Eventos','dado'],['mundo','Mundo','mapa'],['loja','Loja','loja']];
     if (S.isOwner && S.mode!=='carregando') t.push(['mestres','Mestres','coroa',0]);
     return t;
   }
   /* Diário logo depois de Grupo e sempre à vista (no celular a barra rola e a última aba ficava fora da tela); o número = diários novos */
-  const j = [['minha','Minha ficha','ficha'],['grupo','Grupo','grupo'],['diario','Diário','pena',(()=>{ try { return DIARIO.novos(); } catch(e){ return 0; } })()],['magias','Magias','magia']];
+  const j = [['minha','Minha ficha','ficha'],['grupo','Grupo','grupo'],['diario','Diário','pena',(()=>{ try { return DIARIO.novos(); } catch(e){ return 0; } })()]];
   /* Masmorra só aparece com uma masmorra marcada como sessão de hoje; enquanto as masmorras não chegam, quem já estava na aba (página recarregada) não é tirado dela */
   if (MAS.sessao() || (S.aba==='masmorra' && !MAS.pubLidas())) j.push(['masmorra','Masmorra','masmorra']);
   if (MUNDO.temPub()) j.push(['mundo','Mundo','mapa']);
@@ -2860,7 +2861,7 @@ function viewAba(){
     case 'homebrew': return subnavMestre()+HB.view();
     case 'eventos': return subnavMestre()+EV.view();
     case 'mundo': return MUNDO.view();
-    case 'magias': return MAGIAS_ABA.view();
+
     case 'loja': return (S.isMaster ? subnavMestre() : '')+LOJA.view();
     case 'diario': return DIARIO.view();
     case 'mestres': return S.isOwner ? subnavMestre()+viewMestreCfg() : '';
@@ -4792,7 +4793,7 @@ document.addEventListener('click', async e=>{
   if (t.closest('#comp .mpop-bg') && a!=='dado-rolar') return;
   const mf = t.closest('.mas-ficha');
   /* a janela de regra (#pop) e a de escolher como rolar (.rol-esc) ficam fora das mini abas: os botões delas valem em qualquer aba */
-  if (!mf && !t.closest('#pop') && !t.closest('#comp') && !t.closest('.rol-esc') && (MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='mundo' || S.aba==='magias' || S.aba==='loja' || S.aba==='diario') && a!=='aba' && a!=='ver-como' && a!=='sessao-entrar' && a!=='dado-rolar' && !(a==='regra' && t.dataset.ctx==='creditos')) return;
+  if (!mf && !t.closest('#pop') && !t.closest('#comp') && !t.closest('.rol-esc') && (MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='mundo' || S.aba==='loja' || S.aba==='diario') && a!=='aba' && a!=='ver-como' && a!=='sessao-entrar' && a!=='dado-rolar' && !(a==='regra' && t.dataset.ctx==='creditos')) return;
   /* aviso "Sessão de hoje" (em qualquer aba): leva direto à masmorra marcada pelo mestre */
   if (a==='sessao-entrar'){ const k = S.isMaster ? 'masmorras' : 'masmorra'; if (S.aba!==k) entrarAba(k); MAS.entrarSessao(); render(true); window.scrollTo(0,0); return; }
   if (mf) S.charId = mf.dataset.ficha;
@@ -5122,7 +5123,7 @@ const MESA_API = {
   cmbPedir: (mid, p) => cmbPedir(mid, p), cmbPedido: mid => (CMB.docs[mid]||{}).pedido || null, cmbRespostas: (mid, id) => cmbRespostas(mid, id),
   notasMas: d => { const minhas = S.chars.filter(c=>c.ownerId===S.myId); if (!d || !d.id || !minhas.length) return '';
     return `<div class="panel"><h3>Minhas anotações</h3>${minhas.map(c=>notaMasCampo(c, d.id, d.nome, minhas.length>1 ? 'De '+h(c.nome) : 'De '+h(c.nome)+' · fica guardada na ficha')).join('')}</div>`; },
-  abaAv: () => S.aba==='aventuras', abaHb: () => S.aba==='homebrew', abaEv: () => S.aba==='eventos', popFora: () => COMP.monAberto(), abaMundo: () => S.aba==='mundo', abaMagias: () => S.aba==='magias', abaLoja: () => S.aba==='loja', magias: () => SPELL_DB, dadosHtml: (t, rot, cid) => dadosHtml(t, rot, cid),
+  abaAv: () => S.aba==='aventuras', abaHb: () => S.aba==='homebrew', abaEv: () => S.aba==='eventos', popFora: () => COMP.monAberto(), abaMundo: () => S.aba==='mundo', abaLoja: () => S.aba==='loja', magias: () => SPELL_DB, dadosHtml: (t, rot, cid) => dadosHtml(t, rot, cid),
   loja: () => ({armas:WEAPONS, armaduras:ARMORS, resumo:armaResumo, itens:MAS.itens, desc:MAS.loja.desc, hb:MAS.loja.hb(), img:MAS.imgItem, hbAtual}),
   fichasMagia: () => (S.isMaster ? S.chars : S.chars.filter(c=>c.ownerId===S.myId)).map(c=>({id:c.id, nome:c.nome, classe:c.classe, classeNome:(CLASSES[c.classe]||{}).nome||''})),
   addMagia: (id, nome, circ) => { if (!S.chars.some(c=>c.id===id)) return; abrirFicha(id); S.actionType='magia_nova'; S.magFiltro=null; render(true);
@@ -5195,7 +5196,8 @@ const COMP = window.MESA_COMP({h, render:()=>render(true), mestre:()=>S.isMaster
     HB_ITEMF, guia:window.MESA_GUIA_DADOS||{}, mons:()=>MAS.monLista()}),
   magiaHtml: nome => popData({n:nome, ctx:'magia'}).corpo,
   regraMesa: nome => { const g = S.regras[ruleSlug(nome)]; return g && g.texto ? String(g.texto) : null; },
-  verMon: en => MAS.verMon(en), monPop: () => MAS.pop(), popAqui: () => MESA_API.ativo() || S.aba==='eventos'});
+  verMon: en => MAS.verMon(en), monPop: () => MAS.pop(), popAqui: () => MESA_API.ativo() || S.aba==='eventos',
+  fichas: () => MESA_API.fichasMagia(), addMagia: (id, nome, circ) => MESA_API.addMagia(id, nome, circ)});
 /* Importar ficha pronta (mesa-importar.js, pedido de 23/12): PDF do D&D Beyond ou arquivo exportado pelo QG */
 const IMP = window.MESA_IMPORTAR({h, toast:m=>toast(m), render:()=>render(true), mestre:()=>S.isMaster, myId:()=>S.myId, pessoas:()=>knownPeople(),
   dados:()=>({SPECIES, LINHAGENS, CLASSES, ORDENS, SUB_RES, BACKGROUNDS, FEATS, ruleKey, SPELLS, WEAPONS, ARMORS, SKILLS, SKILL_NOME, AB, AB_NOME,
@@ -5204,8 +5206,7 @@ const IMP = window.MESA_IMPORTAR({h, toast:m=>toast(m), render:()=>render(true),
     await store.saveCharacter(c); S.charId=c.id; S.tab='ficha'; },
   pedir: async r => { await store.addRequest({id:newId(), charId:null, charNome:r.charNome, type:'importar', payload:r.payload, motivo:'', by:S.myId, at:nowIso(), status:'pendente'}); S.tab='solicitacoes'; }});
 
-/* aba Magias: módulo no arquivo mesa-magias.js */
-const MAGIAS_ABA = window.MESA_MAGIAS_ABA ? window.MESA_MAGIAS_ABA(MESA_API) : {view:()=>'<div class="empty">A lista de magias não carregou.</div>'};
+/* a aba Magias saiu em 23/12 (pedido do usuário): a consulta, os filtros e o "Adicionar à ficha" estão no Compêndio (mesa-compendio.js) */
 /* mapa do mundo: módulo no arquivo mapa-mundo.js */
 /* limpeza de arquivos sem uso (mesa-arquivos.js): só o dono, na aba Mestres. Em uso = o id aparece nas masmorras, nos monstros ou nos mundos */
 const ARQ = window.MESA_ARQUIVOS ? window.MESA_ARQUIVOS({h, toast:m=>toast(m), render:()=>render(true), dono:()=>S.isMaster && (S.mode!=='db' || S.isOwner),

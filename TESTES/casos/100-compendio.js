@@ -79,5 +79,31 @@ $('[data-act="comp-abrir"]').click(); await w(150);
 ok('8a. jogador não acha monstros nem vê o filtro Monstros', !COMP.buscar('goblin').some(e => e.cat === 'mon') && !$('#comp [data-cat="mon"]'));
 ok('8b. jogador acha magias e regras', prim('bola de fogo').cat === 'magia' && prim('agarrado').cat === 'cond');
 COMP.fechar(); await ver('mestre');
+
+/* 9. magias no Compêndio no lugar da aba Magias (23/12): filtros, "Só magias de", ordem por círculo e "Adicionar à ficha" */
+ok('9a. não existe mais a aba Magias (mestre e jogador)', !abas().some(x => x[0] === 'magias'));
+await ver('jogador'); await w(150);
+ok('9b. jogador também sem a aba Magias', !abas().some(x => x[0] === 'magias'));
+await ver('mestre');
+COMP.abrir(''); await w(150); document.querySelector('#comp [data-cat="magia"]').click(); await w(150);
+ok('9c. na categoria Magias aparecem os filtros', document.querySelector('#comp [data-compf="cls"]') && document.querySelector('#comp [data-compf="circ"]') && document.querySelector('#comp [data-compf="esc"]') && document.querySelector('#comp [data-compf="conc"]'));
+const it0 = document.querySelector('#comp-res .comp-it');
+ok('9d. sem busca, a lista começa pelos truques', it0 && /Truque/.test(it0.textContent), it0 && it0.textContent.slice(0, 60));
+const mudar = async (k, v) => { const el = document.querySelector('#comp [data-compf="' + k + '"]'); if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('change', {bubbles:true})); await w(120); };
+await mudar('cls', 'mago'); await mudar('circ', '3');
+const r9 = COMP.buscar('', 'magia');
+ok('9e. filtro classe + círculo: só magias de Mago do 3º círculo', r9.length > 5 && r9.every(e => /3º círculo/.test(e.tipo)) && r9.some(e => /Bola de Fogo/.test(e.nome)) && !r9.some(e => /Cura|Curar/.test(e.nome)), r9.length);
+await mudar('conc', true);
+ok('9f. só concentração', COMP.buscar('', 'magia').length > 0 && COMP.buscar('', 'magia').length < r9.length);
+document.querySelector('#comp [data-act="comp-limpar"]').click(); await w(120);
+ok('9g. limpar filtros', COMP.buscar('', 'magia').length > 300);
+COMP.ver('m:' + prim('bola de fogo').nome); await w(120);
+const bAdd = document.querySelector('#comp [data-act="comp-add"]');
+ok('9h. magia aberta tem "Adicionar à ficha de" e a escolha da ficha', bAdd && /Adicionar à ficha de/.test(bAdd.textContent) && document.querySelector('#comp [data-compf="ficha"]'));
+const fsel = document.querySelector('#comp [data-compf="ficha"]'); const lyra = S.chars.find(c => /Lyra/.test(c.nome)); fsel.value = lyra.id; fsel.dispatchEvent(new Event('change', {bubbles:true})); await w(120);
+ok('9i. magia fora da lista da classe avisa que não conta no limite', /não é da lista de Druida/.test(document.querySelector('#comp .comp-add').textContent));
+document.querySelector('#comp [data-act="comp-add"]').click(); await w(400);
+const form = document.querySelector('form[data-form="acao"]');
+ok('9j. abre o pedido "Aprender magia" da ficha já preenchido', $('#comp').hidden && form && form.elements.nome && /Bola de Fogo/.test(form.elements.nome.value) && S.charId === lyra.id);
 } catch (e) { R.erro = String(e && e.stack || e); }
 return R;

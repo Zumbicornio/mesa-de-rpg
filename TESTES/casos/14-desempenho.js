@@ -1,4 +1,4 @@
-/* Desempenho: o mapa da masmorra guardado entre redesenhos (nunca pode mostrar um mapa velho) e a aba Magias leve. */
+/* Desempenho: o mapa da masmorra guardado entre redesenhos (nunca pode mostrar um mapa velho) e as magias leves no Compêndio. */
 /* o gerador e a iluminação ficam recolhidos durante a sessão de hoje: abre antes de usar os botões da luz */
 const abreGen = () => { const g = document.querySelector('[data-act="gen-abrir"]'); if (g) g.click(); };
 const R = {}, w = ms => new Promise(r => setTimeout(r, ms));
@@ -45,22 +45,16 @@ ok('mapa · ampliar muda o tamanho', cv().width !== 0 && z !== base);
 await clicar('[data-act="zoom"]', 500);
 await confere('mapa ajustado à tela');
 
-/* aba Magias: só 60 por vez, corpo só quando abre, aberta continua aberta depois de um redesenho */
-entrarAba('magias'); render(true); await w(300);
-const nos = document.querySelectorAll('#app *').length;
-ok('magias · tela leve', nos < 2000, nos + ' elementos (antes 7.368)');
-ok('magias · 60 por vez e botão de mais', document.querySelectorAll('#mg-lista details').length === 60 && !!document.querySelector('[data-mg="mais"]'));
-ok('magias · corpo só nas abertas', !document.querySelector('#mg-lista .mg-corpo'));
-const d0 = document.querySelector('#mg-lista details'), nome = d0.dataset.mgNome;
-d0.open = true; await w(100);
-ok('magias · abrir mostra o corpo', !!d0.querySelector('.mg-corpo .mg-txt'));
-render(true); await w(100);
-const d1 = document.querySelector(`#mg-lista details[data-mg-nome="${CSS.escape(nome)}"]`);
-ok('magias · continua aberta depois de redesenhar', d1 && d1.open && !!d1.querySelector('.mg-corpo'));
-await clicar('[data-mg="mais"]', 150);
-ok('magias · mostrar mais', document.querySelectorAll('#mg-lista details').length === 120);
-const q = document.getElementById('mg-q'); q.value = 'bola de fogo'; q.dispatchEvent(new Event('input', {bubbles:true})); await w(100);
-ok('magias · busca acha e volta ao limite', [...document.querySelectorAll('#mg-lista details')].some(d => /Bola de Fogo/i.test(d.dataset.mgNome)) && document.querySelectorAll('#mg-lista details').length < 60);
-q.value = ''; q.dispatchEvent(new Event('input', {bubbles:true})); await w(100);
-ok('magias · contagem com o total', /de 3\d\d/.test(document.getElementById('mg-cont').textContent), document.getElementById('mg-cont').textContent);
+/* magias no Compêndio (a aba Magias saiu em 23/12): 80 por vez com "Mostrar mais", corpo só ao abrir, busca volta ao limite */
+COMP.abrir(''); await w(150);
+document.querySelector('#comp [data-cat="magia"]').click(); await w(150);
+const nos = document.querySelectorAll('#comp *').length;
+ok('magias · Compêndio leve', nos < 2000, nos + ' elementos');
+ok('magias · 80 por vez e botão de mais', document.querySelectorAll('#comp-res .comp-it').length === 80 && !!document.querySelector('#comp [data-act="comp-mais"]'));
+ok('magias · corpo só ao abrir', !document.querySelector('#comp .comp-corpo'));
+await clicar('#comp [data-act="comp-mais"]', 150);
+ok('magias · mostrar mais', document.querySelectorAll('#comp-res .comp-it').length === 160);
+const q = document.getElementById('comp-q'); q.value = 'bola de fogo'; q.dispatchEvent(new Event('input', {bubbles:true})); await w(100);
+ok('magias · busca acha e volta ao limite', [...document.querySelectorAll('#comp-res .comp-it')].some(d => /Bola de Fogo/i.test(d.textContent)) && document.querySelectorAll('#comp-res .comp-it').length < 80);
+COMP.fechar();
 return R;
