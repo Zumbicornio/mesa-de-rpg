@@ -505,6 +505,17 @@ function areaQuemEm(fo){
   const toks = lista(d, true).filter(t=>(t.andar||0) === andar && !(t.mon && t.caido));
   return AR().quem(fo, AR().gradeDe(d), toks);
 }
+/* marcador de vez (spec DOCUMENTOS/concorrentes-lote2.md, item 1): anel dourado no token de quem joga agora, para todos.
+   Monstro da fila sem token ligado ("3× Goblin"): todos os tokens com esse nome. Convocações do personagem (item 6) agem na vez dele e ganham o anel junto.
+   Só pinta o que a pessoa vê (a lista já tira monstro escondido e no escuro). */
+const nomeBase = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+\d+$/, '').trim();
+function vezToks(d, toks){
+  const F = d && d.id && M.filaMov ? M.filaMov(d.id) : null, out = new Set(); if (!F || !F.vez) return out;
+  if (F.vezTok){ if (toks.some(t=>t.tid===F.vezTok)) out.add(F.vezTok); }
+  else if (/^m:/.test(F.vez)){ const n = nomeBase(F.nome); toks.forEach(t=>{ if (t.mon && !t.caido && nomeBase(t.nome)===n) out.add(t.tid); }); }
+  if (F.vezTok && F.vezTok.startsWith('pj:')) toks.forEach(t=>{ if (t.conv && 'pj:'+t.cid===F.vezTok) out.add(t.tid); });
+  return out;
+}
 function desenhar(){
   const G = geometria(); if (!G) return;
   const {cv, d, m, cssW, cssH, c} = G, dpr = window.devicePixelRatio || 1;
@@ -545,7 +556,7 @@ function desenhar(){
   const sobre = (a, b) => a.x < b.x+b.tam && b.x < a.x+a.tam && a.y < b.y+b.tam && b.y < a.y+a.tam;
   const fixos = ordem.filter(t=>!(dr && dr.t.tid===t.tid));
   const pilha = new Map(fixos.map((t, i)=>[t.tid, {baixo:fixos.slice(i+1).some(o=>sobre(t, o)), n:1 + fixos.filter(o=>o!==t && sobre(t, o)).length}]));
-  const nomes = [];
+  const nomes = [], vz = vezToks(d, toks);
   ordem.forEach(t=>{
     const emDrag = dr && dr.t.tid===t.tid, pl = pilha.get(t.tid);
     let cx = (t.x + t.tam/2)*c, cy = (t.y + t.tam/2)*c;
@@ -555,6 +566,9 @@ function desenhar(){
     x.save();
     if (t.mon && !t.vis) x.globalAlpha = .55; /* escondido dos jogadores (só o mestre vê) */
     if (emDrag) x.globalAlpha = .85;
+    if (vz.has(t.tid)){ /* marcador de vez: anel dourado com brilho, por baixo do token */
+      x.save(); x.globalAlpha = 1; x.shadowColor = 'rgba(255,214,110,.95)'; x.shadowBlur = Math.max(8, r*.9);
+      x.lineWidth = Math.max(3, r*.26); x.strokeStyle = '#ffd66e'; x.beginPath(); x.arc(cx, cy, r + Math.max(3, r*.24), 0, Math.PI*2); x.stroke(); x.restore(); }
     x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 4; x.shadowOffsetY = 1;
     x.beginPath(); x.arc(cx, cy, r, 0, Math.PI*2); x.fillStyle = t.caido ? '#6b6560' : t.cor; x.fill();
     x.shadowColor = 'transparent';
@@ -1105,6 +1119,7 @@ return {
   monFoto: id => clone((T.mest[id] || {}).mon || {}),
   monVolta: (id, mon) => { if (!X.mestre() || !T.store) return; const doc = docMest(id); doc.mon = clone(mon || {}); gravarMest(id, doc); },
   lista: () => lista(X.mapa()), /* usado nos testes */ alvosDe,
+  vez: () => { const d = X.mapa(); return [...vezToks(d, lista(d))]; }, /* tokens com o marcador de vez (testes) */
   /* distância em quadrados entre dois tokens do andar aberto (borda a borda, diagonal = 1), ou null fora do mapa (Interceptação, mesa-reacoes.js) */
   dist: (ta, tb) => { const L = lista(X.mapa()), a = L.find(t=>t.tid===ta), b = L.find(t=>t.tid===tb); if (!a || !b) return null;
     const eixo = (p, tp, q, tq) => Math.max(0, q-(p+tp-1), p-(q+tq-1)); return Math.max(eixo(a.x, a.tam||1, b.x, b.tam||1), eixo(a.y, a.tam||1, b.y, b.tam||1)); },
