@@ -4218,6 +4218,8 @@ function jogPopView(){
   </div></div>`;
 }
 /* ações da janela de ficha (usadas também na aba Eventos, que abre as fichas dos monstros ligados aos eventos) */
+/* a ficha do monstro aberta fora da aba Masmorras: na aba Eventos e por cima do Compêndio (mesa-compendio.js) */
+const popFora = () => M.abaEv() || !!(M.popFora && M.popFora());
 const POP_ACTS = new Set(['mon-area','mon-atk','mon','item','noop','pop-close','pop-bg','img-zoom','img-ver','img-jog','img-del','mon-edit','mon-cancel','mon-save','mon-reset','jog-ver','mon-jog']);
 function popView(){
   if (S.popEdit) manterRolagem();
@@ -4483,8 +4485,9 @@ async function salvar(){
 document.addEventListener('click', e=>{
   const t = e.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act;
-  if (!(M.ativo() || (M.abaEv() && POP_ACTS.has(a))) || a==='aba' || a==='ver-como') return;
+  if (!(M.ativo() || (popFora() && POP_ACTS.has(a))) || a==='aba' || a==='ver-como') return;
   if (t.closest('.mas-ficha')) return; /* ficha resumida nas mini abas: quem cuida é a parte das fichas */
+  if (a.startsWith('comp-') || (t.closest('#comp') && !t.closest('.mpop-bg'))) return; /* Compêndio (mesa-compendio.js) */
   if (a!=='excluir') S.delArm = null;
   if (a!=='mon-reset') S.popResetArm = false;
   if (a==='noop') return;
@@ -4651,7 +4654,7 @@ document.addEventListener('click', e=>{
 /* abrir uma masmorra salva por cima de alterações não salvas: segundo clique confirma */
 let leaveArm = 0;
 function confirmLeave(){ if (Date.now()-leaveArm < 4000) return true; leaveArm = Date.now(); S.notice = 'A masmorra aberta no Gerador tem alterações não salvas. Clique de novo na masmorra para abri-la mesmo assim.'; render(); return false; }
-document.addEventListener('keydown', e=>{ if (!M.ativo() && !(M.abaEv() && e.key==='Escape')) return; if (e.key==='Escape' && S.pop){ S.pop = null; S.popEdit = false; render(); return; }if ((e.key==='Enter'||e.key===' ') && e.target.classList && e.target.classList.contains('card')){ e.preventDefault(); e.target.click(); } });
+document.addEventListener('keydown', e=>{ if (!M.ativo() && !(popFora() && e.key==='Escape')) return; if (e.key==='Escape' && S.pop){ S.pop = null; S.popEdit = false; render(); return; }if ((e.key==='Enter'||e.key===' ') && e.target.classList && e.target.classList.contains('card')){ e.preventDefault(); e.target.click(); } });
 document.addEventListener('input', e=>{ const t = e.target; if (S.popEdit && t.id && t.closest && t.closest('.mpop')) S.popRasc[t.id] = t.value; });
 document.addEventListener('input', e=>{
   const t = e.target; if (!M.ativo() || (t.closest && t.closest('.mas-ficha'))) return;
@@ -4660,7 +4663,7 @@ document.addEventListener('input', e=>{
   if (t.dataset.nome!==undefined && S.cur){ S.cur.nome = t.value; if (!S.dirty){ S.dirty = true; render(); } }
 });
 document.addEventListener('change', e=>{
-  const t = e.target; if (!M.ativo() && !(M.abaEv() && t.dataset.imgMon)) return; if (t.closest && t.closest('.mas-ficha')) return;
+  const t = e.target; if (!M.ativo() && !(popFora() && t.dataset.imgMon)) return; if (t.closest && t.closest('.mas-ficha')) return;
   if (t.dataset.imgMon){ const f = t.files && t.files[0]; const en = t.dataset.imgMon; t.value = ''; imgDoArquivo(en, f); return; }
   if (t.dataset.tok){ TOK.mudou(t, mapaAtual()); return; }
   if (t.dataset.luz){ if (LUZ) LUZ.mudou(t, mapaAtual()); return; }
@@ -4808,7 +4811,7 @@ const av = {
 };
 /* colar imagem com Ctrl+V na ficha aberta de um monstro (mestre) */
 document.addEventListener('paste', e=>{
-  if (!(M.ativo() || M.abaEv()) || !S.pop || isItemPop() || S.popEdit || !isMestre() || !podeImg() || !MON_BY_EN[S.pop]) return;
+  if (!(M.ativo() || popFora()) || !S.pop || isItemPop() || S.popEdit || !isMestre() || !podeImg() || !MON_BY_EN[S.pop]) return;
   const f = Array.from((e.clipboardData && e.clipboardData.files) || []).find(x=>String(x.type).startsWith('image/'));
   if (f){ e.preventDefault(); imgDoArquivo(S.pop, f); }
 });
@@ -4904,6 +4907,8 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam
   usosArq: () => ({pronto:!S.dbMode || (!!S.imgsLidas && !!S.listaLida), txt:JSON.stringify([S.imgs, S.lista, S.publicas, S.cur || null])}),
   sessao: () => { const s = sessaoAtual(); return s ? {id:s.id, nome:s.nome} : null; }, entrarSessao, pubLidas: () => !!S.pubLidas,
   /* ficha do monstro aberta de fora (nome do monstro na fila do combate) */
+  /* Compêndio (mesa-compendio.js): todos os monstros, com o tipo do SRD ou do Homebrew */
+  monLista: () => MON.map(m => { const o = SRD[m.en], hb = HB_MON[m.en]; return {pt:m.pt, en:m.en, cr:m.cr, hb:!!(m.hb || hb), tipo:String((o && o.tipo) || (hb && hb.ficha && hb.ficha.tipo) || '')}; }),
   verMon: en => { if (!en || !MON_BY_EN[en]) return false; S.pop = en; S.popEdit = false; S.imgZoom = false; S.imgMsg = ''; render(); const c = document.getElementById('pop-close'); if (c) c.focus(); return true; },
   naSessao: () => { const s = sessaoAtual(), d = M.ativo() && mapaAtual(); return !!(s && d && d.id===s.id); }, pop: () => S.pop ? '<div class="mas">'+popView()+'</div>' : ''};
 };

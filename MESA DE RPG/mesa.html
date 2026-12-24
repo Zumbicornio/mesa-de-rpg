@@ -208,6 +208,24 @@ button.cond-chip{cursor:pointer}button.cond-chip:hover{border-color:var(--red)}.
 .rl:hover,.rl:focus-visible{color:var(--gold2);text-decoration-color:var(--gold);outline:none}
 #pop,#prob{position:fixed;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;padding:16px}
 #pop[hidden],#prob[hidden]{display:none}
+/* Compêndio (mesa-compendio.js): busca única por cima de qualquer aba */
+#comp{position:fixed;inset:0;z-index:8;display:flex;align-items:flex-start;justify-content:center;padding:max(20px,env(safe-area-inset-top,0px)) 16px 16px}
+#comp[hidden]{display:none}
+.comp-bg{position:absolute;inset:0;background:rgba(8,6,4,.72)}
+.comp-box{position:relative;background:var(--panel);border:1px solid var(--gold);border-radius:var(--r);padding:14px 16px;width:min(680px,100%);max-height:calc(100vh - 40px);display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+.comp-topo{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.comp-box h3{margin:2px 0 0}.comp-box h4{margin:10px 0 4px;color:var(--gold2);font-size:.95em}
+#comp-q{width:100%;font-size:16px}
+.comp-cats{display:flex;flex-wrap:wrap;gap:6px}
+#comp-lista{display:flex;flex-direction:column;gap:10px;flex:1 1 auto;min-height:0}
+.comp-res,.comp-corpo{overflow:auto;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:4px;overscroll-behavior:contain}
+.comp-corpo{display:block}.comp-corpo p{margin:0 0 8px}
+.comp-it{display:grid;grid-template-columns:1fr auto;gap:2px 10px;text-align:left;background:var(--panel2,rgba(255,255,255,.03));border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:inherit;font:inherit;cursor:pointer}
+.comp-it:hover,.comp-it:focus{border-color:var(--gold)}
+.comp-n{font-weight:600}.comp-t{color:var(--gold2);font-size:.85em;text-align:right}.comp-x{grid-column:1/-1;color:var(--muted);font-size:.85em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.comp-conds{display:flex;flex-wrap:wrap;gap:6px}
+.comp-ico{font-size:1.6em;margin:0 0 4px}.comp-lis{margin:0 0 8px;padding-left:18px}.comp-cred{margin:0}
+@media (max-width:640px){#comp{padding:0}.comp-box{width:100%;height:100%;max-height:none;border-radius:0;border:0;padding:max(12px,env(safe-area-inset-top,0px)) 12px max(12px,env(safe-area-inset-bottom,0px))}.comp-t{text-align:left;grid-column:1/-1}}
 #prob{z-index:30}
 /* pinça desligada: a tela não aproxima com dois dedos (só o mapa da masmorra tem zoom, pelos botões). Pedido do usuário em 2026-12-13 */
 html,body,.mapwrap{touch-action:pan-x pan-y}
@@ -568,6 +586,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <nav id="nav" class="tabs gut" aria-label="Seções"></nav>
 <main id="app" class="gut"></main>
 <footer class="rodape gut" id="rodape">QG do Aventureiro · compatível com a 5ª edição (5E) · produto independente, sem ligação com a Wizards of the Coast · <button type="button" class="rl" data-act="regra" data-ctx="creditos" data-n="Créditos e licenças">Créditos e licenças</button></footer>
+<div id="comp" hidden></div>
 <div id="pop" hidden></div>
 <div id="toast"></div>
 <div id="prob" hidden></div>
@@ -721,6 +740,8 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-golpe.js"></script>
 <script src="mesa-jogada.js"></script>
 <script src="dados-guia.js"></script>
+<script src="dados-compendio.js"></script>
+<script src="mesa-compendio.js"></script>
 <script src="mesa-ficha-guiada.js"></script>
 <script>
 /* ============ DADOS DE REGRAS (mecânicas da 5ª edição / SRD 5.2) ============ */
@@ -2871,6 +2892,7 @@ function render0(force){
   if (focusId){ const el=document.getElementById(focusId); if (el){ el.focus(); if (selStart!=null && el.setSelectionRange) try{ el.setSelectionRange(selStart,selStart); }catch{} } }
   if (S.pop && S.tab!=='ficha' && !(MESA_API.ativo() && document.querySelector('.mas-ficha'))) S.pop=null;
   renderPop();
+  COMP.desenhar();
 }
 function renderChrome(){
   normalizarAba();
@@ -2886,6 +2908,7 @@ function renderChrome(){
       <span class="small" style="color:var(--gold2)"><b>No celular:</b> a voz só funciona no app do Discord, não pelo navegador. Instale o app e entre no canal por ele.</span></div>` : '';
     b.push(`<span class="voz"><button class="btn sm" data-voz="1" aria-expanded="${S.vozAberta}">🎙️ Voz</button>${menu}</span>`);
   }
+  if (S.mode!=='carregando') b.unshift(COMP.botao());
   if (window.MESA_SOM) b.push(MESA_SOM.botao());
   if (podeMestrar() && S.mode!=='carregando'){
     b.push(`<span class="muted small hide-cel">Ver como:</span><button class="btn sm ${S.viewAs==='mestre'?'pri':''}" data-act="ver-como" data-v="mestre" aria-pressed="${S.viewAs==='mestre'}">Mestre</button><button class="btn sm ${S.viewAs==='jogador'?'pri':''}" data-act="ver-como" data-v="jogador" aria-pressed="${S.viewAs==='jogador'}">Jogador</button>`);
@@ -4748,9 +4771,12 @@ document.addEventListener('click', async e=>{
   const t=e.target.closest('[data-act]'); if(!t || t.tagName==='SELECT') return;
   const a=t.dataset.act;
   if (a==='nav-mais'){ S.navMais=!S.navMais; renderChrome(); return; }
+  /* Compêndio (mesa-compendio.js): os botões dele valem em qualquer aba; a ficha de monstro aberta por ele é das masmorras */
+  if (a.startsWith('comp-')){ COMP.acao(a, t); renderChrome(); return; }
+  if (t.closest('#comp .mpop-bg') && a!=='dado-rolar') return;
   const mf = t.closest('.mas-ficha');
   /* a janela de regra (#pop) e a de escolher como rolar (.rol-esc) ficam fora das mini abas: os botões delas valem em qualquer aba */
-  if (!mf && !t.closest('#pop') && !t.closest('.rol-esc') && (MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='mundo' || S.aba==='magias' || S.aba==='loja' || S.aba==='diario') && a!=='aba' && a!=='ver-como' && a!=='sessao-entrar' && a!=='dado-rolar' && !(a==='regra' && t.dataset.ctx==='creditos')) return;
+  if (!mf && !t.closest('#pop') && !t.closest('#comp') && !t.closest('.rol-esc') && (MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='mundo' || S.aba==='magias' || S.aba==='loja' || S.aba==='diario') && a!=='aba' && a!=='ver-como' && a!=='sessao-entrar' && a!=='dado-rolar' && !(a==='regra' && t.dataset.ctx==='creditos')) return;
   /* aviso "Sessão de hoje" (em qualquer aba): leva direto à masmorra marcada pelo mestre */
   if (a==='sessao-entrar'){ const k = S.isMaster ? 'masmorras' : 'masmorra'; if (S.aba!==k) entrarAba(k); MAS.entrarSessao(); render(true); window.scrollTo(0,0); return; }
   if (mf) S.charId = mf.dataset.ficha;
@@ -5080,7 +5106,7 @@ const MESA_API = {
   cmbPedir: (mid, p) => cmbPedir(mid, p), cmbPedido: mid => (CMB.docs[mid]||{}).pedido || null, cmbRespostas: (mid, id) => cmbRespostas(mid, id),
   notasMas: d => { const minhas = S.chars.filter(c=>c.ownerId===S.myId); if (!d || !d.id || !minhas.length) return '';
     return `<div class="panel"><h3>Minhas anotações</h3>${minhas.map(c=>notaMasCampo(c, d.id, d.nome, minhas.length>1 ? 'De '+h(c.nome) : 'De '+h(c.nome)+' · fica guardada na ficha')).join('')}</div>`; },
-  abaAv: () => S.aba==='aventuras', abaHb: () => S.aba==='homebrew', abaEv: () => S.aba==='eventos', abaMundo: () => S.aba==='mundo', abaMagias: () => S.aba==='magias', abaLoja: () => S.aba==='loja', magias: () => SPELL_DB, dadosHtml: (t, rot, cid) => dadosHtml(t, rot, cid),
+  abaAv: () => S.aba==='aventuras', abaHb: () => S.aba==='homebrew', abaEv: () => S.aba==='eventos', popFora: () => COMP.monAberto(), abaMundo: () => S.aba==='mundo', abaMagias: () => S.aba==='magias', abaLoja: () => S.aba==='loja', magias: () => SPELL_DB, dadosHtml: (t, rot, cid) => dadosHtml(t, rot, cid),
   loja: () => ({armas:WEAPONS, armaduras:ARMORS, resumo:armaResumo, itens:MAS.itens, desc:MAS.loja.desc, hb:MAS.loja.hb(), img:MAS.imgItem, hbAtual}),
   fichasMagia: () => (S.isMaster ? S.chars : S.chars.filter(c=>c.ownerId===S.myId)).map(c=>({id:c.id, nome:c.nome, classe:c.classe, classeNome:(CLASSES[c.classe]||{}).nome||''})),
   addMagia: (id, nome, circ) => { if (!S.chars.some(c=>c.id===id)) return; abrirFicha(id); S.actionType='magia_nova'; S.magFiltro=null; render(true);
@@ -5146,6 +5172,14 @@ const EV_BASE = window.MESA_EVENTOS || []; /* lista original: arquivo dados-even
 
 /* aba Eventos: código no arquivo mesa-eventos-aba.js */
 const EV = window.MESA_EV(MESA_API, {dados:MAS.av.dados, pop:() => MAS.pop()});
+/* Compêndio (mesa-compendio.js, pedido de 23/12): busca única de regras, condições, magias, itens, personagem e monstros (só o mestre) */
+const COMP = window.MESA_COMP({h, render:()=>render(true), mestre:()=>S.isMaster, creditos:CREDITOS_LINK,
+  dados:()=>({glos:window.MESA_COMPENDIO, cond:EFX.CATALOGO, spells:SPELL_DB, magiaCls:MAGIA_CLS, itens:window.MESA_ITENS||[], RULES, ruleKey, CLASSES, CLASS_FEATS, SUB_FEATS, SUB_RES,
+    SPECIES, LINHAGENS, BACKGROUNDS, FEAT_LIST, MAESTRIAS, MAESTRIA_ARMA, WEAPONS, ARMORS, ARMOR_INFO, ARMOR_CAT_TXT, SKILLS, SKILL_TXT, SKILL_NOME, AB_NOME, pesM,
+    HB_ITEMF, guia:window.MESA_GUIA_DADOS||{}, mons:()=>MAS.monLista()}),
+  magiaHtml: nome => popData({n:nome, ctx:'magia'}).corpo,
+  regraMesa: nome => { const g = S.regras[ruleSlug(nome)]; return g && g.texto ? String(g.texto) : null; },
+  verMon: en => MAS.verMon(en), monPop: () => MAS.pop(), popAqui: () => MESA_API.ativo() || S.aba==='eventos'});
 
 /* aba Magias: módulo no arquivo mesa-magias.js */
 const MAGIAS_ABA = window.MESA_MAGIAS_ABA ? window.MESA_MAGIAS_ABA(MESA_API) : {view:()=>'<div class="empty">A lista de magias não carregou.</div>'};
