@@ -773,19 +773,23 @@ function distribuir(A, c, d){
   });
   return {xs, boss, cbs};
 }
+/* uma linha da planta para o Claude (masmorra de capítulo e de pedido) */
+const inimTxt = cb => cb.inimigos.map(i => i.qtd + '× ' + i.nome).join(', ');
+function linhaMz(x){
+  const s = x.s, e = s.encontro, ps = [`${x.ref}. ${TIPOS_AV[s.tipo] || s.tipo}${x.sec ? ' (sala secreta)' : ''}`];
+  if (x.cb) ps.push(`combate do capítulo: "${x.cb.nome}" (${inimTxt(x.cb)})`);
+  else if (e) ps.push(`monstros sorteados: ${e.grupos.map(g => g.qtd + '× ' + g.en).join(', ')} (${fmt(e.xp)} XP)`);
+  if (s.armadilha) ps.push('armadilha: ' + s.armadilha.nome);
+  if (s.tesouro) ps.push('tem tesouro');
+  if (s.misterio) ps.push('mistério: ' + s.misterio);
+  if (s.descanso) ps.push('lugar seguro para descansar');
+  return '- ' + ps.join(' · ');
+}
 function promptMz(A, c, d, pl){
   const P = A.plano, p = A.params, B = orc(c.nivel, p.jogadores), m = c.masmorra, T = TEMAS_AV[d.params.tema];
   const doCap = pl.cbs.flatMap(cb => cb.inimigos).map(i => MON_IDX[norm(i.nome)]).filter(Boolean);
   const perm = [...new Map([...doCap, ...X.pool(d.params.tema).filter(x => x.xp <= B[2])].map(x => [x.en, x])).values()];
-  const inim = cb => cb.inimigos.map(i => i.qtd + '× ' + i.nome).join(', ');
-  const linha = x => { const s = x.s, e = s.encontro, ps = [`${x.ref}. ${TIPOS_AV[s.tipo] || s.tipo}${x.sec ? ' (sala secreta)' : ''}`];
-    if (x.cb) ps.push(`combate do capítulo: "${x.cb.nome}" (${inim(x.cb)})`);
-    else if (e) ps.push(`monstros sorteados: ${e.grupos.map(g => g.qtd + '× ' + g.en).join(', ')} (${fmt(e.xp)} XP)`);
-    if (s.armadilha) ps.push('armadilha: ' + s.armadilha.nome);
-    if (s.tesouro) ps.push('tem tesouro');
-    if (s.misterio) ps.push('mistério: ' + s.misterio);
-    if (s.descanso) ps.push('lugar seguro para descansar');
-    return '- ' + ps.join(' · '); };
+  const inim = inimTxt, linha = linhaMz;
   return `Você é um mestre de RPG de mesa da 5ª edição preparando uma masmorra para a mesa. Escreva em português do Brasil.
 
 ## A aventura
@@ -936,5 +940,99 @@ function prontas(){
     historia:String(A.params.historia || ''), pedido:A.params.pedido || null, gancho:String(A.plano.gancho || ''), contratante:String((A.plano.contratante || {}).nome || '')}));
 }
 function abrir(id){ if (!S.lista[id]) return false; S.tela = 'ver'; S.atual = id; S.msg = ''; return true; }
-return {view, start, papel, reindexar, daPedido, prontas, abrir, _teste:{S, EXEMPLO, criarMz, avtK}}; /* _teste: só para TESTES/casos */
+
+/* ================= masmorra a partir de um pedido da aba Loja (pedido de 24/12) =================
+   Trabalhos curtos não precisam de uma aventura inteira. O QG desenha a planta (gerador de masmorras) e, com o Claude (o.ia),
+   ele dá nome e descrição às salas a partir do pedido e pode trocar os monstros por outros que combinem; sem o Claude, o pedido
+   vira o nome e o gancho. A masmorra guarda o pedido (d.pedido), e a loja mostra "Abrir masmorra pronta". */
+const temIa = () => !!S.sample && !S.iaNegada;
+const ganchoPed = pd => (pd.texto + (pd.paga ? ' Recompensa: ' + pd.paga + '.' : '')).trim();
+/* monstros citados no pedido ("ratos gigantes" -> Rato Gigante), para a lista das trocas */
+const plurais = w => [w, w + 's', w + 'es', w.replace(/ao$/, 'oes'), w.replace(/l$/, 'is')];
+function citadosNoPedido(txt){
+  const W = new Set(norm(txt).split(/[^a-z0-9]+/).filter(Boolean));
+  return MON.filter(m => !m.hb && !foraSorteio(m) && m.xp > 0).filter(m => {
+    const ws = norm(m.pt).split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !['dos', 'das', 'com'].includes(w));
+    return ws.length && ws.every(w => plurais(w).some(x => W.has(x))); });
+}
+function promptPedMz(d, xs){
+  const p = d.params, pd = d.pedido, B = orc(p.nivel, p.jogadores), T = TEMAS_AV[p.tema];
+  const perm = [...new Map([...citadosNoPedido(pd.titulo + ' ' + pd.texto), ...X.pool(p.tema)].filter(x => x.xp > 0 && x.xp <= B[2]).map(x => [x.en, x])).values()];
+  return `Você é um mestre de RPG de mesa da 5ª edição preparando uma masmorra curta a partir de um pedido de trabalho que o grupo encontrou. Escreva em português do Brasil.
+
+## O pedido de trabalho (a base da masmorra)
+"${pd.titulo}". ${pd.texto}
+Recompensa oferecida: ${pd.paga || 'a combinar'}. Onde o grupo encontrou o pedido: ${pd.onde || 'numa loja da cidade'}.
+Grupo de ${p.jogadores} jogadores, nível ${p.nivel}. É um trabalho curto, para uma sessão.
+
+## A planta (já desenhada pelo QG; tema ${T.nome})
+A sala 1 é a entrada. A sala do chefe é o fim da masmorra. O chefe sorteado: ${d.vilao}${d.chefe && d.chefe.b ? ', ' + d.chefe.b : ''}.
+${xs.map(linhaMz).join('\n')}
+
+## O que fazer
+Faça desta masmorra o lugar onde o trabalho acontece e dê a cada sala um nome e uma descrição que combinem com o pedido.
+- "desc": 1 a 3 frases sobre o que os personagens veem ao entrar. Os jogadores leem este texto: não revele segredos, armadilhas nem quem está escondido.
+- "notas": só para o mestre: o que a sala tem a ver com o pedido (pistas, PNJs, segredos, o que o contratante quer de volta). Pode ficar vazio.
+- "comport": nas salas com monstros, o que eles fazem quando o grupo chega e como lutam.
+- Nas salas com "monstros sorteados", inclusive a do chefe, você pode trocar os monstros por outros da lista abaixo que façam mais sentido no pedido, com XP parecido (de 60% a 140% do total da sala). Para manter os sorteados, deixe "inimigos" fora.
+- O alvo do pedido (a criatura, o líder, o objeto ou a pessoa a resgatar) fica na sala do chefe. Dê ao chefe um nome em "chefe".
+- Os jogadores usam os próprios personagens: quem fez o pedido é o contratante e não resolve o trabalho no lugar deles.
+- Tudo é original: não use nomes, lugares nem personagens de livros, filmes ou jogos.
+- Responda uma entrada para cada sala da planta, com o mesmo "ref". Não crie salas novas.
+
+## Criaturas permitidas nas trocas (nome em inglês · ND · XP cada)
+${perm.map(x => `${x.en} · ND ${x.cr} · ${x.xp} XP`).join('\n')}
+
+## Formato
+Responda somente com um objeto JSON, sem texto antes ou depois:
+{"nome": "nome da masmorra", "gancho": "1 a 2 frases, para os jogadores: o trabalho e por que o grupo vem até aqui", "chefe": "nome do chefe", "salas": [{"ref": "1", "nome": "", "desc": "", "notas": "", "comport": "", "inimigos": [{"nome": "Giant Rat", "qtd": 3}]}]}`;
+}
+function aplicarPedMz(d, xs, r){
+  r = r && typeof r === 'object' && !Array.isArray(r) ? r : {};
+  const por = {}; arr(r.salas).forEach(x => { if (x && x.ref != null) por[String(x.ref).trim()] = x; });
+  const p = d.params, B = orc(p.nivel, p.jogadores), limpa = t => str(t).replace(/\[\s*inventad[oa]\s*\]/gi, '').replace(/\s{2,}/g, ' ').trim();
+  let chefeNovo = null;
+  xs.forEach(x => {
+    const s = x.s, q = por[x.ref] || {};
+    if (limpa(q.nome)) s.nome = limpa(q.nome).slice(0, 80);
+    if (limpa(q.desc)) s.desc = limpa(q.desc);
+    s.notas = limpa(q.notas);
+    if (!s.encontro) return;
+    const qi = arr(q.inimigos), e = qi.length ? encDe(qi, p.nivel, p.jogadores, [], '') : null, xp0 = s.encontro.xp || 0;
+    /* troca só com XP parecido (de 60% a 140% do sorteado) e dentro do orçamento Alto (o chefe pode ficar no XP dele) */
+    if (e && e.grupos.length === qi.length && e.xp <= Math.max(B[2], s.tipo === 'chefe' ? xp0 : 0) && e.xp >= xp0*.6 && e.xp <= xp0*1.4){
+      e.comport = limpa(q.comport) || s.encontro.comport; s.encontro = e; if (s.tipo === 'chefe') chefeNovo = e; }
+    else if (limpa(q.comport)) s.encontro.comport = limpa(q.comport);
+  });
+  d.nome = limpa(r.nome).slice(0, 80) || d.pedido.titulo;
+  d.gancho = limpa(r.gancho) || ganchoPed(d.pedido);
+  const ch = limpa(r.chefe).slice(0, 60);
+  if (chefeNovo){ const g = [...chefeNovo.grupos].sort((a, b) => b.xp - a.xp)[0]; d.chefe = null; d.vilao = ch || (g ? g.pt : d.vilao); }
+  else if (ch){ d.vilao = ch; if (d.chefe) d.chefe.nome = ch; }
+}
+/* o = {titulo, texto, paga, onde, tipo, nivel, jogadores, tema, tamanho, grupo, ia}; cb = {signal, onText(n)}. Promessa de {id, nome}; erro = {erro}. */
+async function mzDePedido(o, cb){
+  cb = cb || {};
+  const ia = !!o.ia;
+  if (ia && S.iaNegada) throw {erro:'O Claude não foi liberado para esta página. Libere no menu de permissões do QG e recarregue, ou desmarque a opção do Claude.'};
+  if (ia && !S.sample) throw {erro:'Descrever as salas precisa do Claude: só funciona dentro do claude.ai. Desmarque a opção para o QG gerar sozinho.'};
+  const titulo = String(o.titulo || 'Pedido').trim().slice(0, 80), texto = String(o.texto || '').trim().slice(0, 600);
+  const d = X.gerar({tema:TEMAS_AV[o.tema] ? o.tema : 'caverna', tamanho:TAMS[o.tamanho] ? o.tamanho : 'pequena', andares:1, nivel:clamp(int(o.nivel, 3), 1, 20), jogadores:clamp(int(o.jogadores, 4), 1, 8),
+    campanha:String(o.grupo || ''), ritmo:'padrao', itens:'normal', semente:'ped-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nome:''});
+  d.pedido = {titulo, texto, paga:String(o.paga || ''), onde:String(o.onde || ''), tipo:String(o.tipo || ''), ia};
+  if (ia){
+    const xs = salasMz(d); let r;
+    try { r = await S.sample.json(promptPedMz(d, xs), {modelTier:S.form.tier === 'default' ? 'default' : 'complex', cache:false, signal:cb.signal,
+      onText:({text}) => { try { if (cb.onText) cb.onText(text.length); } catch {} }}); }
+    catch (e){
+      if (e?.code === 'not_granted') S.iaNegada = true;
+      throw {erro:e?.code === 'cancelled' ? 'Geração parada. Nada foi salvo.' : e?.code ? msgErro(e).replace(/([Cc])lique em Continuar( para tentar de novo| para seguir)?/, (_, c) => (c === 'C' ? 'T' : 't') + 'oque em Gerar masmorra para tentar de novo')
+        : 'Erro ao falar com o Claude: ' + (e?.message || e)};
+    }
+    aplicarPedMz(d, xs, r);
+  } else { d.nome = titulo; d.gancho = ganchoPed(d.pedido); }
+  try { const id = await X.guardar(d); return {id, nome:d.nome}; }
+  catch (e){ throw {erro:'Não consegui salvar a masmorra (' + (e?.code || e?.message || e) + ').'}; }
+}
+return {view, start, papel, reindexar, daPedido, prontas, abrir, mzDePedido, temIa, _teste:{S, EXEMPLO, criarMz, avtK, promptPedMz, citadosNoPedido}}; /* _teste: só para TESTES/casos */
 };

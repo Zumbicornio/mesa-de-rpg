@@ -50,11 +50,13 @@ ok('4. "Abrir aventura" leva à aba Aventuras, na aventura', S.aba === 'aventura
 
 /* 5. pedido comum que já virou aventura */
 MESA_API.irAba('loja'); await w(300); await abrir('Taverna');
-const primeiro = $$('.lj-trab .panel:not(.lj-avpronta)')[0], tit = primeiro.querySelector('b').textContent;
+/* um pedido que nenhuma aventura de exemplo usa (avT nasceu de "Fera nos campos") */
+const primeiro = $$('.lj-trab .panel:not(.lj-avpronta)').find(c => c.querySelector('b').textContent !== 'Fera nos campos'), tit = primeiro.querySelector('b').textContent;
 T.S.lista.avX = {id:'avX', titulo:'Aventura do pedido', params:{historia:'h', nivel:2, sessoes:1, jogadores:4, pedido:{titulo:tit, paga:'10 PO', onde:'x', tipo:'ferreiro'}}, plano:plano('', '')};
 render(true); await w(300);
-const p2 = $$('.lj-trab .panel:not(.lj-avpronta)')[0];
-ok('5. pedido comum que já virou aventura: "📜 Abrir aventura pronta" e "Gerar outra"', /Abrir aventura pronta/.test(p2.textContent) && p2.querySelector('[data-lj="av-abrir"]').dataset.v === 'avX' && /Gerar outra/.test(p2.textContent));
+const p2 = $$('.lj-trab .panel:not(.lj-avpronta)').find(c => c.querySelector('b').textContent === tit);
+ok('5. pedido comum que já virou aventura: "📜 Abrir aventura pronta" e "Gerar outra"', /Abrir aventura pronta/.test(p2.textContent) && p2.querySelector('[data-lj="av-abrir"]').dataset.v === 'avX' && /Gerar outra/.test(p2.textContent),
+  tit + ' | ' + p2.textContent.slice(0, 160) + ' | ' + Object.keys(T.S.lista).join(',') + ' | carregou ' + T.S.carregou);
 delete T.S.lista.avX;
 
 /* 6. aventura apagada: a loja sorteia outra (ou fica sem) */

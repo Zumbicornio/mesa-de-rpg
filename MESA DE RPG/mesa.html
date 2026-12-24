@@ -5235,7 +5235,14 @@ const MESA_API = {
   avPedido: o => { try { return AV.daPedido(o); } catch(e){ falhou('aventura a partir do pedido', e); return {erro:'O gerador de aventuras não carregou.'}; } },
   /* aventuras prontas viram pedidos nas lojas (mesa-loja.js); abrir uma aventura pela loja */
   aventurasProntas: () => { try { return AV.prontas(); } catch(e){ return null; } },
-  abrirAventura: id => { try { if (!AV.abrir(id)) return false; } catch(e){ return false; } entrarAba('aventuras'); render(true); window.scrollTo(0,0); return true; }
+  abrirAventura: id => { try { if (!AV.abrir(id)) return false; } catch(e){ return false; } entrarAba('aventuras'); render(true); window.scrollTo(0,0); return true; },
+  /* pedido de trabalho da Loja vira masmorra (pedido de 24/12; mesa-loja.js -> mesa-aventuras.js, que usa o gerador de masmorras) */
+  mzPedido: (o, cb) => { try { return AV.mzDePedido(o, cb); } catch(e){ falhou('masmorra a partir do pedido', e); return Promise.reject({erro:'O gerador de masmorras não carregou.'}); } },
+  mzIa: () => { try { return AV.temIa(); } catch(e){ return false; } },
+  temasMz: () => { try { return MAS.av.temas(); } catch(e){ return {}; } },
+  masmorrasDePedidos: () => { try { return MAS.av.dePedidos(); } catch(e){ return []; } },
+  /* '' = abriu; 'sujo' = a masmorra aberta no Gerador tem alterações não salvas (forcar troca mesmo assim); 'sumiu' = excluída */
+  abrirMasmorra: (id, forcar) => { let r; try { r = MAS.av.abrir(id, forcar); } catch(e){ return 'sumiu'; } if (r) return r; entrarAba('masmorras'); render(true); window.scrollTo(0,0); return ''; }
 };
 /* condições e efeitos (mesa-efeitos.js): o mestre aplica na ficha, na fila de iniciativa e nos tokens */
 Object.assign(MESA_API, {efFila: mid => efFila(mid), efAncora: ef => efAncora(ef), efCandidatos: o => efCandidatos(o||{}), efResolver: (a, q) => efResolver(a, q),

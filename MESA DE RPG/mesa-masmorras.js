@@ -2960,7 +2960,7 @@ function playerCopy(d){
       if (!s.verTes) delete s.tesouro;
       return s; });
     delete a.armCorr; delete a.perCorr; });
-  delete c.armCorr; delete c.perCorr; delete c.errantes; delete c.chefe; delete c.aventura; return c;
+  delete c.armCorr; delete c.perCorr; delete c.errantes; delete c.chefe; delete c.aventura; delete c.pedido; return c;
 }
 
 function makeLocalStore(){
@@ -4113,9 +4113,9 @@ function overview(d, edit){
   const portas = d.mapa.doors.filter(x=>!oc||!oc.has(x.y*d.mapa.w+x.x)).reduce((o,x)=>(o[x.t]=(o[x.t]||0)+1,o),{});
   return `<div class="panel" style="display:flex;flex-direction:column;gap:10px">
       <div class="row"><span class="badge gold">${h(TEMAS[p.tema].nome)}</span><span class="badge">Nível ${p.nivel}</span><span class="badge">${p.jogadores} personagens</span>${d.andares?`<span class="badge gold">Andar ${d.andar+1} de ${d.andares.length}</span>${d.andar?`<span class="badge" style="color:var(--orange);border-color:var(--orange)">Desafio de nível ${pa.nivel}</span>`:''}`:''}<span class="badge">${vis.length} ${W_.p}${d.andares?' neste andar':''}${edit&&nSec?` (${nSec} secreta${nSec>1?'s':''})`:''}</span></div>
-      <h3 style="margin:0">Gancho</h3><p class="prose" style="margin:0">${h(d.gancho)}</p>${d.aventura ? `<p class="small muted" style="margin:0">${(window.IA_TAG||'')} Salas descritas por IA a partir da aventura.</p>` : ''}
+      <h3 style="margin:0">Gancho</h3><p class="prose" style="margin:0">${h(d.gancho)}</p>${d.aventura ? `<p class="small muted" style="margin:0">${(window.IA_TAG||'')} Salas descritas por IA a partir da aventura.</p>` : d.pedido && d.pedido.ia ? `<p class="small muted" style="margin:0">${(window.IA_TAG||'')} Salas descritas por IA a partir do pedido.</p>` : ''}
       ${edit && !temObjetos(d) ? `<div class="notice small">Esta masmorra não tem objetos nas salas (móveis, pilares, rochas). <button class="btn sm" data-act="obj-por">Pôr objetos nas salas</button></div>` : ''}
-      <dl class="kv">${ondeGrupo(d)}${edit && d.aventura ? `<dt>Aventura</dt><dd>${h(d.aventura.titulo)}, capítulo ${h(d.aventura.n)}</dd>` : ''}${edit ? `<dt>${d.chefe||d.aventura?'Chefe':'Mente por trás'}</dt><dd>${h(cap(d.vilao))}${d.chefe&&MON_BY_EN[d.chefe.en]?`, <button class="rl" data-act="mon" data-en="${h(d.chefe.en)}">${h(d.chefe.b)}</button>`:''}</dd><dt>XP dos encontros</dt><dd>${fmt(xpTot)} XP ${d.andares?'neste andar':'no total'}</dd>` : ''}${d.andares?`<dt>Andares</dt><dd>${d.andares.length} · o chefe está no andar ${d.andares.length}. Cada andar abaixo do primeiro tem desafio de 1 nível a mais (${d.andares.map((_,k)=>'andar '+(k+1)+': nível '+nivelAndar(p.nivel,k)).join(', ')}).</dd>`:''}
+      <dl class="kv">${ondeGrupo(d)}${edit && d.aventura ? `<dt>Aventura</dt><dd>${h(d.aventura.titulo)}, capítulo ${h(d.aventura.n)}</dd>` : ''}${edit && d.pedido ? `<dt>Pedido</dt><dd>${h(d.pedido.titulo)}${d.pedido.paga ? ' · paga ' + h(d.pedido.paga) : ''}${d.pedido.onde ? ' · ' + h(d.pedido.onde) : ''}</dd>` : ''}${edit ? `<dt>${d.chefe||d.aventura||d.pedido?'Chefe':'Mente por trás'}</dt><dd>${h(cap(d.vilao))}${d.chefe&&MON_BY_EN[d.chefe.en]?`, <button class="rl" data-act="mon" data-en="${h(d.chefe.en)}">${h(d.chefe.b)}</button>`:''}</dd><dt>XP dos encontros</dt><dd>${fmt(xpTot)} XP ${d.andares?'neste andar':'no total'}</dd>` : ''}${d.andares?`<dt>Andares</dt><dd>${d.andares.length} · o chefe está no andar ${d.andares.length}. Cada andar abaixo do primeiro tem desafio de 1 nível a mais (${d.andares.map((_,k)=>'andar '+(k+1)+': nível '+nivelAndar(p.nivel,k)).join(', ')}).</dd>`:''}
         ${TEMAS[p.tema].aberto || !edit ?'':`<dt>Portas</dt><dd>${portas.normal||0} comuns · ${portas.trancada||0} trancadas (Destreza (Prestidigitação) CD ${TDC.det[tierOf(pa.nivel)-1]}) · ${portas.emperrada||0} emperradas (Força (Atletismo) CD ${TDC.det[tierOf(pa.nivel)-1]-2})${edit?` · ${portas.secreta||0} secretas`:''}${portas.janela ? ` · ${portas.janela} ${portas.janela===1?'janela':'janelas'}` : ''}</dd>`}</dl>
     </div>
     ${edit ? nevoaHtml(d) : ''}
@@ -4483,6 +4483,7 @@ function cards(map, actOpen, master, porCap){
   return `<div class="grid-cards">${list.map(d=>`<div class="card" tabindex="0" role="button" data-act="${actOpen}" data-id="${h(d.id)}"${d.sessao?' style="border-color:var(--gold)"':''}>
     ${d.sessao?'<div><span class="badge gold">🎲 Sessão de hoje</span></div>':''}<h2>${h(d.nome)}</h2>
     <div class="row"><span class="badge gold">${h(TEMAS[d.params.tema]?.nome||'')}</span><span class="badge">Nível ${d.params.nivel}</span>${d.andares?`<span class="badge">${d.andares.length} andares</span>`:''}<span class="badge">${(d.andares||[d]).reduce((t,A)=>t+(master ? A.salas.length : A.salas.filter((x,i)=>x.revelada===true || (d.nevoa!==true && !(A.mapa.secretas||[]).some(y=>y.sala===i))).length),0)} ${palavras(d).p}</span>${master?(d.publicada?'<span class="badge gold">Visível aos jogadores</span>':'<span class="badge">Só o mestre</span>'):''}</div>
+    ${master && d.pedido && !d.aventura ? `<div class="row"><span class="badge" style="border-color:var(--gold);color:var(--gold2)" title="Criada a partir de um pedido de trabalho da aba Loja">📌 Pedido: ${h(d.pedido.titulo)}</span></div>` : ''}
     ${master && d.aventura ? `<div class="row"><span class="badge" style="border-color:var(--gold);color:var(--gold2)" title="Criada a partir de um capítulo da aba Aventuras">📜 ${h(d.aventura.titulo||'Aventura')}${d.aventura.n ? ' · cap. '+h(d.aventura.n) : ''}</span></div>` : ''}
     <p class="muted small" style="margin:0">${h(d.gancho)}</p>
     ${master && M.mestres().length && d.autor ? `<div class="muted small">Criada por ${h(nomeDe(d.autor))}</div>` : ''}
@@ -4977,6 +4978,8 @@ const av = {
   tipos: () => TIPOS, pool: tema => poolFor(tema), gerar: p => genDungeon(p), caminho: m => salasNoCaminho(m), CAMINHO_MIN,
   async guardar(d){ d.id = newId(); if (M.myId()) d.autor = M.myId(); d.atualizada = Date.now(); const c = paraSalvar(d); S.lista[d.id] = prepar(clone(c)); await store.save(c); return d.id; },
   existe: id => !!S.lista[id], nome: id => S.lista[id] ? S.lista[id].nome : '',
+  /* masmorras feitas de um pedido da aba Loja (d.pedido): a loja mostra "Abrir masmorra pronta" no pedido */
+  dePedidos: () => Object.values(S.lista).filter(d => d && d.pedido && d.pedido.titulo).map(d => ({id:d.id, nome:d.nome, titulo:d.pedido.titulo, criada:d.criada || 0})),
   abrir(id, forcar){ const d = S.lista[id]; if (!d) return 'sumiu'; const exemplo = S.cur && !S.cur.id && S.cur.semente==='exemplo-cripta'; /* a masmorra de exemplo do Gerador não conta como trabalho não salvo */
     if (!forcar && S.dirty && S.cur && !exemplo && S.cur.id!==id) return 'sujo';
     S.cur = prepar(clone(d)); S.sel = null; S.dirty = false; S.tab = 'gerar'; return ''; }

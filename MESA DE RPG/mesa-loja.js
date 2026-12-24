@@ -535,6 +535,8 @@ async function criar(L){
 .lj .lj-chip-av{color:var(--gold2);text-transform:none;letter-spacing:0}
 .lj .lj-avped{margin-top:6px;padding:8px;border:1px dashed var(--line2);border-radius:8px;display:flex;flex-direction:column;gap:6px}
 .lj .lj-avped .f{display:flex;flex-direction:column;gap:2px}
+.lj .lj-ped-bts{gap:6px;flex-wrap:wrap;margin-top:6px} .lj .lj-mz-run{gap:6px;align-items:center;flex-wrap:wrap}
+.lj .lj-erro{margin:0;color:var(--red)} .lj .lj-mz-ia{display:flex;gap:6px;align-items:flex-start} .lj .lj-mz-ia input{margin-top:2px}
 @media (max-width:720px){ .lj .lj-form{grid-template-columns:1fr 1fr} .lj .lj-form .cid{grid-column:1/-1} .lj .lj-campos{grid-template-columns:1fr 1fr} .lj .lj-top .lj-bts{margin-left:0} .lj .lj-basicos{grid-template-columns:1fr} }`;
   document.head.appendChild(c);
 })();
@@ -610,13 +612,43 @@ function servHtml(l, mestre){
     <div class="lj-trab">${avCard}${T.map((x, k) => `<div class="panel"><b>${h(x.t)}</b><span class="paga">Paga ${po(x.v)}</span><p>${h(x.d)}</p>${mestre ? avPedHtml(l, k, x, AVP) : ''}</div>`).join('')}</div></div>`;
   return o;
 }
-/* "📜 Gerar aventura" num pedido (pedido de 24/12): pergunta o nível do grupo e as sessões e manda o pedido ao gerador de aventuras */
+/* tema sugerido para a masmorra de um pedido, pelas palavras dele (o mestre pode trocar no formulário) */
+const TEMA_PED = [[/cemit|mortos|cripta|tumba|mausol|catacumb/, 'cripta'], [/esgoto/, 'esgoto'], [/caverna|minerio|\bmina\b|gruta/, 'caverna'], [/ruina|artefato|arcan/, 'arcana'],
+  [/porao|taverna|estalagem/, 'estalagem'], [/docas|porto|armazem|navio/, 'docas'], [/nobre|mansao/, 'mansao'], [/goblin|bugbear/, 'covil'], [/bandid|sequestr|refem|fortaleza|\bforte\b/, 'fortaleza'],
+  [/pantano|brejo|charco/, 'pantano'], [/floresta|bosque|lenhador/, 'floresta'], [/montanha|colina|penhasco/, 'montanha'], [/templo|santuario|culto|seita/, 'templo'],
+  [/estrada|caravana|campos|gado|lobo|alcateia|vilarejo|viagem/, 'ermos'], [/cidade|\brua|beco|ladr|roubad/, 'cidade']];
+function temaDoPedido(x){
+  const t = norm(x.t + ' ' + x.d), T = (M.temasMz && M.temasMz()) || {}, m = TEMA_PED.find(([re, k]) => T[k] && re.test(t));
+  return m ? m[1] : T.caverna ? 'caverna' : Object.keys(T)[0] || 'caverna';
+}
+const TAMS_MZ = {pequena:'Pequena (6–8 salas)', media:'Média (10–13 salas)', grande:'Grande (15–19 salas)'};
+const nivelGrupo = () => { const g = M.grupo ? M.grupo('') : [], nv = g.length ? Math.round(g.reduce((t, c) => t + (+c.nivel || 1), 0) / g.length) : 3; return Math.max(1, Math.min(20, nv)); };
+const jogGrupo = () => { const g = M.grupo ? M.grupo('') : []; return Math.max(1, Math.min(8, g.length || 4)); };
+/* a masmorra mais nova feita deste pedido (pelo título) */
+const mzDoPedido = t => arr(M.masmorrasDePedidos && M.masmorrasDePedidos()).filter(d => d.titulo === t).sort((a, b) => b.criada - a.criada)[0] || null;
+/* onde o pedido foi achado, para o Claude: "Javali Dourado (taverna), em Hardby (vila modesta)" */
+function ondeDe(l){
+  const t = TIPOS[l.tipo];
+  return (l.nome || (t ? t.nome : 'loja')) + (t && l.nome !== t.nome ? ' (' + t.nome.toLowerCase() + ')' : '') + ', em ' + (l.cidade || 'uma cidade') + (RIQ[l.riqueza] ? ' (' + RIQ[l.riqueza].lugar + ' ' + RIQ[l.riqueza].nome.toLowerCase() + ')' : '');
+}
+/* "📜 Gerar aventura" e "🗺️ Gerar masmorra" num pedido (pedidos de 24/12). A aventura pergunta o nível do grupo e as sessões e vai ao gerador
+   de aventuras; a masmorra, para os trabalhos curtos, pergunta nível, jogadores, tema e tamanho e fica em Mestre › Masmorras. */
 function avPedHtml(l, k, x, AVP){
   const f = S.avPed && S.avPed.l === l.id && S.avPed.k === k ? S.avPed : null;
-  /* este pedido já virou aventura: abrir a pronta em vez de criar outra */
-  const pronta = !f && x && (AVP || []).find(A => A.pedido && A.pedido.titulo === x.t);
-  if (pronta) return `<span class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn sm pri" data-lj="av-abrir" data-v="${h(pronta.id)}">📜 Abrir aventura pronta</button><button class="btn sm" data-lj="trab-av" data-i="${k}">Gerar outra</button></span>`;
-  if (!f) return `<button class="btn sm" data-lj="trab-av" data-i="${k}" style="margin-top:6px">📜 Gerar aventura</button>`;
+  const fm = !f && S.mzPed && S.mzPed.l === l.id && S.mzPed.k === k ? S.mzPed : null;
+  if (fm) return mzFormHtml(fm, k);
+  if (!f){
+    /* este pedido já virou aventura ou masmorra: abrir a pronta em vez de criar outra */
+    const pronta = x && (AVP || []).find(A => A.pedido && A.pedido.titulo === x.t), mz = x && mzDoPedido(x.t);
+    const run = x && S.mzRun && S.mzRun.l === l.id && S.mzRun.t === x.t ? S.mzRun : null;
+    const bAv = pronta ? `<button class="btn sm pri" data-lj="av-abrir" data-v="${h(pronta.id)}">📜 Abrir aventura pronta</button><button class="btn sm" data-lj="trab-av" data-i="${k}">Gerar outra aventura</button>`
+      : `<button class="btn sm" data-lj="trab-av" data-i="${k}">📜 Gerar aventura</button>`;
+    const bMz = run && !run.erro ? '' : mz ? `<button class="btn sm pri" data-lj="mz-abrir" data-v="${h(mz.id)}">🗺️ Abrir masmorra pronta</button><button class="btn sm" data-lj="trab-mz" data-i="${k}">Gerar outra masmorra</button>`
+      : `<button class="btn sm" data-lj="trab-mz" data-i="${k}" title="Para trabalhos curtos: só a masmorra, sem a aventura inteira">🗺️ Gerar masmorra</button>`;
+    const prog = !run ? '' : run.erro ? `<p class="small lj-erro" role="alert">${h(run.erro)}</p>`
+      : `<div class="row lj-mz-run" aria-live="polite"><span class="small muted" id="lj-mz-chars">${run.ia ? (run.chars ? run.chars.toLocaleString('pt-BR') + ' caracteres recebidos' : 'O QG desenhou a planta; o Claude está descrevendo as salas…') : 'Desenhando a masmorra…'}</span>${run.ia ? '<button class="btn sm danger" data-lj="trab-mz-parar">Parar</button>' : ''}</div>`;
+    return `<span class="row lj-ped-bts">${bAv}${bMz}</span>${prog}`;
+  }
   return `<div class="lj-avped"><b class="small">Aventura a partir deste pedido</b>
     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
       <label class="f small">Nível do grupo<input type="number" min="1" max="20" inputmode="numeric" id="lj-av-nivel" value="${f.nivel}" style="width:70px"></label>
@@ -624,6 +656,21 @@ function avPedHtml(l, k, x, AVP){
       <label class="f small">Jogadores<input type="number" min="1" max="8" inputmode="numeric" id="lj-av-jog" value="${f.jogadores}" style="width:70px"></label></div>
     <span class="muted small">O Claude cria uma aventura original com este pedido como gancho: plano, fichas dos vilões e um capítulo por sessão (cada etapa leva de 1 a 3 minutos). Ela fica em Mestre › Aventuras.</span>
     <div class="row" style="gap:6px"><button class="btn sm pri" data-lj="trab-av-ok" data-i="${k}">Gerar aventura</button><button class="btn sm" data-lj="trab-av-x">Cancelar</button></div></div>`;
+}
+function mzFormHtml(f, k){
+  const T = (M.temasMz && M.temasMz()) || {}, camps = arr(M.campanhas && M.campanhas()), ia = !!(M.mzIa && M.mzIa());
+  const op = (v, t, s) => `<option value="${h(v)}"${v === s ? ' selected' : ''}>${h(t)}</option>`;
+  return `<div class="lj-avped lj-mzped"><b class="small">Masmorra a partir deste pedido</b>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <label class="f small">Nível do grupo<input type="number" min="1" max="20" inputmode="numeric" id="lj-mz-nivel" data-ljmz="nivel" value="${h(f.nivel)}" style="width:70px"></label>
+      <label class="f small">Jogadores<input type="number" min="1" max="8" inputmode="numeric" id="lj-mz-jog" data-ljmz="jogadores" value="${h(f.jogadores)}" style="width:70px"></label>
+      <label class="f small">Tema<select id="lj-mz-tema" data-ljmz="tema">${Object.entries(T).map(([v, t]) => op(v, t.nome, f.tema)).join('')}</select></label>
+      <label class="f small">Tamanho<select id="lj-mz-tam" data-ljmz="tamanho">${Object.entries(TAMS_MZ).map(([v, t]) => op(v, t, f.tamanho)).join('')}</select></label>
+      ${camps.length ? `<label class="f small">Grupo<select id="lj-mz-grupo" data-ljmz="grupo">${op('', 'Todos os ativos', f.grupo)}${camps.map(c => op(c, c, f.grupo)).join('')}</select></label>` : ''}</div>
+    ${ia ? `<label class="small lj-mz-ia"><input type="checkbox" id="lj-mz-ia" data-ljmz="ia"${f.ia ? ' checked' : ''}><span>O Claude descreve as salas a partir do pedido ${window.IA_TAG || ''}</span></label>` : ''}
+    <span class="muted small">${ia ? 'O QG desenha a planta na hora, com monstros, armadilhas e tesouros para o nível do grupo. Com o Claude, as salas ganham nome e descrição ligados ao pedido (mais 1 a 2 minutos).'
+      : 'O QG desenha a planta na hora, com monstros, armadilhas e tesouros para o nível do grupo, e o pedido vira o nome e o gancho.'} Ela fica em Mestre › Masmorras, escondida dos jogadores.</span>
+    <div class="row" style="gap:6px"><button class="btn sm pri" data-lj="trab-mz-ok" data-i="${k}">Gerar masmorra</button><button class="btn sm" data-lj="trab-mz-x">Cancelar</button></div></div>`;
 }
 function addHtml(){
   const nomes = [...new Set(catalogo().filter(e => !/\{/.test(e.n)).map(e => e.n))].sort((a, b) => a.localeCompare(b));
@@ -736,18 +783,42 @@ document.addEventListener('click', e => {
     case 'apagar':
       if (S.apagar !== 'l:' + l.id){ S.apagar = 'l:' + l.id; render(); return; }
       S.apagar = null; apagar([l.id]); return;
-    case 'trab': l.trab = (l.trab || 0) + 1; S.avPed = null; sortearAv(l); marcar(l); render(); return;
+    case 'trab': l.trab = (l.trab || 0) + 1; S.avPed = null; S.mzPed = null; sortearAv(l); marcar(l); render(); return;
     case 'av-abrir': if (!M.abrirAventura || !M.abrirAventura(v)) M.toast('Essa aventura não existe mais.'); return;
-    case 'trab-av': { const g = M.grupo ? M.grupo('') : [], nv = g.length ? Math.round(g.reduce((t, c) => t + (+c.nivel || 1), 0) / g.length) : 3;
-      S.avPed = {l:l.id, k:i, nivel:Math.max(1, Math.min(20, nv)), sessoes:2, jogadores:Math.max(1, Math.min(8, g.length || 4))}; render(); const x = document.getElementById('lj-av-nivel'); if (x) x.focus(); return; }
+    case 'trab-av': {
+      S.mzPed = null; S.avPed = {l:l.id, k:i, nivel:nivelGrupo(), sessoes:2, jogadores:jogGrupo()}; render(); const x = document.getElementById('lj-av-nivel'); if (x) x.focus(); return; }
     case 'trab-av-x': S.avPed = null; render(); return;
     case 'trab-av-ok': {
       const x = trabalhos(l)[i]; if (!x || !M.avPedido) return;
       const num = (id, a, b, d) => Math.max(a, Math.min(b, Math.floor(+((document.getElementById(id) || {}).value) || d)));
-      const t = TIPOS[l.tipo], r = M.avPedido({titulo:x.t, texto:x.d, paga:po(x.v), tipo:l.tipo, onde:(l.nome || (t ? t.nome : 'loja')) + (t && l.nome !== t.nome ? ' (' + t.nome.toLowerCase() + ')' : '') + ', em ' + (l.cidade || 'uma cidade') + (RIQ[l.riqueza] ? ' (' + RIQ[l.riqueza].lugar + ' ' + RIQ[l.riqueza].nome.toLowerCase() + ')' : ''),
+      const r = M.avPedido({titulo:x.t, texto:x.d, paga:po(x.v), tipo:l.tipo, onde:ondeDe(l),
         nivel:num('lj-av-nivel', 1, 20, 3), sessoes:num('lj-av-sessoes', 1, 8, 2), jogadores:num('lj-av-jog', 1, 8, 4)});
       if (!r || r.erro){ M.toast(r && r.erro || 'O gerador de aventuras não carregou.'); return; }
       S.avPed = null; M.toast('Gerando a aventura "' + x.t + '" na aba Aventuras.'); M.irAba('aventuras'); return; }
+    /* masmorra a partir do pedido (pedido de 24/12): o gerador fica em mesa-aventuras.js (Claude) e mesa-masmorras.js (planta) */
+    case 'trab-mz': {
+      if (S.mzRun && !S.mzRun.erro){ M.toast('Já há uma masmorra sendo gerada. Espere terminar (ou pare).'); return; }
+      const x = trabalhos(l)[i]; if (!x) return;
+      if (S.mzRun && S.mzRun.l === l.id && S.mzRun.t === x.t) S.mzRun = null;
+      S.avPed = null; S.mzPed = {l:l.id, k:i, nivel:nivelGrupo(), jogadores:jogGrupo(), tema:temaDoPedido(x), tamanho:'pequena', grupo:'', ia:!!(M.mzIa && M.mzIa())};
+      render(); const n = document.getElementById('lj-mz-nivel'); if (n) n.focus(); return; }
+    case 'trab-mz-x': S.mzPed = null; render(); return;
+    case 'trab-mz-parar': if (S.mzRun && S.mzRun.ctl) S.mzRun.ctl.abort(); return;
+    case 'trab-mz-ok': {
+      const x = trabalhos(l)[i], f = S.mzPed; if (!x || !f || !M.mzPedido) return;
+      const val = (id, d) => { const e = document.getElementById(id); return !e ? d : e.type === 'checkbox' ? e.checked : e.value; };
+      const o = {titulo:x.t, texto:x.d, paga:po(x.v), tipo:l.tipo, onde:ondeDe(l), nivel:val('lj-mz-nivel', f.nivel), jogadores:val('lj-mz-jog', f.jogadores),
+        tema:val('lj-mz-tema', f.tema), tamanho:val('lj-mz-tam', f.tamanho), grupo:val('lj-mz-grupo', f.grupo), ia:!!val('lj-mz-ia', false) && !!(M.mzIa && M.mzIa())};
+      const ctl = typeof AbortController === 'function' ? new AbortController() : null, run = {l:l.id, t:x.t, chars:0, ctl, ia:o.ia};
+      S.mzPed = null; S.mzRun = run; render();
+      Promise.resolve(M.mzPedido(o, {signal:ctl ? ctl.signal : undefined, onText:n => { run.chars = n; const el = document.getElementById('lj-mz-chars'); if (el) el.textContent = n.toLocaleString('pt-BR') + ' caracteres recebidos'; }}))
+        .then(r => { if (S.mzRun === run) S.mzRun = null; M.toast('Masmorra pronta: ' + r.nome + '. Ela fica em Mestre › Masmorras, escondida dos jogadores.'); if (M.abaLoja()) render(); },
+          e => { if (S.mzRun === run) S.mzRun = {...run, ctl:null, erro:(e && e.erro) || 'Erro ao gerar a masmorra: ' + (e && e.message || e)}; if (M.abaLoja()) render(); });
+      return; }
+    case 'mz-abrir': {
+      const r = M.abrirMasmorra ? M.abrirMasmorra(v, S.mzArm === v) : 'sumiu';
+      if (r === 'sujo'){ S.mzArm = v; M.toast('A masmorra aberta no Gerador tem alterações não salvas. Toque de novo em Abrir para trocar por esta mesmo assim.'); return; }
+      S.mzArm = null; if (r === 'sumiu'){ M.toast('Essa masmorra foi excluída.'); render(); } return; }
     case 'resortear': l.destaques = sortearDestaques(l); S.abertos.clear(); marcar(l); render(); return;
     case 'trocar': {
       const d = l.destaques[i]; if (!d) return;
@@ -808,6 +879,10 @@ document.addEventListener('input', e => {
   if (f.dataset.ljf === 'add-n') S.add.n = f.value;
   if (CAMPOS_TXT.includes(f.dataset.ljf)){ const l = atual(); if (l && M.isMestre()) S.rasc = rascCampo(f, l); }
 });
+['input', 'change'].forEach(ev => document.addEventListener(ev, e => {
+  const f = e.target.closest && e.target.closest('[data-ljmz]'); if (!f || !S.mzPed || !M.abaLoja()) return;
+  S.mzPed[f.dataset.ljmz] = f.type === 'checkbox' ? f.checked : f.value;
+}));
 window.addEventListener('beforeunload', () => { if (S.rasc) gravarRasc(); if (Object.keys(S.sujo).length) salvarTudo(); });
 
 /* ---------- banco ---------- */
