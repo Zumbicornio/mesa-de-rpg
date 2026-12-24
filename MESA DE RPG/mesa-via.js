@@ -11,12 +11,14 @@
    a via rápida, o banco vence na hora. Camada sem mensagem nova por VIDA ms sai sozinha.
 
    window.VIA: envolver(db) devolve um db com a mesma cara; ligar(room) liga as mensagens; avisar(caminho, op, dados)
-   manda antes da gravação (quando a gravação espera numa fila); medidas() mostra os tempos; desligar(v) para comparar. */
+   manda antes da gravação (quando a gravação espera numa fila); medidas() mostra os tempos; desligar(v) para comparar.
+   sinal(tipo, dados) e aoSinal(tipo, f): mensagens que não são documentos (o traço da caneta no mapa, mesa-desenho.js), pela mesma
+   room e na mesma fila com ritmo; não passam pelo banco e só chegam a quem está ligado agora. */
 (function(){
 'use strict';
 /* coleções com read:'view' em TESTES/regras-banco.json (TESTES/regras.js confere que nenhuma secreta entrou aqui) */
 const PUB = new Set(['config','regras','characters','estado','requests','publicas','monstros','homebrew','imagens','mundosPub',
-  'tokensPub','tokensJog','rolagens','combate','pedidosJogo','lojasPub','sessoes','eventos','eventosArq','diarios','efeitos']);
+  'tokensPub','tokensJog','rolagens','combate','pedidosJogo','lojasPub','sessoes','eventos','eventosArq','diarios','efeitos','desenhos']);
 const TOPICO = 'db';
 const CHAVE = 'config/via'; /* interruptor geral: passa pela via rápida mesmo desligada (senão desligar ou ligar para todos levaria o tempo do banco) */
 const VIDA = 45000;        /* camada sem mensagem nova por 45 s sai (o banco relê a cada ~30 s quando o canal ao vivo falha) */
@@ -185,10 +187,24 @@ function bombear(){
   if (FILA.length && !bombaT) bombaT = setTimeout(() => { bombaT = 0; bombear(); }, 50);
 }
 
+/* ---------- sinais: mensagens que não são documentos do banco ---------- */
+const SINAIS = new Map();
+function sinal(tipo, dados){
+  if (V.off || !V.room || !V.ligada || typeof tipo !== 'string') return false;
+  const txt = JSON.stringify({g:tipo, d:dados, t:Date.now()}); if (bytes(txt) > PEDACO) return false;
+  V.med.env++; emitir([{g:txt}]); return true;
+}
+function receberSinal(txt, peer){
+  if (V.off) return; let m; try { m = JSON.parse(txt); } catch { return; }
+  const fs = plano(m) && typeof m.g === 'string' && SINAIS.get(m.g); if (!fs) return; V.med.rec++;
+  fs.forEach(f => { try { f(m.d, peer); } catch (e){ console.warn('via rápida', e); } });
+}
+
 /* ---------- receber ---------- */
 function receber(msg){
   if (!msg || msg.sameTab || !plano(msg.data)) return;
   const t0 = Date.now(), x = msg.data;
+  if (typeof x.g === 'string'){ receberSinal(x.g, msg.peer); return; }
   const ler = txt => { let m; try { m = JSON.parse(txt); } catch { return; } if (V.off && (!plano(m) || m.p !== CHAVE)) return; try { aplicar(m, t0); } catch (e){ console.warn('via rápida', e); } };
   if (typeof x.m === 'string'){ ler(x.m); return; }
   if (V.off) return; /* desligada: pedaços nem são montados */
@@ -228,6 +244,7 @@ function medidas(){
 }
 
 window.VIA = {envolver, ligar, avisar, medidas, PUB, aoMudar:f => { V.ouvintes.add(f); return () => V.ouvintes.delete(f); },
+  sinal, aoSinal:(tipo, f) => { if (!SINAIS.has(tipo)) SINAIS.set(tipo, new Set()); SINAIS.get(tipo).add(f); return () => SINAIS.get(tipo).delete(f); },
   desligar:v => { V.local = !!v; aplicarOff(); }, /* só neste aparelho, até recarregar (para comparar) */
   geral:v => { V.geral = v !== false; aplicarOff(); }, /* interruptor geral (config/via) */
   /* para os testes: simula uma mensagem chegando de outra pessoa */

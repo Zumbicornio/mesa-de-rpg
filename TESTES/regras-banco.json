@@ -44,6 +44,8 @@
         {"path": "diariosMestre", "read": "admin", "write": "admin"},
         {"path": "efeitos", "read": "view", "write": "admin"},
         {"path": "efeitosMestre", "read": "admin", "write": "admin"},
+        {"path": "desenhos", "read": "view", "write": "admin"},
+        {"path": "desenhos/{self}", "write": "interact"},
         {"path": "backups", "read": "owner", "write": "owner"}
       ]
     },
@@ -54,7 +56,8 @@
   },
   "foraDoBackup": {
     "LEIA": "Coleções com regra que o arquivo de backup NÃO leva, com o motivo.",
-    "backups": "são as próprias cópias automáticas (copiar a cópia dobraria o tamanho a cada dia)"
+    "backups": "são as próprias cópias automáticas (copiar a cópia dobraria o tamanho a cada dia)",
+    "desenhos": "traços da caneta no mapa, que somem sozinhos em segundos (mesa-desenho.js)"
   },
   "segredos": {
     "LEIA": "Coleções que os jogadores NUNCA podem ler (read precisa ser admin ou owner). Cada uma tem uma cópia pública sem os segredos, quando existe.",

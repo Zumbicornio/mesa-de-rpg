@@ -23,6 +23,11 @@ const TAM_NOME = {1:'Médio ou menor', 2:'Grande', 3:'Enorme', 4:'Imenso'};
 const metros = n => String(Math.round(n*1.5*10)/10).replace('.', ',') + ' m';
 
 const T = {store:null, mest:{}, pub:{}, jog:{}, jogLocal:{}, mestLocalAt:{}, sel:null, drag:null, engolir:0, unsubM:null, imgs:new Map(), oc:null, msg:''};
+/* caneta no mapa (mesa-desenho.js, spec DOCUMENTOS/desenhar-mapa.md): os toques do mapa passam por ela primeiro quando está ligada */
+const DZ = window.MESA_DESENHO ? window.MESA_DESENHO(M, {geo: () => geometria(), mapa: () => X.mapa(), mestre: () => X.mestre(), render: () => X.render(),
+  engolir: () => { T.engolir = Date.now() + 450; },
+  corPadrao: d => { if (X.mestre()) return '#e0b555'; const meu = d && d.mapa ? lista(d).find(t=>t.pj && t.dono && t.dono===M.myId()) : null; return meu ? meu.cor : corDe(M.myId() || 'demo'); },
+  meuNome: d => { if (X.mestre()) return 'Mestre'; const meu = d && d.mapa ? lista(d).find(t=>t.pj && t.dono && t.dono===M.myId()) : null; return primeiroNome(meu ? meu.nome : (M.nomeDe ? M.nomeDe(M.myId()) : '')) || 'Jogador'; }}) : null;
 
 /* ---------------- banco ---------------- */
 function makeStore(db){
@@ -502,7 +507,7 @@ function desenhar(){
   if (cv.width !== Math.round(cssW*dpr) || cv.height !== Math.round(cssH*dpr)){ cv.width = Math.round(cssW*dpr); cv.height = Math.round(cssH*dpr); }
   cv.style.width = cssW+'px'; cv.style.height = cssH+'px';
   /* token selecionado: o dedo no mapa não rola a página (o arraste funciona mesmo onde o navegador só manda pointer events) */
-  G.mapa.style.touchAction = T.sel || (areaAqui(d) && !T.area.conf) ? 'none' : '';
+  G.mapa.style.touchAction = T.sel || (areaAqui(d) && !T.area.conf) || (DZ && DZ.on()) ? 'none' : '';
   const x = cv.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0); x.clearRect(0,0,cssW,cssH);
   const toks = lista(d), dr = T.drag && T.drag.moveu ? T.drag : null;
   { const E = estadoMov(d); if (E) toks.forEach(t=>{ if (t.pj && E.de(t).disp) t.conds = [...t.conds, '💨']; }); } /* selo da Disparada */
@@ -588,6 +593,7 @@ function desenhar(){
   nomesPj(x, c, cssW, nomes);
   if (!X.mestre()) pintarAlvos(x, c, toks);
   if (!T.drag) atualizarMov(d);
+  if (DZ) DZ.pintar(); /* traços da caneta, no canvas de cima */
 }
 /* primeiro nome dos personagens acima do token, por cima de tudo (a luz é pintada antes dos tokens e não o esconde).
    Quadrado menor que ROT_MIN px: fica só a inicial no centro. Etiquetas que se cobririam sobem uma linha. */
@@ -833,6 +839,8 @@ function ligar(mapa){
   mapa.addEventListener('pointerdown', ev=>{
     if (ev.button && ev.button!==0) return;
     const toque = ev.pointerType==='touch';
+    /* caneta ligada: o mapa é dela (não move token, não rola o quadro, não abre a sala) */
+    if (DZ && DZ.on()){ if (toque && DZ.emCurso()) return; const G = geometria(); if (G && DZ.comecar(G, ev.clientX, ev.clientY, 'p'+ev.pointerId)){ try { mapa.setPointerCapture(ev.pointerId); } catch {} } return; }
     if (toque && (T.drag || T.adrag)) return;
     const G = geometria(); if (!G) return;
     /* área de efeito sendo posta: o mapa é dela (os tokens não andam) */
@@ -845,6 +853,7 @@ function ligar(mapa){
       try { mapa.setPointerCapture(ev.pointerId); } catch {} }
   });
   mapa.addEventListener('pointermove', ev=>{
+    if (DZ && DZ.on() && ev.pointerType==='mouse'){ mapa.style.cursor = 'crosshair'; return; }
     if (T.drag || ev.pointerType!=='mouse') return;
     const G = geometria(); if (!G) return;
     const {px, py} = noPonto(G, ev), t = acertou(G, px, py, 0);
@@ -853,6 +862,10 @@ function ligar(mapa){
   /* tocar num token não rola a página nem dá zoom: o dedo fica com o token até soltar.
      Os ouvintes ficam no próprio canvas: continuam valendo mesmo se a página for redesenhada no meio do toque */
   mapa.addEventListener('touchstart', ev=>{
+    if (DZ && DZ.on()){
+      if (ev.touches.length!==1){ DZ.soltar(null); return; } /* dois dedos: termina o traço (o navegador pode dar zoom) */
+      ev.preventDefault(); if (DZ.trocar('p', 'toque')) return;
+      const G = geometria(), tc = ev.touches[0]; if (G) DZ.comecar(G, tc.clientX, tc.clientY, 'toque'); return; }
     if (ev.touches.length!==1){ if (T.drag && (T.drag.id==='toque' || T.drag.id.startsWith('p'))) soltar(T.drag.id, true); return; }
     if (T.drag && T.drag.id.startsWith('p')){ T.drag.id = 'toque'; ev.preventDefault(); return; }
     if (T.adrag && T.adrag.startsWith('p')){ T.adrag = 'toque'; ev.preventDefault(); return; }
@@ -862,16 +875,17 @@ function ligar(mapa){
     if (pegar(G, tc.clientX, tc.clientY, 'toque', 14)) ev.preventDefault();
   }, {passive:false});
   mapa.addEventListener('touchmove', ev=>{
+    if (DZ && DZ.emCurso('toque')){ ev.preventDefault(); const tc = ev.touches[0]; if (tc) DZ.mexer(tc.clientX, tc.clientY, 'toque'); return; }
     if (T.adrag==='toque'){ ev.preventDefault(); const tc = ev.touches[0]; if (tc) areaMexer(tc.clientX, tc.clientY); return; }
     if (!T.drag || T.drag.id!=='toque') return;
     ev.preventDefault(); const tc = ev.touches[0]; if (tc) arrastar(tc.clientX, tc.clientY);
   }, {passive:false});
-  mapa.addEventListener('touchend', ev=>{ if (T.adrag==='toque'){ ev.preventDefault(); areaSoltar('toque'); return; } if (T.drag && T.drag.id==='toque'){ ev.preventDefault(); soltar('toque', false); } }, {passive:false});
-  mapa.addEventListener('touchcancel', ()=>{ areaSoltar('toque'); if (T.drag && T.drag.id==='toque') soltar('toque', true); });
+  mapa.addEventListener('touchend', ev=>{ if (DZ && DZ.emCurso('toque')){ ev.preventDefault(); DZ.soltar('toque'); return; } if (T.adrag==='toque'){ ev.preventDefault(); areaSoltar('toque'); return; } if (T.drag && T.drag.id==='toque'){ ev.preventDefault(); soltar('toque', false); } }, {passive:false});
+  mapa.addEventListener('touchcancel', ()=>{ if (DZ) DZ.soltar('toque'); areaSoltar('toque'); if (T.drag && T.drag.id==='toque') soltar('toque', true); });
 }
-window.addEventListener('pointermove', ev=>{ if (T.adrag && T.adrag==='p'+ev.pointerId) areaMexer(ev.clientX, ev.clientY); else if (T.drag && T.drag.id==='p'+ev.pointerId) arrastar(ev.clientX, ev.clientY); else if (T.pan && T.pan.id==='p'+ev.pointerId) rolarPan(ev); });
-window.addEventListener('pointerup', ev=>{ areaSoltar('p'+ev.pointerId); fimPan(ev); soltar('p'+ev.pointerId, false); });
-window.addEventListener('pointercancel', ev=>{ areaSoltar('p'+ev.pointerId); fimPan(ev); soltar('p'+ev.pointerId, true); });
+window.addEventListener('pointermove', ev=>{ if (DZ && DZ.emCurso('p'+ev.pointerId)){ DZ.mexer(ev.clientX, ev.clientY, 'p'+ev.pointerId); return; } if (T.adrag && T.adrag==='p'+ev.pointerId) areaMexer(ev.clientX, ev.clientY); else if (T.drag && T.drag.id==='p'+ev.pointerId) arrastar(ev.clientX, ev.clientY); else if (T.pan && T.pan.id==='p'+ev.pointerId) rolarPan(ev); });
+window.addEventListener('pointerup', ev=>{ if (DZ) DZ.soltar('p'+ev.pointerId); areaSoltar('p'+ev.pointerId); fimPan(ev); soltar('p'+ev.pointerId, false); });
+window.addEventListener('pointercancel', ev=>{ if (DZ) DZ.soltar('p'+ev.pointerId); areaSoltar('p'+ev.pointerId); fimPan(ev); soltar('p'+ev.pointerId, true); });
 /* rolar o quadro do foco com o dedo; o quadro é procurado de novo a cada movimento (a página pode ter sido redesenhada) */
 function rolarPan(ev){
   const p = T.pan, dx = ev.clientX - p.x, dy = ev.clientY - p.y;
@@ -985,6 +999,7 @@ function porEncontro(d, i, op){
 }
 function acao(a, el, d){
   if (!d) return;
+  if (DZ && DZ.acao(a, el)) return; /* caneta: ligar, cor, apagar */
   T.msg = '';
   if (a==='tok-sel-x'){ T.sel = null; X.render(); return; }
   if (a==='tok-pend-x'){ T.pend = null; X.render(); return; }
@@ -1049,7 +1064,7 @@ function saiChegou(){
 /* depois de um snapshot só o canvas dos tokens é redesenhado (o mapa por baixo não muda) */
 function chegou(){ if (!T.drag) desenhar(); }
 function start(db){
-  T.store = makeStore(db);
+  T.store = makeStore(db); if (DZ) DZ.start(db);
   T.store.onPub(m=>{ T.pub = m||{}; chegou(); }, falhouLeitura('tokens visíveis'));
   T.store.onJog(m=>{ T.jog = m||{}; saiChegou(); try { armChegou(); } catch(e){ console.warn('armadilhas no movimento', e); }
     /* posição local mais velha que a do banco já não serve */
@@ -1107,7 +1122,8 @@ return {
   monstros: id => Object.entries(((X.mestre() ? T.mest[id] : T.pub[id]) || {}).mon || {}).map(([k, m])=>({id:k, nome:m.nome||'', vis:!!m.vis})),
   tamMapa: () => { const d = X.mapa(); return d && d.mapa ? {w:d.mapa.w, h:d.mapa.h} : null; }, /* usado nos testes */
   alvo: () => alvo(X.mapa()),
-  engoliu: () => Date.now() < T.engolir, tocou,
+  engoliu: () => Date.now() < T.engolir || !!(DZ && DZ.on()), tocou, /* caneta ligada: o clique no mapa não abre sala nem escolhe token */
+  dzBarra: d => DZ ? DZ.barra(d) : '', desenho: DZ ? DZ.teste : null,
   /* área de efeito no mapa (Fase 3 das áreas de magia): abrir(op) -> true se o mapa aberto é o da masmorra; fechar(mid); atual();
      conta() = quem está dentro agora; por(px, py) = como um toque nesse ponto do mapa (em quadrados; testes) */
   area: {abrir:areaAbrir, fechar:areaFechar, pode:areaPode, mostrar:areaMostrar, fixar:areaFixar, tirarFixa:areaTirarFixa, fixas:id => clone(fixasDoc(id)), opacas:areasOpacas,
