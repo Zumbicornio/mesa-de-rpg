@@ -497,6 +497,9 @@ async function criar(L){
 .lj .lj-trab .panel{padding:10px 12px;display:flex;flex-direction:column;gap:4px}
 .lj .lj-trab b{color:var(--text)} .lj .lj-trab .paga{color:var(--gold2);font-weight:600;font-size:13px}
 .lj .lj-trab p{margin:0;font-size:13.5px;color:var(--muted);line-height:1.45}
+.lj .lj-trab .btn{align-self:flex-start}
+.lj .lj-avped{margin-top:6px;padding:8px;border:1px dashed var(--line2);border-radius:8px;display:flex;flex-direction:column;gap:6px}
+.lj .lj-avped .f{display:flex;flex-direction:column;gap:2px}
 @media (max-width:720px){ .lj .lj-form{grid-template-columns:1fr 1fr} .lj .lj-form .cid{grid-column:1/-1} .lj .lj-campos{grid-template-columns:1fr 1fr} .lj .lj-top .lj-bts{margin-left:0} .lj .lj-basicos{grid-template-columns:1fr} }`;
   document.head.appendChild(c);
 })();
@@ -566,8 +569,20 @@ function servHtml(l, mestre){
   if (S2.length) o += `<div class="lj-sec"><h3>Serviços <span class="small">magias pela tabela do SRD 5.2.1; os outros preços são sugestões</span></h3>
     <div class="lj-grupo lj-serv">${S2.map(x => `<div class="lj-linha"><span>${h(x.n)}${x.info ? ` <span class="info">${h(x.info)}</span>` : ''}</span><span class="preco">${h(x.preco)}</span></div>`).join('')}</div></div>`;
   if (T.length) o += `<div class="lj-sec"><h3>Trabalhos oferecidos <span class="small">${l.tipo === 'taverna' ? 'no quadro de avisos' : 'pergunte ao responsável'}</span>${mestre ? ' <button class="btn sm" data-lj="trab">🎲 Outros trabalhos</button>' : ''}</h3>
-    <div class="lj-trab">${T.map(x => `<div class="panel"><b>${h(x.t)}</b><span class="paga">Paga ${po(x.v)}</span><p>${h(x.d)}</p></div>`).join('')}</div></div>`;
+    <div class="lj-trab">${T.map((x, k) => `<div class="panel"><b>${h(x.t)}</b><span class="paga">Paga ${po(x.v)}</span><p>${h(x.d)}</p>${mestre ? avPedHtml(l, k) : ''}</div>`).join('')}</div></div>`;
   return o;
+}
+/* "📜 Gerar aventura" num pedido (pedido de 24/12): pergunta o nível do grupo e as sessões e manda o pedido ao gerador de aventuras */
+function avPedHtml(l, k){
+  const f = S.avPed && S.avPed.l === l.id && S.avPed.k === k ? S.avPed : null;
+  if (!f) return `<button class="btn sm" data-lj="trab-av" data-i="${k}" style="margin-top:6px">📜 Gerar aventura</button>`;
+  return `<div class="lj-avped"><b class="small">Aventura a partir deste pedido</b>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <label class="f small">Nível do grupo<input type="number" min="1" max="20" inputmode="numeric" id="lj-av-nivel" value="${f.nivel}" style="width:70px"></label>
+      <label class="f small">Sessões<input type="number" min="1" max="8" inputmode="numeric" id="lj-av-sessoes" value="${f.sessoes}" style="width:70px"></label>
+      <label class="f small">Jogadores<input type="number" min="1" max="8" inputmode="numeric" id="lj-av-jog" value="${f.jogadores}" style="width:70px"></label></div>
+    <span class="muted small">O Claude cria uma aventura original com este pedido como gancho: plano, fichas dos vilões e um capítulo por sessão (cada etapa leva de 1 a 3 minutos). Ela fica em Mestre › Aventuras.</span>
+    <div class="row" style="gap:6px"><button class="btn sm pri" data-lj="trab-av-ok" data-i="${k}">Gerar aventura</button><button class="btn sm" data-lj="trab-av-x">Cancelar</button></div></div>`;
 }
 function addHtml(){
   const nomes = [...new Set(catalogo().filter(e => !/\{/.test(e.n)).map(e => e.n))].sort((a, b) => a.localeCompare(b));
@@ -678,7 +693,17 @@ document.addEventListener('click', e => {
     case 'apagar':
       if (S.apagar !== 'l:' + l.id){ S.apagar = 'l:' + l.id; render(); return; }
       S.apagar = null; apagar([l.id]); return;
-    case 'trab': l.trab = (l.trab || 0) + 1; marcar(l); render(); return;
+    case 'trab': l.trab = (l.trab || 0) + 1; S.avPed = null; marcar(l); render(); return;
+    case 'trab-av': { const g = M.grupo ? M.grupo('') : [], nv = g.length ? Math.round(g.reduce((t, c) => t + (+c.nivel || 1), 0) / g.length) : 3;
+      S.avPed = {l:l.id, k:i, nivel:Math.max(1, Math.min(20, nv)), sessoes:2, jogadores:Math.max(1, Math.min(8, g.length || 4))}; render(); const x = document.getElementById('lj-av-nivel'); if (x) x.focus(); return; }
+    case 'trab-av-x': S.avPed = null; render(); return;
+    case 'trab-av-ok': {
+      const x = trabalhos(l)[i]; if (!x || !M.avPedido) return;
+      const num = (id, a, b, d) => Math.max(a, Math.min(b, Math.floor(+((document.getElementById(id) || {}).value) || d)));
+      const t = TIPOS[l.tipo], r = M.avPedido({titulo:x.t, texto:x.d, paga:po(x.v), onde:(l.nome || (t ? t.nome : 'loja')) + (t && l.nome !== t.nome ? ' (' + t.nome.toLowerCase() + ')' : '') + ', em ' + (l.cidade || 'uma cidade') + (RIQ[l.riqueza] ? ' (' + RIQ[l.riqueza].lugar + ' ' + RIQ[l.riqueza].nome.toLowerCase() + ')' : ''),
+        nivel:num('lj-av-nivel', 1, 20, 3), sessoes:num('lj-av-sessoes', 1, 8, 2), jogadores:num('lj-av-jog', 1, 8, 4)});
+      if (!r || r.erro){ M.toast(r && r.erro || 'O gerador de aventuras não carregou.'); return; }
+      S.avPed = null; M.toast('Gerando a aventura "' + x.t + '" na aba Aventuras.'); M.irAba('aventuras'); return; }
     case 'resortear': l.destaques = sortearDestaques(l); S.abertos.clear(); marcar(l); render(); return;
     case 'trocar': {
       const d = l.destaques[i]; if (!d) return;

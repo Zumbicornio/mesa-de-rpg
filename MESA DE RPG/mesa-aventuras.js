@@ -134,7 +134,29 @@ const REGRAS = `1. Os jogadores usam os próprios personagens. Os protagonistas 
 5. Antagonistas recorrentes podem fugir em capítulos iniciais. Sempre explique como.
 6. Inclua pelo menos uma escolha moral com consequência mecânica num capítulo posterior (se houver só um capítulo, a consequência vem no fim dele).
 7. Se faltar informação na história, invente de forma coerente e marque com [Inventado].`;
+/* aventura que nasce de um pedido de trabalho da aba Loja (pedido de 24/12): não há história de origem; o pedido é o gancho */
+const REGRAS_PEDIDO = `1. Os jogadores usam os próprios personagens. Quem fez o pedido é o contratante, e o gancho é o grupo aceitar o trabalho. Nunca deixe um PNJ resolver o conflito no lugar dos jogadores.
+2. Desenvolva o pedido numa história original: o trabalho que parece simples leva a algo maior, com causas, culpados e lugares coerentes com o pedido e com o lugar onde ele foi encontrado.
+3. Cada capítulo equivale a uma sessão e tem pelo menos um combate principal.
+4. Distribua as reviravoltas e os segredos, no máximo um por capítulo.
+5. Antagonistas recorrentes podem fugir em capítulos iniciais. Sempre explique como.
+6. Inclua pelo menos uma escolha moral com consequência mecânica num capítulo posterior (se houver só um capítulo, a consequência vem no fim dele).
+7. A recompensa do pedido é o pagamento combinado. Ela pode crescer ou mudar conforme o que o grupo descobrir.`;
+const marcaInv = p => p && p.pedido ? 'A aventura é toda original: não use a marca [Inventado].' : 'Marque com [Inventado] o que não vem da história.';
 function cabecalho(p){
+  if (p.pedido) return `Você é um designer de aventuras de RPG de mesa da 5ª edição (regras de 2024). Sua tarefa é criar uma aventura original e jogável a partir de um pedido de trabalho que o grupo encontrou. Escreva em português do Brasil.
+
+## Entrada
+- Pedido de trabalho (base da aventura): "${p.pedido.titulo}". ${p.historia}
+- Recompensa oferecida: ${p.pedido.paga || 'a combinar'}
+- Onde o grupo encontrou o pedido: ${p.pedido.onde || 'numa loja da cidade'}
+- Número de jogadores: ${p.jogadores}
+- Nível inicial do grupo: ${p.nivel}
+- Número de sessões (um capítulo por sessão): ${p.sessoes}
+- Observações do mestre: ${p.obs || 'nenhuma'}
+
+## Regras da aventura
+${REGRAS_PEDIDO}`;
   return `Você é um designer de aventuras de RPG de mesa da 5ª edição (regras de 2024). Sua tarefa é transformar uma história numa aventura jogável. Escreva em português do Brasil.
 
 ## Entrada
@@ -187,7 +209,7 @@ Responda somente com um objeto JSON, sem texto antes ou depois, neste formato:
   "escolha_moral": {"capitulo": 1, "descricao": "a escolha", "consequencia_capitulo": 2, "consequencia": "efeito mecânico concreto"},
   "marcos": "quando e por que o grupo sobe de nível"
 }
-Use exatamente ${p.sessoes} capítulo(s). Marque com [Inventado] o que não vem da história.`;
+Use exatamente ${p.sessoes} capítulo(s). ${marcaInv(p)}${p.pedido ? ' Em "origem", escreva: Pedido de trabalho, e onde o grupo o encontrou.' : ''}`;
 }
 function promptFichas(A, lista){
   const P = A.plano;
@@ -245,7 +267,7 @@ Nível do grupo: ${pc.nivel}. Orçamento do grupo inteiro: Baixa até ${fmt(B[0]
 - Recompensas: itens mágicos da 5ª edição (regras de 2024) adequados ao nível, mais ouro.
 - Se algum combate deste capítulo acontece num lugar explorável (cripta, caverna, forte, templo, esgoto, covil, ruína, floresta, pântano, montanha, estrada), descreva esse lugar em "masmorra": a Mesa vai desenhar o mapa dele. Se nenhum combate acontece num lugar assim (ex.: briga numa taverna), use null.
 ${extra.join('\n')}
-Marque com [Inventado] o que não vem da história.
+${marcaInv(A.params)}
 
 ## Criaturas permitidas (nome em inglês · nome em português · ND · XP cada)
 ${mons}
@@ -787,7 +809,7 @@ Dê a cada sala um nome e uma descrição que combinem com a história e com o l
 - Nas salas com "monstros sorteados", você pode trocar os monstros por outros da lista abaixo que façam mais sentido na história, com XP parecido (de 60% a 140% do total da sala). Para manter os sorteados, deixe "inimigos" fora.
 - Não mude os inimigos das salas com combate do capítulo.
 - Responda uma entrada para cada sala da planta, com o mesmo "ref". Não crie salas novas.
-Marque com [Inventado] o que não vem da história.
+${marcaInv(A.params)}
 
 ## Criaturas permitidas nas trocas (nome em inglês · ND · XP cada)
 ${perm.map(x => `${x.en} · ND ${x.cr} · ${x.xp} XP`).join('\n')}
@@ -892,5 +914,20 @@ function start(db){
   } else S.semIa = true;
   papel();
 }
-return {view, start, papel, reindexar, _teste:{S, EXEMPLO, criarMz, avtK}}; /* _teste: só para TESTES/casos */
+/* aventura a partir de um pedido de trabalho da aba Loja (pedido de 24/12): o = {titulo, texto, paga, onde, nivel, sessoes, jogadores}.
+   Cria e começa a gerar na hora (como "Gerar aventura"); devolve {id} ou {erro}. */
+function daPedido(o){
+  if (S.iaNegada) return {erro:'O Claude não foi liberado para esta página. Libere no menu de permissões do QG e recarregue.'};
+  if (!S.sample) return {erro:'O gerador de aventuras precisa do Claude: só funciona dentro do claude.ai.'};
+  if (ocupado()) return {erro:'Já há uma aventura sendo gerada. Espere terminar (ou pare) na aba Aventuras.'};
+  const titulo = String(o.titulo || 'Pedido').trim().slice(0, 80);
+  const params = {historia:String(o.texto || '').trim().slice(0, 2000), jogadores:clamp(int(o.jogadores, 4), 1, 8), nivel:clamp(int(o.nivel, 1), 1, 20), sessoes:clamp(int(o.sessoes, 2), 1, 8),
+    fidelidade:'livre', papel:PAPEIS[0], obs:String(o.obs || '').trim().slice(0, 1000), pedido:{titulo, paga:String(o.paga || ''), onde:String(o.onde || '')}};
+  const id = 'av' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const A = {id, titulo, params, plano:null, fichas:null, criada:Date.now(), atualizada:Date.now()};
+  S.tela = 'ver'; S.atual = id; S.msg = '';
+  salvarAv(A).then(() => { render(); gerar(id); }, x => { S.msg = 'Não consegui salvar a aventura (' + (x.code || x.message) + ').'; render(); });
+  return {id};
+}
+return {view, start, papel, reindexar, daPedido, _teste:{S, EXEMPLO, criarMz, avtK}}; /* _teste: só para TESTES/casos */
 };
