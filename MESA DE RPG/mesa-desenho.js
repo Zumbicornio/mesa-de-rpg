@@ -1,5 +1,5 @@
 /* QG do Aventureiro — desenhar no mapa das masmorras (spec DOCUMENTOS/desenhar-mapa.md).
-   Mestre e jogadores riscam com a caneta, cada um com a sua cor; o traço some sozinho 8 s depois de terminado.
+   Mestre e jogadores riscam com a caneta, cada um com a sua cor; o traço some sozinho 2 s depois de terminado (pedido do usuário em 23/12; eram 8 s).
    Nada fica guardado na masmorra. Carregado antes do script principal; o mesa-tokens.js chama window.MESA_DESENHO(M, X).
    Nunca declarar const/let no nível de cima deste arquivo (colidiria com o mesa.html).
 
@@ -8,12 +8,12 @@
    - ao vivo: VIA.sinal('dz', pedaço) pela room (mesa-via.js), um pedaço a cada ~100 ms enquanto o dedo risca.
      Pedaço = o traço sem os pontos já mandados: {id, por, nome, cor, mid, andar, i:<primeiro ponto>, p, fim}. Apagar = {apagar:1, por, todos, mid}.
    - pelo banco: desenhos/<pessoa> = {at, t:[traços terminados nos últimos 30 s], limpo:{at, todos, mid}}, gravado ao terminar.
-     Quem não está na room recebe com o atraso do banco; o traço fica os mesmos 8 s a partir de quando chegou.
+     Quem não está na room recebe com o atraso do banco; o traço fica os mesmos 2 s a partir de quando chegou.
      O que o banco já tinha quando a página abriu é velho: não aparece (assim a conta não depende do relógio de cada aparelho).
    - demonstração (sem banco): localStorage 'mesa-desenho-vivo' + evento storage, para ver em duas abas. */
 window.MESA_DESENHO = function(M, X){
 'use strict';
-const DURA = 8000, SOME = 1500, PARADO = 10000, MAX_PTS = 300, JANELA = 30000, MAX_TR = 60, ENVIO = 100, PASSO = .15;
+const DURA = 2000, SOME = 900, PARADO = 10000, MAX_PTS = 300, JANELA = 30000, MAX_TR = 60, ENVIO = 100, PASSO = .15;
 const CORES = [['#e0b555', 'Dourado'], ['#e0503c', 'Vermelho'], ['#3b7dd8', 'Azul'], ['#3f9b5a', 'Verde'], ['#a46bd1', 'Roxo'], ['#f4efe6', 'Branco']];
 const K_COR = 'mesa-dz-cor', K_VIVO = 'mesa-desenho-vivo';
 const D = {on:false, tr:new Map(), cur:null, db:null, demo:true, conhecidos:new Set(), limpos:{}, primeira:true, timer:0, envT:0, bancoT:0, meus:[], limpo:null, enviados:0};

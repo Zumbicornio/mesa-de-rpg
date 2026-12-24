@@ -1,5 +1,5 @@
 /* Desenhar no mapa, Fase 1 (spec DOCUMENTOS/desenhar-mapa.md): caneta neste aparelho. Botão ✏️ Desenhar, cores, riscar com o mouse
-   sem mexer nos tokens nem abrir a sala, traço que some sozinho em 8 s, apagar, Esc, jogador com a cor do token.
+   sem mexer nos tokens nem abrir a sala, traço que some sozinho em 2 s, apagar, Esc, jogador com a cor do token.
    Mapa: sala A (x 2–8, y 1–5) e sala B (x 13–18), corredor na linha y = 3. */
 const R = {}, w = ms => new Promise(r => setTimeout(r, ms));
 const ok = (k, v, obs) => { R[k] = (v ? 'OK' : 'FALHA') + (obs !== undefined ? ' · ' + obs : ''); };
@@ -32,7 +32,7 @@ const mid = MAS.ctx().mid;
 ok('1a. botão ✏️ Desenhar junto dos botões do mapa', !!$('.legend [data-act="tok-dz"]') && /Desenhar/.test($('[data-act="tok-dz"]').textContent));
 ok('1b. canvas da caneta por cima dos tokens', !!$('.mapwrap #tokens + #desenho') && getComputedStyle($('#desenho')).pointerEvents === 'none');
 await clica('[data-act="tok-dz"]');
-ok('1c. ligada: Parar de desenhar, 6 cores, Apagar tudo (mestre) e a dica', /Parar de desenhar/.test($('[data-act="tok-dz"]').textContent) && $$('.dz-cor').length >= 6 && /Apagar tudo/.test(($('[data-act="tok-dz-apagar"]') || {}).textContent || '') && /some em 8 s/.test(($('.dz-dica') || {}).textContent || ''),
+ok('1c. ligada: Parar de desenhar, 6 cores, Apagar tudo (mestre) e a dica', /Parar de desenhar/.test($('[data-act="tok-dz"]').textContent) && $$('.dz-cor').length >= 6 && /Apagar tudo/.test(($('[data-act="tok-dz-apagar"]') || {}).textContent || '') && new RegExp('some em ' + DZ.DURA / 1000 + ' s').test(($('.dz-dica') || {}).textContent || ''),
   $$('.dz-cor').length + ' cores');
 ok('1d. com a caneta ligada o dedo não rola a página nem dá zoom', $('#mapa').style.touchAction === 'none', $('#mapa').style.touchAction);
 
@@ -53,12 +53,14 @@ ok('2e. tocar sem arrastar faz um ponto', (await riscar([[15, 3]]), DZ.tracos().
 await riscar([[3, 5], [5, 5], [7, 5]]);
 ok('3. Vermelho: o próximo traço sai vermelho e a escolha fica guardada', DZ.tracos().slice(-1)[0].cor === '#e0503c' && localStorage.getItem('mesa-dz-cor') === '#e0503c' && $('.dz-cor.on').getAttribute('aria-label') === 'Vermelho');
 
-/* 4. some sozinho: 8 s depois de terminado, os últimos 1,5 s aos poucos */
-{ const r = DZ.tracos()[0].resta; ok('4a. o traço terminado fica uns 8 s', r > 6500 && r <= DZ.DURA, r);
-  DZ.envelhecer(r - 700); } await w(200); /* o primeiro traço com ~0,5 s pela frente */
-ok('4b. no fim já está sumindo, mas ainda aparece', DZ.tracos().length === 3 && pintado(sx + 2, sy + .5));
-DZ.envelhecer(3000); await w(250);
-ok('4c. depois some de vez', DZ.tracos().length === 0 && !pintado(sx + 2, sy + .5) && !pintado(15, 3), DZ.tracos().length);
+/* 4. some sozinho: 2 s depois de terminado, o fim aos poucos */
+DZ.limpar(); await riscar([[3, 2], [5, 2], [7, 3]]);
+{ const r = DZ.tracos()[0].resta; ok('4a. o traço terminado fica uns 2 s', DZ.tracos().length === 1 && r > DZ.DURA - 600 && r <= DZ.DURA, r);
+  DZ.envelhecer(r - 450); } await w(150); /* ~0,3 s pela frente */
+ok('4b. no fim já está sumindo, mas ainda aparece', DZ.tracos().length === 1 && pintado(5, 2));
+DZ.envelhecer(1000); await w(250);
+ok('4c. depois some de vez', DZ.tracos().length === 0 && !pintado(5, 2), DZ.tracos().length);
+{ await riscar([[3, 4], [6, 4]]); await w(DZ.DURA + 300); ok('4d. sem mexer em nada, some sozinho em 2 s', DZ.tracos().length === 0 && !pintado(4.5, 4), DZ.tracos().length); }
 
 /* 5. apagar: o mestre apaga também o traço dos outros */
 await riscar([[3, 2], [6, 2]]);

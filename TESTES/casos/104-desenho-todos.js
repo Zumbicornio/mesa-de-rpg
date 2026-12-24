@@ -33,7 +33,7 @@ DZ.receber({...base, id:'dvivo001', i:2, p:[[16, 3], [17, 4]], fim:0});
 DZ.receber({...base, id:'dvivo001', i:0, p:[[14, 2], [15, 2]], fim:0}); /* repetido, atrasado */
 ok('1b. os pedaços se juntam; o repetido não encurta o traço', tr('dvivo001').n === 4, tr('dvivo001').n);
 DZ.receber({...base, id:'dvivo001', i:4, p:[[17, 5]], fim:1}); await w(120);
-{ const t = tr('dvivo001'); ok('1c. o último pedaço termina o traço: fica 8 s a partir daí', t.fim && t.n === 5 && t.resta > 7000 && t.resta <= DZ.DURA && pintado(17, 5), JSON.stringify(t)); }
+{ const t = tr('dvivo001'); ok('1c. o último pedaço termina o traço: fica 2 s a partir daí', t.fim && t.n === 5 && t.resta > DZ.DURA - 600 && t.resta <= DZ.DURA && pintado(17, 5), JSON.stringify(t)); }
 
 /* 2. outro andar ou outra masmorra: guardado, mas não aparece aqui */
 DZ.receber({...base, id:'dandar01', andar:1, i:0, p:[[4, 6], [6, 6]], fim:1});
@@ -73,12 +73,12 @@ DZ.receber({apagar:1, por:'o-mestre', todos:true, mid});
 ok('6b. o mestre apagou tudo nesta masmorra: some de todo mundo', !DZ.tracos().some(t => t.mid === mid), DZ.tracos().map(t => t.id).join());
 DZ.limpar();
 
-/* 7. pelo banco: o que já existia ao abrir não aparece; o que chega depois aparece por 8 s; o limpo apaga */
+/* 7. pelo banco: o que já existia ao abrir não aparece; o que chega depois aparece por 2 s; o limpo apaga */
 DZ.bancoDoZero();
 DZ.doBanco({u1:{at:1, t:[{id:'dbanco01', nome:'Lia', cor:'#3f9b5a', mid, andar:0, p:[[3, 2], [6, 2]]}]}}); await w(100);
 ok('7a. traço que já estava no banco quando a página abriu não aparece', !tr('dbanco01'));
 DZ.doBanco({u1:{at:2, t:[{id:'dbanco01', nome:'Lia', cor:'#3f9b5a', mid, andar:0, p:[[3, 2], [6, 2]]}, {id:'dbanco02', nome:'Lia', cor:'#3f9b5a', mid, andar:0, p:[[3, 4], [6, 4]]}]}}); await w(120);
-{ const t = tr('dbanco02'); ok('7b. traço novo pelo banco aparece, terminado, com 8 s, e o dono é o documento', t && t.fim && t.por === 'u1' && t.resta > 7000 && pintado(4.5, 4) && !tr('dbanco01'), t && JSON.stringify(t)); }
+{ const t = tr('dbanco02'); ok('7b. traço novo pelo banco aparece, terminado, com 2 s, e o dono é o documento', t && t.fim && t.por === 'u1' && t.resta > DZ.DURA - 600 && pintado(4.5, 4) && !tr('dbanco01'), t && JSON.stringify(t)); }
 DZ.doBanco({u1:{at:3, t:[], limpo:{at:3, todos:false, mid}}}); await w(100);
 ok('7c. o limpo no documento apaga os traços daquela pessoa', !tr('dbanco02'));
 
