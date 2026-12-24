@@ -674,15 +674,46 @@ function livreDe(d, ta){
   return !B || !PW ? null : (x, y, e) => { const te = e.tam||1, mx = cl(e.x + te/2, x + .5, x + ta - .5), my = cl(e.y + te/2, y + .5, y + ta - .5);
     return !PW.corta(B, mx, my, cl(mx, e.x + .5, e.x + te - .5), cl(my, e.y + .5, e.y + te - .5)); };
 }
+/* armadilhas no mapa (pedido de 23/12): primeiro quadrado de armadilha escondida e armada no caminho (sem contar o de saída). Só no QG do mestre:
+   o jogador não sabe onde elas estão. cam = caminho [[x, y], ...]; sem caminho, a linha reta. */
+function linhaCel(x0, y0, x1, y1){ const out = [], n = Math.max(Math.abs(x1-x0), Math.abs(y1-y0)); for (let i=0;i<=n;i++){ const t = n ? i/n : 0; out.push([Math.round(x0+(x1-x0)*t), Math.round(y0+(y1-y0)*t)]); } return out; }
+function armNoCaminho(d, t, cam, nx, ny){
+  if (!X.armadilhas || !X.mestre() || !t || !t.pj) return null;
+  const A = X.armadilhas(d, t.cid); if (!A || !A.size) return null;
+  const W = d.mapa.w, passos = cam && cam.length > 1 ? cam : linhaCel(t.x, t.y, nx, ny);
+  for (let i = 1; i < passos.length; i++){ const [x, y] = passos[i], k = A.get(y*W+x); if (k) return {x, y, k}; }
+  return null;
+}
+/* QG do mestre: chegou a posição nova de um jogador. Se o caminho desde a posição anterior passa por uma armadilha escondida, o token para nela
+   (o mestre grava a posição, mais nova que a do jogador) e o mestre recebe o aviso. soRegistrar: só guarda as posições (snapshot do mestre). */
+function armChegou(soRegistrar){
+  if (!X.mestre() || !X.armadilhas) return;
+  const d = X.mapa(); if (!d || !d.id || !d.mapa) return;
+  T.armAnt = T.armAnt || {};
+  const A = soRegistrar ? null : X.armadilhas(d);
+  lista(d).filter(t=>t.pj).forEach(t=>{
+    const k = d.id+'|'+t.cid, ant = T.armAnt[k], an = t.andar||0; T.armAnt[k] = {x:t.x, y:t.y, andar:an};
+    if (!A || !A.size || !ant || ant.andar!==an || (ant.x===t.x && ant.y===t.y)) return;
+    const de = {...t, x:ant.x, y:ant.y}, r = rotaAte(rotas(d, de), t.x, t.y), pis = armNoCaminho(d, de, r && r.cam, t.x, t.y);
+    if (!pis) return;
+    if (pis.x!==t.x || pis.y!==t.y){ const doc = docMest(d.id); doc.pj[t.cid] = {x:pis.x, y:pis.y, andar:an, at:Date.now()}; gravarMest(d.id, doc); T.armAnt[k] = {x:pis.x, y:pis.y, andar:an}; }
+    if (X.armPisou) X.armPisou(d, t, pis.k);
+  });
+}
 function mover(d, t, nx, ny){
   if (!podeMover(d, t)) return;
   const andar = d.andar||0, at = Date.now();
   if (X.mestre()){
-    const r0 = rotaAte(rotas(d, t), nx, ny), sai = saidas(d, t, nx, ny, r0 && r0.cam);
+    let r0 = rotaAte(rotas(d, t), nx, ny);
+    const pis = armNoCaminho(d, t, r0 && r0.cam, nx, ny); /* personagem pisou numa armadilha escondida: para nela */
+    if (pis && (pis.x!==nx || pis.y!==ny)){ nx = pis.x; ny = pis.y; r0 = rotaAte(rotas(d, t), nx, ny); }
+    const sai = saidas(d, t, nx, ny, r0 && r0.cam);
     const doc = docMest(d.id);
     if (t.pj) doc.pj[t.cid] = {x:nx, y:ny, andar, at};
     else if (doc.mon[t.mid]){ doc.mon[t.mid].x = nx; doc.mon[t.mid].y = ny; doc.mon[t.mid].andar = andar; }
     gravarMest(d.id, doc);
+    if (t.pj){ T.armAnt = T.armAnt || {}; T.armAnt[d.id+'|'+t.cid] = {x:nx, y:ny, andar}; }
+    if (pis && X.armPisou) X.armPisou(d, t, pis.k);
     if (sai.length && M.reac) M.reac.movido(d, t, sai);
   } else {
     const E = estadoMov(d), v = E && E.de(t), r = rotaAte(rotas(d, t), nx, ny), mv = v ? {k:v.k, n:v.n, g:v.gasto + (r ? r.n : Math.max(Math.abs(nx-t.x), Math.abs(ny-t.y)))} : null;
@@ -1020,7 +1051,7 @@ function chegou(){ if (!T.drag) desenhar(); }
 function start(db){
   T.store = makeStore(db);
   T.store.onPub(m=>{ T.pub = m||{}; chegou(); }, falhouLeitura('tokens visíveis'));
-  T.store.onJog(m=>{ T.jog = m||{}; saiChegou();
+  T.store.onJog(m=>{ T.jog = m||{}; saiChegou(); try { armChegou(); } catch(e){ console.warn('armadilhas no movimento', e); }
     /* posição local mais velha que a do banco já não serve */
     Object.keys(T.jogLocal).forEach(k=>{ const meu = (T.jog[M.myId()]||{}).pos; if (meu && meu[k] && (meu[k].at||0) >= T.jogLocal[k].at) delete T.jogLocal[k]; });
     chegou(); }, falhouLeitura('tokens dos jogadores'));
@@ -1034,7 +1065,7 @@ function papel(){
     const n = m||{};
     /* uma gravação minha ainda a caminho vale mais que o snapshot antigo */
     Object.keys(T.mestLocalAt).forEach(id=>{ if (n[id] && (n[id].at||0) >= T.mestLocalAt[id]) delete T.mestLocalAt[id]; else if (T.mest[id]) n[id] = T.mest[id]; });
-    T.mest = n; T.mestPronto = true; chegou(); }, falhouLeitura('tokens do mestre')) || (()=>{});
+    T.mest = n; T.mestPronto = true; try { armChegou(true); } catch {} chegou(); }, falhouLeitura('tokens do mestre')) || (()=>{});
   if (!pode && T.unsubM){ try { T.unsubM(); } catch {} T.unsubM = null; T.mest = {}; }
 }
 /* Recalcular encontros (DOCUMENTOS/melhorias-masmorras.md, Parte 2, Etapa 5): os monstros dos encontros saem e os novos entram
@@ -1059,6 +1090,7 @@ return {
   dist: (ta, tb) => { const L = lista(X.mapa()), a = L.find(t=>t.tid===ta), b = L.find(t=>t.tid===tb); if (!a || !b) return null;
     const eixo = (p, tp, q, tq) => Math.max(0, q-(p+tp-1), p-(q+tq-1)); return Math.max(eixo(a.x, a.tam||1, b.x, b.tam||1), eixo(a.y, a.tam||1, b.y, b.tam||1)); },
   /* testes: mover um token como se tivesse sido arrastado (mesmo caminho do soltar) */
+  armChegouTeste: soReg => armChegou(soReg),
   moverTeste: (tid, x, y) => { const d = X.mapa(), t = lista(d).find(q=>q.tid===tid); if (!t) return false; mover(d, t, x, y); return true; },
   livreTeste: (ta, x, y, e) => { const f = livreDe(X.mapa(), ta); return f ? f(x, y, e) : true; }, cabeTeste: (x, y, tam) => cabe(X.mapa(), x, y, tam, true),
   mov: () => { const d = X.mapa(), E = estadoMov(d); return E ? {rod:E.rod, faltam:E.faltam.map(t=>t.cid), de:cid=>{ const t = lista(d).find(x=>x.cid===cid); return t ? E.de(t) : null; }} : null; },

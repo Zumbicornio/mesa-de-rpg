@@ -214,6 +214,7 @@ button.cond-chip{cursor:pointer}button.cond-chip:hover{border-color:var(--red)}.
 /* Importar ficha pronta (mesa-importar.js): prévia e cartão da aprovação */
 .imp dl.kv,.imp-req dl.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:8px 0}.imp dl.kv dt,.imp-req dl.kv dt{color:var(--muted)}.imp dl.kv dd,.imp-req dl.kv dd{margin:0}
 .imp-atr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:8px 0}.imp-atr div{display:flex;flex-direction:column;align-items:center;border:1px solid var(--line);border-radius:8px;padding:4px 2px}.imp-atr b{font-size:.8em;color:var(--muted)}.imp-atr span{font-size:1.15em;font-weight:600}
+.arm-aviso{border-color:#d0483a}
 .imp-av{border:1px solid var(--gold);border-radius:8px;padding:8px 10px;background:rgba(224,181,85,.08);margin:8px 0}.imp-av ul{margin:4px 0 0;padding-left:18px}.imp p{margin:6px 0}.imp-arq{cursor:pointer}
 .comp-bg{position:absolute;inset:0;background:rgba(8,6,4,.72)}
 .comp-box{position:relative;background:var(--panel);border:1px solid var(--gold);border-radius:var(--r);padding:14px 16px;width:min(680px,100%);max-height:calc(100vh - 40px);display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 40px rgba(0,0,0,.6)}
@@ -2888,7 +2889,7 @@ function render0(force){
   const selStart = focusId && 'selectionStart' in a ? a.selectionStart : null;
   renderChrome();
   let html = S.notice ? `<div class="notice">${S.notice}</div>` : '';
-  if (S.mode!=='carregando') html += JOGADA.doMestre() + (MESA_API.reac ? MESA_API.reac.doMestre() : '') + (S.isMaster && MAS.tok && MAS.tok.area ? MAS.tok.area.avisosHtml() : '') + cmbAlerta() + concAlerta() + alertaHtml([...FURIA.alertas(), ...JOGADA.alertas()]) + tempoBarra() + semCuraAlerta() + (S.aba==='inicio' ? '' : sessaoAlerta() + (S.isMaster && GRUPO_MESTRE.includes(S.aba) && !(S.aba==='mestres' && S.mcfg==='backup') ? BACKUP.alerta() : '')) /* aviso de backup: no Início (em "Precisa de você") e na aba Mestre (pedido de 23/12) */ + EF.modal() + rolEscolhaHtml() + JOGADA.painel();
+  if (S.mode!=='carregando') html += JOGADA.doMestre() + (MESA_API.reac ? MESA_API.reac.doMestre() : '') + (S.isMaster && MAS.tok && MAS.tok.area ? MAS.tok.area.avisosHtml() : '') + (S.isMaster && MAS.armAvisos ? MAS.armAvisos() : '') + cmbAlerta() + concAlerta() + alertaHtml([...FURIA.alertas(), ...JOGADA.alertas()]) + tempoBarra() + semCuraAlerta() + (S.aba==='inicio' ? '' : sessaoAlerta() + (S.isMaster && GRUPO_MESTRE.includes(S.aba) && !(S.aba==='mestres' && S.mcfg==='backup') ? BACKUP.alerta() : '')) /* aviso de backup: no Início (em "Precisa de você") e na aba Mestre (pedido de 23/12) */ + EF.modal() + rolEscolhaHtml() + JOGADA.painel();
   html += S.mode==='carregando' ? `<div class="empty">Carregando…</div>` : viewAba();
   const sc = window.scrollY;
   $('#app').innerHTML = html;
@@ -4786,6 +4787,8 @@ document.addEventListener('click', async e=>{
   if (a.startsWith('comp-')){ COMP.acao(a, t); renderChrome(); return; }
   /* importar ficha pronta (mesa-importar.js) */
   if (a.startsWith('imp-') && IMP.acao(a)) return;
+  /* aviso "pisou na armadilha" fora da aba da masmorra (na aba, quem cuida é o módulo das masmorras) */
+  if (a.startsWith('arm-av-') && !MESA_API.ativo()){ const r = MAS.armAcao(a, t); if (r==='ir' && S.isMaster) entrarAba('masmorras'); render(true); return; }
   if (t.closest('#comp .mpop-bg') && a!=='dado-rolar') return;
   const mf = t.closest('.mas-ficha');
   /* a janela de regra (#pop) e a de escolher como rolar (.rol-esc) ficam fora das mini abas: os botões delas valem em qualquer aba */

@@ -1331,12 +1331,12 @@ function tiposAndar(rng, mapa, primeiro, ultimo){
 function irAndar(d, k){
   if (!d || !d.andares || !d.andares.length) return;
   k = Math.max(0, Math.min(d.andares.length-1, +k||0)); const A = d.andares[k];
-  d.andar = k; d.mapa = A.mapa; d.salas = A.salas; d.armCorr = A.armCorr; d.perCorr = A.perCorr;
+  d.andar = k; d.mapa = A.mapa; d.salas = A.salas; d.armCorr = A.armCorr; d.perCorr = A.perCorr; d.armAchCorr = A.armAchCorr;
   if (d.id) S.andarDe[d.id] = k;
 }
 function prepar(d){ if (d && !d.luz) d.luz = {on:true, pj:{}}; /* masmorras antigas, sem configuração de luz: iluminação ligada (o mestre pode desligar) */
   if (d && d.andares) irAndar(d, d.id && S.andarDe[d.id]!=null ? S.andarDe[d.id] : d.grupoEm ? d.grupoEm.andar : (d.andar||0)); return d; }
-function paraSalvar(d){ const c = clone(d); if (c.andares){ delete c.mapa; delete c.salas; delete c.armCorr; delete c.perCorr; delete c.andar; } return c; }
+function paraSalvar(d){ const c = clone(d); if (c.andares){ delete c.mapa; delete c.salas; delete c.armCorr; delete c.perCorr; delete c.armAchCorr; delete c.andar; } return c; }
 const nAndares = d => d.andares ? d.andares.length : 1;
 /* andares mais fundos são mais difíceis: cada andar abaixo do primeiro conta como 1 nível a mais
    para encontros, CDs de armadilhas e portas e tesouro. O nível do grupo (d.params.nivel) não muda. */
@@ -2933,11 +2933,14 @@ let store = null;
 function playerCopy(d){
   const c = paraSalvar(d), fog = c.nevoa===true, luzObj = !!(c.luz && c.luz.on);
   (c.andares||[c]).forEach(a=>{
+    const ctxSalas = a.salas.slice();
+    /* armadilhas de corredor encontradas: só nome, gatilho, quadrados e se foi desarmada */
+    a.armAchCorr = (a.armCorr||[]).map((x, n)=>x && x.achada ? {nome:x.nome, gatilho:x.gatilho, desarmada:!!x.desarmada, cel:armCel({mapa:a.mapa, salas:ctxSalas, armCorr:a.armCorr}, 'c'+n)} : null).filter(Boolean);
     a.salas = a.salas.map((s,i)=>{
       const sec = (a.mapa.secretas||[]).some(x=>x.sala===i);
       /* sala ainda não revelada: vai vazia. Com a iluminação ligada, os objetos vão junto (o escuro esconde o que o grupo não viu) */
       if ((fog || sec) && s.revelada!==true) return {tipo:'', nome:'', desc:'', sentido:'', revelada:false, ...(luzObj && !sec && Array.isArray(s.obj) ? {obj:s.obj} : {})};
-      if (s.armadilha && s.armadilha.achada) s.armAchada = {nome:s.armadilha.nome, gatilho:s.armadilha.gatilho, desarmada:!!s.armadilha.desarmada};
+      if (s.armadilha && s.armadilha.achada) s.armAchada = {nome:s.armadilha.nome, gatilho:s.armadilha.gatilho, desarmada:!!s.armadilha.desarmada, cel:armCel({mapa:a.mapa, salas:ctxSalas, armCorr:a.armCorr}, 'a'+i)};
       delete s.notas; delete s.armadilha; delete s.perigo; delete s.misterio; delete s.pista;
       if (s.tipo==='descida' || s.tipo==='subida') s.escada = s.tipo; /* a escada continua desenhada e com os botões de andar */
       if (s.tipo!=='entrada') s.tipo=''; /* o tipo da sala só aparece na Entrada */
@@ -3433,7 +3436,7 @@ function objPainel(d, i){
    se a chave não mudou, o mapa é só copiado. Qualquer mudança na masmorra, seleção, zoom, tamanho ou papel muda a chave. */
 let MAPA_CACHE = null, MAPA_USOS = 0;
 function chaveMapa(d, cssW, dpr){
-  try { return JSON.stringify([cssW, dpr, isMestre(), S.sel, S.objEdit, d.andar||0, d.params && d.params.tema, d.nevoa, !!(LUZ && LUZ.ativa(d)), d.mapa, d.salas, d.armCorr, d.perCorr]); }
+  try { return JSON.stringify([cssW, dpr, isMestre(), S.sel, S.objEdit, d.andar||0, d.params && d.params.tema, d.nevoa, !!(LUZ && LUZ.ativa(d)), d.mapa, d.salas, d.armCorr, d.perCorr, d.armAchCorr]); }
   catch { return null; }
 }
 function drawMap(d){
@@ -3544,9 +3547,14 @@ function drawMap(d){
   const tri = (gx, gy) => { const cx=(gx+.5)*c, cy=(gy+.5)*c, r=Math.max(5, c*.55);
     x.fillStyle = col('--sel'); x.beginPath(); x.moveTo(cx, cy-r); x.lineTo(cx+r*.9, cy+r*.7); x.lineTo(cx-r*.9, cy+r*.7); x.closePath(); x.fill();
     x.strokeStyle = '#fff4dc'; x.lineWidth = Math.max(1, c*.08); x.stroke(); };
+  /* armadilhas no mapa (pedido de 23/12): quadrados; o jogador vê só as encontradas (cópia dos jogadores) */
+  if (!isMestre()){
+    d.salas.forEach(s=>{ if (s && s.armAchada && armCelOk(m, s.armAchada.cel)) armBloco(x, c, s.armAchada.cel, s.armAchada.desarmada ? 'des' : 'ach'); });
+    (d.armAchCorr||[]).forEach(a=>{ if (!a || !armCelOk(m, a.cel) || (oculto && a.cel.some(([i, j])=>oculto.has(j*m.w+i)))) return; armBloco(x, c, a.cel, a.desarmada ? 'des' : 'ach'); });
+  }
   if (isMestre()){
-    (d.armCorr||[]).forEach(a=>tri(a.x, a.y));
-    m.rooms.forEach((r,i)=>{ if (d.salas[i] && d.salas[i].armadilha && salaVisivel(d,i)) tri(r.x+r.w-1, r.y); });
+    void tri;
+    armLista(d).forEach(A=>{ if (A.k[0]==='a' && !salaVisivel(d, A.sala)) return; armBloco(x, c, A.cel, A.o.desarmada ? 'des' : A.o.achada ? 'ach' : 'esc'); });
     /* perigos: ◆ verde no corredor/trilha e no canto esquerdo da sala */
     const dia = (gx, gy) => { const cx=(gx+.5)*c, cy=(gy+.5)*c, r=Math.max(5, c*.55);
       x.fillStyle = '#3f8f4a'; x.beginPath(); x.moveTo(cx, cy-r); x.lineTo(cx+r*.8, cy); x.lineTo(cx, cy+r); x.lineTo(cx-r*.8, cy); x.closePath(); x.fill();
@@ -3629,6 +3637,7 @@ function desenhaFinas(x, c, d, m, oculto, FI, corParede, corChao, col){
 function mapClick(e, d){
   const cv = e.currentTarget, rc = cv.getBoundingClientRect(), m = d.mapa;
   const fx = (e.clientX-rc.left)/rc.width*m.w, fy = (e.clientY-rc.top)/rc.height*m.h, i = Math.floor(fx), j = Math.floor(fy);
+  if (S.armMov && isMestre() && S.cur){ armPor(d, S.armMov, i, j); return; } /* armadilha: Mover no mapa */
   if (LUZ && LUZ.clique(d, i, j, fx, fy)) return; /* iluminação: mestre abre/fecha porta (também a porta na linha) ou põe tocha */
   const idx = m.rooms.findIndex(r => naSala(r, i, j));
   if (idx>=0 && salaVisivel(d,idx)){ if (!(isMestre() && S.cur)) return; S.sel = S.sel===idx ? null : idx; render(); const side=document.querySelector('.side'); if (side && window.innerWidth<=920) side.scrollIntoView({behavior:'smooth', block:'start'}); return; }
@@ -3709,12 +3718,155 @@ function temaOpts(cur){
   return `<optgroup label="Masmorras">${g(false,false)}</optgroup><optgroup label="Cidade e prédios">${g(false,true)}</optgroup><optgroup label="Campo aberto">${g(true,false)}</optgroup>`;
 }
 function legenda(d, edit){
-  const W_ = palavras(d), arm = (edit && ((d.armCorr||[]).length || d.salas.some(s=>s.armadilha)) ? ' · ▲ = armadilha (só você vê)' : '')
+  const W_ = palavras(d), arm = (edit && ((d.armCorr||[]).length || d.salas.some(s=>s.armadilha)) ? ' · ▲ = armadilha (tracejada = escondida; os jogadores só veem as encontradas)' : '')
     + (edit && ((d.perCorr||[]).length || d.salas.some(s=>s.perigo)) ? ' · ◆ = perigo (só você vê)' : '')
     + (edit && d.nevoa===true ? ` · ${W_.s} escurecida = os jogadores ainda não veem` : '');
   return TEMAS[d.params.tema] && TEMAS[d.params.tema].aberto
     ? `1 quadrado = 1,5 m · toque numa ${W_.s} para ver os detalhes${arm}`
     : `1 quadrado = 1,5 m · toque numa ${W_.s} para ver os detalhes${edit?' · S = porta secreta · cadeado = porta trancada · traço = porta emperrada':''}${arm}`;
+}
+/* ===== armadilhas no mapa (pedido de 23/12): cada armadilha ocupa quadrados (cel = [[x, y], ...]) =====
+   Sem cel gravado, o QG calcula sozinho a partir do mapa (sempre o mesmo resultado; vale também para masmorras antigas):
+   sala = no meio do caminho entre as entradas da sala, de través (2 quadrados), fosso/poço/alçapão = 2×2, "mexer no tesouro" = o baú;
+   corredor = o quadrado já sorteado (+1 seguindo o corredor, se for fosso). O mestre move e muda o tamanho (grava cel).
+   Mestre vê todas (tracejada = escondida, laranja = encontrada, cinza = desarmada); jogador vê só as encontradas (cópia: armAchada.cel, armAchCorr).
+   Token de personagem que passa por uma escondida e armada para nela e o mestre recebe o aviso, com o botão de rolar (decisão de 23/12). */
+const ARM_FOSSO = /fosso|po[cç]o|al[cç]ap|buraco|abismo|desab|desmoron|piso falso|areia movedi|rede|jaula|esmag/i;
+const ARM_TAMS = [[1,1],[2,1],[1,2],[2,2],[3,1],[1,3],[3,3]];
+const armObj = (d, k) => { const n = +String(k).slice(1); return k[0]==='a' ? (d.salas[n]||{}).armadilha || null : k[0]==='c' ? (d.armCorr||[])[n] || null : null; };
+const armCelOk = (m, cel) => Array.isArray(cel) && cel.length>0 && cel.length<=16 && cel.every(p=>Array.isArray(p) && Number.isInteger(p[0]) && Number.isInteger(p[1]) && p[0]>=0 && p[1]>=0 && p[0]<m.w && p[1]<m.h && m.grid[p[1]*m.w+p[0]]!=='0');
+function armPadraoSala(d, i){
+  const m = d.mapa, r = m.rooms[i], s = d.salas[i], o = s && s.armadilha; if (!r || !o) return [];
+  const W = m.w, dentro = (x, y) => naSala(r, x, y), portas = new Set((m.doors||[]).map(p=>p.y*W+p.x)), objs = new Set();
+  (s.obj||[]).forEach(b=>{ for (let j=0;j<(b.h||1);j++) for (let k=0;k<(b.w||1);k++) objs.add((b.y+j)*W+b.x+k); });
+  const livre = (x, y) => dentro(x, y) && m.grid[y*W+x]!=='0' && !portas.has(y*W+x) && !objs.has(y*W+x);
+  if (/tesouro|ba[uú]|cofre/i.test(o.gatilho||'')){ const b = (s.obj||[]).find(b=>/ba[uú]|cofre|tesouro|chest/i.test(String(b.t||b.tipo||b.nome||''))); if (b) return [[b.x, b.y]]; }
+  /* entradas: quadrados da sala encostados em chão de fora (porta ou corredor) */
+  const ent = [];
+  for (let y=r.y;y<r.y+r.h;y++) for (let x=r.x;x<r.x+r.w;x++){ if (!dentro(x, y) || m.grid[y*W+x]==='0') continue;
+    for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const a = x+dx, b = y+dy; if (a<0||b<0||a>=W||b>=m.h||dentro(a, b)||m.grid[b*W+a]==='0') continue; ent.push([x, y, dx, dy]); break; } }
+  let alvo = [r.x + Math.floor((r.w-1)/2), r.y + Math.floor((r.h-1)/2)], dir = ent.length ? [ent[0][2], ent[0][3]] : [1, 0];
+  if (ent.length>=2){
+    const e0 = ent[0], e1 = ent.slice(1).sort((p, q)=>(Math.abs(q[0]-e0[0])+Math.abs(q[1]-e0[1]))-(Math.abs(p[0]-e0[0])+Math.abs(p[1]-e0[1])))[0];
+    const ini = e0[1]*W+e0[0], fim = e1[1]*W+e1[0], prev = new Map([[ini, -1]]), fila = [ini];
+    while (fila.length && !prev.has(fim)){ const c = fila.shift(), x = c%W, y = (c-x)/W;
+      for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const a = x+dx, b = y+dy, n = b*W+a; if (prev.has(n) || !dentro(a, b) || m.grid[n]==='0' || objs.has(n)) continue; prev.set(n, c); fila.push(n); } }
+    if (prev.has(fim)){ const cam = []; for (let c=fim; c!==-1; c=prev.get(c)) cam.push(c); cam.reverse();
+      const k = Math.floor(cam.length/2), a = cam[Math.max(0, k-1)], b = cam[Math.min(cam.length-1, k+1)];
+      alvo = [cam[k]%W, Math.floor(cam[k]/W)]; dir = [Math.sign((b%W)-(a%W)), Math.sign(Math.floor(b/W)-Math.floor(a/W))]; }
+  }
+  const [w, hh] = ARM_FOSSO.test((o.nome||'')+' '+(o.gatilho||'')) ? [2, 2] : dir[0] && !dir[1] ? [1, 2] : [2, 1];
+  const tenta = (x0, y0, w0, h0) => { const cel = []; for (let j=0;j<h0;j++) for (let k=0;k<w0;k++){ if (!livre(x0+k, y0+j)) return null; cel.push([x0+k, y0+j]); } return cel; };
+  for (const [ox, oy] of [[0,0],[-1,0],[0,-1],[-1,-1]]){ const cel = tenta(alvo[0]+ox, alvo[1]+oy, w, hh); if (cel) return cel; }
+  for (const [ox, oy] of [[0,0],[-1,0],[0,-1]]){ const cel = tenta(alvo[0]+ox, alvo[1]+oy, hh, w); if (cel) return cel; }
+  if (livre(alvo[0], alvo[1])) return [alvo];
+  let melhor = null; for (let y=r.y;y<r.y+r.h;y++) for (let x=r.x;x<r.x+r.w;x++) if (livre(x, y)){ const dd = Math.abs(x-alvo[0])+Math.abs(y-alvo[1]); if (!melhor || dd<melhor[2]) melhor = [x, y, dd]; }
+  return melhor ? [[melhor[0], melhor[1]]] : [];
+}
+function armPadraoCorr(d, o){
+  const m = d.mapa, W = m.w; if (!Number.isInteger(o.x) || !Number.isInteger(o.y)) return [];
+  const cel = [[o.x, o.y]];
+  if (ARM_FOSSO.test((o.nome||'')+' '+(o.gatilho||''))){ const ps = new Set((m.doors||[]).map(p=>p.y*W+p.x));
+    for (const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1]]){ const a = o.x+dx, b = o.y+dy; if (a>=0 && b>=0 && a<W && b<m.h && m.grid[b*W+a]==='2' && !ps.has(b*W+a)){ cel.push([a, b]); break; } } }
+  return cel;
+}
+const ARM_CACHE = new WeakMap();
+function armCel(d, k){
+  const o = armObj(d, k); if (!o || !d.mapa) return [];
+  if (armCelOk(d.mapa, o.cel)) return o.cel;
+  const s = k[0]==='a' ? d.salas[+k.slice(1)] : null, ch = k+'|'+(o.nome||'')+'|'+(o.gatilho||'')+'|'+(s ? JSON.stringify(s.obj||[]) : o.x+','+o.y)+'|'+(d.mapa.doors||[]).length+'|'+(d.mapa.rooms||[]).length;
+  let C = ARM_CACHE.get(d.mapa); if (!C){ C = new Map(); ARM_CACHE.set(d.mapa, C); }
+  if (!C.has(ch)) C.set(ch, k[0]==='a' ? armPadraoSala(d, +k.slice(1)) : armPadraoCorr(d, o));
+  return C.get(ch);
+}
+function armLista(d){
+  if (!d || !d.mapa) return [];
+  const out = [];
+  (d.salas||[]).forEach((s, i)=>{ if (s && s.armadilha && d.mapa.rooms[i]) out.push({k:'a'+i, o:s.armadilha, cel:armCel(d, 'a'+i), sala:i}); });
+  (d.armCorr||[]).forEach((a, n)=>{ if (a) out.push({k:'c'+n, o:a, cel:armCel(d, 'c'+n), sala:(a.salas||[])[0] ? a.salas[0]-1 : null}); });
+  return out;
+}
+/* quadrados das armadilhas escondidas e armadas do andar aberto (para o módulo dos tokens, só no QG do mestre): índice → chave */
+function armOcultas(d, cid){
+  const M_ = new Map(); if (!isMestre() || !d || !d.mapa) return M_;
+  /* cid: sem as que o mestre marcou "Não disparou" para esse personagem nem as que já têm aviso dele esperando */
+  const fora = k => cid && ((S.armIgn||new Set()).has(d.id+'|'+(d.andar||0)+'|'+k+'|'+cid) || (S.armAv||[]).some(a=>a.mid===d.id && a.k===k && a.cid===cid));
+  armLista(d).forEach(A=>{ if (A.o.achada || A.o.desarmada || (A.sala!=null && A.k[0]==='a' && !salaVisivel(d, A.sala)) || fora(A.k)) return; A.cel.forEach(([x, y])=>{ if (!M_.has(y*d.mapa.w+x)) M_.set(y*d.mapa.w+x, A.k); }); });
+  return M_;
+}
+function armBloco(x, c, cel, est){
+  if (!cel || !cel.length) return;
+  const cor = est==='esc' ? ['rgba(190,50,40,.22)', '#d0483a'] : est==='ach' ? ['rgba(230,140,40,.34)', '#e8902e'] : ['rgba(140,140,140,.28)', '#9a9a9a'];
+  x.save(); x.fillStyle = cor[0]; x.strokeStyle = cor[1]; x.lineWidth = Math.max(1, c*.09);
+  const S_ = new Set(cel.map(([i, j])=>i+','+j));
+  cel.forEach(([i, j])=>x.fillRect(i*c, j*c, c, c));
+  if (est==='esc') x.setLineDash([Math.max(2, c*.22), Math.max(2, c*.14)]);
+  x.beginPath();
+  cel.forEach(([i, j])=>{ if (!S_.has(i+','+(j-1))){ x.moveTo(i*c, j*c); x.lineTo(i*c+c, j*c); } if (!S_.has(i+','+(j+1))){ x.moveTo(i*c, j*c+c); x.lineTo(i*c+c, j*c+c); }
+    if (!S_.has((i-1)+','+j)){ x.moveTo(i*c, j*c); x.lineTo(i*c, j*c+c); } if (!S_.has((i+1)+','+j)){ x.moveTo(i*c+c, j*c); x.lineTo(i*c+c, j*c+c); } });
+  x.stroke(); x.setLineDash([]);
+  /* ícone no canto do primeiro quadrado (o meio da sala costuma ter o número da sala) */
+  const [i0, j0] = cel[0], r = Math.max(3.5, c*.22), cx = i0*c + r*1.15 + 1, cy = j0*c + r*1.1 + 1;
+  if (est==='des'){ x.strokeStyle = '#e4e4e4'; x.lineWidth = Math.max(1.5, c*.1); x.beginPath(); x.moveTo(cx-r*.7, cy); x.lineTo(cx-r*.15, cy+r*.55); x.lineTo(cx+r*.75, cy-r*.6); x.stroke(); }
+  else { x.fillStyle = cor[1]; x.beginPath(); x.moveTo(cx, cy-r); x.lineTo(cx+r*.9, cy+r*.7); x.lineTo(cx-r*.9, cy+r*.7); x.closePath(); x.fill(); x.strokeStyle = '#fff4dc'; x.lineWidth = Math.max(1, c*.06); x.stroke(); }
+  x.restore();
+}
+/* mover (o mestre toca no quadrado de cima à esquerda) e tamanho */
+function armPor(d, k, i, j){
+  const o = armObj(d, k); S.armMov = null; if (!o) return;
+  const cel0 = armCel(d, k), xs = cel0.map(p=>p[0]), ys = cel0.map(p=>p[1]);
+  const w = cel0.length ? Math.max(...xs)-Math.min(...xs)+1 : 1, hh = cel0.length ? Math.max(...ys)-Math.min(...ys)+1 : 1, cel = [];
+  for (let b=0;b<hh;b++) for (let a=0;a<w;a++) cel.push([i+a, j+b]);
+  if (!armCelOk(d.mapa, cel)){ M.toast('A armadilha não cabe aí: todos os quadrados precisam ser chão.'); render(); return; }
+  o.cel = cel; if (k[0]==='c'){ o.x = cel[0][0]; o.y = cel[0][1]; } mudouVisao();
+}
+function armTamanho(d, k, v){
+  const o = armObj(d, k), t = ARM_TAMS[+v]; if (!o || !t) return;
+  const cel0 = armCel(d, k), x0 = cel0.length ? Math.min(...cel0.map(p=>p[0])) : 0, y0 = cel0.length ? Math.min(...cel0.map(p=>p[1])) : 0, cel = [];
+  for (let b=0;b<t[1];b++) for (let a=0;a<t[0];a++) cel.push([x0+a, y0+b]);
+  if (!armCelOk(d.mapa, cel)){ M.toast('Desse tamanho não cabe aqui. Mova a armadilha para um lugar com mais chão e tente de novo.'); render(); return; }
+  o.cel = cel; mudouVisao();
+}
+function armCtlHtml(d, k){
+  const cel = armCel(d, k); if (!cel.length) return '';
+  const xs = cel.map(p=>p[0]), ys = cel.map(p=>p[1]), w = Math.max(...xs)-Math.min(...xs)+1, hh = Math.max(...ys)-Math.min(...ys)+1, ti = ARM_TAMS.findIndex(t=>t[0]===w && t[1]===hh);
+  return `<div class="arm-ctl row small" style="margin-top:8px;gap:6px;align-items:center"><span>No mapa: ${cel.length} ${cel.length>1?'quadrados':'quadrado'}</span>
+    <button class="btn sm${S.armMov===k?' pri':''}" data-act="arm-mover" data-k="${k}">${S.armMov===k ? 'Toque no mapa (canto de cima à esquerda)…' : 'Mover no mapa'}</button>
+    <select class="btn sm" data-act-change="arm-tam" data-k="${k}" aria-label="Tamanho da armadilha no mapa">${ARM_TAMS.map((t, n)=>`<option value="${n}"${n===ti?' selected':''}>${t[0]} × ${t[1]}</option>`).join('')}${ti<0?'<option selected disabled>outro</option>':''}</select></div>`;
+}
+/* ===== "pisou na armadilha": aviso ao mestre (S.armAv), com rolar a resistência pela ficha do personagem ===== */
+function armPisou(d, t, k){
+  if (!isMestre() || !d || !d.id || !t || !t.pj) return;
+  const o = armObj(d, k); if (!o || o.achada || o.desarmada) return;
+  const ch = d.id+'|'+(d.andar||0)+'|'+k+'|'+t.cid;
+  if ((S.armIgn||new Set()).has(ch) || (S.armAv||[]).some(a=>a.ch===ch)) return;
+  const e = elem(d, k);
+  (S.armAv = S.armAv || []).push({id:'ap'+Date.now().toString(36)+Math.random().toString(36).slice(2, 5), ch, mid:d.id, andar:d.andar||0, k, cid:t.cid, pj:t.nome, arm:o.nome, lugar:e ? e.lugar : '', sv:e && e.sv ? e.sv.nome+' CD '+e.sv.cd : '', at:Date.now()});
+  S.armAv = S.armAv.slice(-6);
+  M.toast('⚠ '+t.nome+' pisou numa armadilha escondida: '+o.nome+'.'); render();
+}
+function armAvisosHtml(){
+  if (!isMestre() || !(S.armAv||[]).length) return '';
+  return S.armAv.map(a=>`<div class="notice arm-aviso" role="alert">⚠ <b>${h(a.pj)} pisou numa armadilha escondida</b>: ${h(a.arm)}${a.lugar ? ' <span class="muted">('+h(a.lugar)+')</span>' : ''}. O token parou nela. Os jogadores ainda não sabem.
+    <span class="row" style="gap:6px;margin-top:6px">${a.sv ? `<button class="btn sm pri" data-act="arm-av-rolar" data-id="${a.id}">Rolar a resistência de ${h(a.pj)} (${h(a.sv)})</button>` : `<button class="btn sm pri" data-act="arm-av-rolar" data-id="${a.id}">Marcar como disparada</button>`}
+    <button class="btn sm" data-act="arm-av-ver" data-id="${a.id}">Ver a armadilha</button><button class="btn sm" data-act="arm-av-ign" data-id="${a.id}" title="Não disparou (por exemplo, o gatilho é outro). Não avisa de novo para este personagem.">Não disparou</button></span></div>`).join('');
+}
+/* devolve true se tratou; ir = levar o mestre à aba da masmorra */
+function armAcao(a, t){
+  const L = S.armAv||[], av = L.find(x=>x.id===t.dataset.id); if (!av) return false;
+  S.armAv = L.filter(x=>x!==av);
+  if (a==='arm-av-ign'){ (S.armIgn = S.armIgn || new Set()).add(av.ch); render(); return 'ok'; }
+  const d = S.cur; if (!d || d.id!==av.mid){ M.toast('Abra a masmorra para ver a armadilha.'); render(); return 'ok'; }
+  if (d.andares && (d.andar||0)!==av.andar) irAndar(d, av.andar);
+  const o = armObj(d, av.k); if (!o){ render(); return 'ok'; }
+  const sala = av.k[0]==='a' ? +av.k.slice(1) : ((o.salas||[])[0] ? o.salas[0]-1 : null);
+  if (sala!=null && d.salas[sala]){ S.sel = sala; S.miniM = 'eventos'; }
+  if (a==='arm-av-rolar'){
+    const e = elem(d, av.k);
+    if (e && e.sv){ (S.tst[av.k] = S.tst[av.k] || {alvo:'cada'}).alvo = av.cid; testar(d, av.k, 'sv'); }
+    o.achada = true; o.disparou = Date.now(); mudouVisao();
+  } else render();
+  return 'ir';
 }
 /* armadilhas nos corredores/trilhas: todas (visão geral) ou só as que encostam na sala i */
 function armCorrHtml(d, i){
@@ -3725,8 +3877,8 @@ function armCorrHtml(d, i){
   return `<div class="panel"><h3>${tit}</h3>
     ${lista.map(a=>`<div style="margin-top:8px"><b>${h(a.nome)}</b> <span class="muted small">· ${W_.c} ${lig(a.salas)}</span>
       <dl class="kv" style="margin-top:6px"><dt>Gatilho</dt><dd>${h(a.gatilho)}</dd><dt>Perceber</dt><dd>Sabedoria (Percepção) CD ${a.det}</dd><dt>Desarmar</dt><dd>${a.desarmar ? h(a.desarmar)+' (CD '+a.det+')' : (ab?'Sabedoria (Sobrevivência) ou Destreza (Prestidigitação)':'Destreza (Prestidigitação) com Ferramentas de Ladrão')+' CD '+a.det}</dd></dl>
-      <p style="margin:6px 0 0">${h(a.efeito)}</p>${testeCtl(d, 'c'+a.ix)}</div>`).join('')}
-    <p class="muted small" style="margin:8px 0 0">Os jogadores não veem este quadro nem o ▲ no mapa.</p></div>`;
+      <p style="margin:6px 0 0">${h(a.efeito)}</p>${testeCtl(d, 'c'+a.ix)}${armCtlHtml(d, 'c'+a.ix)}</div>`).join('')}
+    <p class="muted small" style="margin:8px 0 0">Os jogadores não veem este quadro. Os quadrados da armadilha só aparecem para eles depois de encontrada.</p></div>`;
 }
 /* perigos nos corredores/trilhas: todos (visão geral) ou só os que encostam na sala i */
 const perDl = p => `<dl class="kv" style="margin-top:6px">${p.desc ? `<dt>Como é</dt><dd>${h(p.desc)}</dd>` : ''}<dt>Perceber</dt><dd>Sabedoria (Percepção) CD ${p.det}</dd>${p.lidar ? `<dt>Como lidar</dt><dd>${h(p.lidar)}</dd>` : ''}</dl><p style="margin:6px 0 0">${h(p.efeito)}</p>`;
@@ -3914,7 +4066,7 @@ function roomView(d, i, edit, parte){
     ${semEv ? '' : encHtml(s.encontro, edit ? '<span class="row">'+TOK.botaoEnc(d, i)+verCtl('enc', i, s.verEnc)+'</span>' : '', !edit)}
     ${!semEv && edit && s.encontro ? `<div class="row" style="gap:8px;margin:-4px 0 0">${cmbBtn(d, i)}</div>` : ''}
     ${soEv ? '' : grupoHtml(d, edit)}
-    ${!semEv && s.armadilha?`<div class="panel"><h3>Armadilha · ${h(s.armadilha.nome)}</h3><dl class="kv"><dt>Gatilho</dt><dd>${h(s.armadilha.gatilho)}</dd><dt>Perceber</dt><dd>Sabedoria (Percepção) CD ${s.armadilha.det}</dd><dt>Desarmar</dt><dd>${s.armadilha.desarmar ? h(s.armadilha.desarmar)+' (CD '+s.armadilha.det+')' : 'Destreza (Prestidigitação) com Ferramentas de Ladrão CD '+s.armadilha.det}</dd></dl><p style="margin:8px 0 0">${h(s.armadilha.efeito)}</p>${edit ? testeCtl(d, 'a'+i) : ''}</div>`:''}
+    ${!semEv && s.armadilha?`<div class="panel"><h3>Armadilha · ${h(s.armadilha.nome)}</h3><dl class="kv"><dt>Gatilho</dt><dd>${h(s.armadilha.gatilho)}</dd><dt>Perceber</dt><dd>Sabedoria (Percepção) CD ${s.armadilha.det}</dd><dt>Desarmar</dt><dd>${s.armadilha.desarmar ? h(s.armadilha.desarmar)+' (CD '+s.armadilha.det+')' : 'Destreza (Prestidigitação) com Ferramentas de Ladrão CD '+s.armadilha.det}</dd></dl><p style="margin:8px 0 0">${h(s.armadilha.efeito)}</p>${edit ? testeCtl(d, 'a'+i) + armCtlHtml(d, 'a'+i) : ''}</div>`:''}
     ${!edit && !soEv && s.armAchada ? `<div class="panel"><h3>Armadilha encontrada · ${h(s.armAchada.nome)}</h3><p style="margin:0">Gatilho: ${h(s.armAchada.gatilho)}</p><p class="small ${s.armAchada.desarmada?'':'muted'}" style="margin:6px 0 0">${s.armAchada.desarmada ? 'Desarmada.' : 'Ainda armada.'}</p></div>` : ''}
     ${!semEv && s.perigo && edit ? `<div class="panel"><h3>Perigo · ${h(s.perigo.nome)}</h3>${perDl(s.perigo)}${testeCtl(d, 'p'+i)}<p class="muted small" style="margin:8px 0 0">Os jogadores não veem este quadro.</p></div>` : ''}
     ${!soEv && s.misterio?`<div class="panel"><h3>Mistério</h3><p class="prose" style="margin:0">${h(s.misterio)}</p></div>`:''}
@@ -4492,6 +4644,8 @@ document.addEventListener('click', e=>{
   if (a!=='mon-reset') S.popResetArm = false;
   if (a==='noop') return;
   if (a.startsWith('tok-')){ TOK.acao(a, t, mapaAtual()); return; }
+  if (a==='arm-mover'){ S.armMov = S.armMov===t.dataset.k ? null : t.dataset.k; if (S.armMov) M.toast('Toque no mapa onde fica o canto de cima à esquerda da armadilha.'); render(); return; }
+  if (a.startsWith('arm-av-')){ armAcao(a, t); return; }
   if (a.startsWith('luz-')){ if (LUZ) LUZ.acao(a, t, mapaAtual()); return; }
   if (a==='mon' || a==='item'){ S.pop = a==='item' ? 'item:'+t.dataset.it : t.dataset.en; S.popEdit = false; S.imgZoom = false; S.imgMsg = ''; render(); const c=document.getElementById('pop-close'); if (c) c.focus(); return; }
   if (a!=='img-del') S.imgDelArm = false;
@@ -4668,6 +4822,7 @@ document.addEventListener('change', e=>{
   if (t.dataset.tok){ TOK.mudou(t, mapaAtual()); return; }
   if (t.dataset.luz){ if (LUZ) LUZ.mudou(t, mapaAtual()); return; }
   if (t.dataset.actChange==='tst-alvo'){ const k = t.dataset.k; (S.tst[k] = S.tst[k] || {alvo:'cada'}).alvo = t.value; return; }
+  if (t.dataset.actChange==='arm-tam' && S.cur){ armTamanho(S.cur, t.dataset.k, t.value); return; }
   if (t.dataset.actChange==='obj-add' && S.cur){ if (!t.value) return; if (!objPor(S.cur, +t.dataset.i, t.value)) M.toast('Não coube: a sala não tem espaço livre para esse objeto.'); return; }
   if (t.dataset.actChange==='cmb-um'){ S.cmbUm = t.checked; return; }
   if (t.dataset.actChange==='tst-oculta'){ const k = t.dataset.k; (S.tst[k] = S.tst[k] || {alvo:'cada'}).oculta = t.checked; return; }
@@ -4883,7 +5038,9 @@ const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
   pv: en => tokPv(en), temFicha: en => !!MON_BY_EN[en], fichaJog: en => !!MON_BY_EN[en] && fichaJog(en), ico: en => icoDe(en), obstaculos: d => obstaculos(d), luz: LUZ,
   /* mestre movendo os objetos da sala aberta (botão Mover no mapa) */
   objEdit: () => S.tab==='gerar' && S.cur && isMestre() && S.objEdit!=null && S.objEdit===S.sel ? S.objEdit : null,
-  objetos: (d, i) => (d.salas[i] && d.salas[i].obj) || [], objCabe: (d, i, k, nx, ny) => objCabe(d, i, k, nx, ny), objMover: (d, i, k, nx, ny) => objMover(d, i, k, nx, ny)
+  objetos: (d, i) => (d.salas[i] && d.salas[i].obj) || [], objCabe: (d, i, k, nx, ny) => objCabe(d, i, k, nx, ny), objMover: (d, i, k, nx, ny) => objMover(d, i, k, nx, ny),
+  /* armadilhas no mapa: quadrados escondidos e armados (só o mestre) e o aviso de que um personagem pisou */
+  armadilhas: (d, cid) => armOcultas(d, cid), armPisou: (d, t, k) => armPisou(d, t, k)
 }) : {start(){}, papel(){}, desenhar(){}, ligar(){}, selecao:()=>'', controles:()=>'', botaoEnc:()=>'', acao(){}, mudou(){}, engoliu:()=>false, tocou:()=>false, limparSel:()=>false, alvo:()=>null};
 const ctx = () => { if (!M.ativo()) return null; const d = mapaAtual(); if (!d || !d.id) return null; const g = d.grupoEm;
   return {mid:d.id, sala: g && (g.andar||0)===(d.andar||0) && d.salas[g.sala] ? palavras(d).S+' '+(g.sala+1) : ''}; };
@@ -4907,6 +5064,8 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam
   usosArq: () => ({pronto:!S.dbMode || (!!S.imgsLidas && !!S.listaLida), txt:JSON.stringify([S.imgs, S.lista, S.publicas, S.cur || null])}),
   sessao: () => { const s = sessaoAtual(); return s ? {id:s.id, nome:s.nome} : null; }, entrarSessao, pubLidas: () => !!S.pubLidas,
   /* ficha do monstro aberta de fora (nome do monstro na fila do combate) */
+  /* armadilhas no mapa: avisos "pisou" (aparecem em qualquer aba) e testes */
+  armAvisos: () => armAvisosHtml(), armAcao: (a, t) => armAcao(a, t), arm: {lista: d => armLista(d || S.cur).map(A=>({k:A.k, cel:A.cel, nome:A.o.nome, achada:!!A.o.achada, desarmada:!!A.o.desarmada})), avisos: () => S.armAv || [], mov: () => S.armMov || null, copia: () => playerCopy(S.cur)},
   /* Compêndio (mesa-compendio.js): todos os monstros, com o tipo do SRD ou do Homebrew */
   monLista: () => MON.map(m => { const o = SRD[m.en], hb = HB_MON[m.en]; return {pt:m.pt, en:m.en, cr:m.cr, hb:!!(m.hb || hb), tipo:String((o && o.tipo) || (hb && hb.ficha && hb.ficha.tipo) || '')}; }),
   verMon: en => { if (!en || !MON_BY_EN[en]) return false; S.pop = en; S.popEdit = false; S.imgZoom = false; S.imgMsg = ''; render(); const c = document.getElementById('pop-close'); if (c) c.focus(); return true; },
