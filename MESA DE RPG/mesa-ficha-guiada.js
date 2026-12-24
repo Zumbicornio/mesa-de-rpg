@@ -191,6 +191,7 @@ function popup(){
     <h3 id="guia-pergunta" style="margin:0">Como você quer criar seu personagem?</h3>
     <button type="button" class="guia-op" data-guia="modo" data-m="guiado"><b>🧭 Quero ajuda</b><span>O app te guia passo a passo e explica cada escolha.</span></button>
     <button type="button" class="guia-op" data-guia="modo" data-m="sozinho"><b>📝 Faço sozinho</b><span>Você vai direto para a ficha completa.</span></button>
+    <button type="button" class="guia-op" data-act="imp-abrir"><b>📥 Importar uma ficha pronta</b><span>PDF do D&amp;D Beyond ou ficha exportada pelo QG.</span></button>
     <div class="small muted">Dá para trocar de modo a qualquer momento sem perder o que já foi preenchido.</div>
     <div><button type="button" class="btn sm" data-act="tab" data-tab="personagens">Agora não</button></div>
   </div></div>`;

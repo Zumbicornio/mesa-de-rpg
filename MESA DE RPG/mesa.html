@@ -211,6 +211,10 @@ button.cond-chip{cursor:pointer}button.cond-chip:hover{border-color:var(--red)}.
 /* Compêndio (mesa-compendio.js): busca única por cima de qualquer aba */
 #comp{position:fixed;inset:0;z-index:8;display:flex;align-items:flex-start;justify-content:center;padding:max(20px,env(safe-area-inset-top,0px)) 16px 16px}
 #comp[hidden]{display:none}
+/* Importar ficha pronta (mesa-importar.js): prévia e cartão da aprovação */
+.imp dl.kv,.imp-req dl.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:8px 0}.imp dl.kv dt,.imp-req dl.kv dt{color:var(--muted)}.imp dl.kv dd,.imp-req dl.kv dd{margin:0}
+.imp-atr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:8px 0}.imp-atr div{display:flex;flex-direction:column;align-items:center;border:1px solid var(--line);border-radius:8px;padding:4px 2px}.imp-atr b{font-size:.8em;color:var(--muted)}.imp-atr span{font-size:1.15em;font-weight:600}
+.imp-av{border:1px solid var(--gold);border-radius:8px;padding:8px 10px;background:rgba(224,181,85,.08);margin:8px 0}.imp-av ul{margin:4px 0 0;padding-left:18px}.imp p{margin:6px 0}.imp-arq{cursor:pointer}
 .comp-bg{position:absolute;inset:0;background:rgba(8,6,4,.72)}
 .comp-box{position:relative;background:var(--panel);border:1px solid var(--gold);border-radius:var(--r);padding:14px 16px;width:min(680px,100%);max-height:calc(100vh - 40px);display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 40px rgba(0,0,0,.6)}
 .comp-topo{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -742,6 +746,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="dados-guia.js"></script>
 <script src="dados-compendio.js"></script>
 <script src="mesa-compendio.js"></script>
+<script src="mesa-importar.js"></script>
 <script src="mesa-ficha-guiada.js"></script>
 <script>
 /* ============ DADOS DE REGRAS (mecânicas da 5ª edição / SRD 5.2) ============ */
@@ -2149,6 +2154,7 @@ function campaigns(list){ return [...new Set(list.map(c=>statusOf(c).campanha).f
 
 function describe(type,p,c){
   switch(type){
+    case 'importar': return IMP.descrever(p);
     case 'criar': { const sp=SPECIES[p.especie], cl=CLASSES[p.classe], bg=BACKGROUNDS[p.antecedente]; return `Novo personagem: ${p.nome||'(sem nome)'}, ${sp?.nome} ${cl?.nome}${draftLevel(p)>1?` nível ${draftLevel(p)}`:''} (${bg?.nome})${String(p.campanha||'').trim()?`, campanha ${String(p.campanha).trim()}`:''}`; }
     case 'moedas': return 'Moedas: '+COINS.filter(([k])=>+p[k]).map(([k,ab])=>`${sg(+p[k])} ${ab}`).join(', ');
     case 'item': { if (p.acao==='add' && p.cat && p.cat!=='outro'){ const it=catItem(p.cat); if (it && !p.nome) { try { resolveCat({...p}); } catch {} } return `Adicionar ${p.qtd}× ${p.nome||it?.nome||'item'}${it&&it.tipo!=='mun'&&it.tipo!=='hb'?' (item mágico da lista'+(it.sint?(p.msintOn==='on'?', já sintonizado':', exige sintonia'):'')+')':''}${p.obs?` (${p.obs})`:''}`; }
@@ -2416,7 +2422,7 @@ const SEM_APROVACAO = (type, p) => type==='moedas' || (type==='item' && p.acao==
    No modo "sessao", o pedido do jogador não bloqueia: a ficha gravada guarda só o valor aprovado, e o valor efetivo
    (aprovado + pedidos pendentes daquela ficha, na ordem) é calculado por efetiva(c). Jogador vê a ficha efetiva;
    o mestre vê a aprovada, e rolagens/ataques usam efetiva() dos dois lados. Pedidos de criar, clonar e imagem ficam de fora. */
-const LOTE_FORA = ['criar','clonar','retrato'];
+const LOTE_FORA = ['criar','clonar','retrato','importar'];
 /* tipos que definem um estado (não somam): um pedido novo do mesmo campo substitui o anterior */
 const LOTE_ALVO = {magia_prep:p=>'prep:'+p.ref, equip:()=>'equip', status:()=>'status', estilo:()=>'estilo', ordem:()=>'ordem', linhagem:()=>'linhagem', subclasse:()=>'subclasse', sintonia:p=>'sint:'+p.ref, companheiro:()=>'comp'};
 const emLote = () => S.aprov==='sessao';
@@ -2567,6 +2573,8 @@ async function approve(owner, id){
       await store.saveCharacter(cloneCharacter(c, owner, item.payload.nome, owner));
     } else if (item.type==='criar'){
       const c=buildCharacter(item.payload, owner); addLog(c,'Personagem criado'+(c.nivel>1?` no nível ${c.nivel}`:''),owner,''); await store.saveCharacter(c);
+    } else if (item.type==='importar'){
+      const c=IMP.montar(item.payload, owner); addLog(c,`Ficha importada (${String(item.payload?.fonte||'arquivo').slice(0,60)}), nível ${c.nivel}`,owner,''); await store.saveCharacter(c);
     } else {
       const c=S.chars.find(x=>x.id===item.charId); if(!c) throw new Error('Personagem não encontrado.');
       const payload=levelHpOverride(item, c);
@@ -2618,6 +2626,7 @@ async function reject(owner,id,motivo){
 function stripImg(item){
   if (item?.type==='retrato' && item.payload?.img) return {payload:{img:''}};
   if (item?.type==='criar' && item.payload?.retrato) return {payload:{retrato:''}};
+  if (item?.type==='importar' && item.payload?.c?.retrato) return {payload:{...item.payload, c:{...item.payload.c, retrato:''}}};
   return {};
 }
 async function submitPortrait(c, img){
@@ -3112,12 +3121,13 @@ function criarPartes(d){
 }
 function viewCreate(){
   const d=S.draft;
+  if (IMP.aberto()) return IMP.view();
   if (!d.modo) return GUIA.popup();
   if (d.modo==='guiado') return GUIA.view(d, criarPartes(d)) + GUIA.modalExpl();
   const P=criarPartes(d), r=P.r;
   return `<form data-form="criar" class="create">
     <div class="stack">${P.rejeitado}
-      <div class="guia-barra row between"><span class="small muted">Você está montando a ficha completa, do seu jeito.</span><button type="button" class="btn sm" data-guia="modo" data-m="guiado">Quero ajuda daqui em diante</button></div>
+      <div class="guia-barra row between"><span class="small muted">Você está montando a ficha completa, do seu jeito.</span><span class="row" style="gap:6px"><button type="button" class="btn sm" data-act="imp-abrir">📥 Importar ficha pronta</button><button type="button" class="btn sm" data-guia="modo" data-m="guiado">Quero ajuda daqui em diante</button></span></div>
       <div class="panel"><h3>Identidade</h3>
         ${P.imagem}
         ${P.nome}
@@ -4459,6 +4469,7 @@ function reqCard(i, cAt, op){
     if (i.type==='retrato'){ extra = i.payload.acao!=='remover' && imgOk(i.payload.img) ? `<div class="row" style="margin-top:8px;align-items:flex-start">${c?`<div class="small muted" style="text-align:center">Atual<br>${portrait(c.retrato,c.nome,'md')}</div>`:''}<div class="small muted" style="text-align:center">Nova<br>${portrait(i.payload.img,'','md')}</div></div>` : ''; }
     if (i.type==='criar'){ const r=draftCompute(i.payload); extra=`${imgOk(i.payload.retrato)?`<div style="margin-top:8px">${portrait(i.payload.retrato,i.payload.nome,'md')}</div>`:''}<div class="small muted" style="margin-top:6px">${AB.map(a=>`${a} ${r.final[a]}`).join(' · ')} · Perícias: ${[...r.skills].map(k=>SKILL_NOME[k]).join(', ')}</div>${r.errors.length?`<div class="err">Problemas: ${r.errors.map(h).join(' ')}</div>`:''}${criacaoBox(i)}`; }
     if (i.type==='clonar'){ extra = c ? `<div class="small muted" style="margin-top:6px">Cópia completa: nível ${c.nivel}, itens, magias e imagem. A cópia fica com ${h(nameOf(i.owner))}, com vida cheia e histórico novo.</div>` : `<div class="err">A ficha original não existe mais.</div>`; }
+    if (i.type==='importar') extra = IMP.cartao(i.payload);
     else if (i.type!=='criar'){ try{ const n=applyChange(c,i.type,i.payload);
         if (i.type==='nivel'){ const d0=derive(c), d1=derive(n), dv=d0.cls.dado, media=dv/2+1, pedido=i.payload.hp==='rolado'?Math.floor(+i.payload.rolado):media, extraNv=d1.max-d0.max-pedido;
           extra+=`<div class="lvl-box"><div><b>PV máximo: ${d0.max} → ${d1.max}</b> <span class="muted">(+${d1.max-d0.max})</span></div>
@@ -4473,7 +4484,7 @@ function reqCard(i, cAt, op){
           <span class="small muted">Mude antes de aprovar se a mesa permitir rolar de novo ou usar a média.</span></div></div>`; }
         if(/^magia|nivel/.test(i.type)){ const w=spellWarnings(n); if(w.length) extra+=`<div class="err">Atenção, as regras indicam: ${w.map(h).join(' ')} Aprove só se houver um motivo (característica, item, decisão da mesa).</div>`; } }
       catch(e){ extra=`<div class="err">Não pode ser aplicada agora: ${h(e.message)}</div>`; } }
-    return `<div class="req"><div class="row between"><div><b>${h(c?.nome||i.charNome||'Novo personagem')}</b> <span class="muted small">· ${h(nameOf(i.owner))} · ${fmtDate(i.at)}</span></div><span class="chip pendente">${h(ACTIONS[i.type]||{retrato:'Imagem',clonar:'Clonar ficha',estudo:'Estudar manual ou tomo'}[i.type]||'Criação de ficha')}</span></div>
+    return `<div class="req"><div class="row between"><div><b>${h(c?.nome||i.charNome||'Novo personagem')}</b> <span class="muted small">· ${h(nameOf(i.owner))} · ${fmtDate(i.at)}</span></div><span class="chip pendente">${h(ACTIONS[i.type]||{retrato:'Imagem',clonar:'Clonar ficha',estudo:'Estudar manual ou tomo',importar:'Importar ficha'}[i.type]||'Criação de ficha')}</span></div>
       <div style="margin-top:6px">${h(describe(i.type,i.payload,c))}${i.motivo?` <span class="muted">· ${h(i.motivo)}</span>`:''}</div>${extra}
       <div class="row" style="margin-top:10px">${op.pacote ? '' : `<button class="btn sm ok" data-act="${op.lote?'lote-aprovar':'approve'}" data-v="um" data-owner="${h(i.owner)}" data-id="${h(i.id)}">Aprovar</button>`}
       <input class="rej-motivo" data-for="${h(i.id)}" placeholder="Motivo da rejeição (opcional)" style="flex:1;min-width:160px">
@@ -4773,6 +4784,8 @@ document.addEventListener('click', async e=>{
   if (a==='nav-mais'){ S.navMais=!S.navMais; renderChrome(); return; }
   /* Compêndio (mesa-compendio.js): os botões dele valem em qualquer aba; a ficha de monstro aberta por ele é das masmorras */
   if (a.startsWith('comp-')){ COMP.acao(a, t); renderChrome(); return; }
+  /* importar ficha pronta (mesa-importar.js) */
+  if (a.startsWith('imp-') && IMP.acao(a)) return;
   if (t.closest('#comp .mpop-bg') && a!=='dado-rolar') return;
   const mf = t.closest('.mas-ficha');
   /* a janela de regra (#pop) e a de escolher como rolar (.rol-esc) ficam fora das mini abas: os botões delas valem em qualquer aba */
@@ -5180,6 +5193,13 @@ const COMP = window.MESA_COMP({h, render:()=>render(true), mestre:()=>S.isMaster
   magiaHtml: nome => popData({n:nome, ctx:'magia'}).corpo,
   regraMesa: nome => { const g = S.regras[ruleSlug(nome)]; return g && g.texto ? String(g.texto) : null; },
   verMon: en => MAS.verMon(en), monPop: () => MAS.pop(), popAqui: () => MESA_API.ativo() || S.aba==='eventos'});
+/* Importar ficha pronta (mesa-importar.js, pedido de 23/12): PDF do D&D Beyond ou arquivo exportado pelo QG */
+const IMP = window.MESA_IMPORTAR({h, toast:m=>toast(m), render:()=>render(true), mestre:()=>S.isMaster, myId:()=>S.myId, pessoas:()=>knownPeople(),
+  dados:()=>({SPECIES, LINHAGENS, CLASSES, ORDENS, SUB_RES, BACKGROUNDS, FEATS, ruleKey, SPELLS, WEAPONS, ARMORS, SKILLS, SKILL_NOME, AB, AB_NOME,
+    magiaDaClasse, newWeapon, derive, hpMax, imgOk, newId, nowIso}),
+  salvar: async (c, fonte) => { addLog(c, `Ficha importada (${String(fonte||'arquivo').slice(0,60)}), nível ${c.nivel}`, S.myId, ''); if (c.ownerId!==S.myId) c.log[0].dono=c.ownerId;
+    await store.saveCharacter(c); S.charId=c.id; S.tab='ficha'; },
+  pedir: async r => { await store.addRequest({id:newId(), charId:null, charNome:r.charNome, type:'importar', payload:r.payload, motivo:'', by:S.myId, at:nowIso(), status:'pendente'}); S.tab='solicitacoes'; }});
 
 /* aba Magias: módulo no arquivo mesa-magias.js */
 const MAGIAS_ABA = window.MESA_MAGIAS_ABA ? window.MESA_MAGIAS_ABA(MESA_API) : {view:()=>'<div class="empty">A lista de magias não carregou.</div>'};
