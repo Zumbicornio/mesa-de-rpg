@@ -44,3 +44,8 @@ Escolhas minhas, para o usuário conferir no artifact de testes:
 2. **Para todos**: traço ao vivo pela via rápida, cópia pelo banco, regra nova, demonstração entre abas. Teste 104.
 3. **Acabamento**: nome na ponta, dica na própria barra ("Risque no mapa. Todos veem; o traço some em 2 s."), celular, limites. Teste 105.
 4. Artifact de testes → aprovação do usuário → suíte inteira → QG (declarar as regras antes de publicar o código).
+
+## Depois (23/12)
+
+- Traço passou de 8 s para **2 s** a pedido do usuário.
+- **O mestre deixa ou não os jogadores desenharem** em cada masmorra: botão "👥 Jogadores desenham: sim/não" ao lado do ✏️ Desenhar. Fica em `dzJog:false` no documento de tokens e na cópia dos jogadores. Desligado: o jogador perde a caneta na hora (com aviso) e traço de jogador que chega é ignorado. Teste 108.

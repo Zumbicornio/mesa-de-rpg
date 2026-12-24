@@ -16,7 +16,7 @@ window.MESA_DESENHO = function(M, X){
 const DURA = 2000, SOME = 900, PARADO = 10000, MAX_PTS = 300, JANELA = 30000, MAX_TR = 60, ENVIO = 100, PASSO = .15;
 const CORES = [['#e0b555', 'Dourado'], ['#e0503c', 'Vermelho'], ['#3b7dd8', 'Azul'], ['#3f9b5a', 'Verde'], ['#a46bd1', 'Roxo'], ['#f4efe6', 'Branco']];
 const K_COR = 'mesa-dz-cor', K_VIVO = 'mesa-desenho-vivo';
-const D = {on:false, tr:new Map(), cur:null, db:null, demo:true, conhecidos:new Set(), limpos:{}, primeira:true, timer:0, envT:0, bancoT:0, meus:[], limpo:null, enviados:0};
+const D = {ultPode:{}, on:false, tr:new Map(), cur:null, db:null, demo:true, conhecidos:new Set(), limpos:{}, primeira:true, timer:0, envT:0, bancoT:0, meus:[], limpo:null, enviados:0};
 
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const r1 = v => Math.round(v * 10) / 10;
@@ -49,6 +49,7 @@ function limpar(m){
 function receber(m){
   if (m && m.apagar){ if (typeof m.por === 'string') apagarDe(m.por, !!m.todos, typeof m.mid === 'string' ? m.mid : ''); return; }
   const v = limpar(m); if (!v) return;
+  if (!X.jogPode(v.mid) && !X.ehMestreId(v.por)) return; /* o mestre não deixa os jogadores desenharem nesta masmorra */
   let t = D.tr.get(v.id);
   if (t && t.meu) return; /* o meu traço voltando (outra aba minha, por exemplo) */
   if (!t){
@@ -82,6 +83,7 @@ function doBanco(mapa){
       const id = x && x.id; if (typeof id !== 'string' || D.conhecidos.has(id)) return; D.conhecidos.add(id);
       if (D.primeira || D.tr.has(id)) return;
       const v = limpar({...x, por:uid, i:0, fim:1}); if (!v) return;
+      if (!X.jogPode(v.mid) && !X.ehMestreId(uid)) return;
       if (D.tr.size >= MAX_TR) return;
       D.tr.set(v.id, {id:v.id, por:uid, nome:v.nome, cor:v.cor, mid:v.mid, andar:v.andar, p:v.p, fim:true, meu:false, ate:ag + DURA});
     });
@@ -122,6 +124,7 @@ function gravar(){
 function ponto(G, cx, cy){ const rc = G.mapa.getBoundingClientRect(); return [r1((cx - rc.left) / rc.width * G.m.w), r1((cy - rc.top) / rc.height * G.m.h)]; }
 function comecar(G, cx, cy, ptr){
   if (!D.on || !G || !G.d || !G.d.id) return false;
+  if (!X.mestre() && !X.jogPode(G.d.id)) return false;
   if (D.cur) return true; /* outro dedo enquanto risca: ignora */
   const d = G.d;
   D.cur = {id:novoId(), ptr, por:eu(), nome:X.meuNome(d), cor:minhaCor(d), mid:d.id, andar:d.andar || 0, p:[ponto(G, cx, cy)], fim:false, meu:true, ate:0, env:0};
@@ -177,6 +180,10 @@ function pintar(){
   if (cv.width !== Math.round(cssW * dpr) || cv.height !== Math.round(cssH * dpr)){ cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr); }
   cv.style.width = cssW + 'px'; cv.style.height = cssH + 'px';
   const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, cssW, cssH);
+  /* jogador: o mestre ligou ou desligou o desenho dos jogadores nesta masmorra -> a caneta some ou volta */
+  if (!X.mestre()){ const p = X.jogPode(d.id), u = D.ultPode[d.id];
+    if (u !== undefined && u !== p){ if (!p && D.on){ D.on = false; if (D.cur){ const t = D.cur; D.cur = null; terminar(t); } if (M.toast) M.toast('O mestre desligou o desenho dos jogadores nesta masmorra.'); } setTimeout(X.render); }
+    D.ultPode[d.id] = p; }
   const ag = Date.now(), lw = Math.max(2.5, Math.min(7, c * .16)), rot = [];
   for (const t of D.tr.values()){
     if (t.mid !== d.id || t.andar !== (d.andar || 0) || !t.p.length) continue;
@@ -212,12 +219,15 @@ function animar(){
 /* ---------------- botões (fila de botões embaixo do mapa) ---------------- */
 function barra(d){
   if (!d || !d.id) return '';
-  if (!D.on) return `<button class="btn sm" data-act="tok-dz" aria-pressed="false" title="Riscar no mapa: todos veem, e o traço some sozinho">✏️ Desenhar</button>`;
+  const mestre = X.mestre(), pode = X.jogPode(d.id);
+  if (!mestre && !pode) return '';
+  const jog = mestre ? `<button class="btn sm" data-act="tok-dz-jog" aria-pressed="${pode}" title="Deixar ou não os jogadores desenharem nesta masmorra">👥 Jogadores desenham: ${pode ? 'sim' : 'não'}</button>` : '';
+  if (!D.on) return `<button class="btn sm" data-act="tok-dz" aria-pressed="false" title="Riscar no mapa: todos veem, e o traço some sozinho">✏️ Desenhar</button>${jog}`;
   const cor = minhaCor(d);
   return `<span class="row dz-barra" style="gap:6px;flex-wrap:wrap;align-items:center"><button class="btn sm pri" data-act="tok-dz" aria-pressed="true">✏️ Parar de desenhar</button>
     <span class="row dz-cores" role="group" aria-label="Cor da caneta" style="gap:5px">${paleta(d).map(([c, n]) => `<button class="dz-cor${c.toLowerCase() === cor.toLowerCase() ? ' on' : ''}" data-act="tok-dz-cor" data-cor="${h(c)}" style="background:${h(c)}" aria-label="${h(n)}" aria-pressed="${c.toLowerCase() === cor.toLowerCase()}" title="${h(n)}"></button>`).join('')}</span>
     <button class="btn sm" data-act="tok-dz-apagar">🧽 ${X.mestre() ? 'Apagar tudo' : 'Apagar os meus'}</button>
-    <span class="muted small dz-dica">Risque no mapa. Todos veem; o traço some em ${DURA / 1000} s.</span></span>`;
+    ${jog}<span class="muted small dz-dica">Risque no mapa. Todos veem; o traço some em ${DURA / 1000} s.</span></span>`;
 }
 function alternar(v){
   const on = v == null ? !D.on : !!v; if (on === D.on) return;
@@ -227,6 +237,8 @@ function alternar(v){
 function acao(a, el){
   if (a === 'tok-dz'){ alternar(); return true; }
   if (a === 'tok-dz-cor'){ const c = el && el.dataset.cor; if (corOk(c)){ try { localStorage.setItem(K_COR, c); } catch {} X.render(); } return true; }
+  if (a === 'tok-dz-jog'){ const d = X.mapa(); if (!X.mestre() || !d || !d.id) return true; const v = !X.jogPode(d.id); X.setJogPode(d.id, v);
+    if (M.toast) M.toast(v ? 'Os jogadores podem desenhar nesta masmorra.' : 'Agora só você desenha nesta masmorra.'); X.render(); return true; }
   if (a === 'tok-dz-apagar'){ apagar(); if (M.toast) M.toast(X.mestre() ? 'Traços apagados para todos.' : 'Seus traços foram apagados.'); return true; }
   return false;
 }

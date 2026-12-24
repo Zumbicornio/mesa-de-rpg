@@ -27,6 +27,10 @@ const T = {store:null, mest:{}, pub:{}, jog:{}, jogLocal:{}, mestLocalAt:{}, sel
 const DZ = window.MESA_DESENHO ? window.MESA_DESENHO(M, {geo: () => geometria(), mapa: () => X.mapa(), mestre: () => X.mestre(), render: () => X.render(),
   engolir: () => { T.engolir = Date.now() + 450; },
   corPadrao: d => { if (X.mestre()) return '#e0b555'; const meu = d && d.mapa ? lista(d).find(t=>t.pj && t.dono && t.dono===M.myId()) : null; return meu ? meu.cor : corDe(M.myId() || 'demo'); },
+  /* o mestre deixa ou não os jogadores desenharem nesta masmorra (dzJog:false no documento de tokens e na cópia dos jogadores) */
+  jogPode: mid => (((X.mestre() ? T.mest[mid] : T.pub[mid]) || {}).dzJog !== false),
+  setJogPode: (mid, v) => { if (!X.mestre() || !mid) return; const doc = docMest(mid); if (v) delete doc.dzJog; else doc.dzJog = false; gravarMest(mid, doc); },
+  ehMestreId: id => !!(M.ehMestreId && M.ehMestreId(id)),
   meuNome: d => { if (X.mestre()) return 'Mestre'; const meu = d && d.mapa ? lista(d).find(t=>t.pj && t.dono && t.dono===M.myId()) : null; return primeiroNome(meu ? meu.nome : (M.nomeDe ? M.nomeDe(M.myId()) : '')) || 'Jogador'; }}) : null;
 
 /* ---------------- banco ---------------- */
@@ -76,7 +80,7 @@ function erro(e){ T.msg = 'Não foi possível salvar o token (' + h(e && (e.code
 function pubDe(doc){
   const mon = {};
   Object.entries(doc.mon||{}).forEach(([k,t])=>{ if (t.vis) mon[k] = {nome:t.nome, en:t.en||'', n:t.n||0, x:t.x, y:t.y, andar:t.andar||0, tam:t.tam||1, caido:!!t.caido || (t.max>0 && t.pv<=0), cond:Array.isArray(t.cond)?t.cond:[], ex:+t.ex||0}; });
-  return {at:doc.at||0, mon, pj:clone(doc.pj||{}), ...(doc.mov ? {mov:clone(doc.mov)} : {}), ...(doc.areas && Object.keys(doc.areas).length ? {areas:clone(doc.areas)} : {})};
+  return {at:doc.at||0, mon, pj:clone(doc.pj||{}), ...(doc.mov ? {mov:clone(doc.mov)} : {}), ...(doc.areas && Object.keys(doc.areas).length ? {areas:clone(doc.areas)} : {}), ...(doc.dzJog === false ? {dzJog:false} : {})};
 }
 function docMest(id){ return clone(T.mest[id] || {at:0, mon:{}, pj:{}}); }
 function gravarMest(id, doc){

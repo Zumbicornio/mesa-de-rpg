@@ -18,24 +18,29 @@ const rms = Object.values(tab).map(r => r.rms), mx = Math.max(...rms), mn = Math
 ok('1b. volumes parecidos entre as cenas (a mais alta até 6× a mais baixa)', mx / mn <= 6, 'mín ' + mn.toFixed(3) + ' máx ' + mx.toFixed(3));
 R['1c. volume de cada cena (rms explorar/combate/chefe)'] = 'INFO · ' + temas.map(tm => tm + ' ' + MU.teste.CLIMAS.map(cl => tab[tm + '/' + cl].rms.toFixed(3)).join('/')).join(' · ');
 
-/* 2. painel 🎵 */
+/* 2. painel 🎵 do mestre (sem masmorra na sessão): escolher para a mesa toda, pausar, volume, desligar neste aparelho */
 const abrir = async () => { $('[data-mus="abrir"]').click(); await w(200); };
-ok('2a. botão 🎵 no topo', !!$('header [data-mus="abrir"]') || !!$('[data-mus="abrir"]'));
+const situ = () => ($('#mus-agora') || {}).textContent || '';
+ok('2a. botão 🎵 no topo', !!$('[data-mus="abrir"]'));
 await abrir();
-ok('2b. painel: ligar, volume, ambientes e os 3 climas', !!$('.mus-menu [data-mus="ligar"]') && !!$('#mus-vol') && $$('#mus-amb option').filter(o => o.value).length === 15 && $$('[data-mus="clima"]').length === 3);
-{ const s = $('#mus-amb'); s.value = 'floresta'; s.dispatchEvent(new Event('change', {bubbles:true})); await w(150); }
-ok('2c. escolher Floresta toca Floresta · Explorar', JSON.stringify(MU.teste.estado().alvo) === JSON.stringify({tema:'floresta', clima:'explorar'}) && /Floresta selvagem · Explorar/.test($('#mus-agora').textContent), JSON.stringify(MU.teste.estado().alvo));
-$$('[data-mus="clima"]').find(b => b.dataset.clima === 'combate').click(); await w(200);
-ok('2d. Combate troca o clima e fica marcado', MU.teste.estado().alvo.clima === 'combate' && $('[data-mus="clima"][data-clima="combate"]').getAttribute('aria-pressed') === 'true');
+ok('2b. painel do mestre: ligar, volume e Automática/Escolher/Pausar (Automática marcada)', !!$('.mus-menu [data-mus="ligar"]') && !!$('#mus-vol') && $$('[data-mus="modo"]').length === 3 && $('[data-mus="modo"][data-modo="auto"]').getAttribute('aria-pressed') === 'true' && /nenhuma masmorra na sessão/.test(situ()), situ());
+$('[data-mus="modo"][data-modo="escolha"]').click(); await w(250);
+ok('2c. Escolher mostra os 15 ambientes e os 3 climas', $$('#mus-amb option').length === 15 && $$('[data-mus="clima"]').length === 3);
+{ const sl = $('#mus-amb'); sl.value = 'floresta'; sl.dispatchEvent(new Event('change', {bubbles:true})); await w(250); }
+ok('2d. escolher Floresta: toca Floresta · Explorar, escolhida pelo mestre', JSON.stringify(MU.teste.estado().alvo) === JSON.stringify({tema:'floresta', clima:'explorar'}) && /Floresta selvagem · Explorar \(escolhida pelo mestre\)/.test(situ()), situ());
+$$('[data-mus="clima"]').find(b => b.dataset.clima === 'combate').click(); await w(250);
+ok('2e. Combate troca o clima e fica marcado', MU.teste.estado().alvo.clima === 'combate' && $('[data-mus="clima"][data-clima="combate"]').getAttribute('aria-pressed') === 'true');
 { const v = $('#mus-vol'); v.value = 30; v.dispatchEvent(new Event('input', {bubbles:true})); await w(50); }
-ok('2e. volume guardado neste aparelho', MU.teste.estado().vol === .3 && localStorage.getItem('mesa-musica-vol') === '0.3');
+ok('2f. volume guardado neste aparelho', MU.teste.estado().vol === .3 && localStorage.getItem('mesa-musica-vol') === '0.3');
 $('[data-mus="ligar"]').click(); await w(200);
-ok('2f. desligar neste aparelho: guarda e o botão mostra 🔇', MU.ligado() === false && localStorage.getItem('mesa-musica') === '0' && /🔇/.test($('[data-mus="abrir"]').textContent));
+ok('2g. desligar neste aparelho: guarda e o botão mostra 🔇', MU.ligado() === false && localStorage.getItem('mesa-musica') === '0' && /🔇/.test($('[data-mus="abrir"]').textContent));
 $('[data-mus="ligar"]').click(); await w(200);
-$('[data-mus="parar"]').click(); await w(200);
-ok('2g. Parar: nada tocando', MU.teste.estado().alvo === null && /nada/.test($('#mus-agora').textContent));
+$('[data-mus="modo"][data-modo="pausa"]').click(); await w(250);
+ok('2h. Pausar: nada tocando, pausada pelo mestre', MU.teste.estado().alvo === null && /pausada pelo mestre/.test(situ()), situ());
+$('[data-mus="modo"][data-modo="auto"]').click(); await w(250);
+ok('2i. Automática sem masmorra na sessão: silêncio', MU.teste.estado().alvo === null && /nenhuma masmorra/.test(situ()), situ());
 document.body.click(); await w(200);
-ok('2h. clicar fora fecha o painel', !$('.mus-menu') && MU.aberto() === false);
+ok('2j. clicar fora fecha o painel', !$('.mus-menu') && MU.aberto() === false);
 MU.volume(.6);
 } catch (e){ R.erro = 'FALHA · ' + (e && e.stack || e); }
 return R;

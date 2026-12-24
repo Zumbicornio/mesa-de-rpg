@@ -23,6 +23,7 @@ const MODOS = {jonico:[0, 2, 4, 5, 7, 9, 11], dorico:[0, 2, 3, 5, 7, 9, 10], fri
 /* nota (MIDI) do grau g da escala, a partir da tônica (graus negativos descem) */
 const grau = (esc, ton, g) => { const n = esc.length, o = Math.floor(g / n), i = ((g % n) + n) % n; return ton + esc[i] + 12 * o; };
 const pos = v => Math.max(.0002, v);
+const igual = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
 
 /* ruídos branco e marrom (4 s, com as pontas emendadas para o laço não estalar), um par por contexto */
 const BUF = new WeakMap();
@@ -247,38 +248,104 @@ setInterval(() => { if (cena && ctx && ctx.state === 'running') try { cena.agend
 /* o que deve tocar agora (tema null = silêncio) */
 function tocar(tema, clima){
   const novo = TEMAS[tema] ? {tema, clima:CLIMAS.includes(clima) ? clima : 'explorar'} : null;
-  if (novo && alvo && novo.tema === alvo.tema && novo.clima === alvo.clima) return false;
+  if (igual(novo, alvo)) return false;
   alvo = novo; if (ctx) aplicar(); return true;
 }
 function mudar(v){ on = !!v; try { localStorage.setItem(K_ON, on ? '1' : '0'); } catch {} if (on) liberar(); else aplicar(); }
 function volume(v){ vol = Math.max(0, Math.min(1, +v || 0)); try { localStorage.setItem(K_VOL, String(vol)); } catch {} if (saida) saida.gain.setTargetAtTime(vol * .8, ctx.currentTime, .1); }
 
+/* ---------------- Fase 2: ligada à mesa ----------------
+   sessoes/_musica = {modo:'auto'|'escolha'|'pausa', esc:{tema, clima}, auto:{tema, clima}|null, at}. Só o mestre grava (coleção que já existia).
+   auto: o QG do mestre calcula (masmorra da sessão de hoje, combate ativo nela, grupo na sala do chefe) e grava quando muda; os jogadores
+   seguem, porque só o mestre sabe qual sala é a do chefe. Sem o documento, cada aparelho calcula sozinho o tema e o combate.
+   Escolha e pausa do mestre valem por VALE ms: esquecidas de outra sessão, não tocam para ninguém. Demonstração: localStorage. */
+const DOC = 'sessoes/_musica', K_DEMO = 'mesa-musica-demo', VALE = 12 * 3600e3, MODOS_M = ['auto', 'escolha', 'pausa'];
+const E = {X:null, db:null, doc:null, ultAuto:undefined, ultT:0, origem:''};
+const par = x => x && TEMAS[x.tema] && CLIMAS.includes(x.clima) ? {tema:x.tema, clima:x.clima} : null;
+const seguro = f => { try { return f(); } catch (e){ console.warn('música', e); return null; } };
+function limparDoc(d){ if (!d || typeof d !== 'object') return null; return {modo:MODOS_M.includes(d.modo) ? d.modo : 'auto', esc:par(d.esc), auto:par(d.auto), at:+d.at || 0}; }
+function lerDemo(){ try { E.doc = limparDoc(JSON.parse(localStorage.getItem(K_DEMO) || 'null')); } catch { E.doc = null; } }
+function conectar(X){
+  if (E.X || !X) return; E.X = X; E.db = X.db ? X.db() : null;
+  if (E.db){ try { E.db.doc(DOC).onSnapshot(sn => { E.doc = sn.exists ? limparDoc(sn.data()) : null; avaliar(); }, e => console.warn('música', e)); } catch (e){ console.warn('música', e); } }
+  else { lerDemo(); window.addEventListener('storage', e => { if (e.key === K_DEMO){ lerDemo(); avaliar(); } }); }
+  setInterval(avaliar, 1000); setTimeout(avaliar);
+}
+function gravar(patch){
+  if (!E.X || !E.X.mestre()) return false;
+  const novo = limparDoc({...(E.doc || {modo:'auto'}), ...patch, at:Date.now()}); E.doc = novo;
+  if (E.db){ try { const pr = E.db.doc(DOC).set(novo); if (pr && pr.catch) pr.catch(e => console.warn('música', e)); } catch (e){ console.warn('música', e); } }
+  else { try { localStorage.setItem(K_DEMO, JSON.stringify(novo)); } catch {} }
+  return true;
+}
+const fresco = d => !!d && Date.now() - d.at < VALE;
+/* o que deve tocar agora, e por quê (origem: auto, escolha, pausa ou sem = nenhuma masmorra na sessão) */
+function decidir(){
+  const X = E.X, local = par(seguro(() => X.auto())), d = E.doc;
+  if (fresco(d) && d.modo === 'pausa') return {alvo:null, origem:'pausa'};
+  if (fresco(d) && d.modo === 'escolha' && d.esc) return {alvo:d.esc, origem:'escolha'};
+  if (!local) return {alvo:null, origem:'sem'};
+  if (!X.mestre() && d && d.auto && d.auto.tema === local.tema) return {alvo:d.auto, origem:'auto'}; /* o mestre sabe da sala do chefe */
+  return {alvo:local, origem:'auto'};
+}
+function avaliar(){
+  const X = E.X; if (!X) return;
+  if (X.mestre()){ const auto = par(seguro(() => X.auto()));
+    /* grava o automático quando muda; a mesma gravação não se repete antes de 5 s (gravação recusada não vira enxurrada) */
+    if ((!E.doc || !igual(E.doc.auto, auto)) && (!igual(E.ultAuto, auto) || Date.now() - E.ultT > 5000)){ E.ultAuto = auto; E.ultT = Date.now(); gravar({auto}); } }
+  const r = decidir(), mudouOrigem = r.origem !== E.origem; E.origem = r.origem;
+  const mudou = r.alvo ? tocar(r.alvo.tema, r.alvo.clima) : tocar(null);
+  if ((mudou || mudouOrigem) && X.render) X.render();
+}
+
 /* ---------------- botão 🎵 e painel ---------------- */
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 function agora(){ return alvo ? TEMAS[alvo.tema].nome + ' · ' + NOME_CLIMA[alvo.clima] : 'nada'; }
+const POR = {auto:'automática, pela masmorra da sessão', escolha:'escolhida pelo mestre'};
+function situacao(){
+  if (!E.X) return 'Tocando: ' + agora();
+  if (E.origem === 'pausa') return 'Música pausada pelo mestre.';
+  if (!alvo) return 'Nada tocando: nenhuma masmorra na sessão de hoje.';
+  return 'Tocando: ' + agora() + (POR[E.origem] ? ' (' + POR[E.origem] + ')' : '');
+}
 function botao(){
-  const lista = Object.entries(TEMAS).map(([k, x]) => `<option value="${k}"${alvo && alvo.tema === k ? ' selected' : ''}>${h(x.nome)}</option>`).join('');
+  const X = E.X, mestre = !X || X.mestre(), d = E.doc, modo = fresco(d) ? d.modo : 'auto', esc = (fresco(d) && d.esc) || alvo;
+  const lista = Object.entries(TEMAS).map(([k, x]) => `<option value="${k}"${esc && esc.tema === k ? ' selected' : ''}>${h(x.nome)}</option>`).join('');
+  const climaB = k => `<button type="button" class="btn sm${esc && esc.clima === k ? ' pri' : ''}" data-mus="clima" data-clima="${k}" aria-pressed="${!!esc && esc.clima === k}">${NOME_CLIMA[k]}</button>`;
+  const amostras = `<span class="small"><b>Ouvir amostras</b></span>
+      <select id="mus-amb" aria-label="Ambiente">${alvo ? '' : '<option value="" selected>Escolha um ambiente…</option>'}${lista}</select>
+      <span class="row" style="gap:6px;flex-wrap:wrap">${CLIMAS.map(climaB).join('')}<button type="button" class="btn sm" data-mus="parar"${alvo ? '' : ' disabled'}>Parar</button></span>`;
+  const mesa = mestre ? `<span class="small"><b>Para a mesa toda</b></span>
+      <span class="row" style="gap:6px;flex-wrap:wrap" role="group" aria-label="Música da mesa">${[['auto', 'Automática'], ['escolha', 'Escolher'], ['pausa', 'Pausar']].map(([k, l]) => `<button type="button" class="btn sm${modo === k ? ' pri' : ''}" data-mus="modo" data-modo="${k}" aria-pressed="${modo === k}">${l}</button>`).join('')}</span>
+      ${modo === 'escolha' ? `<select id="mus-amb" aria-label="Ambiente">${lista}</select><span class="row" style="gap:6px;flex-wrap:wrap">${CLIMAS.map(climaB).join('')}</span>` : ''}
+      <span class="small muted">${modo === 'auto' ? 'Segue o tema da masmorra da sessão de hoje e muda sozinha no combate e na sala do chefe.' : modo === 'pausa' ? 'Ninguém ouve a música até você voltar para Automática ou escolher um ambiente.' : 'Todos ouvem o ambiente que você escolher.'}</span>` : '<span class="small muted">Quem escolhe a música é o mestre.</span>';
+  const pede = on && alvo && (!ctx || ctx.state !== 'running') ? '<span class="small" style="color:var(--gold2)">Toque em qualquer lugar da página para ouvir (o navegador só toca depois de um toque).</span>' : '';
   const painel = menu ? `<div class="voz-menu mus-menu" role="group" aria-label="Música e ambiente">
       <b>Música e ambiente</b>
       <button type="button" class="btn sm${on ? ' pri' : ''}" data-mus="ligar" aria-pressed="${on}">${on ? '🎵 Tocando neste aparelho' : '🔇 Desligada neste aparelho'}</button>
       <label for="mus-vol" class="small">Volume</label><input type="range" id="mus-vol" min="0" max="100" step="5" value="${Math.round(vol * 100)}" aria-label="Volume da música">
-      <span class="small muted" id="mus-agora">Tocando: ${h(agora())}</span>
-      <span class="small"><b>Ouvir amostras</b></span>
-      <select id="mus-amb" aria-label="Ambiente">${alvo ? '' : '<option value="" selected>Escolha um ambiente…</option>'}${lista}</select>
-      <span class="row" style="gap:6px;flex-wrap:wrap">${CLIMAS.map(k => `<button type="button" class="btn sm${alvo && alvo.clima === k ? ' pri' : ''}" data-mus="clima" data-clima="${k}" aria-pressed="${!!alvo && alvo.clima === k}">${NOME_CLIMA[k]}</button>`).join('')}
-        <button type="button" class="btn sm" data-mus="parar"${alvo ? '' : ' disabled'}>Parar</button></span>
-      <span class="small muted">Sons feitos na hora pelo QG. O volume vale só para este aparelho.</span></div>` : '';
+      <span class="small muted" id="mus-agora">${h(situacao())}</span>${pede}
+      ${X ? mesa : amostras}
+      <span class="small muted">Sons feitos na hora pelo QG. O volume e o desligar valem só para este aparelho.</span></div>` : '';
   return `<span class="voz mus"><button type="button" class="btn sm" data-mus="abrir" aria-expanded="${menu}" aria-label="Música e ambiente" title="Música e ambiente">${on ? '🎵' : '🔇'}<span class="mus-x">${on && alvo ? ' ' + h(TEMAS[alvo.tema].nome) : ''}</span></button>${painel}</span>`;
 }
 /* cliques do painel (o mesa.html chama e redesenha o topo quando volta true) */
+function escAtual(){ return (E.doc && E.doc.esc) || alvo || {tema:'cripta', clima:'explorar'}; }
 function acao(nome, el){
   if (nome === 'abrir'){ menu = !menu; return true; }
   if (nome === 'ligar'){ mudar(!on); return true; }
+  if (nome === 'modo' && E.X){ gravar({modo:el.dataset.modo, esc:escAtual()}); avaliar(); liberar(); return true; }
+  if (nome === 'clima'){ const cl = el && el.dataset.clima;
+    if (E.X){ gravar({modo:'escolha', esc:{tema:escAtual().tema, clima:cl}}); avaliar(); liberar(); return true; }
+    const sel = document.getElementById('mus-amb'), tm = alvo ? alvo.tema : sel && sel.value || 'cripta'; tocar(tm, cl); liberar(); return true; }
   if (nome === 'parar'){ tocar(null); return true; }
-  if (nome === 'clima'){ const cl = el && el.dataset.clima, sel = document.getElementById('mus-amb'), tm = alvo ? alvo.tema : sel && sel.value || 'cripta'; tocar(tm, cl); liberar(); return true; }
   return false;
 }
-document.addEventListener('change', e => { if (e.target && e.target.id === 'mus-amb' && TEMAS[e.target.value]){ tocar(e.target.value, alvo ? alvo.clima : 'explorar'); liberar(); const a = document.getElementById('mus-agora'); if (a) a.textContent = 'Tocando: ' + agora(); } });
+document.addEventListener('change', e => {
+  if (!e.target || e.target.id !== 'mus-amb' || !TEMAS[e.target.value]) return;
+  if (E.X){ gravar({modo:'escolha', esc:{tema:e.target.value, clima:escAtual().clima}}); avaliar(); liberar(); return; }
+  tocar(e.target.value, alvo ? alvo.clima : 'explorar'); liberar(); const a = document.getElementById('mus-agora'); if (a) a.textContent = situacao();
+});
 document.addEventListener('input', e => { if (e.target && e.target.id === 'mus-vol') volume(e.target.value / 100); });
 
 /* ---------------- testes: desenhar uma cena sem tocar ---------------- */
@@ -292,6 +359,6 @@ async function desenhar(tema, clima, seg){
 /* um som do lugar sozinho, com nível 1 (para equilibrar) */
 async function camada(nome, seg, op){ seg = seg || 8; const sr = 22050, c = new OfflineAudioContext(1, Math.floor(sr * seg), sr), g = c.createGain(); g.connect(c.destination);
   const p = CAMADAS[nome](c, g, 0, 1, op || {}); if (p.agendar) p.agendar(seg); const d = (await c.startRendering()).getChannelData(0); let pico = 0, soma = 0; for (let i = 0; i < d.length; i++){ const x = Math.abs(d[i]); if (x > pico) pico = x; soma += d[i] * d[i]; } return {pico, rms:Math.sqrt(soma / d.length)}; }
-return {tocar, parar:() => tocar(null), botao, acao, aberto:() => menu, fechar:() => { menu = false; }, ligado:() => on, mudar, volume, temas:() => Object.keys(TEMAS), nomeTema:k => TEMAS[k] ? TEMAS[k].nome : '',
-  teste:{desenhar, camada, camadas:() => Object.keys(CAMADAS), estado:() => ({on, vol, alvo:alvo ? {...alvo} : null, ctx:ctx ? ctx.state : 'sem contexto', cena:cena ? {tema:cena.tema, clima:cena.clima} : null}), CLIMAS}};
+return {tocar, parar:() => tocar(null), botao, acao, conectar, aberto:() => menu, fechar:() => { menu = false; }, ligado:() => on, mudar, volume, temas:() => Object.keys(TEMAS), nomeTema:k => TEMAS[k] ? TEMAS[k].nome : '',
+  teste:{desenhar, camada, camadas:() => Object.keys(CAMADAS), doc:() => E.doc ? {...E.doc} : null, origem:() => E.origem, avaliar, decidir, VALE, estado:() => ({on, vol, alvo:alvo ? {...alvo} : null, ctx:ctx ? ctx.state : 'sem contexto', cena:cena ? {tema:cena.tema, clima:cena.clima} : null}), CLIMAS}};
 })();

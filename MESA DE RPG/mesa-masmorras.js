@@ -5075,6 +5075,10 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam
   /* limpeza de arquivos (mesa-arquivos.js): imagens dos monstros e masmorras, como texto, e se já chegaram */
   usosArq: () => ({pronto:!S.dbMode || (!!S.imgsLidas && !!S.listaLida), txt:JSON.stringify([S.imgs, S.lista, S.publicas, S.cur || null])}),
   sessao: () => { const s = sessaoAtual(); return s ? {id:s.id, nome:s.nome} : null; }, entrarSessao, pubLidas: () => !!S.pubLidas,
+  /* música por ambiente (mesa-musica.js): tema da masmorra da sessão de hoje e se o grupo está na sala do chefe */
+  musica: () => { const s = sessaoAtual(); if (!s) return null; const t = s.params && s.params.tema, g = s.grupoEm, an = g ? g.andar || 0 : 0;
+    const salas = !g ? [] : (s.andar || 0) === an ? s.salas : (s.andares && s.andares[an] && s.andares[an].salas) || [];
+    return {mid:s.id, tema:TEMAS[t] ? t : 'cripta', chefe:!!(g && salas && salas[g.sala] && salas[g.sala].tipo === 'chefe')}; },
   /* ficha do monstro aberta de fora (nome do monstro na fila do combate) */
   /* armadilhas no mapa: avisos "pisou" (aparecem em qualquer aba) e testes */
   armAvisos: () => armAvisosHtml(), armAcao: (a, t) => armAcao(a, t), arm: {lista: d => armLista(d || S.cur).map(A=>({k:A.k, cel:A.cel, nome:A.o.nome, achada:!!A.o.achada, desarmada:!!A.o.desarmada})), avisos: () => S.armAv || [], mov: () => S.armMov || null, copia: () => playerCopy(S.cur)},

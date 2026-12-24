@@ -679,7 +679,7 @@ function start(db){
   estilo();
   if (!db){ S.demo = true; db = bancoDemo(false); S.dbAdm = bancoDemo(true); } else S.dbAdm = db;
   S.db = db;
-  S.db.collection('sessoes').onSnapshot(sn => { const m = mapa(sn); S.marcas = arr(m._rolagens && m._rolagens.marcas); delete m._rolagens;
+  S.db.collection('sessoes').onSnapshot(sn => { const m = mapa(sn); S.marcas = arr(m._rolagens && m._rolagens.marcas); Object.keys(m).forEach(k => { if (k[0] === '_') delete m[k]; }); /* _rolagens, _musica (mesa-musica.js): não são sessões */
     for (const [k, v] of Object.entries(S.sessoes)) if (!m[k] || (v.fim && !m[k].fim)) m[k] = v;
     S.sessoes = m; S.leuSes = true; absorver(); render(); }, () => { S.leuSes = true; });
   S.db.collection('diarios').onSnapshot(sn => { S.diarios = {...S.diarios, ...mapa(sn)}; render(); }, falhouLeitura('diários'));

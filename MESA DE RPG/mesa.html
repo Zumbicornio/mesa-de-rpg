@@ -5096,7 +5096,7 @@ function visaoEscuro(id){
 }
 const MESA_API = {
   podeMestrar: () => podeMestrar(), isMestre: () => S.isMaster, myId: () => S.myId, mestres: () => S.mestres,
-  nomeDe: id => nameOf(id), loadNames: () => loadNames(), render: () => render(true),
+  nomeDe: id => nameOf(id), loadNames: () => loadNames(), render: () => render(true), ehMestreId: id => isMasterId(id),
   ativo: () => S.aba==='masmorras' || S.aba==='masmorra',
   grupo: (camp, extras, fora) => grupoFichas(camp||'', extras||[], fora||[]), campanhas: () => campaigns(elegiveis()),
   candidatos: (camp, extras, fora) => candidatosGrupo(camp||'', extras||[], fora||[]),
@@ -5443,9 +5443,13 @@ async function init(){
   MUNDO.start(S.mode==='db' ? db : null);
   LOJA.start(S.mode==='db' ? db : null);
   DIARIO.start(S.mode==='db' ? db : null);
+  if (window.MESA_MUSICA) MESA_MUSICA.conectar({db:()=>S.mode==='db' ? db : null, mestre:()=>!!S.isMaster, auto:()=>musicaAuto(), render:()=>renderChrome()});
   BACKUP.start(S.mode==='db' ? db : null);
   subscribe(); render(); window.MESA_PRONTA = true;
 }
+/* música por ambiente (mesa-musica.js): masmorra da sessão de hoje, combate ativo nela, grupo na sala do chefe */
+function musicaAuto(){ const s = MAS.musica ? MAS.musica() : null; if (!s) return null; const c = CMB.docs[s.mid];
+  return {tema:s.tema, clima:s.chefe ? 'chefe' : c && c.ativo ? 'combate' : 'explorar'}; }
 window.MESA_EH_MESTRE = () => !!S.isMaster;
 init();
 </script>

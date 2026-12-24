@@ -45,3 +45,13 @@ Climas: **Explorar** (ambiente cheio, trilha calma), **Combate** (ambiente mais 
 2. **Ligada à mesa**: com masmorra na sessão de hoje, toca o tema dela; combate ativo nessa masmorra = Combate; grupo na sala do chefe = Chefe. O mestre escolhe outro ambiente ou clima, ou pausa para todos (documento `sessoes/_musica`, coleção que já existe; sem regra nova). Teste 107.
 3. **Acabamento**: celular (o navegador só libera o som depois de um toque), aviso "toque para ouvir a música", ajustes do que o usuário pedir. Teste 108.
 4. Artifact de testes → aprovação → suíte inteira → QG.
+
+## Como ficou (23/12)
+
+- **Fase 1** (commit bedbd8a): motor, 15 ambientes, 3 climas, painel 🎵. Níveis equilibrados medindo cada som e cada cena (teste 106).
+- **Fase 2**: `MESA_MUSICA.conectar(...)` no mesa.html; `MAS.musica()` dá o tema da masmorra da sessão e se o grupo está na sala do chefe; `musicaAuto()` junta com o combate (`CMB.docs[mid].ativo`).
+  - Clima: sala do chefe = Chefe (vale mais que o combate); combate ativo = Combate; senão Explorar. Sem masmorra na sessão de hoje: silêncio.
+  - `sessoes/_musica` = {modo, esc, auto, at}. O QG do mestre grava o automático quando muda. O jogador usa o automático do mestre quando é a mesma masmorra (só o mestre sabe qual é a sala do chefe); senão, o que ele mesmo calcula.
+  - Painel do mestre: **Automática / Escolher / Pausar** para a mesa toda. Escolha e pausa valem 12 h. O jogador só tem volume e desligar.
+  - O Diário passou a ignorar os documentos `_…` da coleção `sessoes`.
+  - Teste 107.
