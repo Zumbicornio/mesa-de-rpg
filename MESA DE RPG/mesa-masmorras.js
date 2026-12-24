@@ -5052,7 +5052,9 @@ const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
     if ((d.andar||0)===andar && d.mapa) return d; const A = d.andares && d.andares[andar]; return A ? {...d, andar, mapa:A.mapa, salas:A.salas} : null; }, ocultas: d => celulasOcultas(d), render: () => render(), ativo: () => M.ativo(),
   img: en => { const x = imgDe(en); return x && (isMestre() || x.jogadores) ? imgSrc(x) : ''; },
   tamanho: en => tokTam(en),
-  pv: en => tokPv(en), temFicha: en => !!MON_BY_EN[en], fichaJog: en => !!MON_BY_EN[en] && fichaJog(en), ico: en => icoDe(en), obstaculos: d => obstaculos(d), luz: LUZ,
+  pv: en => tokPv(en), temFicha: en => !!MON_BY_EN[en],
+  /* monstros com ficha, para escolher a criatura de um jogador (familiar, montaria, convocação) */
+  monLista: () => S.monLista || (S.monLista = MON.filter(m=>MON_BY_EN[m.en]).map(m=>({pt:m.pt, en:m.en})).sort((a,b)=>a.pt.localeCompare(b.pt, 'pt'))), fichaJog: en => !!MON_BY_EN[en] && fichaJog(en), ico: en => icoDe(en), obstaculos: d => obstaculos(d), luz: LUZ,
   /* mestre movendo os objetos da sala aberta (botão Mover no mapa) */
   objEdit: () => S.tab==='gerar' && S.cur && isMestre() && S.objEdit!=null && S.objEdit===S.sel ? S.objEdit : null,
   objetos: (d, i) => (d.salas[i] && d.salas[i].obj) || [], objCabe: (d, i, k, nx, ny) => objCabe(d, i, k, nx, ny), objMover: (d, i, k, nx, ny) => objMover(d, i, k, nx, ny),

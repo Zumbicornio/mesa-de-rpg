@@ -33,6 +33,25 @@ const DZ = window.MESA_DESENHO ? window.MESA_DESENHO(M, {geo: () => geometria(),
   ehMestreId: id => !!(M.ehMestreId && M.ehMestreId(id)),
   meuNome: d => { if (X.mestre()) return 'Mestre'; const meu = d && d.mapa ? lista(d).find(t=>t.pj && t.dono && t.dono===M.myId()) : null; return primeiroNome(meu ? meu.nome : (M.nomeDe ? M.nomeDe(M.myId()) : '')) || 'Jogador'; }}) : null;
 
+/* formulário "✦ Criatura" (familiar, montaria ou convocação) no painel do personagem selecionado */
+function cvForm(t){
+  const f = T.cv, L = X.monLista ? X.monLista() : [];
+  return `<div class="tok-sel tok-cv-form" data-cv-form><b>✦ Criatura de ${h(t.nome)}</b>
+    <label class="small">Criatura<input id="tok-cv-nome" list="tok-cv-lista" maxlength="40" value="${h(f.nome)}" placeholder="Ex.: Coruja, Lobo, Cavalo de Guerra" autocomplete="off"></label>
+    <datalist id="tok-cv-lista">${L.map(m=>`<option value="${h(m.pt)}"></option>`).join('')}</datalist>
+    <label class="small">PV<input id="tok-cv-pv" type="number" min="1" max="999" inputmode="numeric" value="${h(f.pv)}" placeholder="${f.pvSug ? f.pvSug : '—'}" style="width:70px"></label>
+    <label class="small">Tamanho<select id="tok-cv-tam">${[1,2,3,4].map(n=>`<option value="${n}" ${n===(+f.tam||1)?'selected':''}>${TAM_NOME[n]}</option>`).join('')}</select></label>
+    <label class="small">Desloc. (m)<input id="tok-cv-desl" type="number" min="1.5" max="60" step="1.5" inputmode="decimal" value="${h(f.desl)}" placeholder="9" style="width:70px"></label>
+    <button class="btn sm pri" data-act="tok-cv-ok">Pôr no mapa</button><button class="btn sm" data-act="tok-cv-x">Cancelar</button>
+    <span class="muted small" style="flex-basis:100%">Familiar, montaria ou criatura convocada: aparece ao lado e age na vez do personagem. Da lista, o PV e o tamanho vêm da ficha do monstro.</span></div>`;
+}
+function cvMonDe(nome){ const n = nomeBase(nome); return (X.monLista ? X.monLista() : []).find(m=>nomeBase(m.pt)===n || nomeBase(m.en)===n) || null; }
+document.addEventListener('input', e=>{ const x = e.target; if (!T.cv || !x || !x.closest || !x.closest('[data-cv-form]')) return;
+  if (x.id==='tok-cv-nome'){ T.cv.nome = x.value; const m = cvMonDe(x.value), pv = document.getElementById('tok-cv-pv'), tm = document.getElementById('tok-cv-tam');
+    T.cv.pvSug = m && X.pv ? X.pv(m.en) || '' : ''; if (pv) pv.placeholder = T.cv.pvSug || '—';
+    if (m && tm && X.tamanho){ T.cv.tam = String(X.tamanho(m.en) || 1); tm.value = T.cv.tam; } }
+  else if (x.id==='tok-cv-pv') T.cv.pv = x.value; else if (x.id==='tok-cv-desl') T.cv.desl = x.value; else if (x.id==='tok-cv-tam') T.cv.tam = x.value; });
+document.addEventListener('change', e=>{ if (T.cv && e.target && e.target.id==='tok-cv-tam') T.cv.tam = e.target.value; });
 /* ---------------- banco ---------------- */
 function makeStore(db){
   if (db){
@@ -196,6 +215,17 @@ function lista(d, todosAndares, semLuz){
     out.push({tid:'pj:'+g.id, pj:true, cid:g.id, nome:g.nome, rot:(g.nome||'?').trim().charAt(0).toUpperCase(), x:pos.x, y:pos.y, andar:pos.andar||0, tam:1,
       conds:[...(g.cond||[]).map(x=>x.ico), ...(g.ex ? ['😩'] : []), ...(g.conc ? ['🧠'] : [])], conc:g.conc||'', cor:corDe(g.id), img:f && typeof f.retrato==='string' && f.retrato.startsWith('data:image/') ? f.retrato : '', pv:g.pv, max:g.max, segredo:!!g.segredo, dono:f && f.ownerId, padrao:!p});
   });
+  /* convocações, familiares e montarias (spec concorrentes-lote2, item 6): vêm do estado da ficha (M.convDe), posição em tokens/tokensJog com a chave
+     "<ficha>~<criatura>". Sem posição guardada, ficam num quadrado livre ao lado do dono (e o seguem até serem movidas). */
+  if (M.convDe) grupo.forEach(g=>{ const L = M.convDe(g.id); if (!L.length) return; const dono = out.find(t=>t.pj && t.cid===g.id); if (!dono) return;
+    L.forEach(v=>{
+      const key = g.id + '~' + v.id, tam = Math.max(1, Math.min(4, +v.tam||1));
+      let p = doc && doc.pj && doc.pj[key] || null; { const q = id && posJog(id, key); if (q && (!p || (q.at||0)>(p.at||0))) p = q; }
+      const pos = p || pertoDe(d, dono, tam, out);
+      const ico = v.en && X.ico ? X.ico(v.en) : null, img = v.en ? X.img(v.en) : '';
+      out.push({tid:'cv:'+key, conv:true, cid:g.id, ckey:key, cvid:v.id, nome:v.nome, en:v.en||'', rot:(v.nome||'?').trim().charAt(0).toUpperCase(), x:pos.x, y:pos.y, andar:pos.andar||0, tam,
+        conds:[], cor:dono.cor, img, ico:!img && ico ? ico : null, pv:v.pv, max:v.max||0, dono:dono.dono, donoNome:dono.nome, desl:v.desl||6, caido:v.max>0 && v.pv<=0, padrao:!p});
+    }); });
   const oc = mestre ? null : X.ocultas(d), w = d.mapa.w;
   Object.entries(doc && doc.mon || {}).forEach(([k, t])=>{
     const tam = Math.max(1, Math.min(4, +t.tam||1));
@@ -207,6 +237,18 @@ function lista(d, todosAndares, semLuz){
   });
   const res = todosAndares ? out : out.filter(t=>t.andar===(d.andar||0));
   return X.luz && !semLuz ? X.luz.filtrar(d, res) : res; /* iluminação: monstros no escuro somem para os jogadores */
+}
+/* quadrado livre perto do dono para uma criatura sem posição guardada (anel de 1, depois de 2 quadrados) */
+function pertoDe(d, dono, tam, ja){
+  const livre = (x, y) => cabe(d, x, y, tam, true) && !ja.some(t=>(t.andar||0)===(dono.andar||0) && x < t.x+t.tam && t.x < x+tam && y < t.y+t.tam && t.y < y+tam);
+  for (let r = 1; r <= 2; r++) for (const [dx, dy] of [[r,0],[0,r],[-tam,0],[0,-tam],[r,r],[-tam,r],[r,-tam],[-tam,-tam],[r,1],[1,r]]){ const x = dono.x+dx, y = dono.y+dy; if (livre(x, y)) return {x, y, andar:dono.andar||0}; }
+  return {x:dono.x, y:dono.y, andar:dono.andar||0};
+}
+/* movimento de uma criatura: no combate, só na vez do dono (age na vez dele, regra de 2024); cada arraste até o deslocamento dela */
+function movConv(d, t){
+  const F = M.filaMov ? M.filaMov(d.id) : null, tid = 'pj:'+t.cid, emC = !!(F && F.pjs.includes(t.cid)), vez = emC && F.vez===tid, lim = Math.max(1, +t.desl||6);
+  return {k:'cv', n:0, emC, vez, disp:false, lim, gasto:0, resta:lim,
+    bloq:!emC || vez ? '' : !F.vez || F.fila.indexOf(tid)<0 ? 'O combate está começando: ' + t.nome + ' age na vez de ' + (t.donoNome||'quem a convocou') + '.' : t.nome + ' age na vez de ' + (t.donoNome||'quem a convocou') + '. Agora é a vez de ' + F.nome + '.'};
 }
 /* alvos para uma jogada do personagem (mesa-jogada.js), só com o que ele vê no andar aberto: {L:[{tid, nome, pj, dist, livre, caido, ks}], perto} ou {aviso}.
    dist em quadrados, de borda a borda, diagonal = 1; livre = há uma linha reta sem parede nem porta fechada; perto = monstro que pode agir a 1,5 m. */
@@ -257,7 +299,7 @@ function pintarAlvos(x, c, toks){
     x.beginPath(); x.arc(cx, cy, r+4, 0, Math.PI*2); x.lineWidth = 3; x.strokeStyle = '#ffd257'; x.stroke();
     if (n>1){ const br = Math.max(8, r*.5); x.beginPath(); x.arc(cx+r*.8, cy+r*.8, br, 0, Math.PI*2); x.fillStyle = '#ffd257'; x.fill(); x.fillStyle = '#2a1d10'; x.font = `800 ${Math.round(br*1.2)}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(n), cx+r*.8, cy+r*.8); } });
 }
-const podeMover = (d, t) => !!(d && d.id) && (X.mestre() || (t.pj && t.dono && t.dono===M.myId()));
+const podeMover = (d, t) => !!(d && d.id) && (X.mestre() || ((t.pj || t.conv) && t.dono && t.dono===M.myId()));
 
 /* ---------------- desenho (canvas por cima do mapa) ---------------- */
 function imagem(src){
@@ -551,7 +593,7 @@ function desenhar(){
   if (T.pend){ const p = T.pend, pt = toks.find(t=>t.tid===p.tid);
     if (pt){ x.fillStyle = 'rgba(224,181,85,.28)'; x.strokeStyle = '#e0b555'; x.lineWidth = 2; x.setLineDash([5,3]);
       x.fillRect(p.nx*c, p.ny*c, pt.tam*c, pt.tam*c); x.strokeRect(p.nx*c+1, p.ny*c+1, pt.tam*c-2, pt.tam*c-2); x.setLineDash([]); } }
-  const ordem = [...toks.filter(t=>t.mon && t.caido), ...toks.filter(t=>t.mon && !t.caido), ...toks.filter(t=>t.pj)]; /* corpos embaixo, personagens por cima */
+  const ordem = [...toks.filter(t=>t.mon && t.caido), ...toks.filter(t=>t.mon && !t.caido), ...toks.filter(t=>t.conv), ...toks.filter(t=>t.pj)]; /* corpos embaixo, personagens por cima */
   /* tokens no mesmo espaço: o de baixo sai um pouco para cima/esquerda, o de cima para baixo/direita, e o de cima ganha um selo com quantos há ali */
   const sobre = (a, b) => a.x < b.x+b.tam && b.x < a.x+a.tam && a.y < b.y+b.tam && b.y < a.y+a.tam;
   const fixos = ordem.filter(t=>!(dr && dr.t.tid===t.tid));
@@ -583,8 +625,8 @@ function desenhar(){
     else if (!pc) { x.fillStyle = '#fff'; x.font = `700 ${Math.max(9, r*(t.rot.length>1?.9:1.1))}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t.rot, cx, cy + r*.05); }
     /* borda: dourada para os personagens, tracejada para monstro escondido, mais grossa no selecionado */
     x.lineWidth = T.sel===t.tid ? Math.max(3, r*.28) : Math.max(1.5, r*.14);
-    x.strokeStyle = T.sel===t.tid ? '#fff4dc' : t.pj ? '#e0b555' : '#2a1d10';
-    if (t.mon && !t.vis) x.setLineDash([4,3]);
+    x.strokeStyle = T.sel===t.tid ? '#fff4dc' : t.pj || t.conv ? '#e0b555' : '#2a1d10';
+    if ((t.mon && !t.vis) || (t.conv && T.sel!==t.tid)) x.setLineDash(t.conv ? [3,2] : [4,3]); /* criatura do jogador: borda dourada tracejada */
     x.beginPath(); x.arc(cx, cy, r, 0, Math.PI*2); x.stroke(); x.setLineDash([]);
     if ((im || pc) && t.mon && t.rot){ /* número do monstro num selo quando há imagem */
       const br = Math.max(6, r*.42), bx = cx + r*.72, by = cy - r*.72;
@@ -592,7 +634,7 @@ function desenhar(){
       x.fillStyle = '#fff'; x.font = `700 ${Math.max(8, br*1.2)}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t.rot, bx, by+.5); }
     if (t.caido){ x.strokeStyle = '#d2463c'; x.lineWidth = Math.max(2, r*.2); x.beginPath(); x.moveTo(cx-r*.55, cy-r*.55); x.lineTo(cx+r*.55, cy+r*.55); x.moveTo(cx+r*.55, cy-r*.55); x.lineTo(cx-r*.55, cy+r*.55); x.stroke(); }
     /* barra de vida: personagens (todos veem, como no painel do grupo) e monstros (só o mestre) */
-    const mostraPv = t.max>0 && !t.segredo && (t.pj || X.mestre());
+    const mostraPv = t.max>0 && !t.segredo && (t.pj || t.conv || X.mestre());
     if (mostraPv){ const bw = r*1.8, bh = Math.max(3, r*.22), bx = cx - bw/2, by = cy + r + 2, k = Math.max(0, Math.min(1, t.pv/t.max));
       x.fillStyle = 'rgba(20,16,12,.85)'; x.fillRect(bx-1, by-1, bw+2, bh+2);
       x.fillStyle = k>.5 ? '#5abe6e' : k>.25 ? '#e0b555' : '#d2463c'; x.fillRect(bx, by, bw*k, bh); }
@@ -734,16 +776,17 @@ function mover(d, t, nx, ny){
     const sai = saidas(d, t, nx, ny, r0 && r0.cam);
     const doc = docMest(d.id);
     if (t.pj) doc.pj[t.cid] = {x:nx, y:ny, andar, at};
+    else if (t.conv) doc.pj[t.ckey] = {x:nx, y:ny, andar, at};
     else if (doc.mon[t.mid]){ doc.mon[t.mid].x = nx; doc.mon[t.mid].y = ny; doc.mon[t.mid].andar = andar; }
     gravarMest(d.id, doc);
     if (t.pj){ T.armAnt = T.armAnt || {}; T.armAnt[d.id+'|'+t.cid] = {x:nx, y:ny, andar}; }
     if (pis && X.armPisou) X.armPisou(d, t, pis.k);
     if (sai.length && M.reac) M.reac.movido(d, t, sai);
   } else {
-    const E = estadoMov(d), v = E && E.de(t), r = rotaAte(rotas(d, t), nx, ny), mv = v ? {k:v.k, n:v.n, g:v.gasto + (r ? r.n : Math.max(Math.abs(nx-t.x), Math.abs(ny-t.y)))} : null;
+    const E = estadoMov(d), v = E && !t.conv && E.de(t), r = rotaAte(rotas(d, t), nx, ny), mv = v ? {k:v.k, n:v.n, g:v.gasto + (r ? r.n : Math.max(Math.abs(nx-t.x), Math.abs(ny-t.y)))} : null;
     /* saiu do alcance de monstros: vai junto na posição (pos.sai) e o QG do mestre avisa do ataque de oportunidade */
-    const sai = saidas(d, t, nx, ny, r && r.cam).filter(e=>e.mon);
-    const k = chave(d.id, t.cid), pos = {x:nx, y:ny, andar, at, ...(mv ? {mv} : {}), ...(sai.length ? {sai:{at, mons:sai.map(e=>e.mid)}} : {})};
+    const sai = t.conv ? [] : saidas(d, t, nx, ny, r && r.cam).filter(e=>e.mon);
+    const k = chave(d.id, t.conv ? t.ckey : t.cid), pos = {x:nx, y:ny, andar, at, ...(mv ? {mv} : {}), ...(sai.length ? {sai:{at, mons:sai.map(e=>e.mid)}} : {})};
     T.jogLocal[k] = pos; T.store.saveJog(M.myId(), k, pos).catch(erro);
   }
   desenhar();
@@ -808,9 +851,9 @@ function arrastar(cx, cy){
   const dr = T.drag; if (!dr) return;
   const G = geometria(); if (!G){ T.drag = null; return; }
   if (!dr.moveu && Math.hypot(cx-dr.sx, cy-dr.sy) < 8) return;
-  if (dr.pode && dr.mv===undefined && !dr.obj){ const E = X.mestre() ? null : estadoMov(G.d); dr.mv = E ? E.de(dr.t) : null; }
+  if (dr.pode && dr.mv===undefined && !dr.obj){ const E = X.mestre() ? null : estadoMov(G.d); dr.mv = E ? (dr.t.conv ? movConv(G.d, dr.t) : E.de(dr.t)) : null; }
   if (dr.pode && dr.mv && dr.mv.bloq){ if (!dr.avisou){ dr.avisou = true; M.toast(dr.mv.bloq); } return; }
-  if (!dr.pode){ if (!dr.avisou){ dr.avisou = true; M.toast(!G.d.id ? 'Salve a masmorra para mover os tokens.' : 'Você só pode mover o token do seu personagem.'); } return; }
+  if (!dr.pode){ if (!dr.avisou){ dr.avisou = true; M.toast(!G.d.id ? 'Salve a masmorra para mover os tokens.' : 'Você só pode mover o token do seu personagem (e as criaturas dele).'); } return; }
   dr.moveu = true; G.mapa.style.cursor = 'grabbing'; seguir(G, cx, cy);
   const {px, py} = noPonto(G, {clientX:cx, clientY:cy});
   dr.px = px - dr.ox + dr.t.tam/2; dr.py = py - dr.oy + dr.t.tam/2;
@@ -840,7 +883,7 @@ function soltar(id, cancelou){
   }
   if (dr.moveu){
     /* a vez pode ter passado durante o arraste */
-    if (dr.ok && dr.mv){ const E = estadoMov(G.d), v = E && E.de(dr.t); if (v){ dr.nao = barrado(G.d, {...dr.t, nx:dr.nx, ny:dr.ny}, dr.rota, v); if (dr.nao) dr.ok = false; } }
+    if (dr.ok && dr.mv){ const E = estadoMov(G.d), v = E && (dr.t.conv ? movConv(G.d, dr.t) : E.de(dr.t)); if (v){ dr.nao = barrado(G.d, {...dr.t, nx:dr.nx, ny:dr.ny}, dr.rota, v); if (dr.nao) dr.ok = false; } }
     if (dr.ok && (dr.nx!==dr.t.x || dr.ny!==dr.t.y)) mover(G.d, dr.t, dr.nx, dr.ny);
     else if ((dr.ocupado || dr.obst || dr.porta) && X.mestre()){ T.pend = {tid:dr.t.tid, nx:dr.nx, ny:dr.ny, obj:!!dr.obst, porta:!!dr.porta}; T.sel = null; X.render(); }
     else { if (!dr.ok) M.toast(dr.nao ? dr.nao : dr.porta ? 'Aí não dá: uma porta fechada está no caminho. Peça ao mestre para abrir.' : dr.ocupado ? 'Aí não dá: esse espaço já tem outro token.' : dr.obst ? 'Aí não dá: tem um objeto nesse espaço (móvel, pilar, rocha…).' : X.mestre() ? 'Aí não dá: o token precisa ficar no chão.' : 'Aí não dá: o token precisa ficar no chão que vocês já veem.'); desenhar(); }
@@ -948,6 +991,18 @@ function painel(d, edit){
       ${mv ? `<span class="small num" id="tok-mov-sel">🏃 andou ${metros(mv.gasto)} de ${metros(mv.lim)}</span>` : ''}
       ${mestre && mv ? `<button class="btn sm${mv.disp ? ' pri' : ''}" data-act="tok-disp" aria-pressed="${mv.disp}" title="Dobra o deslocamento ${mv.emC ? 'no turno dele' : 'nesta rodada de movimento'}">💨 Disparada</button>` : ''}
       ${(mestre || meu) && !t.segredo ? `<button class="btn sm" data-act="abrir-ficha" data-id="${h(t.cid)}">Abrir ficha</button>` : ''}
+      ${(mestre || meu) && M.convAdd && !(T.cv && T.cv.cid===t.cid) ? `<button class="btn sm" data-act="tok-cv-nova" title="Familiar, montaria ou criatura convocada">✦ Criatura</button>` : ''}
+      <button class="btn sm" data-act="tok-sel-x" aria-label="Fechar">✕</button></div>${T.cv && T.cv.cid===t.cid ? cvForm(t) : ''}`;
+  } else if (t && t.conv){
+    const pode = mestre || (t.dono && t.dono===M.myId());
+    sel = `<div class="tok-sel"><span class="tok-dot" style="background:${t.cor};border-style:dashed"></span><b>✦ ${h(t.nome)}</b><span class="muted small">de ${h(t.donoNome||'')}</span>
+      ${t.max>0 ? `<span class="small num">PV <b>${Math.max(0, t.pv)}</b>/${t.max}</span>` : ''}
+      ${pode && t.max>0 ? `<input id="tok-cv-n" type="number" min="1" inputmode="numeric" placeholder="Qtd." aria-label="Pontos" style="width:70px">
+        <button class="btn sm danger" data-act="tok-cv-pv" data-mode="dano">Dano</button><button class="btn sm" data-act="tok-cv-pv" data-mode="cura">Cura</button>` : ''}
+      ${t.en && (mestre ? X.temFicha(t.en) : X.fichaJog && X.fichaJog(t.en)) ? `<button class="btn sm" data-act="${mestre ? 'mon' : 'jog-ver'}" data-en="${h(t.en)}">Ficha</button>` : ''}
+      ${pode ? (T.cvFim===t.tid ? `<span class="small">Dispensar ${h(t.nome)}?</span><button class="btn sm danger" data-act="tok-cv-fim" data-ok="1">Sim, dispensar</button><button class="btn sm" data-act="tok-cv-fim-nao">Não</button>`
+        : `<button class="btn sm" data-act="tok-cv-fim">Dispensar</button>`) : ''}
+      <span class="muted small" style="flex-basis:100%">Age na vez de ${h(t.donoNome||'quem a convocou')}${t.padrao ? ' · fica ao lado até você mover' : ''}.</span>
       <button class="btn sm" data-act="tok-sel-x" aria-label="Fechar">✕</button></div>`;
   } else if (t && t.mon){
     const caido = t.caido;
@@ -1019,7 +1074,19 @@ function acao(a, el, d){
   if (!d) return;
   if (DZ && DZ.acao(a, el)) return; /* caneta: ligar, cor, apagar */
   T.msg = '';
-  if (a==='tok-sel-x'){ T.sel = null; X.render(); return; }
+  if (a==='tok-sel-x'){ T.sel = null; T.cv = null; T.cvFim = null; X.render(); return; }
+  /* criaturas do jogador (item 6) */
+  if (a==='tok-cv-nova'){ const t = lista(d).find(x=>x.tid===T.sel); if (t && t.pj){ T.cv = {cid:t.cid, nome:'', pv:'', tam:'1', desl:'', pvSug:''}; X.render(); const i = document.getElementById('tok-cv-nome'); if (i) i.focus(); } return; }
+  if (a==='tok-cv-x'){ T.cv = null; X.render(); return; }
+  if (a==='tok-cv-ok'){ const f = T.cv; if (!f) return; const nome = String(f.nome||'').trim().slice(0, 40); if (!nome){ M.toast('Escreva o nome da criatura.'); return; }
+    const m = cvMonDe(nome), pv = Math.max(0, Math.min(999, Math.floor(+f.pv || (m && X.pv ? X.pv(m.en) : 0) || 0))), tam = Math.max(1, Math.min(4, +f.tam||1)), desl = Math.max(1, Math.round((+String(f.desl||'').replace(',', '.') || 9)/1.5));
+    Promise.resolve(M.convAdd(f.cid, {nome:m ? m.pt : nome, en:m ? m.en : '', pv, max:pv, tam, desl})).then(()=>{ T.cv = null; M.toast((m ? m.pt : nome) + ' está no mapa, ao lado do personagem.'); X.render(); }, e=>M.toast('Não foi possível (' + (e && (e.code||e.message) || 'erro') + ').'));
+    return; }
+  if (a==='tok-cv-pv'){ const t = lista(d).find(x=>x.tid===T.sel); const n = Math.floor(+((document.getElementById('tok-cv-n')||{}).value)||0); if (!t || !t.conv || n<1) return;
+    M.convPv(t.cid, t.cvid, el.dataset.mode==='cura' ? n : -n); return; }
+  if (a==='tok-cv-fim'){ const t = lista(d).find(x=>x.tid===T.sel); if (!t || !t.conv) return; if (!el.dataset.ok){ T.cvFim = t.tid; X.render(); return; }
+    T.cvFim = null; T.sel = null; Promise.resolve(M.convFim(t.cid, t.cvid)).then(()=>{ M.toast(t.nome + ' foi dispensada.'); X.render(); }); return; }
+  if (a==='tok-cv-fim-nao'){ T.cvFim = null; X.render(); return; }
   if (a==='tok-pend-x'){ T.pend = null; X.render(); return; }
   if (a==='tok-area-ok'){ const ar = areaAqui(d); if (!ar || areaTrava(ar, d)) return; const {tids} = areaConta(d); ar.conf = true;
     const fo = {...clone(ar.forma), mid:ar.mid, andar:ar.andar}; if (ar.sai){ T.area = null; T.adrag = null; }
@@ -1120,6 +1187,8 @@ return {
   monVolta: (id, mon) => { if (!X.mestre() || !T.store) return; const doc = docMest(id); doc.mon = clone(mon || {}); gravarMest(id, doc); },
   lista: () => lista(X.mapa()), /* usado nos testes */ alvosDe,
   vez: () => { const d = X.mapa(); return [...vezToks(d, lista(d))]; }, /* tokens com o marcador de vez (testes) */
+  selTeste: tid => { T.sel = tid || null; X.render(); }, /* escolher um token como se tivesse tocado nele (testes) */
+  convMov: tid => { const d = X.mapa(), t = lista(d).find(x=>x.tid===tid); return t && t.conv ? movConv(d, t) : null; }, /* movimento de uma criatura (testes) */
   /* distância em quadrados entre dois tokens do andar aberto (borda a borda, diagonal = 1), ou null fora do mapa (Interceptação, mesa-reacoes.js) */
   dist: (ta, tb) => { const L = lista(X.mapa()), a = L.find(t=>t.tid===ta), b = L.find(t=>t.tid===tb); if (!a || !b) return null;
     const eixo = (p, tp, q, tq) => Math.max(0, q-(p+tp-1), p-(q+tq-1)); return Math.max(eixo(a.x, a.tam||1, b.x, b.tam||1), eixo(a.y, a.tam||1, b.y, b.tam||1)); },

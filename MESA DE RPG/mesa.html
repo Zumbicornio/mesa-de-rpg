@@ -5185,6 +5185,14 @@ const MESA_API = {
   podeMestrar: () => podeMestrar(), isMestre: () => S.isMaster, myId: () => S.myId, mestres: () => S.mestres,
   nomeDe: id => nameOf(id), loadNames: () => loadNames(), render: () => render(true), ehMestreId: id => isMasterId(id),
   get saque(){ try { return SAQ; } catch(e){ return null; } }, /* baú do grupo (mesa-saque.js), criado mais abaixo */
+  /* convocações, familiares e montarias (spec concorrentes-lote2, item 6): estado/<dono>.chars[<ficha>].conv = {<id>:{nome, en, pv, max, tam, desl (quadrados), at, fim?}}.
+     O dono grava o próprio estado; o mestre também pode. Dispensar marca fim (o estado é gravado com update, que não apaga chaves). */
+  convDe: cid => { const c = S.chars.find(x=>x.id===cid), v = c && S.estado[c.ownerId]?.chars?.[cid]?.conv; if (!v || typeof v!=='object') return [];
+    return Object.entries(v).filter(([,x])=>x && !x.fim && x.nome).sort((a,b)=>(a[1].at||0)-(b[1].at||0)).map(([id, x])=>({id, nome:String(x.nome), en:x.en||'', pv:+x.pv||0, max:+x.max||0, tam:+x.tam||1, desl:+x.desl||6})); },
+  convAdd: (cid, v) => { const c = S.chars.find(x=>x.id===cid); if (!c || !isMine(c)) return Promise.reject(new Error('só o dono da ficha ou o mestre')); const id = 'v'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+    return changeEstado(c, e=>{ e.conv = {...(e.conv||{}), [id]:{nome:v.nome, en:v.en||'', pv:+v.pv||0, max:+v.max||0, tam:+v.tam||1, desl:+v.desl||6, at:Date.now()}}; }); },
+  convPv: (cid, vid, n) => { const c = S.chars.find(x=>x.id===cid); if (!c) return; return changeEstado(c, e=>{ const x = e.conv && e.conv[vid]; if (x) x.pv = Math.max(0, Math.min(+x.max||0, (+x.pv||0) + n)); }); },
+  convFim: (cid, vid) => { const c = S.chars.find(x=>x.id===cid); if (!c) return; return changeEstado(c, e=>{ if (e.conv && e.conv[vid]) e.conv[vid].fim = true; }); },
   ativo: () => S.aba==='masmorras' || S.aba==='masmorra',
   grupo: (camp, extras, fora) => grupoFichas(camp||'', extras||[], fora||[]), campanhas: () => campaigns(elegiveis()),
   candidatos: (camp, extras, fora) => candidatosGrupo(camp||'', extras||[], fora||[]),
