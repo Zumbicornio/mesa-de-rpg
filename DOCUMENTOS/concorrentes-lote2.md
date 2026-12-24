@@ -84,3 +84,35 @@ Escolhas minhas, para o usuário conferir no artifact de testes:
 5. Saque e baú (3).
 6. Convocações (6).
 7. Artifact de testes → aprovação do usuário → suíte inteira (avisar antes) → QG.
+
+## Como ficou (24/12)
+
+Tudo no ramo `concorrentes2` e no artifact de testes (versão 1798110385-658d, regras novas já declaradas lá). Casos ligados: 892 testes passaram.
+
+- **1. Marcador de vez:** anel dourado com brilho no token da vez, para todos. Grupo sem token ligado marca todos os tokens com o nome; monstro escondido só o mestre vê. Teste 110.
+- **5. Tabelas:** mini aba **Tabelas** na aba Mestre e atalho no Início (Na mesa).
+  - 10 prontas: rumores, nomes de pessoas, nomes de taverna, clima, complicações na estrada, bolsos, bugigangas, jeito do NPC, encontros no caminho e tesouro miúdo (d100).
+  - O mestre cria colando uma linha por resultado ou com faixas ("1-3: …"); copia, esconde e apaga.
+  - Rolar às claras ou em segredo: vai ao histórico de rolagens e o dado animado mostra o resultado. Teste 111.
+- **9. Mensagens secretas:** botão ✉️ no topo, com o número de não lidas.
+  - O jogador escreve ao mestre; o mestre vê a lista de jogadores, responde, escreve primeiro e apaga a conversa.
+  - Aviso quando chega mensagem. No computador, Enter envia; no celular, o botão envia. Teste 112.
+- **4. Pistas:** ✉️ › Pistas.
+  - O mestre mostra título, texto e imagem (escolher ou colar) para todos ou para alguns jogadores.
+  - Abre sozinha na tela de quem recebe (se tiver chegado há menos de 15 min) e fica na lista; também dá para mostrar de novo e apagar.
+  - Entra no Diário (a pista de alguns como segredo do mestre). Teste 113.
+- **3. Baú do grupo:** painel no **Grupo** (jogador) e em **Fichas** (mestre).
+  - O botão "📦 Para o baú do grupo" fica no Tesouro da sala.
+  - O jogador pega o item, que vai na hora para a ficha (escolhe o personagem se tiver mais de um).
+  - "Já pegos" mostra quem pegou. Se dois pegarem o mesmo item, vale o primeiro e o mestre é avisado.
+  - O mestre divide as moedas em partes iguais (a sobra fica no baú), põe e tira itens e moedas. Teste 114.
+- **6. Criaturas:** botão "✦ Criatura" no token do personagem.
+  - Escolhe da lista de monstros (PV e tamanho da ficha) ou dá um nome livre; o deslocamento é informado em metros.
+  - A criatura fica ao lado do dono até ser movida; borda dourada tracejada e barra de PV.
+  - No combate, só anda na vez do dono e ganha o anel junto com ele.
+  - O dono e o mestre mudam os PV e dispensam. Teste 115.
+- Regras novas (48 no total): `tabelas` (admin), `mensagens` (admin) + `mensagens/{self}` (read/write interact), `pistas` (view) e `saque` (view). Todas entram no backup; `pistas` e `saque` também vão pela via rápida.
+- Fica para depois:
+  - a criatura não entra como alvo dos ataques do QG (o mestre muda os PV à mão);
+  - o deslocamento da criatura vale por arraste (não soma no turno);
+  - as mensagens chegam com o atraso do banco (até ~12 s), porque o segredo não pode passar pela via rápida.
