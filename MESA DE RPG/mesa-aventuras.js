@@ -922,12 +922,19 @@ function daPedido(o){
   if (ocupado()) return {erro:'Já há uma aventura sendo gerada. Espere terminar (ou pare) na aba Aventuras.'};
   const titulo = String(o.titulo || 'Pedido').trim().slice(0, 80);
   const params = {historia:String(o.texto || '').trim().slice(0, 2000), jogadores:clamp(int(o.jogadores, 4), 1, 8), nivel:clamp(int(o.nivel, 1), 1, 20), sessoes:clamp(int(o.sessoes, 2), 1, 8),
-    fidelidade:'livre', papel:PAPEIS[0], obs:String(o.obs || '').trim().slice(0, 1000), pedido:{titulo, paga:String(o.paga || ''), onde:String(o.onde || '')}};
+    fidelidade:'livre', papel:PAPEIS[0], obs:String(o.obs || '').trim().slice(0, 1000), pedido:{titulo, paga:String(o.paga || ''), onde:String(o.onde || ''), tipo:String(o.tipo || '')}};
   const id = 'av' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const A = {id, titulo, params, plano:null, fichas:null, criada:Date.now(), atualizada:Date.now()};
   S.tela = 'ver'; S.atual = id; S.msg = '';
   salvarAv(A).then(() => { render(); gerar(id); }, x => { S.msg = 'Não consegui salvar a aventura (' + (x.code || x.message) + ').'; render(); });
   return {id};
 }
-return {view, start, papel, reindexar, daPedido, _teste:{S, EXEMPLO, criarMz, avtK}}; /* _teste: só para TESTES/casos */
+/* aventuras com plano, para virarem pedidos nas lojas (pedido de 24/12); null enquanto a lista não chegou */
+function prontas(){
+  if (!S.carregou) return null;
+  return Object.values(S.lista).filter(A => A && !A.exemplo && A.plano && A.params).map(A => ({id:A.id, titulo:A.titulo || A.plano.titulo || 'Aventura', nivel:A.params.nivel, sessoes:A.params.sessoes,
+    historia:String(A.params.historia || ''), pedido:A.params.pedido || null, gancho:String(A.plano.gancho || ''), contratante:String((A.plano.contratante || {}).nome || '')}));
+}
+function abrir(id){ if (!S.lista[id]) return false; S.tela = 'ver'; S.atual = id; S.msg = ''; return true; }
+return {view, start, papel, reindexar, daPedido, prontas, abrir, _teste:{S, EXEMPLO, criarMz, avtK}}; /* _teste: só para TESTES/casos */
 };

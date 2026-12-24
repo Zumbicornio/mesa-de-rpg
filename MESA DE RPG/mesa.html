@@ -5232,7 +5232,10 @@ const MESA_API = {
     if (f.elements.nome) f.elements.nome.value=nome; if (f.elements.circ) f.elements.circ.value=String(circ);
     f.scrollIntoView({behavior:'smooth',block:'center'}); toast('Confira e envie: '+nome); }, irAba: k => { entrarAba(k); render(true); window.scrollTo(0,0); },
   /* pedido de trabalho da Loja vira aventura (mesa-loja.js -> mesa-aventuras.js) */
-  avPedido: o => { try { return AV.daPedido(o); } catch(e){ falhou('aventura a partir do pedido', e); return {erro:'O gerador de aventuras não carregou.'}; } }
+  avPedido: o => { try { return AV.daPedido(o); } catch(e){ falhou('aventura a partir do pedido', e); return {erro:'O gerador de aventuras não carregou.'}; } },
+  /* aventuras prontas viram pedidos nas lojas (mesa-loja.js); abrir uma aventura pela loja */
+  aventurasProntas: () => { try { return AV.prontas(); } catch(e){ return null; } },
+  abrirAventura: id => { try { if (!AV.abrir(id)) return false; } catch(e){ return false; } entrarAba('aventuras'); render(true); window.scrollTo(0,0); return true; }
 };
 /* condições e efeitos (mesa-efeitos.js): o mestre aplica na ficha, na fila de iniciativa e nos tokens */
 Object.assign(MESA_API, {efFila: mid => efFila(mid), efAncora: ef => efAncora(ef), efCandidatos: o => efCandidatos(o||{}), efResolver: (a, q) => efResolver(a, q),

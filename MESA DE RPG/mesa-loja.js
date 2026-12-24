@@ -222,6 +222,39 @@ function servicos(l){
   const ri = riqIdx(l.riqueza);
   return (SERV[l.tipo] || []).filter(([, , , w]) => !w || ri >= riqIdx(w)).map(([n, p, info]) => ({n, preco:typeof p === 'number' ? moeda(p) : p, info:info || ''}));
 }
+/* aventuras prontas viram pedidos (pedido de 24/12): a taverna (quadro de avisos) recebe qualquer aventura com plano; os outros tipos com trabalhos,
+   as que nasceram de um pedido daquele tipo de loja. O pedido sorteado fica na loja (l.av = {id, t, d, v}), então os jogadores veem o mesmo.
+   l.av indefinido = ainda não sorteado (o QG do mestre sorteia ao abrir a loja, se houver aventura); null = sorteado e não havia nenhuma. */
+const semInv = s => String(s || '').replace(/\s*\[\s*inventad[oa]\s*\]/gi, '').trim();
+function pedidoDeAv(A){
+  if (A.pedido && A.pedido.titulo) return {t:String(A.pedido.titulo).slice(0, 80), d:semInv(A.historia).slice(0, 400), v:parseInt(String(A.pedido.paga || '').replace(/\./g, ''), 10) || 0};
+  const g = semInv(A.gancho); if (!g) return null;
+  const m = /(\d{1,3}(?:\.\d{3})+|\d+)\s*(?:po\b|peças de ouro|moedas de ouro)/i.exec(g);
+  return {t:(A.contratante ? 'Pedido de ' + A.contratante : A.titulo).slice(0, 80), d:g.slice(0, 400), v:m ? parseInt(m[1].replace(/\./g, ''), 10) : Math.max(30, Math.round((+A.nivel || 1) * (+A.sessoes || 1) * 4) * 10)};
+}
+function avCands(l){
+  const P = M.aventurasProntas ? M.aventurasProntas() : null; if (!P) return null;
+  if (l.tipo === 'taverna') return P.filter(A => pedidoDeAv(A));
+  if (!TRAB[l.tipo]) return [];
+  return P.filter(A => A.pedido && A.pedido.tipo === l.tipo && pedidoDeAv(A));
+}
+/* sorteia o pedido de aventura da loja; usados = aventuras já postas em outras lojas da mesma cidade. Devolve true se mudou. */
+function sortearAv(l, usados){
+  const C = avCands(l); if (!C) return false;
+  const ja = usados || new Set(Object.values(S.lista).filter(x => x.id !== l.id && x.cidade === l.cidade && x.av && x.av.id).map(x => x.av.id));
+  let L = C.filter(A => !ja.has(A.id)); if (L.length > 1 && l.av && l.av.id) L = L.filter(A => A.id !== l.av.id); /* de novo: outra, se houver */
+  const A = L.length ? L[Math.floor(Math.random() * L.length)] : null, antes = JSON.stringify(l.av === undefined ? 'u' : l.av);
+  l.av = A ? {id:A.id, ...pedidoDeAv(A)} : null;
+  if (A && usados) usados.add(A.id);
+  return JSON.stringify(l.av) !== antes;
+}
+/* QG do mestre ao abrir a loja: sorteia se ainda não sorteou e há aventura, e troca a de uma aventura apagada */
+function ajustarAv(l){
+  const P = M.aventurasProntas ? M.aventurasProntas() : null; if (!P) return false;
+  if (l.av === undefined){ const C = avCands(l); return !!(C && C.length) && sortearAv(l); }
+  if (l.av && l.av.id && !P.some(A => A.id === l.av.id)){ l.av = undefined; sortearAv(l); return true; }
+  return false;
+}
 function trabalhos(l){
   const L = TRAB[l.tipo]; if (!L) return [];
   const r = rngDe((l.semente || l.id) + ':t' + (l.trab || 0)), [a, b] = TRAB_N[l.tipo], m = TRAB_MULT[l.riqueza] || 1;
@@ -367,11 +400,12 @@ const S = {db:null, lista:{}, pubs:{}, carregou:false, aviso:'', id:null, jid:nu
 const rascDe = (l, k, n, v) => { const r = S.rasc; return r && r.id === l.id && r.k === k && r.n === n ? r.v : v; };
 let tSalvar = null;
 function paraDoc(l){ const o = {...l}; delete o.id; return o; }
-function copiaJog(l){ return {nome:l.nome, cidade:l.cidade, tipo:l.tipo, riqueza:l.riqueza, semente:l.semente, trab:l.trab || 0, at:l.at, destaques:arr(l.destaques).filter(d => !d.oc).map(d => { const o = {...d}; delete o.oc; delete o.fora; return o; })}; }
+function copiaJog(l){ return {nome:l.nome, cidade:l.cidade, tipo:l.tipo, riqueza:l.riqueza, semente:l.semente, trab:l.trab || 0, at:l.at, destaques:arr(l.destaques).filter(d => !d.oc).map(d => { const o = {...d}; delete o.oc; delete o.fora; return o; }), ...(l.av ? {av:{t:l.av.t, d:l.av.d, v:l.av.v}} : {})}; }
 function deDoc(id, v){
   return {id, nome:String(v.nome || 'Loja'), cidade:String(v.cidade || 'Cidade sem nome'), tipo:TIPOS[v.tipo] ? v.tipo : 'armazem', riqueza:RIQ[v.riqueza] ? v.riqueza : 'modesta',
     semente:String(v.semente || id), destaques:arr(v.destaques).filter(d => d && d.n).map(d => ({...d, r:RAR[d.r] ? d.r : 'incomum', p:Math.max(0, Math.round(+d.p || 0))})),
-    trab:Math.max(0, Math.floor(+v.trab || 0)), pub:!!v.pub, at:+v.at || 0, autor:v.autor || ''};
+    trab:Math.max(0, Math.floor(+v.trab || 0)), pub:!!v.pub, at:+v.at || 0, autor:v.autor || '',
+    ...(v.av && v.av.t ? {av:{id:String(v.av.id || ''), t:String(v.av.t), d:String(v.av.d || ''), v:Math.max(0, Math.round(+v.av.v || 0))}} : v.av === null ? {av:null} : {})};
 }
 function lerDemo(){ try { return JSON.parse(localStorage.getItem(DEMO) || '{}') || {}; } catch { return {}; } }
 function gravarDemo(){ try { const o = {}; Object.values(S.lista).forEach(l => { o[l.id] = paraDoc(l); }); localStorage.setItem(DEMO, JSON.stringify(o)); } catch { M.toast('O navegador não tem mais espaço para guardar as lojas de demonstração.'); } }
@@ -498,6 +532,7 @@ async function criar(L){
 .lj .lj-trab b{color:var(--text)} .lj .lj-trab .paga{color:var(--gold2);font-weight:600;font-size:13px}
 .lj .lj-trab p{margin:0;font-size:13.5px;color:var(--muted);line-height:1.45}
 .lj .lj-trab .btn{align-self:flex-start}
+.lj .lj-chip-av{color:var(--gold2);text-transform:none;letter-spacing:0}
 .lj .lj-avped{margin-top:6px;padding:8px;border:1px dashed var(--line2);border-radius:8px;display:flex;flex-direction:column;gap:6px}
 .lj .lj-avped .f{display:flex;flex-direction:column;gap:2px}
 @media (max-width:720px){ .lj .lj-form{grid-template-columns:1fr 1fr} .lj .lj-form .cid{grid-column:1/-1} .lj .lj-campos{grid-template-columns:1fr 1fr} .lj .lj-top .lj-bts{margin-left:0} .lj .lj-basicos{grid-template-columns:1fr} }`;
@@ -564,17 +599,23 @@ function vitrine(l, mestre){
       ${bas.length ? `<div class="lj-basicos">${bas.map(g => `<div class="lj-grupo"><h4>${h(g.g)}</h4>${g.itens.map(x => `<div class="lj-linha"><span>${h(x.n)}${x.info ? ` <span class="info">${h(x.info)}</span>` : ''}</span><span class="preco">${moeda(x.pc)}</span></div>`).join('')}</div>`).join('')}</div>` : '<p class="aviso">Nada no estoque.</p>'}</div>`;
 }
 function servHtml(l, mestre){
-  const S2 = servicos(l), T = trabalhos(l);
+  const S2 = servicos(l), T = trabalhos(l), AVP = mestre && M.aventurasProntas ? M.aventurasProntas() || [] : [];
+  if (mestre && !S.ajustando){ S.ajustando = true; setTimeout(() => { S.ajustando = false; if (ajustarAv(l)){ marcar(l); render(); } }); }
   let o = '';
   if (S2.length) o += `<div class="lj-sec"><h3>Serviços <span class="small">magias pela tabela do SRD 5.2.1; os outros preços são sugestões</span></h3>
     <div class="lj-grupo lj-serv">${S2.map(x => `<div class="lj-linha"><span>${h(x.n)}${x.info ? ` <span class="info">${h(x.info)}</span>` : ''}</span><span class="preco">${h(x.preco)}</span></div>`).join('')}</div></div>`;
-  if (T.length) o += `<div class="lj-sec"><h3>Trabalhos oferecidos <span class="small">${l.tipo === 'taverna' ? 'no quadro de avisos' : 'pergunte ao responsável'}</span>${mestre ? ' <button class="btn sm" data-lj="trab">🎲 Outros trabalhos</button>' : ''}</h3>
-    <div class="lj-trab">${T.map((x, k) => `<div class="panel"><b>${h(x.t)}</b><span class="paga">Paga ${po(x.v)}</span><p>${h(x.d)}</p>${mestre ? avPedHtml(l, k) : ''}</div>`).join('')}</div></div>`;
+  const avCard = l.av ? `<div class="panel lj-avpronta"><b>${h(l.av.t)}</b><span class="paga">Paga ${po(l.av.v)}</span><p>${h(l.av.d)}</p>${mestre
+    ? `<span class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="chip lj-chip-av">📜 Aventura pronta</span>${AVP.some(A => A.id === l.av.id) ? `<button class="btn sm" data-lj="av-abrir" data-v="${h(l.av.id)}">Abrir aventura</button>` : ''}</span>` : ''}</div>` : '';
+  if (T.length || avCard) o += `<div class="lj-sec"><h3>Trabalhos oferecidos <span class="small">${l.tipo === 'taverna' ? 'no quadro de avisos' : 'pergunte ao responsável'}</span>${mestre ? ' <button class="btn sm" data-lj="trab">🎲 Outros trabalhos</button>' : ''}</h3>
+    <div class="lj-trab">${avCard}${T.map((x, k) => `<div class="panel"><b>${h(x.t)}</b><span class="paga">Paga ${po(x.v)}</span><p>${h(x.d)}</p>${mestre ? avPedHtml(l, k, x, AVP) : ''}</div>`).join('')}</div></div>`;
   return o;
 }
 /* "📜 Gerar aventura" num pedido (pedido de 24/12): pergunta o nível do grupo e as sessões e manda o pedido ao gerador de aventuras */
-function avPedHtml(l, k){
+function avPedHtml(l, k, x, AVP){
   const f = S.avPed && S.avPed.l === l.id && S.avPed.k === k ? S.avPed : null;
+  /* este pedido já virou aventura: abrir a pronta em vez de criar outra */
+  const pronta = !f && x && (AVP || []).find(A => A.pedido && A.pedido.titulo === x.t);
+  if (pronta) return `<span class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn sm pri" data-lj="av-abrir" data-v="${h(pronta.id)}">📜 Abrir aventura pronta</button><button class="btn sm" data-lj="trab-av" data-i="${k}">Gerar outra</button></span>`;
   if (!f) return `<button class="btn sm" data-lj="trab-av" data-i="${k}" style="margin-top:6px">📜 Gerar aventura</button>`;
   return `<div class="lj-avped"><b class="small">Aventura a partir deste pedido</b>
     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
@@ -674,12 +715,14 @@ document.addEventListener('click', e => {
     case 'abrir': if (M.isMestre()) S.id = v; else S.jid = v; S.abertos.clear(); render(); window.scrollTo(0, 0); return;
     case 'voltar': if (M.isMestre()) S.id = null; else S.jid = null; render(); return;
     case 'nova': {
-      const n = novaLoja(S.novo.cidade.trim(), S.novo.tipo, S.novo.riqueza);
+      const n = novaLoja(S.novo.cidade.trim(), S.novo.tipo, S.novo.riqueza); sortearAv(n);
       criar([n]).then(() => { S.id = n.id; render(); window.scrollTo(0, 0); }); return;
     }
     case 'cidade': {
       const cid = S.novo.cidade.trim() || 'Cidade sem nome';
       const L = Object.keys(TIPOS).filter(k => riqIdx(S.novo.riqueza) >= riqIdx(TIPOS[k].min)).map(k => novaLoja(cid, k, S.novo.riqueza));
+      { const us = new Set(Object.values(S.lista).filter(x => x.cidade === cid && x.av && x.av.id).map(x => x.av.id)); /* aventuras prontas: primeiro as lojas de um tipo, depois a taverna */
+        [...L.filter(x => x.tipo !== 'taverna'), ...L.filter(x => x.tipo === 'taverna')].forEach(x => sortearAv(x, us)); }
       criar(L).then(() => { M.toast(L.length + ' lojas sorteadas em ' + cid + '.'); render(); }); return;
     }
     case 'cid-pub': { const L = Object.values(S.lista).filter(x => x.cidade === v); publicar(L, !L.every(x => x.pub)); return; }
@@ -693,14 +736,15 @@ document.addEventListener('click', e => {
     case 'apagar':
       if (S.apagar !== 'l:' + l.id){ S.apagar = 'l:' + l.id; render(); return; }
       S.apagar = null; apagar([l.id]); return;
-    case 'trab': l.trab = (l.trab || 0) + 1; S.avPed = null; marcar(l); render(); return;
+    case 'trab': l.trab = (l.trab || 0) + 1; S.avPed = null; sortearAv(l); marcar(l); render(); return;
+    case 'av-abrir': if (!M.abrirAventura || !M.abrirAventura(v)) M.toast('Essa aventura não existe mais.'); return;
     case 'trab-av': { const g = M.grupo ? M.grupo('') : [], nv = g.length ? Math.round(g.reduce((t, c) => t + (+c.nivel || 1), 0) / g.length) : 3;
       S.avPed = {l:l.id, k:i, nivel:Math.max(1, Math.min(20, nv)), sessoes:2, jogadores:Math.max(1, Math.min(8, g.length || 4))}; render(); const x = document.getElementById('lj-av-nivel'); if (x) x.focus(); return; }
     case 'trab-av-x': S.avPed = null; render(); return;
     case 'trab-av-ok': {
       const x = trabalhos(l)[i]; if (!x || !M.avPedido) return;
       const num = (id, a, b, d) => Math.max(a, Math.min(b, Math.floor(+((document.getElementById(id) || {}).value) || d)));
-      const t = TIPOS[l.tipo], r = M.avPedido({titulo:x.t, texto:x.d, paga:po(x.v), onde:(l.nome || (t ? t.nome : 'loja')) + (t && l.nome !== t.nome ? ' (' + t.nome.toLowerCase() + ')' : '') + ', em ' + (l.cidade || 'uma cidade') + (RIQ[l.riqueza] ? ' (' + RIQ[l.riqueza].lugar + ' ' + RIQ[l.riqueza].nome.toLowerCase() + ')' : ''),
+      const t = TIPOS[l.tipo], r = M.avPedido({titulo:x.t, texto:x.d, paga:po(x.v), tipo:l.tipo, onde:(l.nome || (t ? t.nome : 'loja')) + (t && l.nome !== t.nome ? ' (' + t.nome.toLowerCase() + ')' : '') + ', em ' + (l.cidade || 'uma cidade') + (RIQ[l.riqueza] ? ' (' + RIQ[l.riqueza].lugar + ' ' + RIQ[l.riqueza].nome.toLowerCase() + ')' : ''),
         nivel:num('lj-av-nivel', 1, 20, 3), sessoes:num('lj-av-sessoes', 1, 8, 2), jogadores:num('lj-av-jog', 1, 8, 4)});
       if (!r || r.erro){ M.toast(r && r.erro || 'O gerador de aventuras não carregou.'); return; }
       S.avPed = null; M.toast('Gerando a aventura "' + x.t + '" na aba Aventuras.'); M.irAba('aventuras'); return; }
