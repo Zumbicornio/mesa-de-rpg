@@ -47,6 +47,9 @@
         {"path": "desenhos", "read": "view", "write": "admin"},
         {"path": "desenhos/{self}", "write": "interact"},
         {"path": "tabelas", "read": "admin", "write": "admin"},
+        {"path": "mensagens", "read": "admin", "write": "admin"},
+        {"path": "mensagens/{self}", "read": "interact", "write": "interact"},
+        {"path": "pistas", "read": "view", "write": "admin"},
         {"path": "backups", "read": "owner", "write": "owner"}
       ]
     },
@@ -75,6 +78,7 @@
     "diariosMestre": "fatos só do mestre e retomada",
     "efeitosMestre": "condições e efeitos escondidos dos monstros (cópia: efeitos)",
     "tabelas": "tabelas roláveis do mestre (encontros, tesouro), mini aba Tabelas",
+    "mensagens": "conversa secreta de cada jogador com o mestre e pistas só para alguns; cada jogador lê só a dele ({self})",
     "backups": "cópias automáticas da campanha inteira (segredos incluídos); só o dono"
   }
 }

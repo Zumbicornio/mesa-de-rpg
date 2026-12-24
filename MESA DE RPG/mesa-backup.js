@@ -26,7 +26,7 @@ const COLECOES = [
   ['mundos', 'Mapas do mundo'], ['mundosPub', 'Mapas visíveis'], ['lojas', 'Lojas'], ['lojasPub', 'Lojas visíveis'],
   ['sessoes', 'Sessões'], ['eventos', 'Eventos da sessão (jogadores)'], ['eventosArq', 'Eventos arquivados'], ['eventosMestre', 'Eventos só do mestre'],
   ['diarios', 'Diários'], ['diariosMestre', 'Diários só do mestre'], ['efeitos', 'Condições e efeitos visíveis'], ['efeitosMestre', 'Condições e efeitos (mestre)'],
-  ['tabelas', 'Tabelas roláveis do mestre']
+  ['tabelas', 'Tabelas roláveis do mestre'], ['mensagens', 'Mensagens secretas'], ['pistas', 'Pistas mostradas']
 ];
 const NOMES = Object.fromEntries(COLECOES);
 const AUTO_MAX = 4, AUTO_PARTE = 100000, AUTO_ESPERA = 20000, IDX = 'backups/indice';

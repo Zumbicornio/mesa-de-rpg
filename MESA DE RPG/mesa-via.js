@@ -18,7 +18,7 @@
 'use strict';
 /* coleções com read:'view' em TESTES/regras-banco.json (TESTES/regras.js confere que nenhuma secreta entrou aqui) */
 const PUB = new Set(['config','regras','characters','estado','requests','publicas','monstros','homebrew','imagens','mundosPub',
-  'tokensPub','tokensJog','rolagens','combate','pedidosJogo','lojasPub','sessoes','eventos','eventosArq','diarios','efeitos','desenhos']);
+  'tokensPub','tokensJog','rolagens','combate','pedidosJogo','lojasPub','sessoes','eventos','eventosArq','diarios','efeitos','desenhos','pistas']);
 const TOPICO = 'db';
 const CHAVE = 'config/via'; /* interruptor geral: passa pela via rápida mesmo desligada (senão desligar ou ligar para todos levaria o tempo do banco) */
 const VIDA = 45000;        /* camada sem mensagem nova por 45 s sai (o banco relê a cada ~30 s quando o canal ao vivo falha) */

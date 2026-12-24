@@ -240,6 +240,47 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 .bk-cols{border:1px solid var(--line2);border-radius:var(--r);padding:8px 12px;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 12px}
 .bk-cols>.row,.bk-cols>legend{grid-column:1/-1}
 .bk-alerta .btn{margin-left:6px}
+/* Mensagens secretas e pistas (mesa-mensagens.js) */
+#msg{position:fixed;inset:0;z-index:9;display:flex;align-items:flex-start;justify-content:center;padding:max(20px,env(safe-area-inset-top,0px)) 16px 16px}
+.msg-bg{position:absolute;inset:0;background:rgba(0,0,0,.6)}
+.msg-box{position:relative;background:var(--panel);border:1px solid var(--gold);border-radius:var(--r);padding:14px 16px;width:min(620px,100%);max-height:calc(100vh - 40px);display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+.msg-corpo{overflow:auto;display:flex;flex-direction:column;gap:8px;min-height:0}
+.msg-abas{display:flex;gap:6px;flex-wrap:wrap}
+.msg-abas button{background:var(--bg);border:1px solid var(--line2);color:inherit;border-radius:99px;padding:5px 12px;font:inherit;cursor:pointer}
+.msg-abas button.on{border-color:var(--gold);color:var(--gold2)}
+.msg-bt{position:relative}
+.msg-av{margin:0;color:var(--muted)}
+.msg-fio{list-style:none;margin:0;padding:4px 2px;display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto}
+.msg-b{max-width:85%;display:flex;flex-direction:column;gap:2px;padding:7px 10px;border-radius:10px;background:var(--bg);border:1px solid var(--line2)}
+.msg-b.eu{align-self:flex-end;border-color:rgba(224,181,85,.55);background:rgba(224,181,85,.1)}
+.msg-q{font-size:11px;color:var(--muted)}
+.msg-t{white-space:pre-wrap;overflow-wrap:anywhere}
+.msg-b-p{background:none;border:0;padding:0;color:var(--gold2);font:inherit;text-align:left;cursor:pointer}
+.msg-esc{display:flex;gap:8px;align-items:flex-end}
+.msg-esc textarea{flex:1;min-width:0;font:inherit;resize:vertical}
+.msg-lista li+li{margin-top:6px}
+.msg-pess{width:100%;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;text-align:left;background:var(--bg);border:1px solid var(--line2);border-radius:8px;padding:8px 10px;color:inherit;font:inherit;cursor:pointer}
+.msg-pess .muted{flex-basis:100%}
+.msg-pess.nova{border-color:var(--gold)}
+.msg-lbl{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.msg-lbl input:not([type=radio]):not([type=checkbox]),.msg-lbl textarea{width:100%;font:inherit}
+.msg-form{display:flex;flex-direction:column;gap:10px;border:1px solid var(--line2);border-radius:8px;padding:10px}
+.msg-quem{display:flex;flex-direction:column;gap:4px;padding-left:22px}
+.msg-prev{max-width:100%;max-height:180px;object-fit:contain;border-radius:6px;align-self:flex-start}
+.msg-erro{color:#e0503c;margin:0}
+.msg-pistas{display:flex;flex-direction:column;gap:8px}
+.msg-pc{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line2);border-radius:8px;padding:8px}
+.msg-pc-ab{display:flex;gap:10px;align-items:flex-start;background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.msg-pc-ab img{width:64px;height:64px;object-fit:cover;border-radius:6px;flex:none}
+.msg-pc-ab>span{display:flex;flex-direction:column;gap:2px}
+.msg-pc-ic{font-size:30px;width:64px;text-align:center;flex:none}
+.msg-pc-t{color:var(--muted)}
+.msg-ver{width:min(900px,100%)}
+.msg-ver-c{overflow:auto;display:flex;flex-direction:column;gap:10px;align-items:center}
+.msg-ver-c img{max-width:100%;max-height:68vh;object-fit:contain;border-radius:6px}
+.msg-ver-t{white-space:pre-wrap;margin:0;align-self:stretch;font-size:16px;line-height:1.5}
+@media (max-width:640px){#msg{padding:0}.msg-box{width:100%;height:100%;max-height:none;border-radius:0;border:0;padding:max(12px,env(safe-area-inset-top,0px)) 12px max(12px,env(safe-area-inset-bottom,0px))}.msg-corpo{flex:1}.msg-fio{max-height:none;flex:1}}
+@media (pointer:coarse){.msg-dica{display:none}}
 /* Tabelas roláveis (mesa-tabelas.js) */
 .tb{max-width:1100px}
 .tb-cols{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:12px;align-items:start}
@@ -615,6 +656,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <main id="app" class="gut"></main>
 <footer class="rodape gut" id="rodape">QG do Aventureiro · compatível com a 5ª edição (5E) · produto independente, sem ligação com a Wizards of the Coast · <button type="button" class="rl" data-act="regra" data-ctx="creditos" data-n="Créditos e licenças">Créditos e licenças</button></footer>
 <div id="comp" hidden></div>
+<div id="msg" hidden></div>
 <div id="pop" hidden></div>
 <div id="toast"></div>
 <div id="prob" hidden></div>
@@ -755,6 +797,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-inicio.js"></script>
 <script src="dados-tabelas.js"></script>
 <script src="mesa-tabelas.js"></script>
+<script src="mesa-mensagens.js"></script>
 <script src="mesa-agora.js"></script>
 <script src="mesa-dano.js"></script>
 <script src="mesa-som.js"></script>
@@ -2948,6 +2991,7 @@ function renderChrome(){
       <span class="small" style="color:var(--gold2)"><b>No celular:</b> a voz só funciona no app do Discord, não pelo navegador. Instale o app e entre no canal por ele.</span></div>` : '';
     b.push(`<span class="voz"><button class="btn sm" data-voz="1" aria-expanded="${S.vozAberta}">🎙️ Voz</button>${menu}</span>`);
   }
+  if (MSG && S.mode!=='carregando') b.push(MSG.botao()); /* mensagens secretas e pistas (mesa-mensagens.js) */
   if (S.mode!=='carregando') b.unshift(COMP.botao());
   if (window.MESA_SOM) b.push(MESA_SOM.botao());
   if (window.MESA_MUSICA) b.push(MESA_MUSICA.botao()); /* música por ambiente (mesa-musica.js) */
@@ -5222,6 +5266,13 @@ const EV = window.MESA_EV(MESA_API, {dados:MAS.av.dados, pop:() => MAS.pop()});
 /* tabelas roláveis do mestre (mesa-tabelas.js, mini aba Tabelas da aba Mestre; spec concorrentes-lote2, item 5) */
 const TAB = window.MESA_TABELAS_ABA ? window.MESA_TABELAS_ABA({h, render:()=>render(true), toast:m=>toast(m), mestre:()=>!!S.isMaster, myId:()=>S.myId||'', aba:()=>S.aba==='tabelas',
   registrar:r=>registrarRolagem(r), falhou:(onde, e)=>falhou(onde, e)}) : {view:()=>'<div class="empty">As tabelas não carregaram.</div>', start(){}};
+/* mensagens secretas jogador ↔ mestre e pistas (mesa-mensagens.js, botão ✉️ do topo; spec concorrentes-lote2, itens 9 e 4).
+   Jogadores = donos das fichas ativas que não são mestres; o nome é o dos personagens dele. */
+function jogadoresMsg(){ const m = new Map(); S.chars.filter(c=>c.ownerId && !isMasterId(c.ownerId) && statusOf(c).tipo==='ativo').forEach(c=>{ m.set(c.ownerId, [...(m.get(c.ownerId)||[]), c.nome]); });
+  return [...m].map(([id, ns])=>({id, nome:ns.join(', ')})).sort((a,b)=>a.nome.localeCompare(b.nome, 'pt')); }
+const MSG = window.MESA_MSG ? window.MESA_MSG({h, mestre:()=>!!S.isMaster, myId:()=>S.myId||'', jogadores:jogadoresMsg, toast:m=>toast(m), renderChrome:()=>renderChrome(), avisoApp:AVISO_APP,
+  nomeDe:id=>{ const j = jogadoresMsg().find(x=>x.id===id); return j ? j.nome : (nameOf(id)||'Jogador'); }, falhou:(onde, e)=>falhou(onde, e),
+  diario:(titulo, quem)=>publicarEvento('pista', {texto:(quem ? 'Pista mostrada a '+quem.map(id=>{ const j = jogadoresMsg().find(x=>x.id===id); return j ? j.nome : 'um jogador'; }).join(', ') : 'Pista mostrada a todos')+': '+titulo, segredo:!!quem})}) : null;
 /* Compêndio (mesa-compendio.js, pedido de 23/12): busca única de regras, condições, magias, itens, personagem e monstros (só o mestre) */
 const COMP = window.MESA_COMP({h, render:()=>render(true), mestre:()=>S.isMaster, creditos:CREDITOS_LINK,
   dados:()=>({glos:window.MESA_COMPENDIO, cond:EFX.CATALOGO, spells:SPELL_DB, magiaCls:MAGIA_CLS, itens:window.MESA_ITENS||[], RULES, ruleKey, CLASSES, CLASS_FEATS, SUB_FEATS, SUB_RES,
@@ -5469,6 +5520,7 @@ async function init(){
   HB.start(S.mode==='db' ? db : null);
   EV.start(S.mode==='db' ? db : null);
   TAB.start(S.mode==='db' ? db : null);
+  if (MSG) MSG.start(S.mode==='db' ? db : null);
   MUNDO.start(S.mode==='db' ? db : null);
   LOJA.start(S.mode==='db' ? db : null);
   DIARIO.start(S.mode==='db' ? db : null);
