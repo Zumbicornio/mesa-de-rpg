@@ -98,5 +98,18 @@ ok('6c. tamanho 1 × 1', igual(A_.lista(d).find(a => a.k === 'a0').cel, [[3, 1]]
 $('[data-act="arm-mover"][data-k="a0"]').click(); await w(100);
 { const cv = $('#mapa'), r = cv.getBoundingClientRect(), c = r.width / d.mapa.w; cv.dispatchEvent(new MouseEvent('click', {bubbles:true, clientX:r.left + 10.5 * c, clientY:r.top + 6.5 * c})); await w(300); }
 ok('6d. fora do chão não deixa mover', igual(A_.lista(d).find(a => a.k === 'a0').cel, [[3, 1]]));
+
+/* 7. gerador (pedido de 23/12): o dobro de armadilhas; sala Armadilha também pode ter monstros e tesouro */
+{ const X = MAS.av; let salas = 0, arm = 0, armEnc = 0, armTes = 0, corr = 0, ds = 0;
+  for (const tema of ['cripta', 'caverna', 'fortaleza', 'floresta']) for (let k = 0; k < 8; k++){
+    const g = X.gerar({tema, tamanho:'media', andares:1, nivel:4, jogadores:4, ritmo:'padrao', itens:'normal', semente:'arm2-' + tema + '-' + k}); ds++;
+    g.salas.forEach((s, i) => { if (!s || i === 0 || s.tipo === 'chefe' || s.tipo === 'secreta') return; salas++; if (s.tipo === 'armadilha'){ arm++; if (s.encontro) armEnc++; if (s.tesouro) armTes++; } });
+    corr += (g.armCorr || []).length; }
+  const pct = arm / salas;
+  ok('7a. salas do tipo Armadilha: perto do dobro (peso 26 de 110 ≈ 24% das salas comuns)', pct > .17 && pct < .33, Math.round(pct * 100) + '% de ' + salas + ' salas em ' + ds + ' masmorras');
+  ok('7b. sala Armadilha às vezes com monstros e às vezes com tesouro', armEnc > 0 && armEnc < arm && armTes > 0 && armTes < arm, arm + ' armadilhas · ' + armEnc + ' com monstros · ' + armTes + ' com tesouro');
+  ok('7c. armadilhas nos corredores aparecem', corr > 0, corr + ' em ' + ds + ' masmorras');
+  const comEnc = (() => { for (let k = 0; k < 40; k++){ const g = X.gerar({tema:'cripta', tamanho:'media', andares:1, nivel:4, jogadores:4, ritmo:'padrao', itens:'normal', semente:'arm3-' + k}); const s = g.salas.find(x => x && x.tipo === 'armadilha' && x.encontro); if (s) return s; } return null; })();
+  ok('7d. os monstros da sala Armadilha lutam em volta dela (comportamento próprio)', comEnc && /armadilha/i.test(comEnc.encontro.comport || ''), comEnc && comEnc.encontro.comport); }
 } catch (e) { R.erro = String(e && e.stack || e); }
 return R;

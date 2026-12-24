@@ -42,7 +42,8 @@ ok('2c. a lista mostra o monstro com CA e acerto', pn.includes(alvo.nome) && (ca
 const box = document.createElement('div'); box.innerHTML = pn; document.getElementById('app').appendChild(box);
 const inp = box.querySelector('[data-dn-val]'); inp.value = '3'; inp.dispatchEvent(new Event('input', {bubbles:true}));
 const btn = box.querySelector(`[data-dn="aplicar"][data-t="${alvo.id}"]`);
-const k = btn.dataset.k, esperado = T.ajusta(3, k);
+/* o esperado vem da ficha do monstro sorteado (resistência, imunidade ou vulnerabilidade ao tipo do dano) */
+const k = T.defDe(r.danoTipo, T.fichaMon(alvo.en).def), esperado = T.ajusta(3, k);
 ok('2d. mudar o número atualiza o botão', btn.textContent === 'Aplicar −' + esperado, btn.textContent);
 btn.click(); await w(300); box.remove();
 const depois = mons().find(m => m.id === alvo.id);

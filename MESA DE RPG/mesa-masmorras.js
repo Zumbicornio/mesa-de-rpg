@@ -387,8 +387,9 @@ const armDe = (a, ctx, gat) => ({nome:a.nome, gatilho:gat || a.gat, efeito:fill(
    então o resto da masmorra não muda; sem perigo do tema, nada é sorteado. Chance por sala e por corredor; no máximo 1 a cada 4 salas e 1 a cada 6 corredores. */
 const PER_SALA = .1, PER_CORR = .08;
 const perDe = (p, ctx) => ({nome:p.nome, desc:p.desc, efeito:fill(p.ef, ctx), det:p.cd || ctx.det, ...(p.lidar ? {lidar:p.lidar} : {})});
-/* chance de armadilha por corredor, conforme a quantidade de tesouro (campo Itens mágicos); nunca mais de 1 a cada 5 corredores */
-const ARM_CORR = {poucos:.08, normal:.12, muitos:.16, fartura:.2};
+/* chance de armadilha por corredor, conforme a quantidade de tesouro (campo Itens mágicos); nunca mais de 2 a cada 5 corredores
+   (o dobro desde 23/12, pedido do usuário depois das armadilhas no mapa) */
+const ARM_CORR = {poucos:.16, normal:.24, muitos:.32, fartura:.4};
 /* campo aberto: armadilhas, mistérios, descansos, pistas e comportamentos sem paredes nem portas */
 const ARMADILHAS_AB = [
  {nome:'Fosso camuflado', gat:'Folhas e galhos cobrem um buraco no caminho', ef:'Destreza CD {sv}: falha, a criatura cai 3 m num fosso com estacas e sofre {dano} de dano Perfurante.'},
@@ -436,6 +437,12 @@ const DESCIDA_NOMES = ['Escadaria para as profundezas','Poço com escada em espi
 const DESCIDA_DESC = ['Uma escada estreita desce para a escuridão do andar {a2}; o ar que sobe é mais frio.','Degraus de pedra em espiral descem para o andar {a2}. Há marcas de garras nos primeiros.','Uma rampa íngreme, escorregadia de umidade, leva ao andar {a2}.','Um alçapão pesado, já entreaberto, revela uma escada de ferro que desce ao andar {a2}.'];
 const SUBIDA_DESC = ['A escada que vem do andar {a1} termina aqui, num patamar de pedra rachada.','Os degraus vindos do andar {a1} acabam numa câmara baixa; o eco dos passos demora a sumir.','Aqui chega a passagem do andar {a1}. Quem desce encontra o ar mais pesado e quente.'];
 const GUARDA_ESCADA = 'Guardam a passagem para o andar {a2} e não deixam ninguém descer.';
+/* sala do tipo Armadilha com monstros (pedido de 23/12): eles sabem da armadilha e lutam em volta dela */
+const ARM_GUARDA = ['Conhecem a armadilha e lutam para empurrar os personagens para cima dela.',
+  'Esperam do outro lado da armadilha e atacam quem ficar preso ou cair nela.',
+  'Foram postos aqui para vigiar a armadilha; um deles tenta rearmá-la depois que ela dispara.',
+  'Caíram na própria armadilha há pouco: estão feridos, furiosos e atacam o primeiro que aparecer.',
+  'Usam a armadilha como isca: deixam algo brilhante à vista, bem em cima do gatilho, e atacam quando alguém se aproxima.'];
 const SECRETA_NOMES = ['Câmara oculta','Cofre esquecido','Esconderijo secreto','Sala selada','Santuário escondido','Depósito escondido'];
 const SECRETA_DESC = ['O ar está parado, como se ninguém entrasse aqui há décadas.','Uma camada grossa de pó cobre tudo, sem nenhuma pegada.','As paredes têm entalhes mais antigos que o resto da masmorra.','Alguém guardou aqui o que não queria que fosse achado.','Prateleiras e baús foram arrumados com cuidado, longe dos olhos de todos.'];
 const SECRETA_GUARDA = ['Guardam o esconderijo e atacam qualquer um que entre.','Estão presos aqui há muito tempo e atacam por fome.','Dormem junto ao tesouro; Destreza (Furtividade) CD {det} para passar sem acordá-los.','Foram deixados aqui para proteger o tesouro e não sabem que o antigo dono morreu.'];
@@ -1217,7 +1224,10 @@ function genSala(rng, d, i, tipo, nomeUsado){
   if (tipo==='combate'){ s.encontro = enc(false); if (rng.chance(.5)) s.tesouro = genTesouro(rng,t,'individual',p.itens,US); }
   if (tipo==='chefe'){ s.encontro = enc(true); s.tesouro = genTesouro(rng,t,'chefe',p.itens,US); }
   if (tipo==='entrada' && rng.chance(.35)){ s.encontro = buildEncounter(rng,p,0,false); s.encontro.comport = 'Vigiam a entrada; um deles corre para dar o alarme na '+(AB?'área ':T.palavras?T.palavras.s+' ':'sala ')+Math.min(2,ns)+'.'; }
-  if (tipo==='armadilha'){ s.armadilha = armDe(rng.pick(ARM), ctx); if (rng.chance(.35)) s.tesouro = genTesouro(rng,t,'individual',p.itens,US); }
+  /* sala Armadilha (pedido de 23/12): metade das vezes com monstros que lutam em volta da armadilha (encontro mais leve) e metade com tesouro */
+  if (tipo==='armadilha'){ s.armadilha = armDe(rng.pick(ARM), ctx);
+    if (rng.chance(.5)){ s.encontro = buildEncounter(rng, p, rng.chance(.6)?0:1, false); s.encontro.comport = rng.pick(ARM_GUARDA); }
+    if (rng.chance(.5)) s.tesouro = genTesouro(rng,t,'individual',p.itens,US); }
   if (tipo==='tesouro'){ s.tesouro = genTesouro(rng,t,'tesouro',p.itens,US); if (rng.chance(.4)) s.armadilha = armDe(rng.pick(ARM), ctx, 'Mexer no tesouro'); }
   if (tipo==='secreta'){
     s.tesouro = genTesouro(rng,t,'tesouro',p.itens,US);
@@ -1239,7 +1249,7 @@ function genSala(rng, d, i, tipo, nomeUsado){
   return s;
 }
 /* ===== armadilhas nos corredores (trilhas, no campo aberto) =====
-   Corredor = trecho ligado de quadrados de corredor do mapa. No máximo 1 armadilha a cada 5 corredores;
+   Corredor = trecho ligado de quadrados de corredor do mapa. No máximo 2 armadilhas a cada 5 corredores;
    a chance cai com menos tesouro (ARM_CORR). Fica fora do quadrado encostado em sala ou porta. */
 /* corredores do andar aberto: salas que cada um liga e quadrados livres (longe de salas e portas) */
 function corredoresDe(d){
@@ -1266,7 +1276,7 @@ function corredoresDe(d){
 }
 function genArmCorr(d, rng){
   const m=d.mapa, W=m.w, t=tierOf(paramsAndar(d).nivel), info = corredoresDe(d);
-  const N = info.length, max = Math.floor(N/5);
+  const N = info.length, max = Math.floor(N*2/5);
   const n = Math.min(max, Math.floor(N*(ARM_CORR[d.params.itens] ?? ARM_CORR.normal) + rng.f()));
   if (n<=0) return [];
   const cand = rng.shuffle(info.filter(o=>o.livres.length)).sort((a,b)=>(b.livres.length>=3)-(a.livres.length>=3));
@@ -1315,8 +1325,9 @@ function tiposAndar(rng, mapa, primeiro, ultimo){
   const ns = mapa.rooms.length, nb = ns - mapa.secretas.length;
   const tipos = [primeiro];
   /* sala vazia: só 10% das que saem vazias ficam assim; as outras 90% são sorteadas de novo entre os outros tipos */
-  const sortear = () => { const t = rng.weighted({combate:40, armadilha:13, tesouro:9, vazia:18, misterio:12, descanso:5});
-    return t==='vazia' && !rng.chance(0.1) ? rng.weighted({combate:40, armadilha:13, tesouro:9, misterio:12, descanso:5}) : t; };
+  /* armadilha com peso 26 (o dobro desde 23/12) */
+  const sortear = () => { const t = rng.weighted({combate:40, armadilha:26, tesouro:9, vazia:18, misterio:12, descanso:5});
+    return t==='vazia' && !rng.chance(0.1) ? rng.weighted({combate:40, armadilha:26, tesouro:9, misterio:12, descanso:5}) : t; };
   for(let i=1;i<nb-1;i++) tipos.push(sortear());
   tipos.push(ultimo);
   if (nb>=6){
@@ -1783,7 +1794,7 @@ function mtCota(rng, d, tipos, fica, nb){
   const comuns = []; for (let k=1; k<nb-1; k++) comuns.push(k);
   const alvo = Math.round(mtCotaDe(d).pct * comuns.length), eCombate = k => (fica[k] ? fica[k].tipo : tipos[k])==='combate';
   let n = comuns.filter(eCombate).length;
-  const outros = () => rng.weighted({armadilha:13, tesouro:9, misterio:12, descanso:5});
+  const outros = () => rng.weighted({armadilha:26, tesouro:9, misterio:12, descanso:5});
   for (const k of rng.shuffle(comuns.filter(k=>!fica[k] && tipos[k]==='combate'))){ if (n <= alvo) break; tipos[k] = outros(); n--; }
   for (const k of rng.shuffle(comuns.filter(k=>!fica[k] && tipos[k]!=='combate'))){ if (n >= alvo) break; tipos[k] = 'combate'; n++; }
 }
@@ -1795,7 +1806,8 @@ function mtTeto(rng, d, nb){
     const cand = d.salas.map((s, k)=>({s, k})).filter(o=>o.s && o.s.encontro && o.s.tipo!=='chefe' && encQtd(o.s.encontro) > 1).sort((a, b)=>encQtd(b.s.encontro) - encQtd(a.s.encontro));
     if (cand.length){ const e = cand[0].s.encontro, g = [...e.grupos].sort((a, b)=>(+b.qtd||1) - (+a.qtd||1))[0]; if ((+g.qtd||1) > 1) g.qtd = (+g.qtd||1) - 1; else e.grupos.splice(e.grupos.indexOf(g), 1); e.xp = encXp(e); continue; }
     const k = d.salas.findIndex((s, i)=>s && s.tipo==='combate' && i>0 && i<nb-1); if (k < 0) break;
-    d.salas[k] = mtManter(d.salas[k], genSala(rng, d, k, rng.pick(['armadilha','misterio','tesouro']), d.salas[k].nome));
+    /* a sala que sai do combate não ganha monstros de novo (a Armadilha pode sortear monstros): o teto continua valendo */
+    d.salas[k] = mtManter(d.salas[k], (x => { x.encontro = null; return x; })(genSala(rng, d, k, rng.pick(['armadilha','misterio','tesouro']), d.salas[k].nome)));
   }
 }
 /* resumo do Pronto (Etapa 4) */
