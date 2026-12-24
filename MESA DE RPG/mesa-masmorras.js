@@ -4084,7 +4084,7 @@ function roomView(d, i, edit, parte){
     ${!soEv && s.misterio?`<div class="panel"><h3>Mistério</h3><p class="prose" style="margin:0">${h(s.misterio)}</p></div>`:''}
     ${!soEv && s.descanso?`<div class="panel"><h3>Lugar seguro</h3><p style="margin:0">${h(s.descanso)}</p></div>`:''}
     ${!soEv && s.pista?`<div class="panel"><h3>Pista</h3><p style="margin:0">${h(s.pista)}</p></div>`:''}
-    ${!soEv && s.tesouro?`<div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">Tesouro</h3>${edit ? verCtl('tes', i, s.verTes) : ''}</div><dl class="kv"><dt>Moedas</dt><dd>${h(s.tesouro.moedas)}</dd></dl>${s.tesouro.itens.length?`<ul class="plain" style="margin-top:8px">${s.tesouro.itens.map(t=>`<li>${linkItem(t)}</li>`).join('')}</ul>`:''}</div>`:''}
+    ${!soEv && s.tesouro?`<div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">Tesouro</h3>${edit ? verCtl('tes', i, s.verTes) : ''}</div><dl class="kv"><dt>Moedas</dt><dd>${h(s.tesouro.moedas)}</dd></dl>${s.tesouro.itens.length?`<ul class="plain" style="margin-top:8px">${s.tesouro.itens.map(t=>`<li>${linkItem(t)}</li>`).join('')}</ul>`:''}${edit && M.saque ? M.saque.salaHtml(s, i) : ''}</div>`:''}
     ${edit && !soEv?`<div class="panel"><h3>Anotações do mestre</h3><textarea id="notas-${i}" data-notas="${i}" placeholder="Só você vê estas anotações.">${h(s.notas||'')}</textarea></div>`:''}${edit && !soEv && M.lembrancas ? M.lembrancas([s.nome, s.desc, s.notas].filter(Boolean).join(' ')) : ''}`;
 }
 /* o mestre vê a mini aba Eventos quando a sala tem encontro, armadilha, perigo ou armadilha/perigo de corredor perto */
@@ -4778,6 +4778,11 @@ document.addEventListener('click', e=>{
     M.cmbIniciar(d.id, pjs, mons, {ocultar:true}); }
   else if (a==='tst-esconder'){ const e = S.cur && elem(S.cur, t.dataset.k); if (e){ e.o[e.flag] = false; delete S.tst[t.dataset.k]; mudouVisao(); } }
   else if (a==='revelar'){ const sl = S.cur && S.cur.salas[+t.dataset.i]; if (!sl) return; sl.revelada = !sl.revelada; mudouVisao(); }
+  /* tesouro da sala para o baú do grupo (mesa-saque.js) */
+  else if (a==='tes-bau'){ const d = S.cur, i = +t.dataset.i, sl = d && d.salas[i]; if (!sl || !sl.tesouro || sl.tesouro.bau || !M.saque) return;
+    M.saque.daSala((d.params && d.params.campanha) || '', sl.tesouro, (d.nome || 'Masmorra') + ' · ' + (sl.nome || 'Sala ' + (i+1))).then(r=>{
+      sl.tesouro.bau = Date.now(); S.dirty = true; if (d.id){ if (S.saving){ S.denovo = true; render(); } else salvar(); } else render();
+      M.toast('No baú do grupo: ' + [r.moedas, r.n ? r.n + (r.n>1 ? ' itens' : ' item') : ''].filter(Boolean).join(' e ') + '.'); }, e=>M.toast('Não foi possível (' + (e && (e.code || e.message) || 'erro') + ').')); }
   else if (a==='ver-enc' || a==='ver-tes'){ const sl = S.cur && S.cur.salas[+t.dataset.i]; if (!sl) return; const k = a==='ver-enc' ? 'verEnc' : 'verTes'; sl[k] = !sl[k]; if (sl[k]) sl.revelada = true; mudouVisao(); }
   else if (a==='grupo-aqui'){ const d = S.cur, i = +t.dataset.i; if (!d || !d.salas[i]) return; d.grupoEm = {andar:d.andar||0, sala:i}; d.salas[i].revelada = true; mudouVisao(); }
   else if (a==='nevoa'){ const d = S.cur; if (!d) return; d.nevoa = d.nevoa!==true;

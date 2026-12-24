@@ -50,6 +50,7 @@
         {"path": "mensagens", "read": "admin", "write": "admin"},
         {"path": "mensagens/{self}", "read": "interact", "write": "interact"},
         {"path": "pistas", "read": "view", "write": "admin"},
+        {"path": "saque", "read": "view", "write": "admin"},
         {"path": "backups", "read": "owner", "write": "owner"}
       ]
     },

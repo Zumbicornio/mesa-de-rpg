@@ -240,6 +240,21 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 .bk-cols{border:1px solid var(--line2);border-radius:var(--r);padding:8px 12px;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 12px}
 .bk-cols>.row,.bk-cols>legend{grid-column:1/-1}
 .bk-alerta .btn{margin-left:6px}
+/* Baú do grupo (mesa-saque.js) */
+.saq{margin-bottom:12px}
+.saq>summary{cursor:pointer;list-style:none;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.saq>summary::-webkit-details-marker{display:none}
+.saq>summary::before{content:'▸';color:var(--gold2)}
+.saq[open]>summary::before{content:'▾'}
+.saq-bau{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.saq-itens{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.saq-itens li{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--line2);border-radius:8px;background:var(--bg)}
+.saq-form{padding:8px;border:1px dashed var(--line2);border-radius:8px}
+.saq-form label{display:flex;flex-direction:column;gap:2px;font-size:12px}
+.saq-c input{width:80px}
+.saq-n input{width:min(260px,60vw)}
+.saq-av{margin:0;color:#e0b555}
+.saq-pegos summary{cursor:pointer;color:var(--muted)}
 /* Mensagens secretas e pistas (mesa-mensagens.js) */
 #msg{position:fixed;inset:0;z-index:9;display:flex;align-items:flex-start;justify-content:center;padding:max(20px,env(safe-area-inset-top,0px)) 16px 16px}
 .msg-bg{position:absolute;inset:0;background:rgba(0,0,0,.6)}
@@ -798,6 +813,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="dados-tabelas.js"></script>
 <script src="mesa-tabelas.js"></script>
 <script src="mesa-mensagens.js"></script>
+<script src="mesa-saque.js"></script>
 <script src="mesa-agora.js"></script>
 <script src="mesa-dano.js"></script>
 <script src="mesa-som.js"></script>
@@ -2915,7 +2931,9 @@ function viewFichas(){
   if (S.tab==='ficha') return viewSheet();
   if (S.tab==='aprovacoes') return viewApprovals();
   if (S.tab==='solicitacoes') return viewMine();
-  return encerrarHtml()+viewList();
+  /* baú do grupo (mesa-saque.js): no Grupo do jogador e nas Fichas do mestre */
+  const bau = SAQ && (S.aba==='grupo' || S.aba==='fichas') ? SAQ.painel() : '';
+  return encerrarHtml()+bau+viewList();
 }
 
 function emBreve(titulo, texto, link, rotulo){
@@ -5166,6 +5184,7 @@ function visaoEscuro(id){
 const MESA_API = {
   podeMestrar: () => podeMestrar(), isMestre: () => S.isMaster, myId: () => S.myId, mestres: () => S.mestres,
   nomeDe: id => nameOf(id), loadNames: () => loadNames(), render: () => render(true), ehMestreId: id => isMasterId(id),
+  get saque(){ try { return SAQ; } catch(e){ return null; } }, /* baú do grupo (mesa-saque.js), criado mais abaixo */
   ativo: () => S.aba==='masmorras' || S.aba==='masmorra',
   grupo: (camp, extras, fora) => grupoFichas(camp||'', extras||[], fora||[]), campanhas: () => campaigns(elegiveis()),
   candidatos: (camp, extras, fora) => candidatosGrupo(camp||'', extras||[], fora||[]),
@@ -5270,6 +5289,19 @@ const TAB = window.MESA_TABELAS_ABA ? window.MESA_TABELAS_ABA({h, render:()=>ren
    Jogadores = donos das fichas ativas que não são mestres; o nome é o dos personagens dele. */
 function jogadoresMsg(){ const m = new Map(); S.chars.filter(c=>c.ownerId && !isMasterId(c.ownerId) && statusOf(c).tipo==='ativo').forEach(c=>{ m.set(c.ownerId, [...(m.get(c.ownerId)||[]), c.nome]); });
   return [...m].map(([id, ns])=>({id, nome:ns.join(', ')})).sort((a,b)=>a.nome.localeCompare(b.nome, 'pt')); }
+/* saque e baú do grupo (mesa-saque.js; spec concorrentes-lote2, item 3). O jogador pega sozinho: o item vai pelo caminho sem aprovação
+   (estado.extras, tipo item, payload.saque = {bau, item}); todos leem os extras, então o baú some com o item na hora. */
+function saquePegos(){ const out = [];
+  Object.values(S.estado||{}).forEach(e=>Object.entries((e && e.chars) || {}).forEach(([cid, ch])=>Object.values((ch && ch.extras) || {}).forEach(x=>{
+    const s = x && x.type==='item' && x.payload && x.payload.saque; if (!s || !s.bau || !s.item) return;
+    const c = S.chars.find(y=>y.id===cid); out.push({bau:s.bau, item:s.item, charId:cid, charNome:c ? c.nome : '?', at:x.at||''}); })));
+  return out; }
+const SAQ = window.MESA_SAQUE ? window.MESA_SAQUE({h, mestre:()=>!!S.isMaster, myId:()=>S.myId||'', render:()=>render(true), toast:m=>toast(m), falhou:(onde, e)=>falhou(onde, e),
+  fichas:()=>elegiveis().filter(c=>!isMasterId(c.ownerId)).map(c=>({id:c.id, nome:c.nome, ownerId:c.ownerId, campanha:statusOf(c).campanha||''})), pegos:saquePegos,
+  pegar:async (charId, it)=>{ const c = S.chars.find(x=>x.id===charId); if (!c) throw new Error('ficha não encontrada');
+    if (!await enviarMudanca(c, 'item', {acao:'add', nome:it.nome, qtd:String(it.qtd||1), cat:'outro', obs:'do baú do grupo', saque:it.saque}, 'Pegou do baú do grupo')) throw new Error('não foi para a ficha'); },
+  darMoedas:async (charId, m)=>{ const c = S.chars.find(x=>x.id===charId); if (!c) throw new Error('ficha não encontrada');
+    if (!await enviarMudanca(c, 'moedas', {...m}, 'Parte do baú do grupo')) throw new Error('não foi para a ficha de '+c.nome); }}) : null;
 const MSG = window.MESA_MSG ? window.MESA_MSG({h, mestre:()=>!!S.isMaster, myId:()=>S.myId||'', jogadores:jogadoresMsg, toast:m=>toast(m), renderChrome:()=>renderChrome(), avisoApp:AVISO_APP,
   nomeDe:id=>{ const j = jogadoresMsg().find(x=>x.id===id); return j ? j.nome : (nameOf(id)||'Jogador'); }, falhou:(onde, e)=>falhou(onde, e),
   diario:(titulo, quem)=>publicarEvento('pista', {texto:(quem ? 'Pista mostrada a '+quem.map(id=>{ const j = jogadoresMsg().find(x=>x.id===id); return j ? j.nome : 'um jogador'; }).join(', ') : 'Pista mostrada a todos')+': '+titulo, segredo:!!quem})}) : null;
@@ -5521,6 +5553,7 @@ async function init(){
   EV.start(S.mode==='db' ? db : null);
   TAB.start(S.mode==='db' ? db : null);
   if (MSG) MSG.start(S.mode==='db' ? db : null);
+  if (SAQ) SAQ.start(S.mode==='db' ? db : null);
   MUNDO.start(S.mode==='db' ? db : null);
   LOJA.start(S.mode==='db' ? db : null);
   DIARIO.start(S.mode==='db' ? db : null);
