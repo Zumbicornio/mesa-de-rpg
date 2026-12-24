@@ -18,7 +18,7 @@ const seguro = (fn, padrao) => { try { const v = fn(); return v === undefined ? 
 
 const FERRAMENTAS = [
   ['Preparar', 'antes da sessão', [['aventuras', 'Aventuras', 'livro'], ['masmorras', 'Masmorras', 'masmorra'], ['mundo', 'Mundo', 'mapa'], ['homebrew', 'Homebrew', 'frasco']]],
-  ['Na mesa', 'durante o jogo', [['fichas', 'Fichas', 'ficha'], ['eventos', 'Eventos', 'dado'], ['loja', 'Loja', 'loja'], ['magias', 'Magias', 'magia']]],
+  ['Na mesa', 'durante o jogo', [['fichas', 'Fichas', 'ficha'], ['eventos', 'Eventos', 'dado'], ['tabelas', 'Tabelas', 'dado'], ['loja', 'Loja', 'loja'], ['magias', 'Magias', 'magia']]],
   ['Depois', 'fim da sessão', [['diario', 'Diário', 'pena']]]
 ];
 

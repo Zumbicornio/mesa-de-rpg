@@ -1,0 +1,87 @@
+/* Mesa de RPG — tabelas roláveis prontas da mini aba Tabelas (mesa-tabelas.js; spec DOCUMENTOS/concorrentes-lote2.md, item 5).
+   Texto escrito para o QG (não vem de livro). Cada tabela: {id:'p-…', nome, linhas:[[de, ate, texto]]}; o dado é o maior "ate".
+   "NdM" dentro do texto é rolado junto quando a tabela sai (ex.: "1d4 lobos" vira "1d4 (3) lobos"). */
+window.MESA_TABELAS_PRONTAS = [
+{id:'p-rumores', nome:'Rumores de taverna', linhas:[
+  [1, 1, 'O moleiro jura que ouviu sinos tocando debaixo do lago, toda lua nova.'],
+  [2, 2, 'Uma caravana de sal sumiu na estrada do norte. Só os cavalos voltaram, sem arreio.'],
+  [3, 3, 'A filha do prefeito anda saindo à noite com uma lanterna de luz verde.'],
+  [4, 4, 'Estão pagando bem por dentes de lobo no templo. Ninguém sabe para quê.'],
+  [5, 5, 'O velho farol voltou a acender, e o faroleiro morreu faz dez anos.'],
+  [6, 6, 'Dizem que o ferreiro forjou uma espada que não deixa sombra.'],
+  [7, 7, 'Uma moeda de ouro com o rosto de um rei esquecido está circulando no mercado.'],
+  [8, 8, 'Os corvos do cemitério param de grasnar sempre que um certo mercador passa.'],
+  [9, 9, 'Alguém está comprando todos os mapas antigos da região, a qualquer preço.'],
+  [10, 10, 'Na última tempestade, o rio correu ao contrário por uma hora inteira.'],
+  [11, 11, 'O guarda da ponte aceita qualquer suborno, menos em dia de feira.'],
+  [12, 12, 'Uma trupe de artistas chegou à cidade, mas ninguém lembra de tê-los visto entrar.']]},
+{id:'p-nomes', nome:'Nomes de pessoas', linhas:[
+  [1, 1, 'Aldo Vargem'], [2, 2, 'Brisa Salgueiro'], [3, 3, 'Caio Ferrolho'], [4, 4, 'Dália Moura'], [5, 5, 'Edmundo Pez'],
+  [6, 6, 'Fênix Carvalhal'], [7, 7, 'Gaspar Tremoço'], [8, 8, 'Helena Brasa'], [9, 9, 'Ivo Lamparina'], [10, 10, 'Joana Pedregal'],
+  [11, 11, 'Lúcio Corvina'], [12, 12, 'Mirela Cardo'], [13, 13, 'Nestor Bigorna'], [14, 14, 'Odete Funil'], [15, 15, 'Plácido Rocha'],
+  [16, 16, 'Quitéria Vime'], [17, 17, 'Rufino Alcatrão'], [18, 18, 'Selma Orvalho'], [19, 19, 'Tadeu Gralha'], [20, 20, 'Vivi Cevada']]},
+{id:'p-tavernas', nome:'Nomes de taverna', linhas:[
+  [1, 1, 'O Javali Risonho'], [2, 2, 'A Caneca Rachada'], [3, 3, 'O Último Lampião'], [4, 4, 'A Sereia de Pedra'], [5, 5, 'O Dragão Desdentado'],
+  [6, 6, 'A Ferradura Torta'], [7, 7, 'O Bode Cantor'], [8, 8, 'A Lua no Poço'], [9, 9, 'O Barril Sem Fundo'], [10, 10, 'A Raposa Cansada'],
+  [11, 11, 'O Elmo Furado'], [12, 12, 'A Vela Teimosa'], [13, 13, 'O Corvo e a Chave'], [14, 14, 'A Panela da Avó'], [15, 15, 'O Gigante Ajoelhado'],
+  [16, 16, 'A Ponte Quebrada'], [17, 17, 'O Gato de Três Cores'], [18, 18, 'A Âncora Seca'], [19, 19, 'O Machado Gentil'], [20, 20, 'A Estrela Caída']]},
+{id:'p-clima', nome:'Clima do dia', linhas:[
+  [1, 2, 'Céu limpo e sol forte.'],
+  [3, 3, 'Nublado, com vento frio.'],
+  [4, 4, 'Garoa fina o dia todo.'],
+  [5, 5, 'Chuva forte à tarde: as trilhas viram lama.'],
+  [6, 6, 'Neblina densa até o meio-dia: dá para ver só alguns metros.'],
+  [7, 7, 'Calor abafado: viajar com armadura pesada cansa.'],
+  [8, 8, 'Tempestade com raios ao anoitecer.']]},
+{id:'p-estrada', nome:'Complicações na estrada', linhas:[
+  [1, 1, 'Uma ponte caída obriga a dar uma volta de meio dia.'],
+  [2, 2, 'Uma roda da carroça quebra (ou uma montaria fica manca).'],
+  [3, 3, 'Um viajante ferido pede ajuda. Ele diz a verdade?'],
+  [4, 4, 'A trilha some sob um deslizamento de terra.'],
+  [5, 5, 'Um pedágio improvisado: 1d6 bandidos cansados cobram 5 PO por cabeça.'],
+  [6, 6, 'Um enxame de insetos persegue o grupo por uma hora.'],
+  [7, 7, 'Pegadas enormes, frescas, cruzam o caminho.'],
+  [8, 8, 'Uma patrulha local desconfia do grupo e quer revistar as bolsas.'],
+  [9, 9, 'Um rio cheio: atravessar a vau pede um teste de Atletismo.'],
+  [10, 10, 'Um mercador ambulante oferece mercadorias raras por preços altos demais.']]},
+{id:'p-bolsos', nome:'O que tem no bolso', linhas:[
+  [1, 1, '1d6 moedas de cobre e um botão de osso.'], [2, 2, 'Um dado viciado (sempre cai no 6).'], [3, 3, 'Uma carta de amor sem assinatura.'],
+  [4, 4, 'Uma chave pequena de prata.'], [5, 5, 'Um pedaço de pão duro embrulhado num lenço.'], [6, 6, 'Um mapa rabiscado com um X perto do moinho.'],
+  [7, 7, '2d4 moedas de prata.'], [8, 8, 'Um dente de animal num cordão.'], [9, 9, 'Um apito de madeira.'],
+  [10, 10, 'Uma lista de nomes, com dois riscados.'], [11, 11, 'Um saquinho de sementes desconhecidas.'], [12, 12, 'Uma vela de cera preta pela metade.'],
+  [13, 13, 'Um anel de latão que deixa o dedo verde.'], [14, 14, 'Um recibo de penhor de uma espada.'], [15, 15, 'Uma pedra lisa com um olho pintado.'],
+  [16, 16, 'Uma moeda estrangeira furada no meio.'], [17, 17, 'Um frasquinho vazio que ainda cheira a flor.'], [18, 18, 'Um bilhete: "à meia-noite, no poço".'],
+  [19, 19, 'Uma pena de corvo amarrada com fio vermelho.'], [20, 20, '1d4 peças de ouro escondidas na costura.']]},
+{id:'p-bugigangas', nome:'Bugigangas curiosas', linhas:[
+  [1, 1, 'Uma bússola que aponta sempre para a última pessoa que a segurou.'], [2, 2, 'Uma caixinha de música que toca uma canção que ninguém conhece.'],
+  [3, 3, 'Uma luva de criança feita de couro de cobra.'], [4, 4, 'Um olho de vidro que esquenta perto de fogo.'],
+  [5, 5, 'Uma ampulheta cuja areia sobe em vez de cair.'], [6, 6, 'Um retrato pequeno de alguém parecido com você.'],
+  [7, 7, 'Uma colher de prata entortada em forma de espiral.'], [8, 8, 'Uma folha seca que nunca se desfaz.'],
+  [9, 9, 'Um sino sem badalo que às vezes toca sozinho.'], [10, 10, 'Um livro de bolso com todas as páginas em branco, menos a última.'],
+  [11, 11, 'Uma escama azul do tamanho de uma mão.'], [12, 12, 'Um broche em forma de abelha que zumbe baixinho.'],
+  [13, 13, 'Uma chave de ferro sem dentes.'], [14, 14, 'Um novelo de lã que nunca termina.'],
+  [15, 15, 'Uma pedra que flutua um dedo acima da mesa.'], [16, 16, 'Uma máscara de festa com cheiro de fumaça.'],
+  [17, 17, 'Um pião que gira por um minuto inteiro.'], [18, 18, 'Um frasco com uma única gota de chuva que não evapora.'],
+  [19, 19, 'Uma moeda com duas caras.'], [20, 20, 'Uma concha onde se ouve uma voz distante, sem entender as palavras.']]},
+{id:'p-jeito', nome:'Jeito do NPC', linhas:[
+  [1, 1, 'Fala baixo e faz pausas longas.'], [2, 2, 'Ri de tudo, até das ameaças.'], [3, 3, 'Desconfia de quem usa armadura.'],
+  [4, 4, 'Conta histórias compridas que nunca terminam.'], [5, 5, 'Coleciona alguma coisa estranha e mostra a todos.'], [6, 6, 'Nunca olha nos olhos.'],
+  [7, 7, 'Pechincha tudo, até o que é de graça.'], [8, 8, 'Chama todo mundo por um apelido.'], [9, 9, 'Tem medo de magia e não esconde.'],
+  [10, 10, 'Muito educado, educado até demais.'], [11, 11, 'Está sempre com fome e comendo algo.'], [12, 12, 'Mente por hábito, mesmo sem motivo.']]},
+{id:'p-encontros', nome:'Encontros no caminho', linhas:[
+  [1, 1, 'Um grupo de peregrinos pede escolta até o próximo templo.'],
+  [2, 2, '1d4 + 1 lobos famintos seguem o grupo à distância.'],
+  [3, 3, 'Um caçador solitário oferece trocar carne por notícias.'],
+  [4, 4, 'Uma carroça abandonada, com a carga revirada.'],
+  [5, 5, '2d4 bandidos armam uma emboscada atrás das árvores.'],
+  [6, 6, 'Um urso pardo pescando no riacho. Ainda não viu o grupo.'],
+  [7, 7, 'Um mensageiro a cavalo passa a galope, sem parar.'],
+  [8, 8, 'Ruínas de uma torre de vigia, com fumaça saindo de dentro.']]},
+{id:'p-tesouro-miudo', nome:'Tesouro miúdo', linhas:[
+  [1, 30, '3d6 moedas de cobre.'],
+  [31, 60, '2d6 moedas de prata.'],
+  [61, 80, '1d6 peças de ouro.'],
+  [81, 90, 'Uma pedra bonita que vale 10 PO.'],
+  [91, 97, 'Um objeto de arte pequeno que vale 25 PO.'],
+  [98, 100, 'Uma poção de cura escondida num fundo falso.']]}
+];

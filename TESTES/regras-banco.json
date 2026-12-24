@@ -46,6 +46,7 @@
         {"path": "efeitosMestre", "read": "admin", "write": "admin"},
         {"path": "desenhos", "read": "view", "write": "admin"},
         {"path": "desenhos/{self}", "write": "interact"},
+        {"path": "tabelas", "read": "admin", "write": "admin"},
         {"path": "backups", "read": "owner", "write": "owner"}
       ]
     },
@@ -73,6 +74,7 @@
     "eventosMestre": "anotações e segredos da sessão",
     "diariosMestre": "fatos só do mestre e retomada",
     "efeitosMestre": "condições e efeitos escondidos dos monstros (cópia: efeitos)",
+    "tabelas": "tabelas roláveis do mestre (encontros, tesouro), mini aba Tabelas",
     "backups": "cópias automáticas da campanha inteira (segredos incluídos); só o dono"
   }
 }

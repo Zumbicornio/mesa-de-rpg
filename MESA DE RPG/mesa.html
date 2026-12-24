@@ -240,6 +240,28 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 .bk-cols{border:1px solid var(--line2);border-radius:var(--r);padding:8px 12px;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 12px}
 .bk-cols>.row,.bk-cols>legend{grid-column:1/-1}
 .bk-alerta .btn{margin-left:6px}
+/* Tabelas roláveis (mesa-tabelas.js) */
+.tb{max-width:1100px}
+.tb-cols{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:12px;align-items:start}
+@media (max-width:760px){.tb-cols{grid-template-columns:minmax(0,1fr)}}
+.tb-lista{display:flex;flex-direction:column;gap:6px}
+.tb-sec{margin:6px 0 0;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.tb-item{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:inherit;cursor:pointer;font:inherit}
+.tb-item.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}
+.tb-item:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
+.tb-seg{display:flex;gap:8px;align-items:flex-start;margin-top:10px;cursor:pointer}
+.tb-seg input{margin-top:3px}
+.tb-lbl{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;font-size:13px}
+.tb-lbl input,.tb-lbl textarea{width:100%;font:inherit}
+.tb-erro{color:#e0503c}
+.tb-res{display:flex;gap:10px;align-items:center;margin:10px 0;padding:10px 12px;border:1px solid var(--gold);border-radius:8px;background:rgba(224,181,85,.08)}
+.tb-n{font-size:22px;font-weight:800;color:var(--gold2);min-width:2ch;text-align:center;font-variant-numeric:tabular-nums}
+.tb-linhas{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:2px;max-height:420px;overflow:auto}
+.tb-linhas li{display:flex;gap:10px;padding:4px 6px;border-radius:6px;font-size:14px}
+.tb-linhas li.on{background:rgba(224,181,85,.16)}
+.tb-faixa{flex:none;min-width:4.5ch;color:var(--muted);font-variant-numeric:tabular-nums}
+.tb-hist li{padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+.tb-hist li:first-child{border-top:0}
 /* Início do mestre (mesa-inicio.js) */
 .ini{max-width:980px}
 .ini-sessao.on{border-color:var(--gold)}
@@ -731,6 +753,8 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-diario.js"></script>
 <script src="mesa-backup.js"></script>
 <script src="mesa-inicio.js"></script>
+<script src="dados-tabelas.js"></script>
+<script src="mesa-tabelas.js"></script>
 <script src="mesa-agora.js"></script>
 <script src="mesa-dano.js"></script>
 <script src="mesa-som.js"></script>
@@ -2778,7 +2802,7 @@ function podeMestrar(){ return S.isOwner || (!!S.myId && S.mestres.includes(S.my
 function ajudaHtml(txt, rot){ return `<details class="ajuda"><summary title="${rot||'Ajuda'}" aria-label="${rot||'Ajuda'}">?</summary><div>${txt}</div></details>`; }
 /* aba Mestre (pedido de 23/12): Aventuras, Homebrew, Eventos, Loja e a configuração (só o dono) viram mini abas dentro dela.
    Por dentro cada uma continua sendo a sua aba (S.aba = 'aventuras' etc.; os módulos se guiam por isso): só a barra junta tudo num botão. */
-const GRUPO_MESTRE = ['aventuras','homebrew','eventos','loja','mestres'];
+const GRUPO_MESTRE = ['aventuras','homebrew','eventos','tabelas','loja','mestres'];
 const MESTRE_CFG = [['mestres','Mestres da mesa'],['voz','Voz'],['via','Via rápida'],['backup','Backup'],['arquivos','Arquivos']];
 function abasNav(){
   const t = abas(); if (!S.isMaster) return t;
@@ -2807,7 +2831,7 @@ function abasPrincipais(t){
 }
 function abas(){
   if (S.isMaster){
-    const t = [['inicio','Início','inicio'],['fichas','Fichas','ficha',pendingList().length],['masmorras','Masmorras','masmorra'],['diario','Diário','pena'],['aventuras','Aventuras','livro'],['homebrew','Homebrew','frasco'],['eventos','Eventos','dado'],['mundo','Mundo','mapa'],['loja','Loja','loja']];
+    const t = [['inicio','Início','inicio'],['fichas','Fichas','ficha',pendingList().length],['masmorras','Masmorras','masmorra'],['diario','Diário','pena'],['aventuras','Aventuras','livro'],['homebrew','Homebrew','frasco'],['eventos','Eventos','dado'],['tabelas','Tabelas','dado'],['mundo','Mundo','mapa'],['loja','Loja','loja']];
     if (S.isOwner && S.mode!=='carregando') t.push(['mestres','Mestres','coroa',0]);
     return t;
   }
@@ -2864,6 +2888,7 @@ function viewAba(){
     case 'aventuras': return subnavMestre()+AV.view();
     case 'homebrew': return subnavMestre()+HB.view();
     case 'eventos': return subnavMestre()+EV.view();
+    case 'tabelas': return subnavMestre()+TAB.view();
     case 'mundo': return MUNDO.view();
 
     case 'loja': return (S.isMaster ? subnavMestre() : '')+LOJA.view();
@@ -3503,7 +3528,7 @@ function dzDe(r){
     return {f, total:r.total, rot, det:partes.join(' · '), crit, fum, aviso:crit?'Crítico!':fum?'Falha crítica':''};
   }
   const ds = (r.dados||[]).map(t=>({t}));
-  return {f, total:r.total, rot, chips:ds.length>1?ds:null, det:r.formula ? h(r.formula) : ds.length>1?`${ds.length} dados`:''};
+  return {f, total:r.total, rot, chips:ds.length>1?ds:null, det:r.formula ? h(r.formula) + (r.tipo==='tabela' && r.texto ? ' · ' + h(r.texto) : '') : ds.length>1?`${ds.length} dados`:''}; /* tabela: o resultado aparece junto */
 }
 function dzSvg(f){ return `<svg viewBox="0 0 100 100" aria-hidden="true">${DZ_FORMA[f]||DZ_FORMA[10]}</svg>`; }
 function dzRolagem(r, espera, meu){
@@ -4798,7 +4823,7 @@ document.addEventListener('click', async e=>{
   if (t.closest('#comp .mpop-bg') && a!=='dado-rolar') return;
   const mf = t.closest('.mas-ficha');
   /* a janela de regra (#pop) e a de escolher como rolar (.rol-esc) ficam fora das mini abas: os botões delas valem em qualquer aba */
-  if (!mf && !t.closest('#pop') && !t.closest('#comp') && !t.closest('.rol-esc') && (MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='mundo' || S.aba==='loja' || S.aba==='diario') && a!=='aba' && a!=='ver-como' && a!=='sessao-entrar' && a!=='dado-rolar' && !(a==='regra' && t.dataset.ctx==='creditos')) return;
+  if (!mf && !t.closest('#pop') && !t.closest('#comp') && !t.closest('.rol-esc') && (MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='tabelas' || S.aba==='mundo' || S.aba==='loja' || S.aba==='diario') && a!=='aba' && a!=='ver-como' && a!=='sessao-entrar' && a!=='dado-rolar' && !(a==='regra' && t.dataset.ctx==='creditos')) return;
   /* aviso "Sessão de hoje" (em qualquer aba): leva direto à masmorra marcada pelo mestre */
   if (a==='sessao-entrar'){ const k = S.isMaster ? 'masmorras' : 'masmorra'; if (S.aba!==k) entrarAba(k); MAS.entrarSessao(); render(true); window.scrollTo(0,0); return; }
   if (mf) S.charId = mf.dataset.ficha;
@@ -5194,6 +5219,9 @@ const EV_BASE = window.MESA_EVENTOS || []; /* lista original: arquivo dados-even
 
 /* aba Eventos: código no arquivo mesa-eventos-aba.js */
 const EV = window.MESA_EV(MESA_API, {dados:MAS.av.dados, pop:() => MAS.pop()});
+/* tabelas roláveis do mestre (mesa-tabelas.js, mini aba Tabelas da aba Mestre; spec concorrentes-lote2, item 5) */
+const TAB = window.MESA_TABELAS_ABA ? window.MESA_TABELAS_ABA({h, render:()=>render(true), toast:m=>toast(m), mestre:()=>!!S.isMaster, myId:()=>S.myId||'', aba:()=>S.aba==='tabelas',
+  registrar:r=>registrarRolagem(r), falhou:(onde, e)=>falhou(onde, e)}) : {view:()=>'<div class="empty">As tabelas não carregaram.</div>', start(){}};
 /* Compêndio (mesa-compendio.js, pedido de 23/12): busca única de regras, condições, magias, itens, personagem e monstros (só o mestre) */
 const COMP = window.MESA_COMP({h, render:()=>render(true), mestre:()=>S.isMaster, creditos:CREDITOS_LINK,
   dados:()=>({glos:window.MESA_COMPENDIO, cond:EFX.CATALOGO, spells:SPELL_DB, magiaCls:MAGIA_CLS, itens:window.MESA_ITENS||[], RULES, ruleKey, CLASSES, CLASS_FEATS, SUB_FEATS, SUB_RES,
@@ -5440,6 +5468,7 @@ async function init(){
   AV.start(S.mode==='db' ? db : null);
   HB.start(S.mode==='db' ? db : null);
   EV.start(S.mode==='db' ? db : null);
+  TAB.start(S.mode==='db' ? db : null);
   MUNDO.start(S.mode==='db' ? db : null);
   LOJA.start(S.mode==='db' ? db : null);
   DIARIO.start(S.mode==='db' ? db : null);
