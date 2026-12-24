@@ -97,7 +97,7 @@ function ultimaHtml(){
 /* ---------- 5. ferramentas ---------- */
 function ferramentasHtml(){
   return `<div class="panel"><h3>Ferramentas</h3><div class="ini-ferr">${FERRAMENTAS.map(([t, sub, L]) => `<div><h4 style="margin:0">${t} <span class="muted small">· ${sub}</span></h4>
-    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${L.map(([k, nome, ic]) => `<button class="btn sm" data-act="aba" data-aba="${k}">${M.icon(ic)} ${nome}</button>`).join('')}</div></div>`).join('')}</div></div>`;
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${L.map(([k, nome, ic]) => k === 'magias' ? `<button class="btn sm" data-act="comp-magias">${M.icon(ic)} ${nome}</button>` : `<button class="btn sm" data-act="aba" data-aba="${k}">${M.icon(ic)} ${nome}</button>`).join('')}</div></div>`).join('')}</div></div>`;
 }
 
 function view(){

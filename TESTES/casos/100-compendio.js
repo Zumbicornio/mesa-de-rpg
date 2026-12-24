@@ -105,5 +105,10 @@ ok('9i. magia fora da lista da classe avisa que não conta no limite', /não é 
 document.querySelector('#comp [data-act="comp-add"]').click(); await w(400);
 const form = document.querySelector('form[data-form="acao"]');
 ok('9j. abre o pedido "Aprender magia" da ficha já preenchido', $('#comp').hidden && form && form.elements.nome && /Bola de Fogo/.test(form.elements.nome.value) && S.charId === lyra.id);
+/* 10. atalho Magias do Início: a aba saiu, o botão abre o Compêndio já em Magias */
+{ const fx = document.querySelector('#comp [data-act="comp-fechar"]'); if (fx) fx.click(); await w(150); }
+entrarAba('inicio'); render(true); await w(300);
+{ const b = document.querySelector('[data-act="comp-magias"]'); if (b) b.click(); await w(400);
+  ok('10. Início › Magias abre o Compêndio filtrado em Magias', b && !$('#comp').hidden && /Magias/.test((document.querySelector('#comp [data-act="comp-cat"].pri') || {}).textContent || ''), b ? (document.querySelector('#comp [data-act="comp-cat"].pri') || {}).textContent : 'sem botão'); }
 } catch (e) { R.erro = String(e && e.stack || e); }
 return R;

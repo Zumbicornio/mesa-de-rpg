@@ -197,8 +197,8 @@ function desenhar(){
 /* só a lista de resultados (ao digitar): o campo não é trocado */
 function atualizarLista(){ const l = document.getElementById('comp-lista'); if (!l) return desenhar(); l.innerHTML = resultadosHtml(); C.html = html(); }
 
-function abrir(q){
-  C.aberto = true; C.ver = null; C.pilha = []; C.idx = null; if (q != null) C.q = String(q);
+function abrir(q, cat){
+  C.aberto = true; C.ver = null; C.pilha = []; C.idx = null; if (q != null) C.q = String(q); if (cat){ C.cat = cat; C.lim = 80; }
   desenhar(); const i = document.getElementById('comp-q'); if (i){ i.focus(); i.select(); }
 }
 function fechar(){ C.aberto = false; C.ver = null; C.pilha = []; C.mon = false; desenhar(); }
@@ -214,6 +214,7 @@ function ver(id, deLink){
 function voltar(){ C.ver = C.pilha.pop() || null; desenhar(); if (!C.ver){ const i = document.getElementById('comp-q'); if (i) i.focus(); } }
 function acao(a, t){
   if (a === 'comp-abrir'){ C.aberto ? fechar() : abrir(); return; }
+  if (a === 'comp-magias'){ abrir('', 'magia'); return; } /* atalho Magias do Início (a aba Magias saiu em 23/12) */
   if (a === 'comp-fechar'){ fechar(); return; }
   if (a === 'comp-cat'){ C.cat = t.dataset.cat || 'tudo'; C.lim = 80; atualizarLista(); return; }
   if (a === 'comp-mais'){ C.lim += 80; atualizarLista(); return; }

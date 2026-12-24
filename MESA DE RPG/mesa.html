@@ -26,10 +26,10 @@ header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:s
 header h1{font-size:20px;color:var(--gold2)}
 header .sub{color:var(--muted);font-size:12px}
 .badges{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.voz{position:relative}
+.voz{position:relative}.mus-menu select,.mus-menu input[type=range]{width:100%}.mus-menu b{color:var(--gold2)}
 .voz-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;display:flex;flex-direction:column;gap:8px;width:250px;max-width:calc(100vw - 32px);padding:10px;background:var(--panel);border:1px solid var(--line2);border-radius:var(--r);box-shadow:0 10px 28px rgba(0,0,0,.5)}
 .voz-menu .btn{text-align:center}
-@media (max-width:720px){header{position:relative} .voz{position:static} .voz-menu{left:16px;right:16px;width:auto;max-width:none;top:calc(100% - 6px)}}
+@media (max-width:720px){header{position:relative} .voz{position:static} .mus-x{display:none} .voz-menu{left:16px;right:16px;width:auto;max-width:none;top:calc(100% - 6px)}}
 .badge{padding:3px 10px;border-radius:99px;border:1px solid var(--line2);font-size:12px;color:var(--muted);white-space:nowrap}
 .badge.gold{color:var(--gold2);border-color:var(--gold)}
 nav.tabs{display:flex;gap:4px;padding-top:6px;border-bottom:1px solid var(--line);overflow-x:auto}
@@ -734,6 +734,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-agora.js"></script>
 <script src="mesa-dano.js"></script>
 <script src="mesa-som.js"></script>
+<script src="mesa-musica.js"></script>
 <script src="mesa-luz.js"></script>
 <script src="mesa-desenho.js"></script>
 <script src="mesa-tokens.js"></script>
@@ -2739,6 +2740,8 @@ function viewVoz(){
     <div style="margin-top:10px"><button class="btn pri" data-act="voz-salvar">Salvar</button></div></div>`;
 }
 document.addEventListener('click', e=>{
+  if (window.MESA_MUSICA){ const m = e.target.closest('[data-mus]'); if (m){ if (MESA_MUSICA.acao(m.dataset.mus, m)) renderChrome(); return; }
+    if (MESA_MUSICA.aberto() && !e.target.closest('.mus')){ MESA_MUSICA.fechar(); renderChrome(); } }
   if (e.target.closest('[data-som]')){ MESA_SOM.mudar(!MESA_SOM.ligado()); renderChrome(); return; }
   if (e.target.closest('[data-voz]')){ S.vozAberta=!S.vozAberta; renderChrome(); return; }
   if (!S.vozAberta) return;
@@ -2922,6 +2925,7 @@ function renderChrome(){
   }
   if (S.mode!=='carregando') b.unshift(COMP.botao());
   if (window.MESA_SOM) b.push(MESA_SOM.botao());
+  if (window.MESA_MUSICA) b.push(MESA_MUSICA.botao()); /* música por ambiente (mesa-musica.js) */
   if (podeMestrar() && S.mode!=='carregando'){
     b.push(`<span class="muted small hide-cel">Ver como:</span><button class="btn sm ${S.viewAs==='mestre'?'pri':''}" data-act="ver-como" data-v="mestre" aria-pressed="${S.viewAs==='mestre'}">Mestre</button><button class="btn sm ${S.viewAs==='jogador'?'pri':''}" data-act="ver-como" data-v="jogador" aria-pressed="${S.viewAs==='jogador'}">Jogador</button>`);
   } else if (S.mode!=='carregando') b.push('<span class="badge">Jogador</span>');
