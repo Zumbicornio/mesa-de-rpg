@@ -43,7 +43,7 @@ Climas: **Explorar** (ambiente cheio, trilha calma), **Combate** (ambiente mais 
 
 1. **Motor de som e amostras**: `mesa-musica.js` (`window.MESA_MUSICA`), os 15 ambientes e os 3 climas, botão 🎵 no topo com volume, ligar/desligar neste aparelho e "Ouvir amostras". Teste 106 (cada ambiente desenhado sem o navegador tocar: não fica mudo e não estoura). **Parada para o usuário ouvir no artifact de testes.**
 2. **Ligada à mesa**: com masmorra na sessão de hoje, toca o tema dela; combate ativo nessa masmorra = Combate; grupo na sala do chefe = Chefe. O mestre escolhe outro ambiente ou clima, ou pausa para todos (documento `sessoes/_musica`, coleção que já existe; sem regra nova). Teste 107.
-3. **Acabamento**: celular (o navegador só libera o som depois de um toque), aviso "toque para ouvir a música", ajustes do que o usuário pedir. Teste 108.
+3. **Acabamento**: celular (o navegador só libera o som depois de um toque), aviso "toque para ouvir a música" (já no painel), ajustes do que o usuário pedir. Teste 109 (o 108 ficou com a permissão de desenhar).
 4. Artifact de testes → aprovação → suíte inteira → QG.
 
 ## Como ficou (23/12)
