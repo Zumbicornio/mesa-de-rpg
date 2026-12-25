@@ -3974,6 +3974,24 @@ function elem(d, k){
 }
 /* bônus de iniciativa do monstro (modelo único: SRD, Homebrew ou Destreza do resumo) */
 const monIni = en => monstro(en, {semMestre:true}).ini;
+/* iniciativa da sala (25/12): com tokens de monstro na sala (ver TOK.naSala), entram os do mapa, ligados a eles: um só = tok; vários do mesmo
+   tipo = um grupo com toks (ou um por um, com "monstros um por um"). Sem tokens, o encontro, com a sala de onde veio (a fila só liga os tokens
+   daquela sala pelo nome). Antes a iniciativa usava sempre o encontro, e a fila ligava pelo nome em toda a masmorra. */
+function monsDosTokens(toks){
+  const G = new Map();
+  toks.forEach(t=>{ const base = String(t.nome||'').replace(/\s+\d+$/, '').trim() || t.nome || '?', k = (t.en||'') + '|' + base.toLowerCase();
+    if (!G.has(k)) G.set(k, {base, en:t.en||'', L:[]}); G.get(k).L.push(t); });
+  const out = [];
+  G.forEach(g=>{ const bonus = g.en ? +monIni(g.en)||0 : 0, en = g.en ? {en:g.en} : {};
+    if (g.L.length===1 || S.cmbUm) g.L.forEach(t=>out.push({nome:t.nome, bonus, ...en, tok:t.id}));
+    else out.push({nome:g.base, bonus, qtd:g.L.length, ...en, toks:g.L.map(t=>t.id)}); });
+  return out;
+}
+function monsDoEncontro(enc, i, andar){
+  const mons = [], de = {sala:i, andar};
+  enc.grupos.forEach(g=>{ const b = monIni(g.en); if (S.cmbUm && g.qtd>1) for (let k=1;k<=g.qtd;k++) mons.push({nome:g.pt+' '+k, bonus:b, en:g.en, ...de}); else mons.push({nome:g.pt, bonus:b, qtd:g.qtd, en:g.en, ...de}); });
+  return mons;
+}
 function cmbBtn(d, i){
   if (!d.id) return '<span class="muted small">Salve a masmorra para rolar iniciativa.</span>';
   const ja = M.cmbAtivo(d.id);
@@ -4087,7 +4105,7 @@ function roomView(d, i, edit, parte){
     ${edit && !semEv ? armCorrHtml(d, i) + perCorrHtml(d, i) : ''}
     ${!soEv && portasSec.length ? `<div class="panel"><h3>Porta secreta</h3><ul class="plain">${portasSec.map(t=>`<li>${h(t)}</li>`).join('')}</ul><p class="muted small" style="margin:6px 0 0">Sabedoria (Percepção) CD ${det} para encontrar. Os jogadores não veem este quadro.</p>${testeCtl(d, 's'+i)}</div>` : ''}
     ${semEv ? '' : encHtml(s.encontro, edit ? '<span class="row">'+TOK.botaoEnc(d, i)+verCtl('enc', i, s.verEnc)+'</span>' : '', !edit)}
-    ${!semEv && edit && s.encontro ? `<div class="row" style="gap:8px;margin:-4px 0 0">${cmbBtn(d, i)}</div>` : ''}
+    ${!semEv && edit && (s.encontro || (d.id && TOK.naSala && TOK.naSala(d, i).length)) ? `<div class="row" style="gap:8px;margin:-4px 0 0">${cmbBtn(d, i)}</div>` : ''}
     ${soEv ? '' : grupoHtml(d, edit)}
     ${!semEv && s.armadilha?`<div class="panel"><h3>Armadilha · ${h(s.armadilha.nome)}</h3><dl class="kv"><dt>Gatilho</dt><dd>${h(s.armadilha.gatilho)}</dd><dt>Perceber</dt><dd>Sabedoria (Percepção) CD ${s.armadilha.det}</dd><dt>Desarmar</dt><dd>${s.armadilha.desarmar ? h(s.armadilha.desarmar)+' (CD '+s.armadilha.det+')' : 'Destreza (Prestidigitação) com Ferramentas de Ladrão CD '+s.armadilha.det}</dd></dl><p style="margin:8px 0 0">${h(s.armadilha.efeito)}</p>${edit ? testeCtl(d, 'a'+i) + armCtlHtml(d, 'a'+i) : ''}</div>`:''}
     ${!edit && !soEv && s.armAchada ? `<div class="panel"><h3>Armadilha encontrada · ${h(s.armAchada.nome)}</h3><p style="margin:0">Gatilho: ${h(s.armAchada.gatilho)}</p><p class="small ${s.armAchada.desarmada?'':'muted'}" style="margin:6px 0 0">${s.armAchada.desarmada ? 'Desarmada.' : 'Ainda armada.'}</p></div>` : ''}
@@ -4784,9 +4802,10 @@ document.addEventListener('click', e=>{
   else if (a==='tst-dano'){ danoTeste(t.dataset.k, t.dataset.id); }
   else if (a==='tst-pedir'){ if (S.cur) pedir(S.cur, t.dataset.k); }
   else if (a==='tst-achar'){ const e = S.cur && elem(S.cur, t.dataset.k); if (e){ e.o[e.flag] = true; mudouVisao(); } }
-  else if (a==='cmb-come'){ const d = S.cur, sl = d && d.salas[+t.dataset.i]; if (!d || !d.id || !sl || !sl.encontro) return;
-    const pjs = grupoTst(d).map(c=>({charId:c.id, nome:c.nome})), mons = [];
-    sl.encontro.grupos.forEach(g=>{ const b = monIni(g.en); if (S.cmbUm && g.qtd>1) for (let k=1;k<=g.qtd;k++) mons.push({nome:g.pt+' '+k, bonus:b, en:g.en}); else mons.push({nome:g.pt, bonus:b, qtd:g.qtd, en:g.en}); });
+  else if (a==='cmb-come'){ const d = S.cur, i = +t.dataset.i, sl = d && d.salas[i]; if (!d || !d.id || !sl) return;
+    const pjs = grupoTst(d).map(c=>({charId:c.id, nome:c.nome})), toks = TOK.naSala ? TOK.naSala(d, i) : [];
+    const mons = toks.length ? monsDosTokens(toks) : sl.encontro ? monsDoEncontro(sl.encontro, i, d.andar||0) : [];
+    if (!mons.length) return;
     M.cmbIniciar(d.id, pjs, mons, {ocultar:true}); }
   else if (a==='tst-esconder'){ const e = S.cur && elem(S.cur, t.dataset.k); if (e){ e.o[e.flag] = false; delete S.tst[t.dataset.k]; mudouVisao(); } }
   else if (a==='revelar'){ const sl = S.cur && S.cur.salas[+t.dataset.i]; if (!sl) return; sl.revelada = !sl.revelada; mudouVisao(); }
@@ -4825,9 +4844,17 @@ document.addEventListener('click', e=>{
   else if (a==='reroll-sala' || a==='reroll-enc'){
     const i = +t.dataset.i, d = S.cur, rng = makeRng(d.semente+':'+i+':'+Date.now()+Math.random());
     const old = d.salas[i];
+    /* os monstros da sala no mapa trocam junto (25/12): durante um combate nesta masmorra, só depois de encerrar (como no Recalcular encontros) */
+    const comTok = !!(d.id && TOK.daSala && TOK.daSala(d, i));
+    if (comTok && M.cmbAtivo && M.cmbAtivo(d.id)){ M.toast(`Há um combate em andamento nesta masmorra e ${a==='reroll-sala' ? 'esta '+palavras(d).s : 'este encontro'} já tem monstros no mapa. Encerre o combate para ${a==='reroll-sala' ? 'gerar a '+palavras(d).s+' de novo' : 'trocar o encontro'}.`); return; }
     if (a==='reroll-sala'){ const ns = genSala(rng, d, i, old.tipo, rng.pick(TEMAS[d.params.tema].salas)); ns.notas = old.notas||''; if (!['entrada','chefe','secreta','subida','descida'].includes(old.tipo)) ns.nome = rng.pick(TEMAS[d.params.tema].salas); ns.revelada = old.revelada; if (old.perigo) ns.perigo = old.perigo; tracosEncontro(rng, ns.encontro, ns.tipo==='chefe'); if (temObjetos(d)) ns.obj = objSala(d, i, rng, ns); d.salas[i] = ns; }
     else { const enc = buildEncounter(rng, paramsAndar(d), old.tipo==='chefe'?2:old.encontro.dif, old.tipo==='chefe', old.tipo==='chefe' ? chefeForcado(d) : null); enc.comport = old.encontro.comport; tracosEncontro(rng, enc, old.tipo==='chefe'); old.encontro = enc; }
-    S.dirty = true; render();
+    S.dirty = true;
+    /* os tokens já estão gravados: a masmorra é salva junto, para o encontro salvo e o mapa não ficarem diferentes */
+    const tr = comTok && TOK.trocarSala ? TOK.trocarSala(d, i) : null;
+    if (tr){ if (S.saving){ S.denovo = true; render(); } else salvar();
+      M.toast(`Os monstros desta ${palavras(d).s} no mapa também foram trocados: ${tr.saiu} ${tr.saiu>1 ? 'saíram' : 'saiu'}${tr.entrou ? `, ${tr.entrou} ${tr.entrou>1 ? 'entraram' : 'entrou'}` : ''}. A masmorra foi salva.`); }
+    else render();
   }
   else if (a==='abrir'){ if (e.target.closest('[data-act="excluir"]')) return; const d = S.lista[t.dataset.id]; if (!d) return; if (S.dirty && S.cur && !confirmLeave()) return; S.cur = prepar(clone(d)); S.sel = null; S.dirty = false; S.tab = 'gerar'; render(); window.scrollTo(0,0); }
   else if (a==='excluir'){ e.stopPropagation(); const id = t.dataset.id;

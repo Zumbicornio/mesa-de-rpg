@@ -3853,7 +3853,8 @@ function iniPj(doc, mid, charId){
 }
 function cmbOrdem(doc, mid){
   const L = [...rolArr(doc.pjs).map(p=>{ const i=iniPj(doc, mid, p.charId); return {id:'pj:'+p.charId, pj:true, charId:p.charId, nome:p.nome, total:i?i.total:null, nat:i?i.nat:null, bonus:i?i.bonus:(p.bonus||0)}; }),
-    ...rolArr(doc.mons).filter(m=>!m.fora && (m.qtd==null || m.qtd>0)).map(m=>({id:m.id, mon:true, nome:m.nome, qtd:m.qtd||1, total:m.total, nat:m.nat, bonus:m.bonus||0, tok:m.tok||'', de:m.de||''}))];
+    ...rolArr(doc.mons).filter(m=>!m.fora && (m.qtd==null || m.qtd>0)).map(m=>({id:m.id, mon:true, nome:m.nome, qtd:m.qtd||1, total:m.total, nat:m.nat, bonus:m.bonus||0, tok:m.tok||'', de:m.de||'', en:m.en||'',
+      toks:Array.isArray(m.toks) ? m.toks : null, ...(m.sala!=null ? {sala:m.sala, andar:m.andar||0} : {})}))];
   const des = rolArr(doc.desemp), di = id => { const k=des.indexOf(id); return k<0 ? 999 : k; };
   const rb = doc.regraBonus!==false;
   const com = L.filter(x=>x.total!=null).sort((a,b)=>b.total-a.total || (rb ? b.bonus-a.bonus : 0) || di(a.id)-di(b.id) || a.nome.localeCompare(b.nome));
@@ -3863,11 +3864,29 @@ function cmbOrdem(doc, mid){
 /* monstros: em grupo (um valor por tipo) ou um por um; a rolagem entra no histórico (oculta se a iniciativa dos monstros estiver escondida) */
 function cmbRolarMons(mid, lista, oculta){
   return lista.map(m=>{ const r = testeD20({nome:m.nome, rot:'Iniciativa', tipo:'iniciativa', bonus:m.bonus, oculta}); r.mid = mid; registrarRolagem(r, true);
-    return {id:'m:'+rolId(), nome:m.nome, bonus:m.bonus, total:r.total, nat:r.nat, qtd:m.qtd||1, fora:false, ...(m.en ? {en:m.en} : {})}; });
+    return {id:'m:'+rolId(), nome:m.nome, bonus:m.bonus, total:r.total, nat:r.nat, qtd:m.qtd||1, fora:false, ...(m.en ? {en:m.en} : {}),
+      ...(m.tok ? {tok:m.tok} : {}), ...(Array.isArray(m.toks) ? {toks:m.toks} : {}), ...(m.sala!=null ? {sala:m.sala, andar:m.andar||0} : {})}; });
+}
+/* tokens do mapa de um monstro da fila (25/12, caso real: Guarda e Enxame de Ratos da sala 4 ligados ao Enxame do Ninho, sala 7, pelo nome):
+   tok = um token só; toks = os tokens do grupo (combate começado pelos tokens da sala); sala = começado pelo encontro da sala (só os tokens
+   daquela sala com o nome); sem nada (combates antigos, "Adicionar e rolar"): pelo nome, em toda a masmorra, como antes. */
+function cmbToksDe(x, toks, usados){
+  usados = usados || new Set();
+  if (x.tok) return toks.filter(t=>t.id===x.tok);
+  if (Array.isArray(x.toks)) return toks.filter(t=>x.toks.includes(t.id) && !usados.has(t.id));
+  const n = normNm(x.nome);
+  return toks.filter(t=>!usados.has(t.id) && (normNm(t.nome)===n || normNm(t.nome).startsWith(n+' ')) && (x.sala==null || (t.sala===x.sala && (t.andar||0)===(x.andar||0))));
+}
+/* pôr mais monstros num combate que já começou: o que já está na fila não entra de novo (o mesmo token ou o mesmo grupo do encontro da mesma sala) */
+function cmbSemRepetir(velhos, mons){
+  const ja = new Set(velhos.flatMap(m=>m.tok ? [m.tok] : Array.isArray(m.toks) ? m.toks : []));
+  const mesmo = (a, b) => a.sala!=null && b.sala===a.sala && (b.andar||0)===(a.andar||0) && normNm(b.nome)===normNm(a.nome) && !b.tok && !Array.isArray(b.toks);
+  return mons.map(m=>Array.isArray(m.toks) ? {...m, toks:m.toks.filter(k=>!ja.has(k)), qtd:m.toks.filter(k=>!ja.has(k)).length} : m)
+    .filter(m=>m.tok ? !ja.has(m.tok) : Array.isArray(m.toks) ? m.toks.length>0 : !velhos.some(v=>!v.fora && mesmo(m, v)));
 }
 function cmbIniciar(mid, pjs, mons, op){
   const velho = cmbDoc(mid);
-  if (velho){ const doc = clone(velho); doc.mons = [...rolArr(doc.mons), ...cmbRolarMons(mid, mons, doc.ocultar)];
+  if (velho){ const doc = clone(velho); doc.mons = [...rolArr(doc.mons), ...cmbRolarMons(mid, cmbSemRepetir(rolArr(doc.mons), mons), doc.ocultar)];
     const ja = new Set(rolArr(doc.pjs).map(p=>p.charId)); doc.pjs = [...rolArr(doc.pjs), ...pjs.filter(p=>!ja.has(p.charId))]; cmbSalvar(mid, doc); return; }
   let rb = true; try { rb = localStorage.getItem('mesa-desempate')!=='0'; } catch {}
   const doc = {ativo:true, inicio:Date.now(), rodada:1, vez:null, pjs, mons:[], ocultar:!!op.ocultar, regraBonus:rb, desemp:[], pedido:(CMB.docs[mid]||{}).pedido||null};
@@ -3901,8 +3920,8 @@ function efFila(mid){
   const doc = cmbDoc(mid); if (!doc) return null;
   const {com} = cmbOrdem(doc, mid), ids = new Set(com.map(x=>x.id));
   const idDe = a => { if (!a) return null; if (a.tipo==='pj') return ids.has('pj:'+a.id) ? 'pj:'+a.id : null;
-    if (a.mid && a.mid!==mid) return null; const x = com.find(y=>y.mon && (y.tok===a.id || y.id===a.id)); return x ? x.id : null; };
-  const idRef = r => { if (!r || !r.id) return null; if (ids.has(r.id)) return r.id; const x = com.find(y=>y.mon && y.tok===r.id); return x ? x.id : null; };
+    if (a.mid && a.mid!==mid) return null; const x = com.find(y=>y.mon && (y.tok===a.id || y.id===a.id)) || com.find(y=>y.mon && (y.toks||[]).includes(a.id)); return x ? x.id : null; };
+  const idRef = r => { if (!r || !r.id) return null; if (ids.has(r.id)) return r.id; const x = com.find(y=>y.mon && y.tok===r.id) || com.find(y=>y.mon && (y.toks||[]).includes(r.id)); return x ? x.id : null; };
   return {rodada:doc.rodada||1, vez:doc.vez||'', idDe, idRef};
 }
 /* combate ativo em que o alvo de um efeito está */
@@ -3923,15 +3942,15 @@ function cmbTrocar(mid, a, b){
 const normNm = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const efIrmaos = (a, b) => !!((a.de && (a.de===b.id || a.de===b.de)) || (b.de && b.de===a.id));
 function efTokMons(mid){ try { return (MAS.tok.monstros && MAS.tok.monstros(mid)) || []; } catch { return []; } }
-/* tokens livres (sem entrada da fila ligada) cujo nome é o do grupo ou "grupo N" */
-function efTokDoGrupo(mid, doc, nome){ const usados = new Set(rolArr(doc && doc.mons).map(m=>m.tok).filter(Boolean)), n = normNm(nome);
-  return efTokMons(mid).filter(t=>!usados.has(t.id) && (normNm(t.nome)===n || normNm(t.nome).startsWith(n+' '))); }
+/* tokens livres (sem entrada da fila ligada) do grupo x: os ligados a ele, ou os com o nome dele ("grupo N"), ver cmbToksDe */
+function efTokDoGrupo(mid, doc, x){ const usados = new Set(rolArr(doc && doc.mons).map(m=>m.tok).filter(Boolean));
+  return cmbToksDe({...x, tok:''}, efTokMons(mid), usados); }
 function efCandidatos(o){
   const mid = o.mid||'', doc = cmbDoc(mid), alvos = [], ja = new Set();
   if (doc){ const {com, sem} = cmbOrdem(doc, mid);
     [...com, ...sem].forEach(x=>{ if (x.pj){ alvos.push({tipo:'pj', id:x.charId, nome:x.nome}); ja.add(x.charId); return; }
       const a = {tipo:'mon', id:x.tok||x.id, nome:x.nome, mid, cmb:x.id, qtd:x.qtd||1}; ja.add(a.id); if (x.tok) ja.add(x.tok);
-      if (a.qtd>1){ const ts = efTokDoGrupo(mid, doc, x.nome); const usados = new Set(rolArr(doc.mons).map(m=>normNm(m.nome)));
+      if (a.qtd>1){ const ts = efTokDoGrupo(mid, doc, x); const usados = new Set(rolArr(doc.mons).map(m=>normNm(m.nome)));
         a.opcoes = ts.length ? ts.map(t=>({v:'tok:'+t.id, nome:t.nome})) : Array.from({length:a.qtd + usados.size}, (_, k)=>({v:'n:'+(k+1), nome:x.nome+' '+(k+1)})).filter(o=>!usados.has(normNm(o.nome))).slice(0, a.qtd); a.qual = a.opcoes[0].v; }
       alvos.push(a); }); }
   else {
@@ -3943,18 +3962,24 @@ function efCandidatos(o){
   const origens = alvos.filter(a=>!(a.qtd>1)).map(a=>({id:a.tipo==='pj' ? 'pj:'+a.id : (a.cmb||a.id), nome:a.nome, charId:a.tipo==='pj' ? a.id : ''}));
   return {alvos, origens};
 }
-/* liga um token a uma entrada da fila: a de mesmo nome, ou separa-o do grupo "Goblin" se ele for "Goblin 2" */
+/* liga um token a uma entrada da fila: o grupo que já tem o token (toks), a de mesmo nome (da mesma sala, se ela começou pelo encontro),
+   ou separa-o do grupo "Goblin" se ele for "Goblin 2". Grupo ligado a outros tokens (toks) não pega este pelo nome. */
 function efLigarTok(mid, tokId, nome){
   const doc = cmbDoc(mid); if (!doc || rolArr(doc.mons).some(m=>m.tok===tokId)) return;
   const n = normNm(nome), vivos = rolArr(doc.mons).filter(m=>!m.fora && (m.qtd||1)>0 && !m.tok);
-  const um = vivos.find(m=>(m.qtd||1)===1 && normNm(m.nome)===n);
+  const dono = vivos.find(m=>Array.isArray(m.toks) && m.toks.includes(tokId));
+  if (dono){ if ((dono.qtd||1)===1) cmbMexer(mid, d=>{ d.mons = rolArr(d.mons).map(m=>m.id===dono.id ? {...m, tok:tokId} : m); }); else efSeparar(mid, dono, nome, tokId); return; }
+  const t = efTokMons(mid).find(y=>y.id===tokId) || {};
+  const cabe = m => !Array.isArray(m.toks) && (m.sala==null || (t.sala===m.sala && (t.andar||0)===(m.andar||0)));
+  const um = vivos.find(m=>cabe(m) && (m.qtd||1)===1 && normNm(m.nome)===n);
   if (um){ cmbMexer(mid, d=>{ d.mons = rolArr(d.mons).map(m=>m.id===um.id ? {...m, tok:tokId} : m); }); return; }
-  const g = vivos.find(m=>(m.qtd||1)>1 && (normNm(m.nome)===n || n.startsWith(normNm(m.nome)+' ')));
+  const g = vivos.find(m=>cabe(m) && (m.qtd||1)>1 && (normNm(m.nome)===n || n.startsWith(normNm(m.nome)+' ')));
   if (g) efSeparar(mid, g, nome, tokId);
 }
 function efSeparar(mid, m, nome, tok){
-  const novo = {id:'m:'+rolId(), nome, bonus:m.bonus, total:m.total, nat:m.nat, qtd:1, fora:false, de:m.id, ...(tok ? {tok} : {})};
-  cmbMexer(mid, d=>{ d.mons = rolArr(d.mons).flatMap(y=>y.id===m.id ? [{...y, qtd:(y.qtd||1)-1}, novo] : [y]); });
+  const novo = {id:'m:'+rolId(), nome, bonus:m.bonus, total:m.total, nat:m.nat, qtd:1, fora:false, de:m.id, ...(tok ? {tok} : {}), ...(m.en ? {en:m.en} : {}),
+    ...(m.sala!=null ? {sala:m.sala, andar:m.andar||0} : {})};
+  cmbMexer(mid, d=>{ d.mons = rolArr(d.mons).flatMap(y=>y.id===m.id ? [{...y, qtd:(y.qtd||1)-1, ...(Array.isArray(y.toks) ? {toks:y.toks.filter(k=>k!==tok)} : {})}, novo] : [y]); });
   return novo;
 }
 /* alvo final de um efeito escolhido na janela de aplicar */
@@ -3967,11 +3992,11 @@ function efResolver(a, qual){
   if ((m.qtd||1)>1){
     let tok = '', nome = m.nome+' (afetado)';
     if (qual && qual.startsWith('tok:')){ tok = qual.slice(4); nome = (efTokMons(mid).find(t=>t.id===tok)||{}).nome || nome; }
-    else if (qual && qual.startsWith('n:')){ nome = m.nome+' '+qual.slice(2); const t = efTokDoGrupo(mid, doc, m.nome).find(t=>normNm(t.nome)===normNm(nome)); if (t) tok = t.id; }
+    else if (qual && qual.startsWith('n:')){ nome = m.nome+' '+qual.slice(2); const t = efTokDoGrupo(mid, doc, m).find(t=>normNm(t.nome)===normNm(nome)); if (t) tok = t.id; }
     const novo = efSeparar(mid, m, nome, tok);
     return {tipo:'mon', id:tok || novo.id, nome, mid};
   }
-  if (!m.tok){ const ts = efTokMons(mid).filter(t=>normNm(t.nome)===normNm(m.nome) && !rolArr(doc.mons).some(y=>y.tok===t.id));
+  if (!m.tok){ const ts = efTokDoGrupo(mid, doc, m).filter(t=>normNm(t.nome)===normNm(m.nome) || (Array.isArray(m.toks) && m.toks.includes(t.id)));
     if (ts.length===1){ cmbMexer(mid, d=>{ d.mons = rolArr(d.mons).map(y=>y.id===m.id ? {...y, tok:ts[0].id} : y); }); return {tipo:'mon', id:ts[0].id, nome:m.nome, mid}; } }
   return {tipo:'mon', id:m.tok||m.id, nome:m.nome, mid};
 }
@@ -4001,13 +4026,13 @@ function cmbBarra(d, grupo){
     if (x.pj){ const c = S.chars.find(y=>y.id===x.charId); if (!c) return ''; const dd = derive(c); return pvLinha('pj:'+c.id, c.nome, pvAtual(c, dd), dd.max, est(c).temp||0); }
     if (!M_) return '';
     if (x.tok){ const t = toks.find(y=>y.id===x.tok); return t ? pvLinha('mon:'+t.id, t.nome, t.pv, t.max, 0) : ''; }
-    const n = normNm(x.nome), L = toks.filter(t=>!usados.has(t.id) && (normNm(t.nome)===n || normNm(t.nome).startsWith(n+' ')));
+    const L = cmbToksDe(x, toks, usados);
     if (!L.length) return '';
     if (L.length===1 && (x.qtd||1)===1) return pvLinha('mon:'+L[0].id, L[0].nome, L[0].pv, L[0].max, 0);
     return L.map(t=>`<div class="cmb-sub${t.caido?' caido':''}"><span class="small">${h(t.nome)}${t.vis?'':' <span class="muted">(escondido)</span>'}</span>${pvLinha('mon:'+t.id, t.nome, t.pv, t.max, 0)}</div>`).join('');
   };
   /* mestre: o nome do monstro abre a ficha dele (ataques com 🎲); o nome em inglês vem do encontro ou do token com o mesmo nome */
-  const enDe = x => { if (!M_ || !x.mon) return ''; if (x.en) return x.en; const n = normNm(x.nome), t = toks.find(y=>y.en && (normNm(y.nome)===n || normNm(y.nome).startsWith(n+' '))); return t ? t.en : ''; };
+  const enDe = x => { if (!M_ || !x.mon) return ''; if (x.en) return x.en; const t = cmbToksDe(x, toks).find(y=>y.en); return t ? t.en : ''; };
   const nomeHtml = x => { const en = enDe(x); return en ? `<button type="button" class="rl" data-act="cmb-mon" data-en="${h(en)}" title="Ficha de ${h(x.nome)}: ataques e defesas">${h(x.nome)}</button>` : h(x.nome); };
   const chip = (x, i) => { const on = x.id===doc.vez, val = x.mon && doc.ocultar && !M_ ? '' : `<b class="num cmb-ini" title="Iniciativa">${x.total}</b>`;
     const efs = x.pj ? EF.doAlvo('pj', x.charId) : EF.doAlvo('mon', x.tok||x.id), cc = x.pj ? EF.concDe(x.charId) : [];
@@ -5233,7 +5258,9 @@ const MESA_API = {
   ehMestre: id => isMasterId(id),
   filaMov: mid => { const doc=cmbDoc(mid); if (!doc) return null; const {com}=cmbOrdem(doc, mid), v=com.find(x=>x.id===doc.vez);
     return {inicio:doc.inicio||0, rodada:doc.rodada||1, vez:v ? v.id : null, nome:v ? v.nome : '', fila:com.map(x=>x.id), pjs:rolArr(doc.pjs).map(p=>p.charId),
-      vezTok:v ? (v.pj ? 'pj:'+v.charId : v.tok ? 'mon:'+v.tok : '') : ''}; },
+      vezTok:v ? (v.pj ? 'pj:'+v.charId : v.tok ? 'mon:'+v.tok : '') : '',
+      /* grupo de monstros na vez: os tokens ligados a ele, ou só os da sala onde ele começou (ver cmbToksDe) */
+      vezToks:v && v.mon && !v.tok && Array.isArray(v.toks) ? v.toks.map(k=>'mon:'+k) : null, vezSala:v && v.mon && v.sala!=null ? {sala:v.sala, andar:v.andar||0} : null}; },
   passiva: id => { const c=S.chars.find(x=>x.id===id); return c ? derive(efetiva(c)).passiva : null; },
   mudarPv: (id, modo, n) => { const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, modo, n); },
   abrirFicha: id => abrirFicha(id), toast: m => toast(m), fichas: () => S.chars, visaoEscuro: id => visaoEscuro(id),
@@ -5433,7 +5460,7 @@ const DANO = window.MESA_DANO ? window.MESA_DANO({h, sg, mestre:()=>S.isMaster, 
       .map(c=>{ const dd=derive(efetiva(c)), esc=(()=>{ try { return EF.doAlvoTodos('pj', c.id).some(e=>e.acao==='escudo'); } catch { return false; } })(); return {id:c.id, nome:c.nome, ca:dd.ac+(esc?5:0), escudo:esc, pv:pvAtual(c, dd), max:dd.max}; }); },
   monstro:en=>MAS.monstro(en), tok:()=>MAS.tok, combateMid:()=>Object.keys(CMB.docs).find(m=>cmbDoc(m))||'', sessaoMid:()=>{ const s=MAS.sessao(); return s ? s.id : ''; },
   pjsCombate:mid=>{ const d=cmbDoc(mid); return d ? rolArr(d.pjs) : []; },
-  monsCombate:mid=>{ const d=cmbDoc(mid); return d ? rolArr(d.mons).filter(m=>!m.fora && (m.qtd||1)>0).map(m=>({nome:m.nome, tok:m.tok||''})) : []; }, rolagem:id=>rolFeed().find(x=>x.id===id)||null,
+  monsCombate:mid=>{ const d=cmbDoc(mid); return d ? rolArr(d.mons).filter(m=>!m.fora && (m.qtd||1)>0).map(m=>({nome:m.nome, tok:m.tok||'', toks:Array.isArray(m.toks) ? m.toks : null, ...(m.sala!=null ? {sala:m.sala, andar:m.andar||0} : {})})) : []; }, rolagem:id=>rolFeed().find(x=>x.id===id)||null,
   mudarPv:(id, n)=>{ const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, 'dano', n); }, reacDano:o=>{ if (MESA_API.reac) MESA_API.reac.dano(o); }, escudoSegura:o=>!!(MESA_API.reac && MESA_API.reac.escudoSegura(o)), escudoLinha:(r, c, mid, n)=>MESA_API.reac ? MESA_API.reac.escudoLinha(r, c, mid, n) : '', teste:(id, k, o)=>MESA_API.teste(id, k, o),
   pedir:(mid, p)=>cmbPedir(mid, p), cmbAtivo:mid=>!!cmbDoc(mid), respostas:(mid, id)=>cmbRespostas(mid, id),
   rolarMon:(mid, nome, ab, bonus, cd)=>{ const r=testeD20({nome, rot:'Resistência de '+AB_NOME[ab], tipo:'resistencia', bonus, cd, oculta:true}); r.mid=mid; registrarRolagem(r, true); return r; },

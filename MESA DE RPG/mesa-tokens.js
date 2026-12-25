@@ -554,7 +554,8 @@ const nomeBase = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,
 function vezToks(d, toks){
   const F = d && d.id && M.filaMov ? M.filaMov(d.id) : null, out = new Set(); if (!F || !F.vez) return out;
   if (F.vezTok){ if (toks.some(t=>t.tid===F.vezTok)) out.add(F.vezTok); }
-  else if (/^m:/.test(F.vez)){ const n = nomeBase(F.nome); toks.forEach(t=>{ if (t.mon && !t.caido && nomeBase(t.nome)===n) out.add(t.tid); }); }
+  else if (F.vezToks){ F.vezToks.forEach(k=>{ const t = toks.find(q=>q.tid===k); if (t && !t.caido) out.add(k); }); } /* grupo ligado aos tokens da sala */
+  else if (/^m:/.test(F.vez)){ const n = nomeBase(F.nome), s = F.vezSala; toks.forEach(t=>{ if (t.mon && !t.caido && nomeBase(t.nome)===n && (!s || (t.sala===s.sala && (t.andar||0)===s.andar))) out.add(t.tid); }); }
   if (F.vezTok && F.vezTok.startsWith('pj:')) toks.forEach(t=>{ if (t.conv && 'pj:'+t.cid===F.vezTok) out.add(t.tid); });
   return out;
 }
@@ -1168,6 +1169,33 @@ function papel(){
     T.mest = n; T.mestPronto = true; try { armChegou(true); } catch {} chegou(); }, falhouLeitura('tokens do mestre')) || (()=>{});
   if (!pode && T.unsubM){ try { T.unsubM(); } catch {} T.unsubM = null; T.mest = {}; }
 }
+/* ---------------- os monstros de uma sala (25/12, caso real da sala 4: a sala foi gerada de novo depois que os tokens foram postos) ----------------
+   naSala: os tokens de monstro em pé que são da sala i do andar aberto: vieram do encontro dela (t.sala) ou estão dentro dela no mapa.
+   "Rolar iniciativa" da sala usa estes (o que o mestre vê no mapa); sem nenhum, usa o encontro.
+   daSala: quantos tokens vieram do encontro da sala. trocarSala: a sala foi gerada de novo ou trocou de encontro: os tokens que vieram do
+   encontro dela saem e os do encontro novo entram (à mostra se os de antes estavam). Sem tokens antes, nada muda. */
+function dentroSala(d, i, t){
+  const r = d.mapa && d.mapa.rooms && d.mapa.rooms[i]; if (!r) return false; const tam = Math.max(1, +t.tam||1);
+  return [r, ...(r.partes||[])].some(q=>t.x+tam>q.x && t.y+tam>q.y && t.x<q.x+q.w && t.y<q.y+q.h);
+}
+function naSala(d, i){
+  if (!d || !d.id || !X.mestre()) return [];
+  const andar = d.andar||0;
+  return Object.entries((T.mest[d.id]||{}).mon||{}).filter(([, t])=>(t.andar||0)===andar && !(t.caido || (t.max>0 && t.pv<=0)) && (t.sala===i || dentroSala(d, i, t)))
+    .map(([k, t])=>({id:k, nome:t.nome||'', en:t.en||'', vis:!!t.vis, n:+t.n||0}))
+    .sort((a, b)=>(a.n - b.n) || a.nome.localeCompare(b.nome, 'pt', {numeric:true}));
+}
+function daSala(d, i){ if (!d || !d.id) return 0; const andar = d.andar||0; return Object.values((T.mest[d.id]||{}).mon||{}).filter(t=>t.sala===i && (t.andar||0)===andar).length; }
+function trocarSala(d, i){
+  if (!d || !d.id || !X.mestre() || !T.store) return null;
+  const andar = d.andar||0, doc = docMest(d.id), velhos = Object.entries(doc.mon).filter(([, t])=>t.sala===i && (t.andar||0)===andar);
+  if (!velhos.length) return null;
+  const vis = velhos.some(([, t])=>t.vis), auto = velhos.some(([, t])=>t.auto);
+  velhos.forEach(([k])=>{ delete doc.mon[k]; }); gravarMest(d.id, doc);
+  const n = porEncontro(d, i, {quieto:true, vis, ...(auto ? {auto:true} : {})}) || 0;
+  X.render();
+  return {saiu:velhos.length, entrou:n};
+}
 /* Recalcular encontros (DOCUMENTOS/melhorias-masmorras.md, Parte 2, Etapa 5): os monstros dos encontros saem e os novos entram
    (menos na sala onde o grupo está, como na primeira abertura). monFoto guarda os de antes para o Desfazer. */
 function monTrocar(d){
@@ -1201,7 +1229,7 @@ return {
   nomesNoMapa: () => T.nomes || [], /* etiquetas desenhadas por último (testes) */
   /* monstros de uma masmorra (todos os andares), para ligar condições da fila de iniciativa aos tokens */
   /* dano em combate (mesa-dano.js, só o mestre): PV dos monstros e descontar dano */
-  monstrosPv: id => X.mestre() ? Object.entries((T.mest[id] || {}).mon || {}).map(([k, m])=>({id:k, nome:m.nome||'', en:m.en||'', pv:+m.pv||0, max:+m.max||0, vis:!!m.vis, andar:m.andar||0, caido:!!m.caido || (m.max>0 && m.pv<=0)})) : [],
+  monstrosPv: id => X.mestre() ? Object.entries((T.mest[id] || {}).mon || {}).map(([k, m])=>({id:k, nome:m.nome||'', en:m.en||'', pv:+m.pv||0, max:+m.max||0, vis:!!m.vis, andar:m.andar||0, sala:m.sala, caido:!!m.caido || (m.max>0 && m.pv<=0)})) : [],
   danoMon: (id, tid, n) => { if (!X.mestre()) return null; const doc = docMest(id), t = doc.mon[tid]; if (!t) return null;
     t.pv = Math.max(0, (+t.pv||0) - Math.max(0, Math.floor(+n||0))); if (t.pv>0) t.caido = false; gravarMest(id, doc); X.render(); return {nome:t.nome, pv:t.pv, max:t.max||0, vis:!!t.vis}; },
   curaMon: (id, tid, n) => { if (!X.mestre()) return null; const doc = docMest(id), t = doc.mon[tid]; if (!t) return null;
@@ -1210,7 +1238,8 @@ return {
   /* desfazer um dano já aplicado (jogada aprovada sozinha desfeita pelo mestre, mesa-jogada.js): devolve os PV, sem passar pela regra de Sem cura */
   devolverPv: (id, tid, n) => { if (!X.mestre()) return null; const doc = docMest(id), t = doc.mon[tid]; if (!t) return null;
     t.pv = Math.min(t.max||0, (+t.pv||0) + Math.max(0, Math.floor(+n||0))); if (t.pv>0) t.caido = false; gravarMest(id, doc); X.render(); return {nome:t.nome, pv:t.pv, max:t.max||0, vis:!!t.vis}; },
-  monstros: id => Object.entries(((X.mestre() ? T.mest[id] : T.pub[id]) || {}).mon || {}).map(([k, m])=>({id:k, nome:m.nome||'', vis:!!m.vis})),
+  monstros: id => Object.entries(((X.mestre() ? T.mest[id] : T.pub[id]) || {}).mon || {}).map(([k, m])=>({id:k, nome:m.nome||'', vis:!!m.vis, andar:m.andar||0, sala:m.sala})),
+  naSala, daSala, trocarSala,
   tamMapa: () => { const d = X.mapa(); return d && d.mapa ? {w:d.mapa.w, h:d.mapa.h} : null; }, /* usado nos testes */
   alvo: () => alvo(X.mapa()),
   engoliu: () => Date.now() < T.engolir || !!(DZ && DZ.on()), tocou, /* caneta ligada: o clique no mapa não abre sala nem escolhe token */

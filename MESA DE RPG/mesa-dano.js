@@ -70,8 +70,9 @@ function monsDe(mid){
 function separaFila(mid, L){
   let F = []; try { F = M.monsCombate ? M.monsCombate(mid) || [] : []; } catch { F = []; }
   if (!F.length) return {fila:L, outros:[]};
-  const toks = new Set(F.map(m => m.tok).filter(Boolean)), nomes = F.filter(m => !m.tok).map(m => sem(m.nome));
-  const naFila = t => toks.has(t.id) || nomes.some(n => { const x = sem(t.nome); return x === n || x.startsWith(n + ' '); });
+  /* ligado ao token (tok) ou aos tokens do grupo (toks); pelo nome só quem não tem ligação, e só os tokens da sala onde ele começou (m.sala) */
+  const toks = new Set(F.flatMap(m => m.tok ? [m.tok] : Array.isArray(m.toks) ? m.toks : [])), nomes = F.filter(m => !m.tok && !Array.isArray(m.toks)).map(m => ({n:sem(m.nome), sala:m.sala, andar:m.andar || 0}));
+  const naFila = t => toks.has(t.id) || nomes.some(o => { const x = sem(t.nome); return (x === o.n || x.startsWith(o.n + ' ')) && (o.sala == null || (t.sala === o.sala && (t.andar || 0) === o.andar)); });
   const fila = L.filter(naFila);
   return fila.length ? {fila, outros:L.filter(t => !naFila(t))} : {fila:L, outros:[]};
 }
