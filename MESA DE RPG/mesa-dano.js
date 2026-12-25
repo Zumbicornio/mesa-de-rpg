@@ -107,7 +107,16 @@ function alvoDe(r){
   const rx = tid.startsWith('mon:') ? comGolpe(r, x) : r, dc = danoContra(rx, tid.startsWith('pj:') ? defPj(id) : fichaMon(x.en).def); return {id, mid, nome:x.nome, n:dc.n, notas:[...(rx.gTxt ? [rx.gTxt] : []), ...dc.notas]};
 }
 const defAttr = def => h(JSON.stringify(def));
+/* jogada aprovada sozinha desfeita pelo mestre (mesa-jogada.js): devolve os PV do dano aplicado NESTE aparelho (o feito fica na aba).
+   {devolvidos:[{nome, n}], tinha} — tinha = este aparelho aplicou algo (ou marcou "errou") nesta rolagem */
+function desfazer(rid){
+  const f = D.feito[rid] || [], out = [];
+  f.forEach(x => { if (x.tid && x.mid && x.n > 0){ const res = M.tok() && M.tok().devolverPv ? M.tok().devolverPv(x.mid, x.tid, x.n) : null; if (res) out.push({nome:res.nome, n:x.n}); } });
+  const tinha = !!D.feito[rid]; delete D.feito[rid]; guardarFeito(); if (D.aberto === rid) D.aberto = '';
+  return {devolvidos:out, tinha};
+}
 function botao(r){
+  if (r.desfeita) return ''; /* jogada desfeita pelo mestre: não se aplica mais */
   if (M.mestre() && r.area) return D.feito[r.id] ? ' <span class="dn-feito small">✓ aberto no efeito em área</span>'
     : ` <button class="btn sm" data-dn="area-de" data-id="${h(r.id)}">💥 Abrir como efeito em área</button>`;
   if (!M.mestre() || r.tipo !== 'ataque' || !(r.danoN > 0)) return '';
@@ -186,7 +195,7 @@ function aplicarAtaque(rid, tid, mid, forca, nForca){
   const t = monsDe(mid).find(x => x.id === tid); if (!t) return;
   const rx = comMarca(comGolpe(r, t), t), n = danoContra(rx, fichaMon(t.en).def).n;
   const res = M.tok().danoMon(mid, tid, n); if (!res){ M.toast('Não foi possível aplicar o dano.'); return; }
-  (D.feito[rid] ||= []).push({nome:t.nome, n}); if (rx.gId) D.feito[rx.gId] = [{nome:t.nome, n:0, somado:true}]; guardarFeito(); D.aberto = '';
+  (D.feito[rid] ||= []).push({nome:t.nome, n, tid, mid}); if (rx.gId) D.feito[rx.gId] = [{nome:t.nome, n:0, somado:true}]; guardarFeito(); D.aberto = ''; /* tid e mid: para devolver os PV se a jogada for desfeita */
   M.evento({texto:`${r.nome || 'Alguém'} causou ${n} de dano${r.danoTipo ? ' ' + r.danoTipo : ''} em ${t.nome}${res.pv <= 0 ? ' (caiu)' : ''}`, segredo:!t.vis,
     charId:r.charId || '', charNome:r.nome || '', dados:{mid, alvo:t.nome, n, tipo:r.danoTipo || ''}});
   if (!jaTocou(r)) M.som(mid, true, !!t.vis && !r.oculta);
@@ -476,5 +485,5 @@ document.addEventListener('input', e => {
     b.textContent = 'Aplicar −' + ajusta(v, defDe(b.dataset.tipo || '', def)); });
 });
 
-return {aplicar:(rid, tid, mid, n) => aplicarAtaque(rid, tid, mid, true, n), errou:rid => errou(rid), feito:id => !!D.feito[id], botao, painel, area:areaHtml, abrirArea:abrirAreaDe, lerAtaque, temAtaque, rolarAtaqueMon, monHtml, ca:en => fichaMon(en).ca, lerResistencia, temResistencia, areaDeMon, teste:{D, fichaMon, salvaMon, defDe, ajusta, rolarDano, alvosArea, lerAtaque, danoContra, lerResistencia, danoLinha}};
+return {aplicar:(rid, tid, mid, n) => aplicarAtaque(rid, tid, mid, true, n), errou:rid => errou(rid), feito:id => !!D.feito[id], desfazer, botao, painel, area:areaHtml, abrirArea:abrirAreaDe, lerAtaque, temAtaque, rolarAtaqueMon, monHtml, ca:en => fichaMon(en).ca, lerResistencia, temResistencia, areaDeMon, teste:{D, fichaMon, salvaMon, defDe, ajusta, rolarDano, alvosArea, lerAtaque, danoContra, lerResistencia, danoLinha}};
 };

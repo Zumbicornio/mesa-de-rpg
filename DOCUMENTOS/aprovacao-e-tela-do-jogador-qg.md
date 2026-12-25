@@ -118,8 +118,8 @@ Trocar o "liga/desliga para tudo" por três modos:
 - Só o dono da mesa altera a configuração, como hoje.
 
 **Testes:**
-- [ ] Configuração antiga continua funcionando igual após a mudança.
-- [ ] Só o dono consegue mudar o modo e as regras.
+- [x] Configuração antiga continua funcionando igual após a mudança.
+- [x] Só o dono consegue mudar o modo e as regras.
 
 ### Fase B2 — Aprovação automática
 **Requisitos:**
@@ -130,14 +130,21 @@ Trocar o "liga/desliga para tudo" por três modos:
 - Todo pedido aprovado automaticamente entra no diário como os outros, marcado como "automático".
 
 **Testes:**
-- [ ] Ataque com arma em alcance normal na vez do jogador é aprovado e rolado sem ação do mestre.
-- [ ] O mesmo ataque em alcance longo fica esperando o mestre.
-- [ ] Magia com espaço de magia fica esperando o mestre.
-- [ ] Pedido fora da vez fica esperando o mestre.
-- [ ] Com o app do mestre fechado, o pedido fica pendente e é processado quando o mestre abre.
-- [ ] A CA do alvo não aparece em nenhum dado gravado para o jogador.
-- [ ] Desfazer devolve o que foi gasto e retira o dano aplicado.
-- [ ] O diário marca o pedido como "automático".
+- [x] Ataque com arma em alcance normal na vez do jogador é aprovado e rolado sem ação do mestre.
+- [x] O mesmo ataque em alcance longo fica esperando o mestre.
+- [x] Magia com espaço de magia fica esperando o mestre.
+- [x] Pedido fora da vez fica esperando o mestre.
+- [x] Com o app do mestre fechado, o pedido fica pendente e é processado quando o mestre abre.
+- [x] A CA do alvo não aparece em nenhum dado gravado para o jogador.
+- [x] Desfazer devolve o que foi gasto e retira o dano aplicado.
+- [x] O diário marca o pedido como "automático".
+
+**Como ficou (25/12, decisões do usuário: só o aparelho marcado aprova sozinho; desfazer devolve os PV; direto no QG, sem ramo):**
+- Aba Aprovações: Aprovar tudo / Personalizado / Não aprovar nada. No personalizado, 4 marcadores (Ataque com arma, Truque de ataque, Esquivar, Desengajar) e "Este aparelho aprova sozinho" (fica em config/jogadas.aparelho; marcar outro aparelho tira o anterior). config/jogadas continua gravando aprovar (personalizado = aprovar:true nas versões antigas).
+- Passa sozinho: na vez do personagem, turno atual, não reação, com a ação livre; arma e truque de ataque com um inimigo, distância medida no mapa e sem alcance longo (pedido.alvos[].longo). Sem o mapa, espera o mestre.
+- O pedido aprovado sozinho grava sozinho:true e rids; a rolagem leva r.sozinho (r.auto já era a falha automática das resistências): "⚡ automático" na caixa Jogadas aprovadas e no histórico, "(automático)" no diário.
+- Desfazer (↩ na caixa Jogadas aprovadas): o último aprovado sozinho de cada personagem enquanto a vez dele não passar; status desfeito (o turno devolve a ação), tira Esquivando/Desengajado, devolve os PV do dano aplicado neste aparelho, risca a rolagem e anota no diário (tipo novo Jogada). Se o dano foi aplicado em outro aparelho, o QG avisa para ajustar à mão. A vantagem da ação Ajudar gasta no ataque não volta.
+- Arquivos: mesa-jogada.js, mesa-acoes.js, mesa-dano.js, mesa-tokens.js, mesa-golpe.js, mesa-diario.js, mesa.html. Sem regra nova. Testes 121 e 122.
 
 ---
 
@@ -195,8 +202,8 @@ Só depois do diagnóstico:
 |---|---|---|---|
 | A — Observação na mesa | NÃO INICIADA | — | Próxima sessão |
 | 0 — Diagnóstico | OK | — | 25/12: respostas e 4 ajustes acima |
-| B1 — Configuração da aprovação | NÃO INICIADA | | Espera a Parte A |
-| B2 — Aprovação automática | NÃO INICIADA | | Espera a Parte A e as decisões dos ajustes 1 e 3 |
+| B1 — Configuração da aprovação | OK | 121: 17/17 | 25/12 |
+| B2 — Aprovação automática | OK | 122: 26/26 | 25/12: só o aparelho marcado; desfazer devolve os PV |
 | C1 — Modo simples | NÃO INICIADA | | Espera a Parte A |
 | C2 — Combate sem trocar de aba | NÃO INICIADA | | Espera a Parte A |
 | D — Baú do grupo | OK | 119: 18/18 · 114: 19/19 | 25/12: aviso, Incluir nesta divisão e Entregar a; falta ir ao QG |

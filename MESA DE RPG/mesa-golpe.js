@@ -20,7 +20,7 @@ const formula = circ => (1 + Math.max(1, +circ || 1)) + 'd8';
 
 /* o ataque que pode virar Golpe Divino: corpo a corpo, de personagem, sem erro conhecido, contra um monstro (ou sem alvo) */
 function serve(r, c){
-  return !!r && r.tipo === 'ataque' && !!r.cac && !r.mon && !r.golpe && !r.semAtaque && r.nat !== 1 && r.acertou !== false && !!c && c.id === r.charId
+  return !!r && r.tipo === 'ataque' && !!r.cac && !r.mon && !r.golpe && !r.semAtaque && !r.desfeita && r.nat !== 1 && r.acertou !== false && !!c && c.id === r.charId
     && !String((r.alvo && r.alvo.tid) || '').startsWith('pj:');
 }
 /* círculos que dá para usar: o uso grátis primeiro, depois os espaços livres (Pacto conta) */

@@ -3721,7 +3721,18 @@ function grupoHtml(d, edit){
     : `<p class="muted small" style="margin:0">${camp?'Nenhuma ficha ativa nesta campanha.':'Nenhuma ficha ativa de jogador ainda.'}</p>`;
   const cand = edit ? M.candidatos(camp, extras, fora) : [];
   const incluir = edit && cand.length ? `<div class="row" style="margin-top:12px"><select class="btn sm" data-act-change="grupo-incluir" aria-label="Incluir personagem no grupo"><option value="">Incluir personagem no grupo…</option>${cand.map(c=>`<option value="${h(c.id)}">${h(c.rotulo)}</option>`).join('')}</select></div>` : '';
-  return `<div class="panel"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Grupo · pontos de vida</h3>${sel}</div><div class="pvlist">${lista}</div>${incluir}</div>`;
+  return `<div class="panel"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Grupo · pontos de vida</h3>${sel}</div><div class="pvlist">${lista}</div>${incluir}${edit ? tesTodosHtml(d) : ''}</div>`;
+}
+/* "📦 Mandar o tesouro de N salas para o baú do grupo" (pedido de 25/12): salas deste andar com tesouro que ainda não foi para o baú,
+   só as que os jogadores já veem (com a névoa ligada, as reveladas; secreta só depois de achada: reveladaJog) */
+const tesPendentes = d => d.salas.map((s, i) => i).filter(i => { const t = d.salas[i].tesouro;
+  return !!t && !t.bau && (String(t.moedas || '').trim() || (t.itens || []).length) && reveladaJog(d, i); });
+function tesTodosHtml(d){
+  if (!M.saque || !d.salas) return '';
+  const L = tesPendentes(d), W_ = palavras(d), camp = (d.params && d.params.campanha) || '';
+  if (!L.length) return '';
+  return `<div class="row" style="margin-top:12px;gap:6px;align-items:center"><button class="btn sm" data-act="tes-bau-todos" ${S.tesTodos ? 'disabled' : ''}>📦 Mandar o tesouro de ${L.length} ${L.length > 1 ? W_.p : W_.s}${d.andares ? ' deste andar' : ''} para o baú do grupo${camp ? ' ' + h(camp) : ''}</button>
+    ${d.nevoa === true ? `<span class="muted small">Só ${W_.p} já reveladas aos jogadores.</span>` : ''}</div>`;
 }
 /* palavras do mapa: masmorra (sala, corredor) ou campo aberto (área, trilha) */
 const palavras = d => TEMAS[d.params.tema]?.palavras || (TEMAS[d.params.tema] && TEMAS[d.params.tema].aberto ? {s:'área', S:'Área', p:'áreas', P:'Áreas', c:'trilha', cs:'trilhas'} : {s:'sala', S:'Sala', p:'salas', P:'Salas', c:'corredor', cs:'corredores'});
@@ -4784,6 +4795,13 @@ document.addEventListener('click', e=>{
     M.saque.daSala((d.params && d.params.campanha) || '', sl.tesouro, (d.nome || 'Masmorra') + ' · ' + (sl.nome || 'Sala ' + (i+1))).then(r=>{
       sl.tesouro.bau = Date.now(); S.dirty = true; if (d.id){ if (S.saving){ S.denovo = true; render(); } else salvar(); } else render();
       M.toast('No baú do grupo: ' + [r.moedas, r.n ? r.n + (r.n>1 ? ' itens' : ' item') : ''].filter(Boolean).join(' e ') + '.'); }, e=>M.toast('Não foi possível (' + (e && (e.code || e.message) || 'erro') + ').')); }
+  else if (a==='tes-bau-todos'){ const d = S.cur; if (!d || !M.saque || S.tesTodos) return; const L = tesPendentes(d); if (!L.length) return;
+    S.tesTodos = true; render();
+    M.saque.daSalas((d.params && d.params.campanha) || '', L.map(i=>({tes:d.salas[i].tesouro, de:(d.nome || 'Masmorra') + ' · ' + (d.salas[i].nome || 'Sala ' + (i+1))}))).then(r=>{
+      S.tesTodos = false; const agora = Date.now(); L.forEach(i=>{ d.salas[i].tesouro.bau = agora; });
+      S.dirty = true; if (d.id){ if (S.saving){ S.denovo = true; render(); } else salvar(); } else render();
+      M.toast('No baú do grupo: ' + [r.moedas, r.n ? r.n + (r.n>1 ? ' itens' : ' item') : ''].filter(Boolean).join(' e ') + ' (' + L.length + ' ' + (L.length>1 ? palavras(d).p : palavras(d).s) + ').'); },
+      e=>{ S.tesTodos = false; render(); M.toast('Não foi possível (' + (e && (e.code || e.message) || 'erro') + ').'); }); }
   else if (a==='ver-enc' || a==='ver-tes'){ const sl = S.cur && S.cur.salas[+t.dataset.i]; if (!sl) return; const k = a==='ver-enc' ? 'verEnc' : 'verTes'; sl[k] = !sl[k]; if (sl[k]) sl.revelada = true; mudouVisao(); }
   else if (a==='grupo-aqui'){ const d = S.cur, i = +t.dataset.i; if (!d || !d.salas[i]) return; d.grupoEm = {andar:d.andar||0, sala:i}; d.salas[i].revelada = true; mudouVisao(); }
   else if (a==='nevoa'){ const d = S.cur; if (!d) return; d.nevoa = d.nevoa!==true;

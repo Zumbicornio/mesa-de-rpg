@@ -21,8 +21,8 @@ const render = () => M.render();
 const EV_BUF = 300, DEMO = 'mesa-diario-demo';
 const TIPOS = {rolagem:'Rolagem', item_adicionado:'Item adicionado', item_removido:'Item removido', sala_visitada:'Sala visitada',
   teste_solicitado:'Teste pedido', iniciativa:'Iniciativa', mudanca_ficha:'Mudança na ficha', anotacao_mestre:'Anotação do mestre', subida_nivel:'Subida de nível',
-  condicao_aplicada:'Condição aplicada', condicao_removida:'Condição removida', dano:'Dano em combate', pista:'Pista mostrada'};
-const ICO = {rolagem:'🎲', item_adicionado:'🎒', item_removido:'🗑️', sala_visitada:'🚪', teste_solicitado:'🎯', iniciativa:'⚔️', mudanca_ficha:'📝', anotacao_mestre:'🖋️', subida_nivel:'⭐', condicao_aplicada:'🩹', condicao_removida:'✖️', dano:'💥', pista:'📜'};
+  condicao_aplicada:'Condição aplicada', condicao_removida:'Condição removida', dano:'Dano em combate', pista:'Pista mostrada', jogada:'Jogada'};
+const ICO = {rolagem:'🎲', item_adicionado:'🎒', item_removido:'🗑️', sala_visitada:'🚪', teste_solicitado:'🎯', iniciativa:'⚔️', mudanca_ficha:'📝', anotacao_mestre:'🖋️', subida_nivel:'⭐', condicao_aplicada:'🩹', condicao_removida:'✖️', dano:'💥', pista:'📜', jogada:'⚡'};
 
 const S = {db:null, dbAdm:null, demo:false, sessoes:{}, marcas:[], arq:{}, sec:{}, buf:{}, leuArq:false, leuBuf:false, leuSes:false,
   subM:false, fila:Promise.resolve(), ver:'', tipo:'', criando:null,

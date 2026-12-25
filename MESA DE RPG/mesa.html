@@ -256,6 +256,8 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 .saq-av{margin:0;color:#e0b555}
 .saq-div{white-space:normal;text-align:left}.saq-quem{font-weight:600}
 .saq-fora{display:flex;flex-direction:column;gap:6px;padding:6px 8px;border:1px dashed var(--line2);border-radius:8px}.saq-fora input{width:auto;margin:0}
+/* rolagem aprovada sozinha e desfeita (mesa-jogada.js) */
+.rol-auto{color:var(--gold2)}.rol-desf{text-decoration:line-through;opacity:.55}.rol-desf-w{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px}
 .saq-fora-l{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}.saq-incl{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer;color:var(--gold2)}
 .saq-pegos summary{cursor:pointer;color:var(--muted)}
 /* Mensagens secretas e pistas (mesa-mensagens.js) */
@@ -3653,7 +3655,7 @@ function publicarEvento(tipo, o){ try { return DIARIO.publicar(tipo, o); } catch
 function evRolagem(r){
   const seg = !!r.oculta && S.isMaster, semNum = !!r.oculta && !S.isMaster;
   const num = r.dados && !semNum ? (r.livre ? ` = ${r.total}` : `: ${r.total}${r.cd!=null ? ` vs CD ${r.cd} (${r.ok?'sucesso':'falha'})` : ''}`) : '';
-  publicarEvento('rolagem', {charId:r.charId||'', charNome:r.nome||'', segredo:seg, texto:`${r.nome||'Alguém'} rolou ${r.rot||r.tipo||'dados'}${num}${r.oculta?' (oculta)':''}${r.alvo && r.alvo.nome && !r.oculta ? (r.acertou==null ? ' em ' : r.acertou ? ', acertou ' : ', errou ')+r.alvo.nome : ''}`,
+  publicarEvento('rolagem', {charId:r.charId||'', charNome:r.nome||'', segredo:seg, texto:`${r.nome||'Alguém'} rolou ${r.rot||r.tipo||'dados'}${num}${r.oculta?' (oculta)':''}${r.alvo && r.alvo.nome && !r.oculta ? (r.acertou==null ? ' em ' : r.acertou ? ', acertou ' : ', errou ')+r.alvo.nome : ''}${r.sozinho?' (automático)':''}`,
     dados:semNum ? {rolagem:r.id, rot:r.rot||'', tipo:r.tipo||'', oculta:true, mid:r.mid||'', pedido:r.pedido||'', teste:EV_TESTE.id}
       : {rolagem:r.id, rot:r.rot||'', tipo:r.tipo||'', dados:r.dados||[], modo:r.modo||'', nat:r.nat??null, bonus:r.bonus??null, total:r.total??null, cd:r.cd??null, ok:r.ok??null,
          oculta:!!r.oculta, mid:r.mid||'', sala:r.sala||'', local:r.local||'', pedido:r.pedido||'', teste:EV_TESTE.id, extra:r.extra||'', texto:r.texto||'', ...(r.furia ? {furia:r.furia} : {}), ...(r.lem ? {lembretes:r.lem, sugerido:r.sug||'', escolha:r.escolha||'', avisoFalha:r.avisoFalha||''} : {})}});
@@ -3701,6 +3703,13 @@ function rolGravar(r){
     await ROL.db.doc('rolagens/'+me).set({lista, at:Date.now()});
     if (r.oculta){ const l2 = rolLimpo(rolCortar([r, ...rolArr(ROL.oc[me] && ROL.oc[me].lista)])); ROL.oc[me] = {lista:l2}; await ROL.db.doc('rolagensOcultas/'+me).set({lista:l2, at:Date.now()}); }
   }).catch(err=>toast('Não foi possível guardar a rolagem no histórico ('+(err.code||'erro')+').'));
+}
+/* muda uma rolagem já gravada por este aparelho (aprovação sozinha, mesa-jogada.js: r.sozinho, r.desfeita) e regrava o histórico */
+function rolMarcar(id, patch){
+  let r = S.rolls.find(x=>x.id===id);
+  if (!r){ const x = rolArr(ROL.pub[S.myId] && ROL.pub[S.myId].lista).find(y=>y.id===id); if (x) r = clone(x); }
+  if (!r) return false;
+  Object.assign(r, patch); rolGravar(r); render(true); return true;
 }
 function rolFeed(){
   const m = new Map(), add = r => { if (r && r.id && !m.has(r.id)) m.set(r.id, r); };
@@ -4072,7 +4081,13 @@ function cmbPedir(mid, p){ const doc = clone(CMB.docs[mid] || {ativo:false}); do
   return doc.pedido.id; }
 function cmbRespostas(mid, id){ return rolFeed().filter(r=>r.pedido===id && r.mid===mid); }
 const alvoTxt = r => r.alvo && r.alvo.nome ? ` · ${r.acertou==null ? 'em <b>'+h(r.alvo.nome)+'</b>' : (r.acertou ? '<span class="n20">acertou</span>' : '<span class="n1">errou</span>')+' <b>'+h(r.alvo.nome)+'</b>'}` : '';
+/* aprovada sozinha (⚡ automático) e desfeita pelo mestre (riscada): mesa-jogada.js */
 function rolLinha(r, hist){
+  const x = rolLinha0(r, hist); if (!r || (!r.sozinho && !r.desfeita)) return x;
+  const tag = ` <span class="small rol-auto">${r.sozinho ? '⚡ automático' : ''}${r.sozinho && r.desfeita ? ' · ' : ''}${r.desfeita ? '↩ desfeita pelo mestre' : ''}</span>`;
+  return r.desfeita ? `<div class="rol-desf-w"><div class="rol-desf">${x}</div>${tag}</div>` : x.replace(/<\/div>$/, tag + '</div>');
+}
+function rolLinha0(r, hist){
   const hora = hist && r.at ? (()=>{ const t=new Date(r.at), hj=r.sessao===hojeStr(); return ` <span class="muted small">· ${hj?'':t.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' '}${t.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>`; })() : '';
   const quem = hist && r.nome ? `<b>${h(r.nome)}</b> · ` : '';
   if (r.livre && r.dados){ const f = +String(r.rot).split('d')[1], cor = x => x===f && f>1 ? 'n20' : x===1 ? 'n1' : '';
@@ -5448,7 +5463,9 @@ const JOGADA = window.MESA_JOGADA ? window.MESA_JOGADA({h, toast:m=>toast(m), so
   feats:c=>[...clsFeats(c), ...subFeats(c)].map(f=>f[1]),
   recurso:(c, k)=>{ const r=classRes(c).find(x=>x.k===k); if (!r) return null; const g=Math.min(r.total, +(est(c).recursos||{})[k]||0); return {total:r.total, livres:Math.max(0, r.total-g)}; },
   gastarRecurso:(c, k)=>{ const r=classRes(c).find(x=>x.k===k); if (!r) return null; return changeEstado(c, e=>{ e.recursos ||= {}; e.recursos[k]=Math.min(r.total, (+e.recursos[k]||0)+1); }); },
-  monEn:(mid, tid)=>{ try { const t=(MAS.tok.monstrosPv(mid)||[]).find(x=>'mon:'+x.id===tid); return t ? {en:t.en, nome:t.nome} : null; } catch { return null; } }})
+  monEn:(mid, tid)=>{ try { const t=(MAS.tok.monstrosPv(mid)||[]).find(x=>'mon:'+x.id===tid); return t ? {en:t.en, nome:t.nome} : null; } catch { return null; } },
+  /* aprovação sozinha e desfazer (Parte B, pedido de 25/12) */
+  rolMarcar:(id, p)=>rolMarcar(id, p), danoDesfazer:rid=>DANO.desfazer ? DANO.desfazer(rid) : null, diario:(tipo, o)=>publicarEvento(tipo, o)})
   : {start(){}, usa:()=>false, iniciar:()=>false, painel:()=>'', toque:()=>false, marcas:()=>null, alertas:()=>[], doMestre:()=>'', mostra:()=>false, opcao:()=>'', alcTxt:a=>a.alc ? pesM(a.alc)+' m' : ''};
 /* reações no combate (mesa-reacoes.js): reação contada, Repreensão Infernal por dano e ataque de oportunidade. MESA_API.reac vai para os tokens */
 MESA_API.reac = window.MESA_REAC ? window.MESA_REAC({h, toast:m=>toast(m), render:()=>render(true), mestre:()=>S.isMaster, chars:()=>S.chars, isMine:c=>isMine(c), myId:()=>S.myId,

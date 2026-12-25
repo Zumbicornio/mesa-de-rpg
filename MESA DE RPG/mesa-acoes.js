@@ -211,6 +211,12 @@ async function aprovar(p, c, alvos, E){
   }
   return {erro:'Ação desconhecida.'};
 }
+/* jogada aprovada sozinha desfeita pelo mestre (mesa-jogada.js): tira o efeito que a ação pôs no personagem (Esquivando, Desengajado). Devolve quantos tirou */
+function desfazer(p, c){
+  if (!p || !c || !['esquivar', 'desengajar'].includes(p.ref)) return 0;
+  const L = (M.efs('pj:' + c.id) || []).filter(e => e.acao === p.ref && (!e.origem || e.origem.id === c.id)).slice(-1);
+  L.forEach(e => M.efRemover(e.id, 'jogada desfeita pelo mestre')); return L.length;
+}
 /* campo do cartão do mestre (CD de fuga) */
 const cartaoCampo = (p, E) => p.ref === 'escapar' ? `<label class="small">CD de fuga <input class="btn sm" style="width:64px" type="number" min="1" max="40" id="aco-cd-${h(p.id)}" data-acocd="${h(p.id)}" value="${h(E.cd || '')}" placeholder="?"></label>` : '';
 
@@ -295,5 +301,5 @@ document.addEventListener('input', ev => { const d = ev.target.dataset || {};
   document.head.appendChild(c);
 })();
 
-return {reacao, AC, plano, avalia, ajuda, gastarAjuda, campos, extras, valida, rola, aprovar, cartaoCampo, menu, opcoes, turno, custo, gastoDe, resumo, custoBase, nAtaques, bonusLivre, marca};
+return {reacao, AC, plano, avalia, ajuda, gastarAjuda, campos, extras, valida, rola, aprovar, desfazer, cartaoCampo, menu, opcoes, turno, custo, gastoDe, resumo, custoBase, nAtaques, bonusLivre, marca};
 };

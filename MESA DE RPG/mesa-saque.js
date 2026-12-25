@@ -88,13 +88,18 @@ function lerMoedas(txt){
   return m;
 }
 /* tesouro de uma sala (mestre): moedas somadas, um item por linha */
-async function daSala(campanha, tes, de){
-  const id = slug(campanha), d = obj(S.docs[id]), m = lerMoedas(tes && tes.moedas), at = Date.now(), itens = {};
-  (tes && tes.itens || []).forEach((t, k) => { const [nome, nota] = String(t).split(' · '); itens[novoId() + k] = {nome:nome.trim(), nota:(nota || '').trim(), qtd:1, de, at:at + k}; });
-  const moedas = {}; COINS.forEach(([k]) => { moedas[k] = (+obj(d.moedas)[k] || 0) + (m[k] || 0); });
+/* tesouro de várias salas numa gravação só ("📦 Mandar o tesouro de N salas", visão geral da masmorra, pedido de 25/12):
+   com várias gravações seguidas, cada uma somaria as moedas sobre o baú lido antes da anterior chegar. lista = [{tes, de}] */
+async function daSalas(campanha, lista){
+  const id = slug(campanha), d = obj(S.docs[id]), m = {}, at = Date.now(), itens = {}; let k = 0;
+  (lista || []).forEach(({tes, de}) => {
+    Object.entries(lerMoedas(tes && tes.moedas)).forEach(([c, n]) => { m[c] = (m[c] || 0) + n; });
+    (tes && tes.itens || []).forEach(t => { const [nome, nota] = String(t).split(' · '); itens[novoId() + k] = {nome:nome.trim(), nota:(nota || '').trim(), qtd:1, de, at:at + k}; k++; }); });
+  const moedas = {}; COINS.forEach(([c]) => { moedas[c] = (+obj(d.moedas)[c] || 0) + (m[c] || 0); });
   await upd(id, {nome:campanha || '', moedas, itens, at});
   return {n:Object.keys(itens).length, moedas:moedasTxt(m)};
 }
+const daSala = (campanha, tes, de) => daSalas(campanha, [{tes, de}]);
 async function pegar(bid, iid, charId){
   const b = baus().find(x => x.id === bid), it = b && itensDe(b).find(x => x.id === iid); if (!it || it.pego){ M.toast('Esse item já foi pego.'); return; }
   const c = [...(M.fichas() || []), ...doMestre()].find(x => x.id === charId); if (!c){ M.toast('Escolha o personagem.'); return; }
@@ -204,7 +209,7 @@ function start(db){
   if (!S.db){ lerDemo(); return; }
   S.unsub = S.db.collection('saque').onSnapshot(sn => { const m = {}; sn.docs.forEach(x => { if (x.exists) m[x.id] = x.data(); }); S.docs = m; S.lido = true; chegou(); }, e => M.falhou('baú do grupo', e));
 }
-return {painel, start, daSala, salaHtml,
+return {painel, start, daSala, daSalas, salaHtml,
   teste:{baus:() => baus().map(b => ({id:b.id, nome:b.nome, moedas:{...obj(b.doc.moedas)}, vivos:vivos(b).map(x => ({id:x.id, nome:x.nome, qtd:x.qtd})), itens:itensDe(b), membros:b.membros.map(c => c.id),
       doMestre:b.doMestre.map(c => c.id), recebem:recebem(b).map(c => c.id)})),
     slug, lerMoedas, estado:() => S, recarregar:() => { lerDemo(); chegou(); }}};
