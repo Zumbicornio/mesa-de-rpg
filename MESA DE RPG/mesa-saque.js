@@ -11,6 +11,8 @@
      parte do grupo (ativas, visíveis para os jogadores e da campanha do baú; oculta = personagem secreto, fica fora)
      aparecem em "Entregar a" (itens e tesouros) e, na divisão das moedas, ficam fora com o aviso na tela; o mestre marca
      "Incluir nesta divisão" e a conta é refeita. A marca vale só para aquela divisão (S.incl, nada no banco).
+   - Divisão (pedido de 25/12): partes iguais; a sobra de cada tipo de moeda é sorteada entre quem recebe (uma moeda por sorteado, embaralha com crypto),
+     e o baú fica sem moedas. A última divisão fica no baú (divisao {at, n, parte, sorteio:[{charId, nome, moedas}]}) e todos veem quem ganhou a sobra.
    M = {h, mestre, myId, render, toast, falhou, fichas() -> fichas ativas dos jogadores [{id, nome, ownerId, campanha}],
         fichasMestre() -> fichas ativas do mestre e dos co-mestres, mesmo formato (só no QG do mestre),
         pegos() -> [{bau, item, charId, charNome, at}], pegar(charId, {nome, qtd, saque}) -> Promise, darMoedas(charId, {po:n…}) -> Promise} ================= */
@@ -114,17 +116,32 @@ async function pegar(bid, iid, charId){
 async function dividir(bid){
   const b = baus().find(x => x.id === bid); if (!b || !M.mestre()) return;
   const L = recebem(b), N = L.length; if (!N){ M.toast('Nenhum personagem neste grupo.'); return; }
-  const m = obj(b.doc.moedas), parte = {}; COINS.forEach(([k]) => { parte[k] = Math.floor((+m[k] || 0) / N); });
-  if (!COINS.some(([k]) => parte[k] > 0)){ M.toast('Não dá para dividir: há menos de 1 moeda de cada tipo por pessoa.'); return; }
+  const m = obj(b.doc.moedas); if (!COINS.some(([k]) => Math.floor(+m[k] || 0) > 0)){ M.toast('O baú não tem moedas para dividir.'); return; }
+  /* partes iguais; a sobra de cada tipo é sorteada entre quem recebe, uma moeda por sorteado (pedido de 25/12): o baú fica sem moedas */
+  const parte = {}, sorte = {};
+  COINS.forEach(([k]) => { const tot = Math.max(0, Math.floor(+m[k] || 0)); parte[k] = Math.floor(tot / N); const resto = tot - parte[k] * N;
+    if (resto > 0) embaralha(L).slice(0, resto).forEach(c => { (sorte[c.id] ||= {})[k] = 1; }); });
   S.ocupado = true; M.render();
   try {
-    for (const c of L) await M.darMoedas(c.id, parte);
-    const resto = {}; COINS.forEach(([k]) => { resto[k] = (+m[k] || 0) - parte[k] * N; });
-    await upd(bid, {moedas:resto, at:Date.now()});
+    for (const c of L){ const s = sorte[c.id] || {}, ganho = {}; COINS.forEach(([k]) => { ganho[k] = parte[k] + (s[k] || 0); });
+      if (COINS.some(([k]) => ganho[k] > 0)) await M.darMoedas(c.id, ganho, sorte[c.id] ? 'Parte do baú do grupo + sobra sorteada (' + moedasTxt(s) + ')' : ''); }
+    const zero = {}; COINS.forEach(([k]) => { zero[k] = 0; });
+    const sorteio = L.filter(c => sorte[c.id]).map(c => ({charId:c.id, nome:c.nome, moedas:sorte[c.id]}));
+    await upd(bid, {moedas:zero, at:Date.now(), divisao:{at:Date.now(), n:N, parte:{...parte}, sorteio}});
     delete S.incl[bid]; /* a marca vale só para esta divisão */
-    M.toast('Cada um recebeu ' + moedasTxt(parte) + '.' + (moedasTxt(resto) ? ' Sobrou no baú: ' + moedasTxt(resto) + '.' : ''));
+    M.toast((moedasTxt(parte) ? 'Cada um recebeu ' + moedasTxt(parte) + '.' : 'Não deu uma moeda para cada um.') + (sorteio.length ? ' Sobra sorteada: ' + sorteioTxt(sorteio) + '.' : ''));
   } catch (e){ M.toast('Não foi possível dividir (' + (e && (e.message || e.code) || 'erro') + ').'); }
   S.ocupado = false; M.render();
+}
+/* embaralha sem repetir (Fisher-Yates com crypto): os primeiros ganham a sobra */
+function embaralha(L){ const a = [...L], u = new Uint32Array(1);
+  for (let i = a.length - 1; i > 0; i--){ crypto.getRandomValues(u); const j = u[0] % (i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+const sorteioTxt = L => L.map(x => x.nome + ' +' + moedasTxt(x.moedas)).join('; ');
+/* a última divisão, para todos verem quem ganhou a sobra */
+function divisaoHtml(b){
+  const d = obj(b.doc.divisao); if (!d.at) return '';
+  const pt = moedasTxt(d.parte), L = Array.isArray(d.sorteio) ? d.sorteio : [];
+  return `<p class="small saq-ult">🎲 Última divisão (${h(quando(d.at))}): ${pt ? h(pt) + ' para cada um de ' + (+d.n || 0) : 'menos de uma moeda para cada um de ' + (+d.n || 0)}${L.length ? `; sobra sorteada: <b>${h(sorteioTxt(L))}</b>` : ''}.</p>`;
 }
 
 /* ---------- tela ---------- */
@@ -137,8 +154,9 @@ function bauHtml(b, P, varios){
   const conf = mestre ? L.filter(x => x.conflito) : [], mt = moedasTxt(b.doc.moedas), rec = mestre ? recebem(b) : [], inc = mestre ? incluidos(b) : [];
   return `<div class="saq-bau">${varios ? `<h4 style="margin:6px 0 4px">${h(nomeBau(b))}</h4>` : ''}
     <div class="row saq-moe" style="gap:8px;flex-wrap:wrap;align-items:center"><span>💰 ${mt ? `<b>${h(mt)}</b>` : '<span class="muted">sem moedas</span>'}</span>
-      ${mestre ? `${mt ? `<button class="btn sm saq-div" data-saq="dividir" data-b="${h(b.id)}" ${S.ocupado ? 'disabled' : ''}>Dividir entre ${rec.length}${rec.length ? `: <span class="saq-quem">${h(junta(rec.map(c => c.nome)))}</span>` : ''}</button>` : ''}<button class="btn sm" data-saq="moe" data-b="${h(b.id)}">Mudar moedas</button>`
-        : mt ? '<span class="muted small">O mestre divide as moedas.</span>' : ''}</div>
+      ${mestre ? `${mt ? `<button class="btn sm saq-div" data-saq="dividir" data-b="${h(b.id)}" ${S.ocupado ? 'disabled' : ''} title="Partes iguais; a sobra que não dá para dividir é sorteada entre quem recebe">Dividir entre ${rec.length}${rec.length ? `: <span class="saq-quem">${h(junta(rec.map(c => c.nome)))}</span>` : ''}</button>` : ''}<button class="btn sm" data-saq="moe" data-b="${h(b.id)}">Mudar moedas</button>`
+        : mt ? '<span class="muted small">O mestre divide as moedas; a sobra é sorteada.</span>' : ''}</div>
+    ${divisaoHtml(b)}
     ${mestre && mt && b.doMestre.length ? `<div class="saq-fora small">${b.doMestre.map(c => { const on = inc.some(x => x.id === c.id);
       return `<div class="saq-fora-l"><span>🛡️ <b>${h(c.nome)}</b> (personagem do mestre) ${on ? 'entra nesta divisão.' : 'não participa da divisão.'}</span><label class="saq-incl"><input type="checkbox" data-saq-incl="${h(b.id)}" value="${h(c.id)}" ${on ? 'checked' : ''} ${S.ocupado ? 'disabled' : ''}>Incluir nesta divisão</label></div>`; }).join('')}</div>` : ''}
     ${mestre && S.moe && S.moe.b === b.id ? `<div class="saq-form row" style="gap:6px;flex-wrap:wrap;align-items:flex-end">${COINS.map(([k, ab]) => `<label class="saq-c">${ab}<input type="number" min="0" step="1" data-saq-moe="${k}" value="${S.moe.v[k] || ''}" inputmode="numeric"></label>`).join('')}

@@ -45,20 +45,22 @@ await marcar(false);
 ok('2b. desmarcado: volta a "Dividir entre 2"', /^Dividir entre 2: /.test(divBt()) && !B().recebem.includes(G.id), divBt());
 await marcar(true);
 
-/* 3. dividir com o Garreth: 100 PO entre 3 = 33 cada, sobra 1 */
+/* 3. dividir com o Garreth: 100 PO entre 3 = 33 cada, e a sobra (1 PO) é sorteada entre os 3 (pedido de 25/12) */
 const m0 = [...PJ, G].map(moe);
 await clica('[data-saq="dividir"]', 1500);
-const m1 = [...PJ, G].map(moe), dif = m1.map((m, i) => (m.po || 0) - (m0[i].po || 0));
-ok('3a. cada um (Garreth também) recebeu 33 PO', dif.every(x => x === 33), JSON.stringify(dif));
-ok('3b. sobrou 1 PO no baú e o aviso diz isso', bau().moedas.po === 1 && /Cada um recebeu 33 PO\. Sobrou no baú: 1 PO\./.test(toast_()), toast_());
-ok('3c. a marca vale só para aquela divisão: depois volta desmarcado e fora', $('[data-saq-incl="b-geral"]') && !$('[data-saq-incl="b-geral"]').checked && /não participa da divisão/.test(foraTxt()) && /^Dividir entre 2: /.test(divBt()), foraTxt());
+const m1 = [...PJ, G].map(moe), dif = m1.map((m, i) => (m.po || 0) - (m0[i].po || 0)), ganhou = [...PJ, G][dif.indexOf(34)];
+ok('3a. cada um (Garreth também) recebeu 33 PO e um sorteado levou a sobra (34)', dif.filter(x => x === 33).length === 2 && dif.filter(x => x === 34).length === 1, JSON.stringify(dif));
+ok('3b. o baú fica sem moedas e o aviso diz quem ganhou a sobra', bau().moedas.po === 0 && !!ganhou && toast_().includes('Cada um recebeu 33 PO. Sobra sorteada: ' + ganhou.nome + ' +1 PO.'), toast_());
+ok('3c. a última divisão fica no baú, com o sorteio, e aparece na tela', bau().divisao && bau().divisao.n === 3 && bau().divisao.sorteio.length === 1 && bau().divisao.sorteio[0].charId === ganhou.id && /Última divisão .*33 PO para cada um de 3; sobra sorteada: .*\+1 PO/.test(($('.saq-ult') || {}).textContent || ''), ($('.saq-ult') || {}).textContent);
+ok('3d. a marca vale só para aquela divisão', !ST.estado().incl['b-geral'] && B().recebem.length === 2, JSON.stringify(B().recebem));
 
-/* 4. dividir sem marcar: o Garreth não recebe */
+/* 4. dividir sem marcar: o Garreth não recebe nem entra no sorteio */
 await poe({...demo(), 'b-geral':{...bau(), moedas:{po:11}}}); render(true); await w(300);
+ok('4a. com moedas de novo: o Garreth aparece desmarcado', $('[data-saq-incl="b-geral"]') && !$('[data-saq-incl="b-geral"]').checked && /não participa da divisão/.test(foraTxt()) && /^Dividir entre 2: /.test(divBt()), foraTxt());
 const n0 = [...PJ, G].map(moe);
 await clica('[data-saq="dividir"]', 1200);
 const n1 = [...PJ, G].map(moe), dif2 = n1.map((m, i) => (m.po || 0) - (n0[i].po || 0));
-ok('4. sem marcar: 11 PO entre os 2 jogadores (5 cada, sobra 1) e o Garreth fica igual', dif2[0] === 5 && dif2[1] === 5 && dif2[2] === 0 && bau().moedas.po === 1, JSON.stringify(dif2));
+ok('4b. sem marcar: 11 PO entre os 2 jogadores (5 cada, a sobra para um deles) e o Garreth fica igual', dif2[0] + dif2[1] === 11 && [5, 6].includes(dif2[0]) && dif2[2] === 0 && bau().moedas.po === 0, JSON.stringify(dif2));
 
 /* 5. entregar um item ao Garreth */
 { const s = $('[data-saq-para="b-geral"]'); s.value = G.id; s.dispatchEvent(new Event('change', {bubbles:true})); }
@@ -78,11 +80,26 @@ ok('6d. ficha do mestre oculta dos jogadores (personagem secreto): não aparece'
 await salva(G, {status:{tipo:'ativo', campanha:''}, visivel:true});
 await salva(PJ[0], {status:{tipo:'ativo', campanha:''}});
 
+/* 8. sorteio sem repetir, com o dado fixo (crypto sempre 0: a ordem embaralhada fica [PJ1, Garreth, PJ0]) */
+const comDado = async (v, fn) => { const g0 = crypto.getRandomValues; crypto.getRandomValues = a => { a.fill(v); return a; }; try { return await fn(); } finally { crypto.getRandomValues = g0; } };
+await poe({...demo(), 'b-geral':{...bau(), moedas:{po:5, pp:2}}}); render(true); await w(300); await marcar(true);
+const s0 = [...PJ, G].map(moe);
+await comDado(0, () => clica('[data-saq="dividir"]', 1500));
+const s1 = [...PJ, G].map(moe), dpo = s1.map((m, i) => (m.po || 0) - (s0[i].po || 0)), dpp = s1.map((m, i) => (m.pp || 0) - (s0[i].pp || 0));
+ok('8a. 5 PO e 2 PP entre 3: 1 PO para cada; a sobra (2 PO e 2 PP) vai para dois sorteados, um de cada tipo por pessoa', JSON.stringify(dpo) === '[1,2,2]' && JSON.stringify(dpp) === '[0,1,1]' && bau().moedas.po === 0 && bau().moedas.pp === 0, JSON.stringify([dpo, dpp]));
+ok('8b. o aviso e a tela dizem quem ganhou', toast_().includes('Sobra sorteada: ' + PJ[1].nome + ' +1 PO · 1 PP; ' + G.nome + ' +1 PO · 1 PP.') && (($('.saq-ult') || {}).textContent || '').includes(G.nome + ' +1 PO · 1 PP'), toast_());
+await poe({...demo(), 'b-geral':{...bau(), moedas:{po:2}}}); render(true); await w(300); await marcar(true);
+const t0 = [...PJ, G].map(moe);
+await comDado(0, () => clica('[data-saq="dividir"]', 1500));
+const dt = [...PJ, G].map((c, i) => (moe(c).po || 0) - (t0[i].po || 0));
+ok('8c. menos moedas que pessoas (2 PO entre 3): as 2 são sorteadas, em vez de travar a divisão', JSON.stringify(dt) === '[0,1,1]' && bau().moedas.po === 0 && /^Não deu uma moeda para cada um\. Sobra sorteada:/.test(toast_()) && /menos de uma moeda para cada um de 3/.test(($('.saq-ult') || {}).textContent || ''), JSON.stringify(dt) + ' ' + toast_());
+
 /* 7. jogador não vê nada disso */
 await poe({...demo(), 'b-geral':{...bau(), moedas:{po:9}, itens:{...bau().itens, i2:{nome:'Corda', nota:'', qtd:1, de:'Posto pelo mestre', at:Date.now()}}}});
 await verComo('Jogador'); entrarAba('grupo'); render(true); await w(400);
 { const op = $$('[data-saq-para="b-geral"] option').map(o => o.textContent), t = ($('.saq') || {}).textContent || '';
-  ok('7. jogador: sem o aviso, sem "Incluir", sem o Garreth em "Pegar para"', !!$('.saq') && !$('.saq-fora') && !/personagem do mestre|Incluir nesta divisão/.test(t) && !op.some(x => /Garreth/.test(x)) && op.length === 2, op.join(' | ')); }
+  ok('7. jogador: sem o aviso, sem "Incluir", sem o Garreth em "Pegar para"', !!$('.saq') && !$('.saq-fora') && !/personagem do mestre|Incluir nesta divisão/.test(t) && !op.some(x => /Garreth/.test(x)) && op.length === 2, op.join(' | '));
+  ok('7b. jogador vê a última divisão com quem ganhou a sobra, e que a sobra é sorteada', /Última divisão .*sobra sorteada: /.test(($('.saq-ult') || {}).textContent || '') && /O mestre divide as moedas; a sobra é sorteada/.test(t), ($('.saq-ult') || {}).textContent); }
 await verComo('Mestre');
 } catch (e){ R.erro = 'FALHA · ' + (e && e.stack || e); }
 return R;
