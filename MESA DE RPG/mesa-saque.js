@@ -7,14 +7,24 @@
    - O jogador pega sozinho (decisão do usuário): o item vai para a ficha pelo caminho sem aprovação que já existe
      (estado/<pessoa>.extras, tipo item com payload.saque = {bau, item}). O baú some com o item na tela de todos na hora,
      porque todos leem os extras; o QG do mestre anota "pego" no baú. Dois pegaram o mesmo item ao mesmo tempo: vale o primeiro, e o mestre é avisado.
+   - Personagens do mestre (Parte D da spec DOCUMENTOS/aprovacao-e-tela-do-jogador-qg.md, pedido de 25/12): as fichas do dono e dos co-mestres que fazem
+     parte do grupo (ativas, visíveis para os jogadores e da campanha do baú; oculta = personagem secreto, fica fora)
+     aparecem em "Entregar a" (itens e tesouros) e, na divisão das moedas, ficam fora com o aviso na tela; o mestre marca
+     "Incluir nesta divisão" e a conta é refeita. A marca vale só para aquela divisão (S.incl, nada no banco).
    M = {h, mestre, myId, render, toast, falhou, fichas() -> fichas ativas dos jogadores [{id, nome, ownerId, campanha}],
+        fichasMestre() -> fichas ativas do mestre e dos co-mestres, mesmo formato (só no QG do mestre),
         pegos() -> [{bau, item, charId, charNome, at}], pegar(charId, {nome, qtd, saque}) -> Promise, darMoedas(charId, {po:n…}) -> Promise} ================= */
 window.MESA_SAQUE = function(M){
 'use strict';
 const h = M.h, DEMO = 'mesa-saque-demo', ABERTO = 'mesa-saque-aberto';
 const COINS = [['pl', 'PL'], ['po', 'PO'], ['pe', 'PE'], ['pp', 'PP'], ['pc', 'PC']];
-const S = {db:null, docs:{}, unsub:null, lido:false, add:null, moe:null, para:{}, ocupado:false, ultN:null, fechado:null, apagar:'', anotando:false};
+const S = {db:null, docs:{}, unsub:null, lido:false, add:null, moe:null, para:{}, ocupado:false, ultN:null, fechado:null, apagar:'', anotando:false, incl:{}};
 const obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
+const junta = L => L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' e ' + L[L.length - 1];
+const doMestre = () => M.mestre() && M.fichasMestre ? M.fichasMestre() || [] : [];
+/* quem recebe na divisão: os jogadores do grupo + os personagens do mestre marcados para esta divisão */
+const incluidos = b => b.doMestre.filter(c => S.incl[b.id] && S.incl[b.id].has(c.id));
+const recebem = b => [...b.membros, ...incluidos(b)];
 const novoId = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const slug = c => 'b-' + (String(c || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'geral');
 const quando = t => { const d = new Date(t), hj = new Date().toDateString() === d.toDateString();
@@ -58,7 +68,8 @@ function baus(){
   const camps = new Map(); meus.forEach(c => camps.set(slug(c.campanha), c.campanha || ''));
   Object.entries(S.docs).forEach(([id, d]) => { if (camps.has(id)) return; d = obj(d); const tem = Object.values(obj(d.itens)).some(x => !obj(x).fora) || COINS.some(([k]) => +obj(d.moedas)[k] > 0);
     if (tem && (M.mestre() || id === 'b-geral')) camps.set(id, String(d.nome || '')); });
-  return [...camps].map(([id, nome]) => ({id, nome, doc:obj(S.docs[id]), membros:F.filter(c => id === 'b-geral' || slug(c.campanha) === id)}))
+  const DM = doMestre(), doGrupo = id => c => id === 'b-geral' || slug(c.campanha) === id;
+  return [...camps].map(([id, nome]) => ({id, nome, doc:obj(S.docs[id]), membros:F.filter(doGrupo(id)), doMestre:DM.filter(doGrupo(id))}))
     .sort((a, b) => (a.id === 'b-geral') - (b.id === 'b-geral') || a.nome.localeCompare(b.nome, 'pt'));
 }
 const nomeBau = b => b.id === 'b-geral' ? 'Grupo (masmorras de todos)' : b.nome || 'Grupo';
@@ -86,7 +97,7 @@ async function daSala(campanha, tes, de){
 }
 async function pegar(bid, iid, charId){
   const b = baus().find(x => x.id === bid), it = b && itensDe(b).find(x => x.id === iid); if (!it || it.pego){ M.toast('Esse item já foi pego.'); return; }
-  const c = (M.fichas() || []).find(x => x.id === charId); if (!c){ M.toast('Escolha o personagem.'); return; }
+  const c = [...(M.fichas() || []), ...doMestre()].find(x => x.id === charId); if (!c){ M.toast('Escolha o personagem.'); return; }
   S.ocupado = true; M.render();
   try {
     await M.pegar(charId, {nome:it.nome, qtd:it.qtd, saque:{bau:bid, item:iid}});
@@ -97,14 +108,15 @@ async function pegar(bid, iid, charId){
 }
 async function dividir(bid){
   const b = baus().find(x => x.id === bid); if (!b || !M.mestre()) return;
-  const N = b.membros.length; if (!N){ M.toast('Nenhum personagem neste grupo.'); return; }
+  const L = recebem(b), N = L.length; if (!N){ M.toast('Nenhum personagem neste grupo.'); return; }
   const m = obj(b.doc.moedas), parte = {}; COINS.forEach(([k]) => { parte[k] = Math.floor((+m[k] || 0) / N); });
   if (!COINS.some(([k]) => parte[k] > 0)){ M.toast('Não dá para dividir: há menos de 1 moeda de cada tipo por pessoa.'); return; }
   S.ocupado = true; M.render();
   try {
-    for (const c of b.membros) await M.darMoedas(c.id, parte);
+    for (const c of L) await M.darMoedas(c.id, parte);
     const resto = {}; COINS.forEach(([k]) => { resto[k] = (+m[k] || 0) - parte[k] * N; });
     await upd(bid, {moedas:resto, at:Date.now()});
+    delete S.incl[bid]; /* a marca vale só para esta divisão */
     M.toast('Cada um recebeu ' + moedasTxt(parte) + '.' + (moedasTxt(resto) ? ' Sobrou no baú: ' + moedasTxt(resto) + '.' : ''));
   } catch (e){ M.toast('Não foi possível dividir (' + (e && (e.message || e.code) || 'erro') + ').'); }
   S.ocupado = false; M.render();
@@ -114,16 +126,20 @@ async function dividir(bid){
 function bauHtml(b, P, varios){
   const mestre = M.mestre(), L = itensDe(b, P), vv = L.filter(x => !x.pego), pegos = L.filter(x => x.pego).sort((a, c) => String(c.pego.at).localeCompare(String(a.pego.at))).slice(0, 20);
   const meus = (M.fichas() || []).filter(c => c.ownerId === M.myId() && (b.id === 'b-geral' || slug(c.campanha) === b.id));
-  const opts = (mestre ? b.membros : meus), sel = S.para[b.id] && opts.some(c => c.id === S.para[b.id]) ? S.para[b.id] : (opts[0] || {}).id || '';
-  const conf = mestre ? L.filter(x => x.conflito) : [], mt = moedasTxt(b.doc.moedas);
+  /* "Entregar a" do mestre: os jogadores do grupo e, no fim, os personagens do mestre que fazem parte dele */
+  const opts = (mestre ? [...b.membros, ...b.doMestre] : meus), sel = S.para[b.id] && opts.some(c => c.id === S.para[b.id]) ? S.para[b.id] : (opts[0] || {}).id || '';
+  const ehMestre = c => mestre && b.doMestre.some(x => x.id === c.id), rotPara = c => c.nome + (ehMestre(c) ? ' (personagem do mestre)' : '');
+  const conf = mestre ? L.filter(x => x.conflito) : [], mt = moedasTxt(b.doc.moedas), rec = mestre ? recebem(b) : [], inc = mestre ? incluidos(b) : [];
   return `<div class="saq-bau">${varios ? `<h4 style="margin:6px 0 4px">${h(nomeBau(b))}</h4>` : ''}
     <div class="row saq-moe" style="gap:8px;flex-wrap:wrap;align-items:center"><span>💰 ${mt ? `<b>${h(mt)}</b>` : '<span class="muted">sem moedas</span>'}</span>
-      ${mestre ? `${mt ? `<button class="btn sm" data-saq="dividir" data-b="${h(b.id)}" ${S.ocupado ? 'disabled' : ''} title="${h(b.membros.map(c => c.nome).join(', '))}">Dividir entre ${b.membros.length}</button>` : ''}<button class="btn sm" data-saq="moe" data-b="${h(b.id)}">Mudar moedas</button>`
+      ${mestre ? `${mt ? `<button class="btn sm saq-div" data-saq="dividir" data-b="${h(b.id)}" ${S.ocupado ? 'disabled' : ''}>Dividir entre ${rec.length}${rec.length ? `: <span class="saq-quem">${h(junta(rec.map(c => c.nome)))}</span>` : ''}</button>` : ''}<button class="btn sm" data-saq="moe" data-b="${h(b.id)}">Mudar moedas</button>`
         : mt ? '<span class="muted small">O mestre divide as moedas.</span>' : ''}</div>
+    ${mestre && mt && b.doMestre.length ? `<div class="saq-fora small">${b.doMestre.map(c => { const on = inc.some(x => x.id === c.id);
+      return `<div class="saq-fora-l"><span>🛡️ <b>${h(c.nome)}</b> (personagem do mestre) ${on ? 'entra nesta divisão.' : 'não participa da divisão.'}</span><label class="saq-incl"><input type="checkbox" data-saq-incl="${h(b.id)}" value="${h(c.id)}" ${on ? 'checked' : ''} ${S.ocupado ? 'disabled' : ''}>Incluir nesta divisão</label></div>`; }).join('')}</div>` : ''}
     ${mestre && S.moe && S.moe.b === b.id ? `<div class="saq-form row" style="gap:6px;flex-wrap:wrap;align-items:flex-end">${COINS.map(([k, ab]) => `<label class="saq-c">${ab}<input type="number" min="0" step="1" data-saq-moe="${k}" value="${S.moe.v[k] || ''}" inputmode="numeric"></label>`).join('')}
       <button class="btn sm pri" data-saq="moe-por" data-b="${h(b.id)}">Pôr no baú</button><button class="btn sm" data-saq="moe-tirar" data-b="${h(b.id)}">Tirar</button><button class="btn sm" data-saq="moe-fechar">Cancelar</button></div>` : ''}
     ${conf.map(x => `<p class="small saq-av">⚠ ${h(x.conflito.map(p => p.charNome).join(' e '))} pegaram <b>${h(x.nome)}</b> ao mesmo tempo. Ficou com ${h(x.conflito[0].charNome)}: tire da ficha de ${h(x.conflito.slice(1).map(p => p.charNome).join(', '))}.</p>`).join('')}
-    ${vv.length ? `${opts.length > 1 ? `<label class="row small" style="gap:6px;margin:6px 0">${mestre ? 'Entregar a' : 'Pegar para'} <select data-saq-para="${h(b.id)}">${opts.map(c => `<option value="${h(c.id)}" ${c.id === sel ? 'selected' : ''}>${h(c.nome)}</option>`).join('')}</select></label>` : ''}
+    ${vv.length ? `${opts.length > 1 ? `<label class="row small" style="gap:6px;margin:6px 0">${mestre ? 'Entregar a' : 'Pegar para'} <select data-saq-para="${h(b.id)}">${opts.map(c => `<option value="${h(c.id)}" ${c.id === sel ? 'selected' : ''}>${h(rotPara(c))}</option>`).join('')}</select></label>` : ''}
       <ul class="plain saq-itens">${vv.map(x => `<li><span><b>${h(x.nome)}</b>${x.qtd > 1 ? ' ×' + x.qtd : ''}${x.nota ? ` <span class="muted small">(${h(x.nota)})</span>` : ''}${x.de ? `<br><span class="muted small">${h(x.de)}</span>` : ''}</span>
         <span class="row" style="gap:6px">${sel ? `<button class="btn sm ${mestre ? '' : 'pri'}" data-saq="pegar" data-b="${h(b.id)}" data-i="${h(x.id)}" ${S.ocupado ? 'disabled' : ''}>${mestre ? 'Entregar' : 'Pegar'}</button>` : ''}${mestre ? (S.apagar === x.id
           ? `<button class="btn sm bad" data-saq="tirar" data-b="${h(b.id)}" data-i="${h(x.id)}" data-ok="1">Tirar mesmo</button>` : `<button class="btn sm" data-saq="tirar" data-b="${h(b.id)}" data-i="${h(x.id)}">Tirar</button>`) : ''}</span></li>`).join('')}</ul>`
@@ -154,7 +170,7 @@ async function acao(a, t){
   const bid = t.dataset.b || '';
   if (a !== 'tirar') S.apagar = '';
   if (a === 'pegar'){ const sel = document.querySelector(`[data-saq-para="${bid}"]`), b = baus().find(x => x.id === bid);
-    const ops = b ? (M.mestre() ? b.membros : (M.fichas() || []).filter(c => c.ownerId === M.myId() && (bid === 'b-geral' || slug(c.campanha) === bid))) : [];
+    const ops = b ? (M.mestre() ? [...b.membros, ...b.doMestre] : (M.fichas() || []).filter(c => c.ownerId === M.myId() && (bid === 'b-geral' || slug(c.campanha) === bid))) : [];
     await pegar(bid, t.dataset.i, sel ? sel.value : (ops[0] || {}).id); return; }
   if (!M.mestre()) return;
   if (a === 'dividir'){ await dividir(bid); return; }
@@ -178,7 +194,9 @@ async function acao(a, t){
 document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-saq]'); if (!t) return; e.preventDefault(); acao(t.dataset.saq, t); });
 document.addEventListener('input', e => { const x = e.target; if (!x || !x.dataset) return;
   if (x.dataset.saqAdd && S.add) S.add[x.dataset.saqAdd] = x.value; else if (x.dataset.saqMoe && S.moe) S.moe.v[x.dataset.saqMoe] = x.value; });
-document.addEventListener('change', e => { const x = e.target; if (x && x.dataset && x.dataset.saqPara) S.para[x.dataset.saqPara] = x.value; });
+document.addEventListener('change', e => { const x = e.target; if (!x || !x.dataset) return;
+  if (x.dataset.saqPara) S.para[x.dataset.saqPara] = x.value;
+  else if (x.dataset.saqIncl && M.mestre()){ const s = S.incl[x.dataset.saqIncl] ||= new Set(); if (x.checked) s.add(x.value); else s.delete(x.value); M.render(); } });
 document.addEventListener('toggle', e => { const d = e.target; if (!d || !d.dataset || !d.dataset.saqDet) return;
   if (d.open) S.fechado.delete(d.dataset.saqDet); else S.fechado.add(d.dataset.saqDet); try { localStorage.setItem(ABERTO, JSON.stringify([...S.fechado])); } catch {} }, true);
 function start(db){
@@ -187,6 +205,7 @@ function start(db){
   S.unsub = S.db.collection('saque').onSnapshot(sn => { const m = {}; sn.docs.forEach(x => { if (x.exists) m[x.id] = x.data(); }); S.docs = m; S.lido = true; chegou(); }, e => M.falhou('baú do grupo', e));
 }
 return {painel, start, daSala, salaHtml,
-  teste:{baus:() => baus().map(b => ({id:b.id, nome:b.nome, moedas:{...obj(b.doc.moedas)}, vivos:vivos(b).map(x => ({id:x.id, nome:x.nome, qtd:x.qtd})), itens:itensDe(b), membros:b.membros.map(c => c.id)})),
+  teste:{baus:() => baus().map(b => ({id:b.id, nome:b.nome, moedas:{...obj(b.doc.moedas)}, vivos:vivos(b).map(x => ({id:x.id, nome:x.nome, qtd:x.qtd})), itens:itensDe(b), membros:b.membros.map(c => c.id),
+      doMestre:b.doMestre.map(c => c.id), recebem:recebem(b).map(c => c.id)})),
     slug, lerMoedas, estado:() => S, recarregar:() => { lerDemo(); chegou(); }}};
 };

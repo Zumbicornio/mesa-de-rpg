@@ -254,6 +254,9 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 .saq-c input{width:80px}
 .saq-n input{width:min(260px,60vw)}
 .saq-av{margin:0;color:#e0b555}
+.saq-div{white-space:normal;text-align:left}.saq-quem{font-weight:600}
+.saq-fora{display:flex;flex-direction:column;gap:6px;padding:6px 8px;border:1px dashed var(--line2);border-radius:8px}.saq-fora input{width:auto;margin:0}
+.saq-fora-l{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}.saq-incl{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer;color:var(--gold2)}
 .saq-pegos summary{cursor:pointer;color:var(--muted)}
 /* Mensagens secretas e pistas (mesa-mensagens.js) */
 #msg{position:fixed;inset:0;z-index:9;display:flex;align-items:flex-start;justify-content:center;padding:max(20px,env(safe-area-inset-top,0px)) 16px 16px}
@@ -5318,6 +5321,9 @@ function saquePegos(){ const out = [];
   return out; }
 const SAQ = window.MESA_SAQUE ? window.MESA_SAQUE({h, mestre:()=>!!S.isMaster, myId:()=>S.myId||'', render:()=>render(true), toast:m=>toast(m), falhou:(onde, e)=>falhou(onde, e),
   fichas:()=>elegiveis().filter(c=>!isMasterId(c.ownerId)).map(c=>({id:c.id, nome:c.nome, ownerId:c.ownerId, campanha:statusOf(c).campanha||''})), pegos:saquePegos,
+  /* personagens do mestre e dos co-mestres no grupo (Parte D, pedido de 25/12): "Entregar a" e "Incluir nesta divisão", só no QG do mestre.
+     elegiveis() já deixa de fora a ficha de mestre oculta dos jogadores (personagem secreto) */
+  fichasMestre:()=>S.isMaster ? elegiveis().filter(c=>isMasterId(c.ownerId)).map(c=>({id:c.id, nome:c.nome, ownerId:c.ownerId, campanha:statusOf(c).campanha||''})) : [],
   pegar:async (charId, it)=>{ const c = S.chars.find(x=>x.id===charId); if (!c) throw new Error('ficha não encontrada');
     if (!await enviarMudanca(c, 'item', {acao:'add', nome:it.nome, qtd:String(it.qtd||1), cat:'outro', obs:'do baú do grupo', saque:it.saque}, 'Pegou do baú do grupo')) throw new Error('não foi para a ficha'); },
   darMoedas:async (charId, m)=>{ const c = S.chars.find(x=>x.id===charId); if (!c) throw new Error('ficha não encontrada');
