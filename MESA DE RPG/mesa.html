@@ -4336,7 +4336,7 @@ function efDescVigia(){
   S.chars.forEach(c=>{ const p = est(c).descPend; if (!p || !p.tipo) return; const k = c.id+':'+p.at; if (DESC_FEITO.has(k)) return; DESC_FEITO.add(k);
     const r = EF.descanso(p.tipo==='longo' ? 'longo' : 'curto', {tipo:'pj', id:c.id, nome:c.nome});
     if (r.acabou.length || r.ex) toast(`${c.nome} fez descanso ${p.tipo}: ${[r.acabou.length ? 'terminou '+r.acabou.map(x=>EF.nomeEf(x)).join(', ') : '', r.ex ? 'Exaustão '+r.ex+' → '+r.exDepois : ''].filter(Boolean).join('; ')}.`);
-    changeEstado(c, e=>{ delete e.descPend; }); });
+    changeEstado(c, e=>{ e.descPend = null; }); }); /* null, não delete: o estado é gravado com update, que mescla (apagar a chave não chega ao banco) */
 }
 /* mestre: passar o tempo fora de combate (aparece quando há efeitos com minutos/horas ou rodadas fora de combate) */
 function tempoBarra(){
@@ -5085,7 +5085,8 @@ document.addEventListener('click', async e=>{
   else if (a==='conc-rolar'){ const c=S.chars.find(x=>x.id===t.dataset.id), p=c && est(c).concPend; if (c && p) rolPedir(c, {k:'res:CON'}, {cd:p.cd, pedido:concChave(c, p)}); }
   else if (a==='conc-ok' || a==='conc-perdeu'){ const c=S.chars.find(x=>x.id===t.dataset.id); if (!c || !S.isMaster) return;
     if (a==='conc-perdeu'){ const r = EF.encerrarConc(c.id, 'falhou no teste de Constituição'); if (r.n) toast(`🧠 Concentração de ${c.nome} terminou: ${r.txt}.`); }
-    changeEstado(c, e=>{ delete e.concPend; }); }
+    /* null, não delete (25/12, caso real: "Manteve" não tirava o aviso): o estado é gravado com update, que mescla, e a chave apagada voltava do banco */
+    changeEstado(c, e=>{ e.concPend = null; }); }
   else if (a==='ef-res-rolar'){ const c=S.chars.find(x=>x.id===t.dataset.id); if (c) rolPedir(c, {k:'res:'+t.dataset.atr}, {cd:+t.dataset.cd||undefined, mid:t.dataset.mid||'', pedido:t.dataset.chave}); }
   else if (a==='cmb-trocar'){ if (S.isMaster) cmbTrocar(t.dataset.mid, t.dataset.a, t.dataset.b); }
   else if (a==='cmb-pv'){ if (!S.isMaster) return; const box=t.closest('.cmb-pvc'), inp=box && box.querySelector('input'), n=Math.floor(+(inp && inp.value) || 0), modo=t.dataset.m, mid=t.dataset.mid;
