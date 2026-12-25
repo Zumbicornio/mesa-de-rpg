@@ -9,6 +9,9 @@
        eventos/<pessoa>       {lista:[...]}       o que o jogador registrou (cada um grava o seu, máx. EV_BUF);
                                                    o app do mestre copia para o arquivo da sessão (absorver)
    - "Limpar histórico" de rolagens só esconde: marcas em sessoes/_rolagens {marcas:[{esc, mid, dia, ate}]}.
+   - "🗑️ Apagar diários antigos" (mestre, pedido de 25/12): apaga a sessão encerrada inteira (sessoes, diarios, diariosMestre e r-, eventosArq, eventosMestre).
+     Antes grava a lápide sessoes/_apagadas {lista:[{id, inicio, fim, at}]} (todos leem): os outros aparelhos tiram da tela (as leituras do banco mesclam com
+     o que já tinham) e absorver() não copia de volta os eventos daquela sessão que ainda estão em eventos/<pessoa> (nem cria uma sessão nova para eles).
    No modo demonstração um banco de mentira (bancoDemo) guarda tudo no localStorage e confere as mesmas permissões. */
 window.MESA_DIARIO = function(M){
 'use strict';
@@ -27,7 +30,8 @@ const ICO = {rolagem:'🎲', item_adicionado:'🎒', item_removido:'🗑️', sa
 const S = {db:null, dbAdm:null, demo:false, sessoes:{}, marcas:[], arq:{}, sec:{}, buf:{}, leuArq:false, leuBuf:false, leuSes:false,
   subM:false, fila:Promise.resolve(), ver:'', tipo:'', criando:null,
   diarios:{}, diariosM:{}, rasc:null, ia:null, ultimoPrompt:'', ret:{}, retGerando:{}, lembra:[],
-  nomeNovo:'', retRasc:null}; /* digitados e ainda não salvos: a tela pode ser redesenhada no meio da digitação */
+  nomeNovo:'', retRasc:null, /* digitados e ainda não salvos: a tela pode ser redesenhada no meio da digitação */
+  apagadas:new Map(), apSel:new Set(), apConf:false, apAberto:false, apagando:false}; /* sessões apagadas (lápide) e a escolha no "Apagar diários antigos" */
 
 /* ---------- banco de mentira (demonstração): mesmas regras do banco de verdade ---------- */
 function bancoDemo(admin){
@@ -49,7 +53,8 @@ function bancoDemo(admin){
     doc(p){ const [col, id] = p.split('/'); return {
       async get(){ if (!podeLer(col)) throw negado(); const m = ler(); return {exists:p in m, data:() => limpo(m[p])}; },
       async set(v){ if (!podeGravar(col, id)) throw negado(); const m = ler(); m[p] = limpo(v); gravar(m); avisar(col); },
-      async update(v){ if (!podeGravar(col, id)) throw negado(); const m = ler(); if (!(p in m)) throw Object.assign(new Error('Não existe.'), {code:'not-found'}); m[p] = mesclar(m[p], limpo(v)); gravar(m); avisar(col); }
+      async update(v){ if (!podeGravar(col, id)) throw negado(); const m = ler(); if (!(p in m)) throw Object.assign(new Error('Não existe.'), {code:'not-found'}); m[p] = mesclar(m[p], limpo(v)); gravar(m); avisar(col); },
+      async delete(){ if (!podeGravar(col, id)) throw negado(); const m = ler(); delete m[p]; gravar(m); avisar(col); }
     }; }
   };
 }
@@ -115,10 +120,51 @@ function publicar(tipo, o){
 
 /* app do mestre: copia os eventos dos jogadores para o arquivo da sessão em que aconteceram */
 let absorvendo = false;
+/* ---------- apagar diários antigos (sessões encerradas inteiras) ---------- */
+/* evento guardado por um jogador que era de uma sessão apagada (pelo id ou, sem sessão válida, pela hora) */
+const daApagada = e => { if (!S.apagadas.size) return false; if (e.sessao && S.apagadas.has(e.sessao)) return true;
+  if (e.sessao && S.sessoes[e.sessao]) return false; const t = e.at || 0; return [...S.apagadas.values()].some(x => t >= (x.inicio || 0) && t <= (x.fim || 0)); };
+/* tira da memória o que a lápide diz que foi apagado (as leituras do banco juntam com o que já havia) */
+function limparApagadas(){
+  S.apagadas.forEach((_, id) => { delete S.sessoes[id]; delete S.diarios[id]; delete S.diariosM[id]; delete S.arq[id]; delete S.sec[id]; delete S.ret[id]; S.apSel.delete(id); });
+  if (S.ver && S.apagadas.has(S.ver)) S.ver = '';
+  if (S.rasc && S.apagadas.has(S.rasc.sid)){ S.rasc = null; guardarRasc(); }
+}
+async function apagarSessoes(ids){
+  if (!M.isMestre() || S.apagando) return {ok:false};
+  ids = ids.filter(id => S.sessoes[id] && S.sessoes[id].fim); if (!ids.length) return {ok:false};
+  S.apagando = true; render();
+  const db = S.dbAdm || S.db, agora = Date.now(); let feitas = 0, erro = '';
+  try {
+    const lista = [...[...S.apagadas.values()].filter(x => !ids.includes(x.id)), ...ids.map(id => ({id, inicio:S.sessoes[id].inicio || 0, fim:S.sessoes[id].fim || 0, at:agora}))].slice(-500);
+    await db.doc('sessoes/_apagadas').set({lista:limpo(lista)}); /* primeiro a lápide: se algo falhar depois, a sessão já não aparece */
+    S.apagadas = new Map(lista.map(x => [x.id, x]));
+    for (const id of ids){
+      for (const p of ['diarios/' + id, 'diariosMestre/' + id, 'diariosMestre/r-' + id, 'eventosArq/' + id, 'eventosMestre/' + id, 'sessoes/' + id]){
+        try { await db.doc(p).delete(); } catch (err){ if ((err && err.code) !== 'not-found') throw err; } }
+      feitas++;
+    }
+  } catch (err){ erro = (err && err.code) || 'erro'; }
+  limparApagadas(); S.apagando = false; S.apConf = false; render();
+  return {ok:!erro, feitas, erro};
+}
+function apagarHtml(L){
+  const velhas = L.filter(s => s.fim); if (!velhas.length) return '';
+  const n = [...S.apSel].filter(id => velhas.some(s => s.id === id)).length, dis = S.apagando ? ' disabled' : '';
+  return `<details class="panel dr-ap-p" data-drap-det${S.apAberto ? ' open' : ''}><summary><b>🗑️ Apagar diários antigos</b> <span class="muted small">· ${velhas.length} ${velhas.length === 1 ? 'sessão encerrada' : 'sessões encerradas'}</span></summary>
+    <p class="small muted" style="margin:8px 0">Marque as sessões que quer apagar. Some tudo delas, para você e para os jogadores: o diário escrito, a lista do que aconteceu e as lembranças. A sessão aberta não aparece aqui.</p>
+    <div class="dr-ap-lista">${velhas.map(s => { const ne = eventosDe(s.id).length;
+      return `<label class="dr-ap"><input type="checkbox" data-drap="${h(s.id)}"${S.apSel.has(s.id) ? ' checked' : ''}${dis}><span><b>${h(s.nome)}</b> <span class="muted small">· ${dataBr(s.inicio)} · ${S.diarios[s.id] || S.diariosM[s.id] ? 'com diário' : 'sem diário'} · ${ne} ${ne === 1 ? 'evento' : 'eventos'}</span></span></label>`; }).join('')}</div>
+    ${S.apConf && n ? `<div class="dr-ap-conf"><b>Apagar ${n} ${n === 1 ? 'sessão' : 'sessões'}?</b> <span class="small">Não dá para desfazer pelo diário; a cópia automática de cada dia (Mestre › Backup) ainda guarda o que foi apagado.</span>
+        <span class="row" style="gap:6px"><button class="btn sm danger" data-act="dr-ap-sim"${dis}>${S.apagando ? 'Apagando…' : 'Apagar mesmo'}</button><button class="btn sm" data-act="dr-ap-nao"${dis}>Cancelar</button></span></div>`
+      : `<div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" data-act="dr-ap-todas"${dis}>${n === velhas.length ? 'Desmarcar todas' : 'Marcar todas'}</button><button class="btn sm danger" data-act="dr-ap"${n ? '' : ' disabled'}${dis}>Apagar as marcadas${n ? ' (' + n + ')' : ''}</button></div>`}
+  </details>`;
+}
+
 function absorver(){
   if (absorvendo || !S.leuArq || !S.leuBuf || !S.leuSes || !S.dbAdm) return;
   const feitos = new Set(); Object.values(S.arq).forEach(d => Object.keys(obj(d && d.ev)).forEach(id => feitos.add(id)));
-  const novos = []; Object.values(S.buf).forEach(d => arr(d && d.lista).forEach(e => { if (e && e.id && !feitos.has(e.id)) novos.push(e); }));
+  const novos = []; Object.values(S.buf).forEach(d => arr(d && d.lista).forEach(e => { if (e && e.id && !feitos.has(e.id) && !daApagada(e)) novos.push(e); }));
   if (!novos.length) return;
   absorvendo = true;
   S.fila = S.fila.catch(() => {}).then(async () => {
@@ -495,7 +541,7 @@ function view(){
       ${L.length ? `<div class="row" style="gap:6px;margin-bottom:8px">${sel}${selT}<span class="muted small">${evs.length} ${evs.length === 1 ? 'evento' : 'eventos'}</span></div>` : ''}
       ${lista.length ? `<div class="dr-lista">${lista.slice().reverse().map(linha).join('')}</div>` : '<div class="small muted">Nenhum evento registrado.</div>'}
       <div class="small muted" style="margin-top:8px">Rolagens, itens, testes, iniciativa, salas reveladas e mudanças de ficha entram aqui sozinhos. Limpar o histórico de rolagens não apaga nada daqui. 🔒 = só os mestres veem.</div>
-    </div></div>`;
+    </div>${apagarHtml(L)}</div>`;
 }
 async function encerrarEGerar(){
   const s = await encerrar(); if (!s) return null;
@@ -514,6 +560,12 @@ document.addEventListener('click', e => {
   else if (a === 'dr-fato-add' && S.rasc){ S.rasc.fatos.push({id:novoId('f'), texto:'', tipo:'outro', personagensTxt:'', npcsTxt:'', soMestre:false, origem:'mestre', fontes:[]}); guardarRasc(); render();
     const n = document.getElementById('dr-f-' + (S.rasc.fatos.length - 1)); if (n) n.focus(); }
   else if (a === 'dr-fato-tirar' && S.rasc){ S.rasc.fatos.splice(+t.dataset.i, 1); guardarRasc(); render(); }
+  else if (a === 'dr-ap'){ if (S.apSel.size){ S.apConf = true; render(); } }
+  else if (a === 'dr-ap-nao'){ S.apConf = false; render(); }
+  else if (a === 'dr-ap-todas'){ const v = sessoesLista().filter(s => s.fim).map(s => s.id), todas = v.every(id => S.apSel.has(id));
+    S.apSel = todas ? new Set() : new Set(v); S.apConf = false; render(); }
+  else if (a === 'dr-ap-sim') apagarSessoes([...S.apSel]).then(r => { if (r.feitas == null) return;
+    M.toast(r.ok ? (r.feitas === 1 ? 'Sessão apagada do diário.' : r.feitas + ' sessões apagadas do diário.') : `Apaguei ${r.feitas} e não consegui apagar o resto (${r.erro}). O que ficou já não aparece na tela.`); });
   else if (a === 'dr-salvar') salvarDiario().then(r => { if (r.ok) M.toast('Diário salvo. Os jogadores já podem ler.'); else { const el = document.getElementById('dr-rasc-erro'); if (el) el.textContent = r.erro; } },
     err => { const el = document.getElementById('dr-rasc-erro'); if (el) el.textContent = 'Não foi possível salvar ' + erroDe(err) + '. O rascunho continua aqui.'; });
 });
@@ -529,6 +581,12 @@ document.addEventListener('input', e => {
   if (e.target.id === 'dr-nome') S.nomeNovo = e.target.value;
   else if (e.target.id === 'dr-ret'){ const a = sessaoAtiva(); if (a) S.retRasc = {sid:a.id, texto:e.target.value}; }
 });
+/* "Apagar diários antigos": marcar sessões e lembrar se o quadro está aberto (a tela é redesenhada) */
+document.addEventListener('change', e => {
+  const f = e.target; if (!f.dataset || !f.dataset.drap || !M.abaDiario() || !M.isMestre()) return;
+  if (f.checked) S.apSel.add(f.dataset.drap); else S.apSel.delete(f.dataset.drap); S.apConf = false; render();
+});
+document.addEventListener('toggle', e => { const d = e.target; if (d && d.dataset && 'drapDet' in d.dataset) S.apAberto = d.open; }, true);
 document.addEventListener('change', e => {
   editaRasc(e);
   const f = e.target; if (!f.dataset || !f.dataset.drf || !M.abaDiario()) return;
@@ -641,12 +699,12 @@ function papel(){
   S.subM = true;
   const db = S.dbAdm;
   db.collection('eventosArq').onSnapshot(sn => { const m = mapa(sn); for (const [k, v] of Object.entries(S.arq)) if (!m[k]) m[k] = v; else m[k] = {ev:{...obj(v.ev), ...obj(m[k].ev)}};
-    S.arq = m; S.leuArq = true; absorver(); if (M.abaDiario()) render(); }, falhouLeitura('diário (arquivo de eventos)'));
+    S.arq = m; limparApagadas(); S.leuArq = true; absorver(); if (M.abaDiario()) render(); }, falhouLeitura('diário (arquivo de eventos)'));
   db.collection('eventosMestre').onSnapshot(sn => { const m = mapa(sn); for (const [k, v] of Object.entries(S.sec)) m[k] = {ev:{...obj(v.ev), ...obj(m[k] && m[k].ev)}};
-    S.sec = m; if (M.abaDiario()) render(); }, falhouLeitura('diário (segredos)'));
+    S.sec = m; limparApagadas(); if (M.abaDiario()) render(); }, falhouLeitura('diário (segredos)'));
   db.collection('diariosMestre').onSnapshot(sn => { const m = mapa(sn), d = {}, r = {};
     Object.entries(m).forEach(([k, v]) => { if (k.startsWith('r-')) r[k.slice(2)] = v; else d[k] = v; });
-    S.diariosM = {...S.diariosM, ...d}; S.ret = {...r, ...S.ret}; if (M.abaDiario()) render(); }, falhouLeitura('diário (só mestre)'));
+    S.diariosM = {...S.diariosM, ...d}; S.ret = {...r, ...S.ret}; limparApagadas(); if (M.abaDiario()) render(); }, falhouLeitura('diário (só mestre)'));
   db.collection('eventos').onSnapshot(sn => { S.buf = mapa(sn); S.leuBuf = true; absorver(); if (M.abaDiario()) render(); }, falhouLeitura('diário (eventos)'));
 }
 function estilo(){
@@ -672,22 +730,27 @@ function estilo(){
 #dr-lembra .dr-lembra-card{position:fixed;right:16px;bottom:76px;z-index:45;width:min(380px,calc(100vw - 32px));max-height:50vh;overflow:auto;box-shadow:0 6px 20px rgba(0,0,0,.5)}
 @media (max-width:720px){#dr-lembra .dr-lembra-card{bottom:144px}}
 .dr-lembra-x{position:absolute;top:8px;right:8px}
-.dr-chip{display:inline-flex;gap:4px;align-items:center;padding:4px 10px;border:1px solid var(--line2,#4b3e32);border-radius:99px;font-size:14px;cursor:pointer}`;
+.dr-chip{display:inline-flex;gap:4px;align-items:center;padding:4px 10px;border:1px solid var(--line2,#4b3e32);border-radius:99px;font-size:14px;cursor:pointer}
+.dr-ap-p summary{cursor:pointer}.dr-ap-lista{display:flex;flex-direction:column;gap:4px;max-height:40vh;overflow:auto}
+.dr-ap{display:flex;gap:8px;align-items:flex-start;padding:6px 4px;border-bottom:1px solid var(--line,rgba(127,127,127,.2));cursor:pointer}.dr-ap input{width:auto;margin:3px 0 0}
+.dr-ap-conf{display:flex;flex-direction:column;gap:6px;margin-top:8px;padding:8px 10px;border:1px solid var(--red,#c0504d);border-radius:8px}`;
   document.head.appendChild(st);
 }
 function start(db){
   estilo();
   if (!db){ S.demo = true; db = bancoDemo(false); S.dbAdm = bancoDemo(true); } else S.dbAdm = db;
   S.db = db;
-  S.db.collection('sessoes').onSnapshot(sn => { const m = mapa(sn); S.marcas = arr(m._rolagens && m._rolagens.marcas); Object.keys(m).forEach(k => { if (k[0] === '_') delete m[k]; }); /* _rolagens, _musica (mesa-musica.js): não são sessões */
+  S.db.collection('sessoes').onSnapshot(sn => { const m = mapa(sn); S.marcas = arr(m._rolagens && m._rolagens.marcas);
+    S.apagadas = new Map(arr(m._apagadas && m._apagadas.lista).filter(x => x && x.id).map(x => [x.id, x])); /* lápide do "Apagar diários antigos" */
+    Object.keys(m).forEach(k => { if (k[0] === '_') delete m[k]; }); /* _rolagens, _musica (mesa-musica.js), _apagadas: não são sessões */
     for (const [k, v] of Object.entries(S.sessoes)) if (!m[k] || (v.fim && !m[k].fim)) m[k] = v;
-    S.sessoes = m; S.leuSes = true; absorver(); render(); }, () => { S.leuSes = true; });
-  S.db.collection('diarios').onSnapshot(sn => { S.diarios = {...S.diarios, ...mapa(sn)}; render(); }, falhouLeitura('diários'));
+    S.sessoes = m; limparApagadas(); S.leuSes = true; absorver(); render(); }, () => { S.leuSes = true; });
+  S.db.collection('diarios').onSnapshot(sn => { S.diarios = {...S.diarios, ...mapa(sn)}; limparApagadas(); render(); }, falhouLeitura('diários'));
   lerRasc();
   if (window.claude && typeof window.claude.use === 'function')
     Promise.resolve(window.claude.use('sample')).then(x => { S.ia = typeof x === 'function' ? x : null; if (M.abaDiario()) render(); }, () => {});
   papel();
 }
-return {novos, view, start, papel, sync, dispensar, semDiario, sessoesLidas:() => !!S.leuSes, prepararRetomada, retomada:retomadaDe, salvarRetomada, lembrancas, lembrancaHtml, gerarRascunho, salvarDiario, editarDiario, encerrarEGerar, fatos, diarios:diariosLista, temDiario, lerDiario, rascunho:() => S.rasc, TIPOS_F, anotar, editarNota, apagarNota, NOTA_MAX, publicar, eventosDe, lerSessao, sessaoAtiva, sessoes:sessoesLista, iniciar, encerrar, marcas, esconder, TIPOS,
+return {novos, view, start, apagarSessoes, apagadas:() => [...S.apagadas.keys()], papel, sync, dispensar, semDiario, sessoesLidas:() => !!S.leuSes, prepararRetomada, retomada:retomadaDe, salvarRetomada, lembrancas, lembrancaHtml, gerarRascunho, salvarDiario, editarDiario, encerrarEGerar, fatos, diarios:diariosLista, temDiario, lerDiario, rascunho:() => S.rasc, TIPOS_F, anotar, editarNota, apagarNota, NOTA_MAX, publicar, eventosDe, lerSessao, sessaoAtiva, sessoes:sessoesLista, iniciar, encerrar, marcas, esconder, TIPOS,
   teste:{db:() => S.db, ia:fn => { S.ia = fn; }, prompt:() => S.ultimoPrompt}};
 };
