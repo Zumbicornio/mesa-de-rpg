@@ -52,7 +52,8 @@ const proprias = c => PROPRIAS.filter(k => AC[k].so === 'agarrado' ? agarrado(c)
    Ação bônus gasta fora dos pedidos, sem aprovação (Entrar em Fúria, acender ou apagar a Língua Flamejante): fica no estado do personagem,
    estado/<dono>.chars[ficha].turnoBonus = {ch (a vez dele, como p.turno), n, o (o que gastou)}, e entra na conta do turno. */
 const ARDIL = ['disparada', 'desengajar', 'esconder'];
-const nAtaques = c => { const f = M.feats(c); return f.includes('Três Ataques Extras') ? 4 : f.includes('Dois Ataques Extras') ? 3 : f.includes('Ataque Extra') ? 2 : 1; };
+/* na Forma Selvagem vale o Ataque Múltiplo da fera (mesa-forma.js) */
+const nAtaques = c => { const f = M.feats(c), F = M.derive(M.efetiva(c)).forma; if (F) return Math.max(F.multi || 1, f.includes('Ataque Extra') ? 2 : 1); return f.includes('Três Ataques Extras') ? 4 : f.includes('Dois Ataques Extras') ? 3 : f.includes('Ataque Extra') ? 2 : 1; };
 const atqDe = (c, ref) => (M.derive(M.efetiva(c)).ataques || []).find(x => x.id === ref) || null;
 const leve = (c, ref) => { const a = atqDe(c, ref); return !!a && !a.dist && (a.props || []).includes('leve'); };
 /* propriedade Recarga (regras de 2024): a arma só dispara uma munição por ação, ação bônus ou reação, mesmo com Ataque Extra.
@@ -278,7 +279,6 @@ function opcoes(c, t, perto){
     /* arma de munição: qual vai ser usada (dá para trocar no pedido) ou o aviso de que acabou */
     const mu = M.munInfo ? M.munInfo(c, a) : null; if (mu){ if (mu.txt) x.info = (x.info ? x.info + ' · ' : '') + mu.txt; if (mu.nao && !x.nao) x.nao = mu.nao.charAt(0).toLowerCase() + mu.nao.slice(1); }
     G.atk.push(x); });
-  const furia = M.emFuria(c);
   (M.magias(c) || []).forEach(s => {
     const m = M.magia(s.nome); if (!m || (+s.circ > 0 && !s.prep && !s.extra)) return;
     /* Golpe Divino vem depois do acerto corpo a corpo, no aviso do próprio ataque (mesa-golpe.js), e não antes como opção contra o alvo */
@@ -287,7 +287,7 @@ function opcoes(c, t, perto){
     const R = M.regraMagia(m); if (!R || !['atk', 'res', 'auto', 'extra', ...(t.pj ? ['cura', 'temp'] : [])].includes(R.modo)) return;
     const ops = M.cjOpcoes(c, s.nome), truque = +m.circ === 0;
     const x = ver({tipo:'magia', ref:s.nome, slot:ops[0] ? ops[0].v : '', gastar:true, circLivre:+m.circ}, m.nome, `${truque ? 'Truque' : m.circ + 'º círculo'} · ${R.modo === 'atk' ? 'ataque' : R.modo === 'res' ? 'resistência' : R.modo === 'auto' ? 'acerta sozinha' : R.modo === 'extra' ? '+' + (R.dano || '') + ' nos acertos' : 'cura'}${m.alc ? ' · ' + m.alc : ''}`); if (!x) return;
-    if (furia) x.nao = 'em Fúria não dá para conjurar'; else if (!truque && !ops.length) x.nao = 'sem espaço de magia';
+    const nao = M.naoConjura(c, m.nome); if (nao) x.nao = /Fúria/.test(nao) ? 'em Fúria não dá para conjurar' : 'na Forma Selvagem não dá para conjurar'; else if (!truque && !ops.length) x.nao = 'sem espaço de magia';
     G.mag.push(x); });
   (M.itens(c) || []).forEach(U => {
     const x = ver({tipo:'item', ref:U.k}, U.hbn, `${U.ac.rot || (U.ac.tipo === 'res' ? 'resistência' : 'ataque')}${U.tot ? ` · ${U.left} de ${U.tot} ${U.cargas ? 'cargas' : 'hoje'}` : ''}`); if (!x) return;

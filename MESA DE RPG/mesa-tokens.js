@@ -214,6 +214,11 @@ function lista(d, todosAndares, semLuz){
     const f = fichas.get(g.id);
     out.push({tid:'pj:'+g.id, pj:true, cid:g.id, nome:g.nome, rot:(g.nome||'?').trim().charAt(0).toUpperCase(), x:pos.x, y:pos.y, andar:pos.andar||0, tam:1,
       conds:[...(g.cond||[]).map(x=>x.ico), ...(g.ex ? ['😩'] : []), ...(g.conc ? ['🧠'] : [])], conc:g.conc||'', cor:corDe(g.id), img:f && typeof f.retrato==='string' && f.retrato.startsWith('data:image/') ? f.retrato : '', pv:g.pv, max:g.max, segredo:!!g.segredo, dono:f && f.ownerId, padrao:!p});
+    /* Forma Selvagem (mesa-forma.js): figura e tamanho da fera. Sem espaço ali (encostado na parede), o desenho recua um quadrado */
+    const F = M.formaPj ? M.formaPj(g.id) : null;
+    if (F){ const u = out[out.length-1], img = X.img(F.en), ico = X.ico ? X.ico(F.en) : null; u.forma = F.nome; u.tam = F.tam;
+      if (img) u.img = img; else if (ico){ u.img = ''; u.ico = ico; }
+      const q = F.tam>1 && [[0,0],[-1,0],[0,-1],[-1,-1]].map(([a, b])=>[u.x+a, u.y+b]).find(([x, y])=>x>=0 && y>=0 && cabe(d, x, y, F.tam, true)); if (q){ u.x = q[0]; u.y = q[1]; } }
   });
   /* convocações, familiares e montarias (spec concorrentes-lote2, item 6): vêm do estado da ficha (M.convDe), posição em tokens/tokensJog com a chave
      "<ficha>~<criatura>". Sem posição guardada, ficam num quadrado livre ao lado do dono (e o seguem até serem movidas). */

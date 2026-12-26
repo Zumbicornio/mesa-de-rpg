@@ -23,8 +23,8 @@ const curaFeita = {};
 
 function magia(nome){ return SPELLS[ruleKey(nome)] || null; }
 function regra(m){ return m ? ROLL()[m.en] || null : null; }
-/* em Fúria (mesa-furia.js) não se conjura: nem abrir o quadro, nem confirmar um que já estava aberto */
-const FURIA_TXT = 'Em Fúria você não pode conjurar.', emFuria = c => !!furiaDe(c);
+/* em Fúria (mesa-furia.js) e na Forma Selvagem (mesa-forma.js) não se conjura: nem abrir o quadro, nem confirmar um que já estava aberto */
+const impede = (c, nome) => naoConjura(c, nome), semIcone = t => t.replace(/^\S+ /, '');
 /* área da magia (spec areas-magia-mapa.md): a forma da regra, com o raio que cresce por círculo (Nuvem de Névoa: +6 m) */
 function formaDe(R, m, circ){
   if (!R || !R.forma || !window.MESA_AREAS) return null;
@@ -129,7 +129,7 @@ function botao(c, s){
   if (!isMine(c)) return '';
   const m = magia(s.nome); if (!m) return '';
   if (+s.circ>0 && !s.prep && !s.extra) return '';
-  if (emFuria(c)) return ` <button type="button" class="btn sm conj-b" disabled title="${FURIA_TXT}" aria-label="${FURIA_TXT}">✨</button>`;
+  const nao = impede(c, m.nome); if (nao) return ` <button type="button" class="btn sm conj-b" disabled title="${h(semIcone(nao))}" aria-label="${h(semIcone(nao))}">✨</button>`;
   return ` <button type="button" class="btn sm conj-b" data-act="conj-abrir" data-n="${h(s.nome)}" title="Conjurar ${h(m.nome)}" aria-label="Conjurar ${h(m.nome)}">✨</button>`;
 }
 function painel(c, d){
@@ -156,7 +156,7 @@ function painel(c, d){
     <div class="row" style="gap:6px">${onde ? `<button class="btn sm pri" data-act="conj-onde"${semEspaco?' disabled':''}>📐 Escolher onde</button>` : ''}<button class="btn sm${onde?'':' pri'}" data-act="conj-ok"${semEspaco?' disabled':''}>${onde ? 'Conjurar sem o mapa' : 'Conjurar'}</button><button class="btn sm" data-act="conj-nao">Cancelar</button></div></div></div>`;
 }
 function abrir(c, nome){
-  if (emFuria(c)){ toast('😡 '+FURIA_TXT); return; }
+  { const nao = impede(c, nome); if (nao){ toast(nao); return; } }
   const d = derive(efetiva(c)), m = magia(nome); if (!m) return;
   const ops = opcoes(c, d, m);
   S.conj = {charId:c.id, nome, slot:ops[0] ? ops[0].v : '', gastar:true, tipo:'fogo', circLivre:+m.circ};
@@ -177,7 +177,7 @@ function info(c, q){
    o (pedido aprovado pelo mestre) = {Q, modo(alvo), alvos:[{tid, nome, n}], mid, para, resolver(r, alvo)}; sem o, vale o quadro aberto (S.conj) */
 async function conjurar(c, o){
   const Q = o ? o.Q : S.conj; if (!Q || !c || !isMine(c)) return null;
-  if (emFuria(c)){ S.conj = null; toast('😡 '+FURIA_TXT); render(true); return null; }
+  { const nao = impede(c, Q.nome); if (nao){ S.conj = null; toast(nao); render(true); return null; } }
   const m = magia(Q.nome); if (!m) return null;
   const ce = efetiva(c), d = derive(ce), R = regra(m), truque = +m.circ===0;
   const ops = opcoes(c, d, m), op = ops.find(o=>o.v===Q.slot) || ops[0];

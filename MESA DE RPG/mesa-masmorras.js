@@ -5183,6 +5183,9 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam
   musica: () => { const s = sessaoAtual(); if (!s) return null; const t = s.params && s.params.tema, g = s.grupoEm, an = g ? g.andar || 0 : 0;
     const salas = !g ? [] : (s.andar || 0) === an ? s.salas : (s.andares && s.andares[an] && s.andares[an].salas) || [];
     return {mid:s.id, tema:TEMAS[t] ? t : 'cripta', chefe:!!(g && salas && salas[g.sala] && salas[g.sala].tipo === 'chefe')}; },
+  /* tipo de uma sala ('chefe' = o covil, mesa-lendarias.js) */
+  salaTipo: (mid, i, andar) => { const s = i==null ? null : S.cur && S.cur.id===mid ? S.cur : S.lista[mid]; if (!s) return '';
+    const L = (s.andar || 0) === (andar || 0) ? s.salas : (s.andares && s.andares[andar || 0] && s.andares[andar || 0].salas) || []; return (L && L[i] && L[i].tipo) || ''; },
   /* ficha do monstro aberta de fora (nome do monstro na fila do combate) */
   /* armadilhas no mapa: avisos "pisou" (aparecem em qualquer aba) e testes */
   armAvisos: () => armAvisosHtml(), armAcao: (a, t) => armAcao(a, t), arm: {lista: d => armLista(d || S.cur).map(A=>({k:A.k, cel:A.cel, nome:A.o.nome, achada:!!A.o.achada, desarmada:!!A.o.desarmada})), avisos: () => S.armAv || [], mov: () => S.armMov || null, copia: () => playerCopy(S.cur)},

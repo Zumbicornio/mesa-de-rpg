@@ -181,5 +181,8 @@ document.addEventListener('input', e => {
 });
 function start(db){ S.db = db || null; if (S.unsub){ try { S.unsub(); } catch {} S.unsub = null; } S.lido = false; S.docs = {}; }
 return {view, start, acao,
+  /* encontros da viagem (mesa-viagem.js): sorteia sem registrar rolagem */
+  nomes:() => { ligar(); return lista().map(t => ({id:t.id, nome:t.nome})); },
+  sortear:id => { ligar(); const t = tabDe(id), N = t ? dadoDe(t) : 0; if (!N) return ''; const n = 1 + Math.floor(Math.random() * N), L = t.linhas.find(l => n >= l.de && n <= l.ate); return L ? dadosNoTexto(L.txt) : ''; },
   teste:{ler, lista:() => lista().map(t => ({id:t.id, nome:t.nome, pronta:t.pronta, dado:dadoDe(t), n:t.linhas.length})), rolar:id => { const t = tabDe(id); return t ? rolar(t) : null; }, dadosNoTexto, estado:() => S}};
 };

@@ -273,7 +273,7 @@ function contraHtml(){
   return R.contra.map(x => {
     const mons = (M.monsDe(x.mid) || []).filter(t => !t.caido);
     if (x.res) return `<div class="cmb-alerta" role="status"><b>✨ Contramágica de ${h(x.nome)}: ${h(x.res.nome)} tirou ${h(x.res.total)} na resistência de Constituição (CD ${h(x.cd)}).
-      ${x.res.ok ? 'Passou: a magia acontece.' : 'Falhou: a magia não acontece (e o espaço não é gasto).'}</b><button class="btn sm" data-reac="contra-x" data-id="${h(x.id)}">Fechar</button></div>`;
+      ${x.res.ok ? 'Passou: a magia acontece.' : 'Falhou: a magia não acontece (e o espaço não é gasto).'}${x.res.lend ? ' 👑 Resistência Lendária.' : ''}</b>${!x.res.ok && M.lendBotao ? M.lendBotao(x.mid, x.res.id, 'contra', x.id) : ''}<button class="btn sm" data-reac="contra-x" data-id="${h(x.id)}">Fechar</button></div>`;
     return `<div class="cmb-alerta" role="alert"><b>✨ ${h(x.nome)} usou Contramágica (CD ${h(x.cd)}). Quem estava conjurando?</b>
       <span class="row" style="gap:6px;flex-wrap:wrap">${mons.length ? `<select class="btn sm" data-contra-mon="${h(x.id)}" aria-label="Quem estava conjurando">${mons.map(t => `<option value="${h(t.id)}">${h(t.nome)}</option>`).join('')}</select>
       <button class="btn sm pri" data-reac="contra-rolar" data-id="${h(x.id)}">🎲 Resistência de Constituição</button>` : '<span class="small muted">Sem monstros no combate: role a resistência pela ficha de quem conjurava.</span>'}
@@ -281,12 +281,14 @@ function contraHtml(){
       <div class="small muted" style="flex-basis:100%">Se o conjurador falhar, a magia dele não acontece e o espaço não é gasto. Conjurador personagem: peça a resistência dele.</div></div>`;
   }).join('');
 }
+const contraFalha = id => { const x = R.contra.find(y => y.id === id); return x && x.res && !x.res.ok ? x : null; };
+const contraPassou = id => { const x = contraFalha(id); if (x){ x.res.ok = true; x.res.lend = true; M.render(); } };
 function contraRolar(id){
   const x = R.contra.find(y => y.id === id); if (!x) return;
   const sel = document.querySelector(`[data-contra-mon="${id}"]`), t = (M.monsDe(x.mid) || []).find(m => m.id === (sel ? sel.value : ''));
   if (!t){ M.toast('Escolha quem estava conjurando.'); return; }
   const r = M.rolarRes(x.mid, t.nome, 'CON', M.salvaMon(t.en, 'CON'), x.cd);
-  x.res = {nome:t.nome, total:r ? r.total : '?', ok:!!(r && r.total >= x.cd)}; M.render();
+  x.res = {id:t.id, nome:t.nome, total:r ? r.total : '?', ok:!!(r && r.total >= x.cd)}; M.render();
 }
 
 /* ---------- Bruxaria (Hex) e Marca do Caçador (Hunter's Mark): a marca fica no alvo ----------
@@ -414,5 +416,5 @@ document.addEventListener('click', ev => {
   M.render();
 });
 
-return {marcaDe, somarMarca, listaFicha, usarGenerico, reacoesDe, escudoSegura, escudoLinha, vigiar, alcPj, alcMon, saiu, desengajado, dano, movido, chegouSai, alertasJog, doMestre, ataquesMon, teste:{R, gravarGat, magiaReacDano, contraRolar}};
+return {contraFalhou:id => !!contraFalha(id), contraPassou, marcaDe, somarMarca, listaFicha, usarGenerico, reacoesDe, escudoSegura, escudoLinha, vigiar, alcPj, alcMon, saiu, desengajado, dano, movido, chegouSai, alertasJog, doMestre, ataquesMon, teste:{R, gravarGat, magiaReacDano, contraRolar}};
 };

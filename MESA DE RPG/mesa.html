@@ -152,6 +152,8 @@ textarea{min-height:70px;resize:vertical}
 .cmb-x{background:none;border:0;color:var(--muted);cursor:pointer;padding:0 2px;font-size:12px}.cmb-x:hover{color:var(--red)}
 .cmb-atq{margin:8px 0;padding:6px 8px;border:1px solid var(--gold);border-radius:var(--r);background:rgba(224,181,85,.06)}.cmb-atq .rol-lista{margin-top:4px}
 .cmb-emp{font-size:13px;margin:4px 0;padding:6px 8px;border:1px solid var(--line);border-radius:var(--r)}.cmb-mais{margin-top:8px}
+.lend-l{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}.lend-l>span,.lend-l label{display:inline-flex;align-items:center;gap:4px}.lend-pts{display:inline-flex;gap:2px}
+.lend-p{width:22px;height:22px;padding:0;border:0;background:none;cursor:pointer;display:grid;place-items:center}.lend-p::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid var(--gold)}.lend-p.on::before{background:var(--gold)}.lend-j{border-color:var(--gold);background:rgba(224,181,85,.06)}
 .cmb-alerta{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 14px;margin-bottom:10px;border:2px solid var(--gold);border-radius:var(--r);background:rgba(224,181,85,.12);font-size:16px}
 .rol-dados{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}.rol-dados .btn{font-weight:700}
 .cond-chip{display:inline-flex;align-items:center;gap:4px;font:inherit;font-size:12px;padding:3px 8px;border-radius:999px;border:1px solid #b5653a;background:rgba(181,101,58,.15);color:#f3e3c8}
@@ -592,6 +594,8 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 .dz-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--display);font-weight:700;font-size:58px;color:var(--text);text-shadow:0 2px 6px #000}
 .dz-dado.mini{width:84px;height:84px;animation-duration:.6s}
 .dz-dado.mini .dz-num{font-size:30px}
+.dz-3d{display:block;max-width:92vw}.dz-3dt{position:relative;font-family:var(--display);font-weight:700;font-size:46px;line-height:1;color:var(--gold2);text-shadow:0 2px 6px #000;opacity:0;transform:scale(.5);transition:opacity .18s,transform .22s cubic-bezier(.2,1.6,.4,1)}.dz-3dt.on{opacity:1;transform:none}.dz-3dt .dz-num,.dz-3dt .dz-tipo{position:static;display:block;font-size:inherit;color:inherit}.dz-3dt .dz-tipo{font-size:12px;font-family:var(--body,inherit);font-weight:400;color:var(--muted);margin-top:4px}
+.dz-det.tarde,.dz-chips.tarde{animation-delay:.9s}
 .dz-tipo{position:absolute;left:0;right:0;bottom:-19px;font-size:12px;color:var(--muted);text-align:center}
 .dz-dado.crit .f{stroke:var(--gold2);fill:#3a2d12}.dz-dado.crit svg{filter:drop-shadow(0 0 22px rgba(240,205,122,.8))}
 .dz-dado.fumble .f{stroke:var(--red);fill:#3a1712}.dz-dado.fumble svg{filter:drop-shadow(0 0 22px rgba(207,91,67,.75))}
@@ -810,6 +814,8 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-aventuras.js"></script>
 <script src="mesa-homebrew.js"></script>
 
+<script src="mesa-dado3d.js"></script>
+<script src="mesa-viagem.js"></script>
 <script src="mapa-mundo.js"></script>
 <script src="mesa-arquivos.js"></script>
 <script src="mesa-loja.js"></script>
@@ -835,6 +841,8 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-acoes.js"></script>
 <script src="mesa-reacoes.js"></script>
 <script src="mesa-golpe.js"></script>
+<script src="mesa-lendarias.js"></script>
+<script src="mesa-forma.js"></script>
 <script src="mesa-jogada.js"></script>
 <script src="dados-guia.js"></script>
 <script src="dados-compendio.js"></script>
@@ -2027,7 +2035,9 @@ function exaustaoDe(c){
   if (c.id) try { n = Math.max(n, EF.resumo(EF.doAlvo('pj', c.id)).ex||0); } catch {} /* EF ainda não montado (abertura da página) */
   return Math.max(0, Math.min(6, n));
 }
-function derive(c){
+/* c0 = a ficha; em Forma Selvagem (mesa-forma.js), c = a ficha com o corpo da fera e sem o equipamento. _semFuria (ficha impressa) também ignora a forma */
+function derive(c0){
+  const fera = c0._semFuria ? null : feraDe(c0), c = fera ? FORMA.corpo(c0, fera) : c0;
   const cls=CLASSES[c.classe], sp=SPECIES[c.especie];
   /* itens: atributo fixo (manoplas, cinto, amuleto) só sobe o valor, nunca baixa */
   const ief = itemEfeitos(c), atr = {...c.atributos};
@@ -2083,8 +2093,8 @@ function derive(c){
   /* itens que dão Vantagem (Escudo Sentinela): marca a perícia; Vantagem na Percepção soma 5 na passiva */
   Object.entries(ief.vantSk||{}).forEach(([k,nm])=>{ const sk = skills.find(x=>x.k===k); if (sk) sk.vant = nm; });
   const passVant = (ief.vantSk||{}).percepcao && !(skills.find(x=>x.k==='percepcao')||{}).desv ? 5 : 0;
-  const d = {cls, sp, tracos, linTraco, linMagias, ordem:ord, m, atr, ief, P, max:hpMax(c, atr.CON), ac, init:m.DES+(alerta?P:0)+ief.teste, desl:Math.max(0,deslBase+deslExtra-deslPen), deslExtra, deslNota, deslPen, deslPenNota, saves, skills, passiva:10+perc+passVant, passVant, initVant:ief.vantInit||'', magia};
-  d.ataques = attacks(c,d);
+  const d = {cls, sp, tracos, linTraco, linMagias, ordem:ord, m, atr, ief, P, max:hpMax(c0, fera ? Math.max(+(c0.atributos||{}).CON||0, itemEfeitos(c0).fixa.CON||0) : atr.CON), ac, init:m.DES+(alerta?P:0)+ief.teste, desl:Math.max(0,deslBase+deslExtra-deslPen), deslExtra, deslNota, deslPen, deslPenNota, saves, skills, passiva:10+perc+passVant, passVant, initVant:ief.vantInit||'', magia};
+  if (fera) FORMA.aplicar(d, fera); else d.ataques = attacks(c,d);
   return d;
 }
 /* Estilos de Luta que mexem nos números do ataque. Cada ataque tem o modo principal (a.dado/a.mod) e modos extras
@@ -2173,6 +2183,9 @@ function attacks(c,d){
 /* modificador do dano por extenso: com Fúria, "+3+2" em vez de "+5" */
 const modTxt = (mod, fu) => fu ? (mod-fu ? sg(mod-fu) : '')+sg(fu) : mod ? sg(mod) : '';
 const furiaDe = c => { try { return FURIA.ativa(c); } catch { return null; } }; /* FURIA ainda não montada (abertura da página) */
+const feraDe = c => { try { return FORMA.ativa(c); } catch { return null; } };
+/* '' = pode conjurar; senão, por que não (Fúria ou Forma Selvagem). magia = nome, quando já se sabe qual */
+const naoConjura = (c, magia) => { if (furiaDe(c)) return '😡 Em Fúria você não pode conjurar.'; try { const x = FORMA.semMagia(efetiva(c), magia); return x ? '🐾 '+x : ''; } catch { return ''; } };
 const chamaDe = c => { try { return CHAMA.acesa(c); } catch { return null; } };
 function avgDie(e){ const m=/^(\d+)d(\d+)$/.exec(e||''); return m ? +m[1]*(+m[2]+1)/2 : +e||0; }
 function est(c){ const e=S.estado[c.ownerId]?.chars?.[c.id]; const base=ESTADO_PADRAO(); return e ? {...base, ...clone(e), morte:{...base.morte, ...(e.morte||{})}} : base; }
@@ -3157,7 +3170,7 @@ function render0(force){
   if (MESA_API.ativo() && S.mode!=='carregando') MAS.depois();
   if (!efMigrou && S.isMaster) setTimeout(efMigrar);
   if (S.isMaster && S.mode!=='carregando'){ setTimeout(efConcVigia); setTimeout(efDescVigia); }
-  if (S.mode!=='carregando'){ setTimeout(FURIA.vigia); setTimeout(CHAMA.vigia); }
+  if (S.mode!=='carregando'){ setTimeout(FURIA.vigia); setTimeout(CHAMA.vigia); setTimeout(FORMA.vigia); }
   if (S.aba==='mundo' && S.mode!=='carregando') MUNDO.depois();
   window.scrollTo(0, sc);
   if (focusId){ const el=document.getElementById(focusId); if (el){ el.focus(); if (selStart!=null && el.setSelectionRange) try{ el.setSelectionRange(selStart,selStart); }catch{} } }
@@ -3588,7 +3601,7 @@ function resPanel(c){
   const esp = rs.some(r=>r.esp), soEsp = rs.every(r=>r.esp);
   return `<div class="panel"><h3>${soEsp?'Recursos da espécie':`Recursos da classe${sub?(esp?', subclasse':' e subclasse'):''}${esp?' e espécie':''}`}</h3>${subLinha}${pode?'<div class="small muted" style="margin-bottom:6px">Clique para gastar ou recuperar.</div>':''}<div class="list">${rs.map(r=>{ const left=r.total-g(r);
     if (r.total>20) return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>${h(r.nome)} <b style="margin-left:6px">${left}</b> <span class="muted small">de ${r.total}</span>${window.MESA_CJ ? MESA_CJ.recursoBotao(c, r, left) : ''}</span>${pode?`<span class="row" style="gap:4px"><input type="number" min="1" max="${r.total}" value="5" style="width:70px" data-res-n="${r.k}" aria-label="Quantidade de ${h(r.nome)}"><button class="btn sm danger" data-act="recurso" data-k="${r.k}" data-d="n" data-s="1" ${left?'':'disabled'}>Gastar</button><button class="btn sm ok" data-act="recurso" data-k="${r.k}" data-d="n" data-s="-1" ${left<r.total?'':'disabled'}>Recuperar</button></span>`:''}<div class="small muted" style="flex-basis:100%">${h(r.txt)}</div></div>`;
-    return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>${h(r.nome)} <b style="margin-left:6px">${left}</b> <span class="muted small">de ${r.total}</span>${window.MESA_CJ ? MESA_CJ.recursoBotao(c, r, left) : ''}${r.k==='furia' ? FURIA.linha(c) : ''}</span><span class="pips" style="flex-wrap:wrap">${Array.from({length:r.total},(_,j)=>{ const on=j<left; return `<i class="pip ${on?'on':''}" ${pode?`data-act="recurso" data-k="${r.k}" data-d="${on?1:-1}" style="cursor:pointer" title="${on?'Gastar':'Recuperar'}"`:''}></i>`; }).join('')}</span><div class="small muted" style="flex-basis:100%">${h(r.txt)}</div></div>`; }).join('')}</div></div>`;
+    return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>${h(r.nome)} <b style="margin-left:6px">${left}</b> <span class="muted small">de ${r.total}</span>${window.MESA_CJ ? MESA_CJ.recursoBotao(c, r, left) : ''}${r.k==='furia' ? FURIA.linha(c) : r.k==='forma' ? FORMA.linha(c) : ''}</span><span class="pips" style="flex-wrap:wrap">${Array.from({length:r.total},(_,j)=>{ const on=j<left; return `<i class="pip ${on?'on':''}" ${pode?`data-act="recurso" data-k="${r.k}" data-d="${on?1:-1}" style="cursor:pointer" title="${on?'Gastar':'Recuperar'}"`:''}></i>`; }).join('')}</span><div class="small muted" style="flex-basis:100%">${h(r.txt)}</div></div>`; }).join('')}</div></div>`;
 }
 function magicPanel(c){
   /* itens mágicos e poções (as poções da lista aparecem mesmo se entraram como item comum, para o botão Beber) */
@@ -3633,7 +3646,7 @@ function spellPanel(c,d){
   const tr=ms.filter(s=>+s.circ===0 && !s.extra).length, pr=ms.filter(s=>+s.circ>0 && s.prep && !s.extra).length;
   const grupos=[...new Set(ms.map(s=>+s.circ))].sort((a,b)=>a-b);
   const warns=spellWarnings(c);
-  return `<div class="panel"><h3>Magias</h3>${furiaDe(c) ? '<div class="notice">😡 Em Fúria você não pode conjurar.</div>' : ''}
+  return `<div class="panel"><h3>Magias</h3>${(x=>x ? `<div class="notice">${h(x)}</div>` : '')(naoConjura(c))}
     ${d.magia?`<div class="small muted" style="margin-bottom:8px">${AB_NOME[d.magia.ab]} · CD ${d.magia.cd} · ataque ${sg(d.magia.atk)} · até ${d.magia.maxCirc}º círculo<br>Truques ${tr}/${d.magia.truques} · Preparadas ${pr}/${d.magia.preparadas}</div>
       ${warns.map(w=>`<div class="err">${h(w)}</div>`).join('')}
       <div class="small muted" style="margin:8px 0 4px">Espaços de magia${pode?' (clique para gastar ou recuperar)':''}</div><div class="list" style="margin-bottom:10px">${slots}</div>`:''}
@@ -3676,8 +3689,8 @@ function compPanel(c,d,ro){
 function attackPanel(c,d){
   const pede = JOGADA.usa(c); /* na sessão, o jogador escolhe o alvo e o mestre aprova (mesa-jogada.js) */
   const linhas = d.ataques.map(a=>{ const semM = a.usaMun && !munDe(c, a, ''), tr = semM ? ` disabled title="${h(munFalta(c, a, ''))}"` : ''; return `<div class="li" style="align-items:center">
-      <span><b>${ruleLink(a.nome,'arma',` data-w="${h(a.id)}"`)}</b>${a.bonus?` <span class="muted small">+${a.bonus}</span>`:''}<br><span class="small muted">${[a.dist?'à distância':'', ...a.props.map(p=>ruleBuiltin(p,'prop')?ruleLink(p,'prop'):h(p))].filter(Boolean).join(', ')}${(x=>x?` · ${h(x)}`:'')(JOGADA.alcTxt(a))}${a.mae?` · Maestria: ${ruleLink(MAESTRIAS[a.mae],'maestria')}${a.maeDet?` (${h(a.maeDet)})`:''}`:''}${a.notas.length?` · ${a.notas.map(h).join(' · ')}`:''}${a.obs?` · ${h(a.obs)}`:''}${!a.prof?' · <span style="color:#f0a492">sem proficiência</span>':''}</span>${a.usaMun ? '<br>'+munSelect(c, a, `data-munsel data-c="${h(c.id)}" data-w="${h(a.id)}"`) : ''}</span>
-      <span class="row" style="gap:6px;flex-wrap:nowrap"><span class="small" style="text-align:right">${sg(a.atk)} · ${a.dado}${modTxt(a.mod, a.furia)} ${h(a.dano)}${a.chama?` + ${a.chama} ${CHAMA.TIPO}`:''}</span>
+      <span><b>${a.forma ? '🐾 '+h(a.nome) : ruleLink(a.nome,'arma',` data-w="${h(a.id)}"`)}</b>${a.bonus?` <span class="muted small">+${a.bonus}</span>`:''}<br><span class="small muted">${[a.dist?'à distância':'', ...a.props.map(p=>ruleBuiltin(p,'prop')?ruleLink(p,'prop'):h(p))].filter(Boolean).join(', ')}${(x=>x?` · ${h(x)}`:'')(JOGADA.alcTxt(a))}${a.mae?` · Maestria: ${ruleLink(MAESTRIAS[a.mae],'maestria')}${a.maeDet?` (${h(a.maeDet)})`:''}`:''}${a.notas.length?` · ${a.notas.map(h).join(' · ')}`:''}${a.obs?` · ${h(a.obs)}`:''}${!a.prof?' · <span style="color:#f0a492">sem proficiência</span>':''}</span>${a.usaMun ? '<br>'+munSelect(c, a, `data-munsel data-c="${h(c.id)}" data-w="${h(a.id)}"`) : ''}</span>
+      <span class="row" style="gap:6px;flex-wrap:nowrap"><span class="small" style="text-align:right">${sg(a.atk)} · ${a.dado}${modTxt(a.mod, a.furia)} ${h(a.dano)}${a.chama?` + ${a.chama} ${CHAMA.TIPO}`:''}${(a.mais||[]).map(p=>` + ${p.dado}${p.mod?sg(p.mod):''} ${h(p.tipo)}`).join('')}</span>
       ${CHAMA.botao(c, a)}${ITUSO.botaoLuar(c, a)}<button class="btn sm" data-act="atk" data-id="${h(a.id)}"${tr}>${pede?'Atacar':'Rolar'}</button>${a.modos.map(m=>`<button class="btn sm" data-act="atk" data-id="${h(a.id)}" data-modo="${m.k}" ${tr || `title="${h(m.titulo)}: ${m.dado}${modTxt(m.mod, a.furia)}${m.extra?' + '+m.extra:''}"`}>${h(m.rot)}</button>`).join('')}</span></div>`; }).join('');
   const reac = [];
   if (temTalento(c,'Interceptação')) reac.push(`<div class="li" style="align-items:center"><span><b>${ruleLink('Interceptação','talento')}</b><br><span class="small muted">Reação: reduz em 1d10${sg(d.P)} o dano de quem foi acertado a até 1,5 m de você (com escudo ou arma simples ou marcial)</span></span><button class="btn sm" data-act="atk" data-id="_intercept">Rolar</button></div>`);
@@ -3769,12 +3782,24 @@ function dzDe(r){
   const ds = (r.dados||[]).map(t=>({t}));
   return {f, total:r.total, rot, chips:ds.length>1?ds:null, det:r.formula ? h(r.formula) + (r.tipo==='tabela' && r.texto ? ' · ' + h(r.texto) : '') : ds.length>1?`${ds.length} dados`:''}; /* tabela: o resultado aparece junto */
 }
+/* dados um a um, para o desenho 3D (mesa-dado3d.js): [{f: lados, v: valor (ou '?'), x: descartado}]; null = não dá para separar */
+function dzDados(r){
+  if (r.oculta && r.total==null) return [{f:dzSegredo(r).f, v:'?'}];
+  const val = v => typeof v==='number' ? v : parseInt(v, 10);
+  if (r.atrDados){ const k = r.atrDados.indexOf(Math.min(...r.atrDados)); return r.atrDados.map((v,j)=>({f:6, v:val(v), x:j===k})); }
+  if (r.nat != null && !r.formula && !r.livre && !(r.area && r.area.dano)){ const l = r.dados && r.dados.length ? r.dados : [r.nat], k = l.indexOf(r.nat); return l.map((v,j)=>({f:20, v:val(v), x:l.length>1 && j!==Math.max(0,k)})); }
+  const a = r.area && r.area.dano, l = (a ? a.dados : r.dados) || [], P = [...String(a ? a.expr : r.formula || r.rot || '').matchAll(/(\d*)d(\d+)/gi)].map(m=>({n:+m[1]||1, f:+m[2]}));
+  const n = P.reduce((t,p)=>t+p.n, 0); if (!l.length || !n) return null;
+  const k = l.length===n ? 1 : l.length===2*n ? 2 : 0; if (!k && P.length>1) return null; /* crítico dobra os dados de cada parte */
+  const fs = k ? P.flatMap(p=>Array(p.n*k).fill(p.f)) : l.map(()=>P[0].f); return l.map((v,j)=>({f:fs[j], v:val(v)}));
+}
 function dzSvg(f){ return `<svg viewBox="0 0 100 100" aria-hidden="true">${DZ_FORMA[f]||DZ_FORMA[10]}</svg>`; }
 function dzRolagem(r, espera, meu){
   if (typeof document==='undefined' || !document.body) return;
   const x = r.oculta && r.total==null ? dzSegredo(r) : dzDe(r); if (!x || x.total==null) return;
   /* som: dado, crítico e falha só para quem rolou (espera = chegou dos outros); ataque à vista com 20 ou 1 natural já se sabe que acertou ou errou */
   x.som = !espera || meu ? (x.crit ? 'critico' : x.fum ? 'falha' : 'dado') : r.tipo==='ataque' && !r.oculta ? (x.crit ? 'acerto' : x.fum ? 'erro' : '') : '';
+  try { x.d3 = dzDados(r); } catch(e){ x.d3 = null; }
   DZ.fila.push(x); clearTimeout(DZ.timer); DZ.timer = setTimeout(dzMostrar, espera || 60); /* junta rolagens feitas no mesmo clique */
 }
 /* rolagem oculta do mestre vista por um jogador: o dado aparece com "?" e sem nenhum número */
@@ -3804,7 +3829,11 @@ function dzMostrar(){
   if (DZ.el) DZ.el.remove();
   const el = document.createElement('div'); el.className = 'dz'; el.setAttribute('role','status'); el.setAttribute('aria-live','polite');
   const dado = (x, mini, i) => `<div class="dz-dado${mini?' mini':''}${x.crit?' crit':x.fum?' fumble':''}" style="animation-delay:${(i||0)*70}ms">${dzSvg(x.f)}<div class="dz-num" data-dzf="${x.f}" data-dzt="${h(String(x.total))}">?</div><div class="dz-tipo">${x.f===100?'d100':'d'+x.f}</div></div>`;
-  if (l.length===1){ const x = l[0]; if (x.crit) el.classList.add('crit'); if (x.fum) el.classList.add('fumble');
+  const D3 = window.MESA_DADO3D, em3 = l.length===1 && !!D3 && D3.pode(l[0].d3); /* uma rolagem = dados 3D; várias juntas = grade de dados simples */
+  if (em3){ const x = l[0]; el.classList.add('em3'); if (x.crit) el.classList.add('crit'); if (x.fum) el.classList.add('fumble');
+    el.innerHTML = `<div class="dz-cx"><div class="dz-rot">${h(x.rot)}</div>${D3.html(x.d3)}<div class="dz-3dt"><span class="dz-num" data-dzt="${h(String(x.total))}">?</span><span class="dz-tipo">${x.aviso || 'd'+x.f}</span></div>
+      ${x.det?`<div class="dz-det tarde">${x.det}</div>`:''}</div>`;
+  } else if (l.length===1){ const x = l[0]; if (x.crit) el.classList.add('crit'); if (x.fum) el.classList.add('fumble');
     el.innerHTML = `<div class="dz-cx"><div class="dz-rot">${h(x.rot)}${x.aviso?` · <b>${x.aviso}</b>`:''}</div>${dado(x)}
       ${x.chips?`<div class="dz-chips">${x.chips.map(c=>`<span class="${c.x?'x':''}">${h(String(c.t))}</span>`).join('')}</div>`:''}
       ${x.det?`<div class="dz-det">${x.det}</div>`:''}</div>`;
@@ -3812,8 +3841,10 @@ function dzMostrar(){
     el.innerHTML = `<div class="dz-grade">${l.slice(0,12).map((x,i)=>`<div class="dz-item"><div class="dz-rot">${h(x.rot)}</div>${dado(x, true, i)}</div>`).join('')}</div>`;
   }
   document.body.appendChild(el); DZ.el = el;
+  if (em3) try { D3.animar(el.querySelector('canvas'), l[0].d3, {crit:l[0].crit, fum:l[0].fum}); setTimeout(()=>{ const t = el.querySelector('.dz-3dt'); if (t){ const n = t.querySelector('.dz-num'); n.textContent = n.dataset.dzt; t.classList.add('on'); } }, D3.DUR); }
+    catch(e){ console.warn('dado 3D', e); const n = el.querySelector('.dz-num'); n.textContent = n.dataset.dzt; el.querySelector('.dz-3dt').classList.add('on'); }
   /* os números giram enquanto o dado cresce e param no total */
-  const nums = [...el.querySelectorAll('.dz-num')], t0 = performance.now(), dur = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650;
+  const nums = em3 ? [] : [...el.querySelectorAll('.dz-num')], t0 = performance.now(), dur = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650;
   const passo = t => { const fim = t - t0 >= dur;
     nums.forEach(n=>{ n.textContent = fim ? n.dataset.dzt : String(1 + Math.floor(Math.random() * (+n.dataset.dzf || 20))); });
     if (!fim) requestAnimationFrame(passo); };
@@ -3921,7 +3952,8 @@ function rolLivrePainel(){
     <div class="row" style="gap:6px;align-items:center;margin-bottom:8px"><span class="small muted">Quantidade</span>
       <button class="btn sm" data-act="rol-qtd" data-d="-1" aria-label="Menos um dado" ${n<=1?'disabled':''}>−</button><b class="num" style="min-width:22px;text-align:center" aria-live="polite">${n}</b><button class="btn sm" data-act="rol-qtd" data-d="1" aria-label="Mais um dado" ${n>=20?'disabled':''}>+</button>
       ${quem}${S.isMaster ? `<label class="small row" style="gap:4px"><input type="checkbox" data-roloculta ${S.rolOculta?'checked':''}> Rolagem oculta</label>` : ''}</div>
-    <div class="rol-dados">${DADOS_LIVRES.map(f=>`<button class="btn" data-act="rol-livre" data-f="${f}">${n>1?n:''}d${f}</button>`).join('')}</div></div>`;
+    <div class="rol-dados">${DADOS_LIVRES.map(f=>`<button class="btn" data-act="rol-livre" data-f="${f}">${n>1?n:''}d${f}</button>`).join('')}</div>
+    ${window.MESA_DADO3D ? `<label class="small muted row" style="gap:6px;margin-top:8px"><input type="checkbox" style="width:auto" data-dado3d ${MESA_DADO3D.ligado()?'checked':''}> Dados em 3D neste aparelho</label>` : ''}</div>`;
 }
 function rolLivre(f){
   const n = Math.max(1, Math.min(20, S.rolQtd||1)), x = rollExpr(n+'d'+f);
@@ -4066,7 +4098,7 @@ function cmbIniciar(mid, pjs, mons, op){
   let rb = true; try { rb = localStorage.getItem('mesa-desempate')!=='0'; } catch {}
   /* surpresa (regras de 2024): op.surpresa = 'mons' (os monstros rolam com desvantagem) ou 'pjs' (o grupo: lembrete e sugestão de desvantagem ao rolar) */
   const surp = ['mons', 'pjs'].includes(op.surpresa) ? op.surpresa : '';
-  const doc = {ativo:true, inicio:Date.now(), rodada:1, vez:null, pjs, mons:[], ocultar:!!op.ocultar, regraBonus:rb, desemp:[], pedido:(CMB.docs[mid]||{}).pedido||null, ...(surp ? {surpresa:surp} : {})};
+  const doc = {ativo:true, inicio:Date.now(), rodada:1, vez:null, pjs, mons:[], ocultar:!!op.ocultar, regraBonus:rb, desemp:[], pedido:(CMB.docs[mid]||{}).pedido||null, ...(surp ? {surpresa:surp} : {}), ...(MESA_API.lend ? MESA_API.lend.herda(CMB.docs[mid]) : {})};
   doc.mons = cmbRolarMons(mid, mons, doc.ocultar, surp==='mons');
   cmbSalvar(mid, doc);
   publicarEvento('iniciativa', {texto:`Combate começou: ${[...pjs.map(p=>p.nome), ...mons.map(m=>(m.qtd>1?m.qtd+'× ':'')+m.nome)].join(', ')||'sem participantes'}${surp==='mons' ? ' (os monstros foram surpreendidos)' : surp==='pjs' ? ' (o grupo foi surpreendido)' : ''}`,
@@ -4078,7 +4110,8 @@ function cmbProximo(mid){
   const d0 = cmbDoc(mid), v0 = d0 && d0.vez, r0 = d0 && (d0.rodada||1);
   cmbMexer(mid, doc=>{ const {com} = cmbOrdem(doc, mid); if (!com.length) return false;
     const k = com.findIndex(x=>x.id===doc.vez);
-    if (k<0) doc.vez = com[0].id; else if (k+1>=com.length){ doc.vez = com[0].id; doc.rodada = (doc.rodada||1)+1; } else doc.vez = com[k+1].id; });
+    if (k<0) doc.vez = com[0].id; else if (k+1>=com.length){ doc.vez = com[0].id; doc.rodada = (doc.rodada||1)+1; } else doc.vez = com[k+1].id;
+    if (MESA_API.lend) MESA_API.lend.passar(mid, doc, com, com[k]||null); });
   cmbAndou(mid, v0, r0, true);
 }
 /* a fila andou: avisa as durações dos efeitos (fim do turno de quem estava, nova rodada, início do turno de quem vem) */
@@ -4216,7 +4249,7 @@ function cmbBarra(d, grupo){
     return `<div class="cmb-chip${on?' on':''}${x.pj?' pj':''}${efs.length?' com-ef':''}"${on?' aria-current="true"':''}><span class="cmb-ord" aria-hidden="true">${i+1}</span><span class="cmb-ico">${h((x.nome||'?').charAt(0).toUpperCase())}</span>
       <div class="cmb-meio"><div class="cmb-top"><span class="cmb-nm">${nomeHtml(x)}${x.qtd>1?` <span class="muted">×${x.qtd}</span>`:''}${on?' <span class="badge gold">vez</span>':''}</span>${efs.length?`<span class="cmb-efs">${EF.chips(efs, {so:true})}</span>`:''}${cc.length?`<span class="cmb-conc" title="Concentrando em ${h(EF.concTxt(cc))}" aria-label="Concentrando em ${h(EF.concTxt(cc))}">🧠</span>`:''}
       <span class="cmb-dir">${val}${M_ ? `<button type="button" class="cmb-add-ef" data-efa="abrir" data-mid="${h(mid)}" data-foco="${h(x.pj ? x.charId : x.id)}" title="Aplicar condição ou efeito em ${h(x.nome)}" aria-label="Aplicar condição ou efeito em ${h(x.nome)}">+🩹</button>` : ''}
-      ${M_ ? `<button class="cmb-x" data-act="cmb-tirar" data-mid="${h(mid)}" data-id="${h(x.id)}" title="${x.mon?'Derrotado: sai da fila':'Tirar do combate'}" aria-label="Tirar ${h(x.nome)} da fila">✕</button>` : ''}</span></div>${pvDe(x)}</div></div>`; };
+      ${M_ ? `<button class="cmb-x" data-act="cmb-tirar" data-mid="${h(mid)}" data-id="${h(x.id)}" title="${x.mon?'Derrotado: sai da fila':'Tirar do combate'}" aria-label="Tirar ${h(x.nome)} da fila">✕</button>` : ''}</span></div>${pvDe(x)}${M_ && x.mon && MESA_API.lend ? MESA_API.lend.linha(mid, x) : ''}</div></div>`; };
   const pend = sem.map(x=>`<div class="cmb-chip pend"><span class="cmb-ord" aria-hidden="true">–</span><span class="cmb-ico">⏳</span><div class="cmb-meio"><div class="cmb-top"><span class="cmb-nm">${h(x.nome)} <span class="muted small">· sem iniciativa</span></span>${(efs=>efs.length?`<span class="cmb-efs">${EF.chips(efs, {so:true})}</span>`:'')(EF.doAlvo('pj', x.charId))}<span class="cmb-dir">${M_ ? `<button class="btn sm" data-act="cmb-rolar-por" data-mid="${h(mid)}" data-id="${h(x.charId)}">Rolar por ${h(x.nome)}</button><button class="cmb-x" data-act="cmb-tirar" data-mid="${h(mid)}" data-id="${h(x.id)}" aria-label="Tirar ${h(x.nome)} do combate">✕</button>` : ''}</span></div>${pvDe(x)}</div></div>`).join('');
   const quem = rolArr(doc.pjs).map(p=>{ const ok = com.some(x=>x.charId===p.charId); return `${ok?'✅':'⏳'} ${h(p.nome)}`; }).join(' · ');
   const fora = new Set(rolArr(doc.pjs).map(p=>p.charId)), add = (grupo||[]).filter(c=>!fora.has(c.id));
@@ -4224,7 +4257,8 @@ function cmbBarra(d, grupo){
   /* ataques deste combate com dano ainda não aplicado (dos jogadores e dos monstros): aparecem aqui, sem ir à aba Rolagens */
   const atqs = !M_ ? [] : rolFeed().filter(r=>r.mid===mid && r.danoN>0 && !r.area && (r.at||0)>=(doc.inicio||0) && !DANO.feito(r.id) && !JOGADA.mostra(r.id)).slice(0, 3);
   const ctl = !M_ ? '' : `
-    ${res.map(ef=>{ const r = efResRolou(ef); return `<div class="cmb-emp cmb-res">🎲 <b>${h(ef.alvo.nome)}</b>: resistência de ${h(ef.dur.atr)} CD ${h(ef.dur.cd)} contra ${h(ef.ico||'')} ${h(EF.nomeEf(ef))}${r ? ` · rolou <b>${r.total}</b> ${r.total>=ef.dur.cd?'✅':'❌'}` : ef.alvo.tipo==='pj' ? ' · esperando o jogador' : ''} ${EF.resBotoes(ef)}</div>`; }).join('')}
+    ${res.map(ef=>{ const r = efResRolou(ef); return `<div class="cmb-emp cmb-res">🎲 <b>${h(ef.alvo.nome)}</b>: resistência de ${h(ef.dur.atr)} CD ${h(ef.dur.cd)} contra ${h(ef.ico||'')} ${h(EF.nomeEf(ef))}${r ? ` · rolou <b>${r.total}</b> ${r.total>=ef.dur.cd?'✅':'❌'}` : ef.alvo.tipo==='pj' ? ' · esperando o jogador' : ''} ${EF.resBotoes(ef)}${ef.alvo.tipo==='mon' && MESA_API.lend ? MESA_API.lend.botaoRes(mid, ef.alvo.id, 'ef', ef.id) : ''}</div>`; }).join('')}
+    ${MESA_API.lend ? MESA_API.lend.janela(mid) : ''}
     ${FURIA.fila(doc)}
     ${emp.length ? emp.map(([a,b])=>`<div class="cmb-emp">⚖️ Empate: <b>${h(a.nome)}</b> × <b>${h(b.nome)}</b> (${a.total}) <button class="btn sm" data-act="cmb-trocar" data-mid="${h(mid)}" data-a="${h(a.id)}" data-b="${h(b.id)}">Trocar a ordem</button></div>`).join('') : ''}
     ${atqs.length ? `<div class="cmb-atq"><div class="small muted">🎯 Dano para aplicar</div><div class="rol-lista">${atqs.map(r=>rolLinha(r)).join('')}</div></div>` : ''}
@@ -4353,6 +4387,9 @@ function rolExec(c, alvo, op){
     /* Língua Flamejante acesa: segunda parte do dano, de Fogo (o mestre aplica com as resistências de cada tipo) */
     if (A.a.chama){ const y = rollExpr(A.a.chama, crit, false); r.danoPartes = [{n:r.danoN, tipo:A.a.dano||''}, {n:y.total, tipo:CHAMA.TIPO}]; r.danoN += y.total; r.chama = y.total;
       r.extra += ` + 🔥 ${A.a.chama}${crit?' ×2':''} [${y.dados.join(', ')}] = ${y.total} ${CHAMA.TIPO} (total ${r.danoN})`; }
+    /* ataque da Forma Selvagem com outro tipo de dano junto (Aranha Gigante: + 2d6 de veneno); dobra no crítico */
+    (A.a.mais||[]).forEach(p=>{ const y = rollExpr(p.dado, crit, false), n = Math.max(0, y.total+(p.mod||0)); r.danoPartes = [...(r.danoPartes || [{n:r.danoN, tipo:A.a.dano||''}]), {n, tipo:p.tipo}]; r.danoN += n;
+      r.extra += ` + ${p.dado}${crit?' ×2':''} [${y.dados.join(', ')}]${p.mod?sg(p.mod):''} = ${n} ${p.tipo} (total ${r.danoN})`; });
     /* munição do Homebrew com dano extra (sem área): outra parte do dano, do tipo dela, que dobra no crítico */
     if (fx.dano && !fx.area){ const z = rollExpr(fx.dano, crit, false), tA = A.a.dano||'';
       if (fx.dt===tA && !r.danoPartes) r.danoN += z.total; else { r.danoPartes = [...(r.danoPartes || [{n:r.danoN, tipo:tA}]), {n:z.total, tipo:fx.dt}]; r.danoN += z.total; }
@@ -4650,15 +4687,15 @@ function fichaMini(aba, d, sel){
   let corpo;
   if (aba==='ficha') corpo = `<div class="panel"><div class="row" style="justify-content:space-between;gap:8px"><div><b style="color:var(--gold2)">${h(c.nome)}</b><div class="muted small">${h(dd.sp.nome)} · ${h(dd.cls.nome)}${c.subclasse?` (${h(c.subclasse)})`:''} · nível ${c.nivel}</div></div><button class="btn sm" data-act="mini-abrir" data-id="${h(c.id)}">Ficha completa</button></div>
       <div class="stats" style="margin:10px 0 0"><div class="stat"><div class="v">${dd.ac}</div><div class="l">CA</div></div><div class="stat"><div class="v"><button class="rbtn" data-act="rol" data-k="ini" title="Rolar iniciativa">${sg(dd.init)}</button></div><div class="l">Iniciativa${dd.initVant?' <span style="color:var(--green)">vant.</span>':''}</div></div><div class="stat"><div class="v">${pesM(dd.desl)}</div><div class="l">Desloc. (m)</div></div><div class="stat"><div class="v">+${dd.P}</div><div class="l">Proficiência</div></div><div class="stat"><div class="v">${dd.passiva}</div><div class="l">Perc. passiva</div></div></div></div>
-    ${ro?'':AGORA.completar(c,'mini')}${hpPanel(c,dd)}${condBox(c)}<div class="panel"><h3>Atributos e resistências</h3>${abilPanel(c,dd)}</div>${resPanel(c)}`;
+    ${ro?'':AGORA.completar(c,'mini')}${hpPanel(c,dd)}${condBox(c)}<div class="panel"><h3>Atributos e resistências</h3>${abilPanel(c,dd)}</div>${resPanel(c)}${FORMA.painel(c)}`;
   else if (aba==='ataques') corpo = attackPanel(c,dd) + spellPanel(c,dd) + magicPanel(c) + ammoPanel(c);
   else corpo = periciasPanel(c,dd) + tracosPanel(c,dd,ro);
   return escolha + `<div class="mas-ficha" data-ficha="${h(c.id)}">${rolBox(c)}${corpo}</div>`;
 }
 /* partes da ficha usadas também nas mini abas da masmorra */
-function abilPanel(c,d){ return `<div class="abil">${AB.map(a=>{ const s=d.saves.find(x=>x.a===a); return `<div class="ab"><div><div class="n">${AB_NOME[a]}</div><div class="s">valor ${d.atr[a]}${d.atr[a]!==c.atributos[a]?' (item)':''} · <span class="dot ${s.prof?'on':''}"></span>resist. <button class="rbtn" data-act="rol" data-k="res:${a}" title="Rolar resistência de ${AB_NOME[a]}">${sg(s.v)}</button></div></div><div class="m"><button class="rbtn" data-act="rol" data-k="atr:${a}" title="Rolar teste de ${AB_NOME[a]}">${sg(d.m[a])}</button></div></div>`; }).join('')}</div>`; }
+function abilPanel(c,d){ return `<div class="abil">${AB.map(a=>{ const s=d.saves.find(x=>x.a===a); return `<div class="ab"><div><div class="n">${AB_NOME[a]}</div><div class="s">valor ${d.atr[a]}${d.atr[a]!==c.atributos[a]?(d.forma?' (forma)':' (item)'):''} · <span class="dot ${s.prof?'on':''}"></span>resist. <button class="rbtn" data-act="rol" data-k="res:${a}" title="Rolar resistência de ${AB_NOME[a]}">${sg(s.v)}</button></div></div><div class="m"><button class="rbtn" data-act="rol" data-k="atr:${a}" title="Rolar teste de ${AB_NOME[a]}">${sg(d.m[a])}</button></div></div>`; }).join('')}</div>`; }
 function periciasPanel(c,d){ return `<div class="panel"><h3>Perícias</h3><div class="list">${d.skills.map(s=>`<div class="li small"><span><span class="dot ${s.prof?'on':''}"></span>${ruleLink(s.n,'pericia',` data-sk="${s.k}"`)}${s.desv?` <span class="chip" style="font-size:10px;color:var(--red)" title="Desvantagem em Furtividade usando ${h(s.desv)}">desvantagem</span>`:''}${s.vant?` <span class="chip" style="font-size:10px;color:var(--green)" title="Vantagem por ${h(s.vant)}">vantagem</span>`:''}</span><b><button class="rbtn" data-act="rol" data-k="per:${s.k}" title="Rolar ${h(s.n)}">${sg(s.v)}</button></b></div>`).join('')}</div></div>`; }
-function tracosPanel(c,d,ro){ return `<div class="panel"><h3>Traços e talentos</h3>${LINHAGENS[c.especie]&&!LINHAGENS[c.especie].ops[c.linhagem]&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher a ${h(LINHAGENS[c.especie].rot)} de ${h(d.sp.nome)}. <button class="btn sm" data-act="linhagem-open">Escolher</button></div>`:''}${d.ordem&&!d.ordem.op&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher a ${h(d.ordem.O.rot)} (nível 1 de ${h(d.cls.nome)}). <button class="btn sm" data-act="ordem-open">Escolher</button></div>`:''}${d.ordem?.op?`<div class="small" style="margin-bottom:6px">• <b>${h(d.ordem.O.rot)}:</b> ${h(d.ordem.op.nome)} <span class="muted">· ${h(d.ordem.op.txt)}</span></div>`:''}${faltaEstilo(c)&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher o Estilo de Luta (nível ${estiloNivel(c.classe)} de ${h(d.cls.nome)}). <button class="btn sm" data-act="estilo-open">Escolher</button></div>`:''}<div class="small">${d.tracos.map(t=>`<div>• ${ruleLink(t,'traco')}${t===d.linTraco&&d.linMagias.length?` <span class="muted">· ${h(d.linMagias.join(', '))}</span>`:''}</div>`).join('')}${(c.talentos||[]).map(t=>`<div>• ${ruleLink(t,'talento')}</div>`).join('')}${(()=>{ const cf=clsFeats(c); return cf.length?`<div class="muted" style="margin-top:8px">Classe · ${h(d.cls.nome)}</div>${cf.map(([l,n])=>`<div>• ${ruleLink(n,'classe-'+c.classe)} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}${(()=>{ const sf=subFeats(c); return sf.length?`<div class="muted" style="margin-top:8px">Subclasse · ${h(subInfo(c).n)}</div>${sf.map(([l,n])=>`<div>• ${ruleLink(n,'subclasse')} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}</div></div>`; }
+function tracosPanel(c,d,ro){ return `<div class="panel"><h3>Traços e talentos</h3>${LINHAGENS[c.especie]&&!LINHAGENS[c.especie].ops[c.linhagem]&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher a ${h(LINHAGENS[c.especie].rot)} de ${h(d.sp.nome)}. <button class="btn sm" data-act="linhagem-open">Escolher</button></div>`:''}${d.ordem&&!d.ordem.op&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher a ${h(d.ordem.O.rot)} (nível 1 de ${h(d.cls.nome)}). <button class="btn sm" data-act="ordem-open">Escolher</button></div>`:''}${d.ordem?.op?`<div class="small" style="margin-bottom:6px">• <b>${h(d.ordem.O.rot)}:</b> ${h(d.ordem.op.nome)} <span class="muted">· ${h(d.ordem.op.txt)}</span></div>`:''}${faltaEstilo(c)&&!ro?`<div class="notice" style="margin-bottom:8px">Falta escolher o Estilo de Luta (nível ${estiloNivel(c.classe)} de ${h(d.cls.nome)}). <button class="btn sm" data-act="estilo-open">Escolher</button></div>`:''}${d.forma?`<div class="small muted">🐾 Na forma de ${h(d.forma.nome)}, os traços da espécie não valem.</div>`:''}<div class="small">${d.tracos.map(t=>`<div>• ${ruleLink(t,'traco')}${t===d.linTraco&&d.linMagias.length?` <span class="muted">· ${h(d.linMagias.join(', '))}</span>`:''}</div>`).join('')}${(c.talentos||[]).map(t=>`<div>• ${ruleLink(t,'talento')}</div>`).join('')}${(()=>{ const cf=clsFeats(c); return cf.length?`<div class="muted" style="margin-top:8px">Classe · ${h(d.cls.nome)}</div>${cf.map(([l,n])=>`<div>• ${ruleLink(n,'classe-'+c.classe)} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}${(()=>{ const sf=subFeats(c); return sf.length?`<div class="muted" style="margin-top:8px">Subclasse · ${h(subInfo(c).n)}</div>${sf.map(([l,n])=>`<div>• ${ruleLink(n,'subclasse')} <span class="muted">(nível ${l})</span></div>`).join('')}`:''; })()}</div></div>`; }
 function avisoLote(c){
   const P = pendentesDe(c); if (!P.length) return '';
   const fal = c._pendFalha && c._pendFalha.length;
@@ -4706,6 +4743,7 @@ function viewSheet(){
         ${condBox(c)}
         ${rolBox(c)}
         ${resPanel(c)}
+        ${FORMA.painel(c)}
         ${attackPanel(c,d)}
         ${compPanel(c,d,ro)}
         <div class="cols2">
@@ -5239,7 +5277,7 @@ document.addEventListener('click', async e=>{
     if (S.isMaster){ const r = EF.descanso(longo?'longo':'curto', {tipo:'pj', id:c.id, nome:c.nome});
       if (r.acabou.length || r.ex) setTimeout(()=>toast(`Descanso ${longo?'longo':'curto'} de ${c.nome}: ${[r.acabou.length ? 'terminou '+r.acabou.map(x=>EF.nomeEf(x)).join(', ') : '', r.ex ? 'Exaustão '+r.ex+' → '+r.exDepois : ''].filter(Boolean).join('; ')}.`), 4200); }
     else if (pend) setTimeout(()=>toast(`Descanso anotado. ${[tira.length ? tira.map(x=>EF.nomeEf(x)).join(', ') : '', longo && exEf ? '1 nível de Exaustão' : ''].filter(Boolean).join(' e ')} sai assim que o QG do mestre estiver aberto.`), 4200);
-    await changeEstado(c,e=>{ if (pend) e.descPend = {tipo:longo?'longo':'curto', at:Date.now()}; FURIA.descanso(e); e.pacto=0; e.recursos ||= {}; rs.forEach(r=>{ const g=+e.recursos[r.k]||0; e.recursos[r.k] = (longo||r.curto==='todos') ? 0 : r.curto==='um' ? Math.max(0,g-1) : g; }); if(longo){ if(+e.exaustao>0) e.exaustao=Math.max(0, Math.floor(+e.exaustao)-1); if(c.especie==='humano') e.inspiracao=true; if(!semCura) e.dano=0; e.temp=0; e.dvGasto=0; e.espacos=[0,0,0,0,0,0,0,0,0]; e.itemUsos ||= {}; Object.keys(e.itemUsos).forEach(k=>{ const v=rec.out[k]; e.itemUsos[k] = v===null ? e.itemUsos[k] : typeof v==='number' ? Math.max(0, (+e.itemUsos[k]||0)-v) : 0; }); } });
+    await changeEstado(c,e=>{ if (pend) e.descPend = {tipo:longo?'longo':'curto', at:Date.now()}; FURIA.descanso(e); FORMA.descanso(e, longo); e.pacto=0; e.recursos ||= {}; rs.forEach(r=>{ const g=+e.recursos[r.k]||0; e.recursos[r.k] = (longo||r.curto==='todos') ? 0 : r.curto==='um' ? Math.max(0,g-1) : g; }); if(longo){ if(+e.exaustao>0) e.exaustao=Math.max(0, Math.floor(+e.exaustao)-1); if(c.especie==='humano') e.inspiracao=true; if(!semCura) e.dano=0; e.temp=0; e.dvGasto=0; e.espacos=[0,0,0,0,0,0,0,0,0]; e.itemUsos ||= {}; Object.keys(e.itemUsos).forEach(k=>{ const v=rec.out[k]; e.itemUsos[k] = v===null ? e.itemUsos[k] : typeof v==='number' ? Math.max(0, (+e.itemUsos[k]||0)-v) : 0; }); } });
     if (longo && rec.txt.length) setTimeout(()=>toast('Cargas: '+rec.txt.join('; ')+'.'), 4600);
     const rc=rs.filter(r=>r.curto!=='nada');
     if (longo && condDe(c).l.includes('semcura')) setTimeout(()=>toast('Descanso longo feito, mas os PV não voltaram: '+c.nome+' está com Sem cura.'), 3900);
@@ -5307,7 +5345,7 @@ document.addEventListener('click', async e=>{
   else if (a==='atk'){ const c=S.chars.find(x=>x.id===S.charId); if (c && t.dataset.id!=='_intercept' && JOGADA.iniciar(c, {tipo:'arma', ref:t.dataset.id, forma:t.dataset.modo||''})) return; if(c) rolPedir(c, {atk:t.dataset.id, forma:t.dataset.modo||''}); }
   else if (a==='rol'){ const c=S.chars.find(x=>x.id===S.charId); if(c) rolPedir(c, {k:t.dataset.k}); }
   else if (a==='rolesc'){ const E_=S.rolEsc; S.rolEsc=null; const c=E_ && S.chars.find(x=>x.id===E_.charId); if (c) rolExec(c, E_.alvo, {...E_.op, modo:t.dataset.m||''}); else render(true); }
-  else if (a==='tempo'){ if (!S.isMaster) return; const m = t.dataset.min ? +t.dataset.min : Math.floor(+($('#tempo-min')?.value)||0); const r = EF.passarTempo(m); if (r.erro) toast(r.erro); else FURIA.tempo(m); }
+  else if (a==='tempo'){ if (!S.isMaster) return; const m = t.dataset.min ? +t.dataset.min : Math.floor(+($('#tempo-min')?.value)||0); const r = EF.passarTempo(m); if (r.erro) toast(r.erro); else { FURIA.tempo(m); FORMA.tempo(m); } }
   else if (a==='rolesc-x'){ S.rolEsc=null; render(true); }
   else if (a==='rol-modo'){ S.rolModo=t.dataset.m||''; render(true); }
   else if (a==='rol-limpar'){ S.rolLimp=true; render(true); }
@@ -5337,9 +5375,10 @@ document.addEventListener('click', async e=>{
       if (!r){ toast('Não foi possível mudar o PV.'); return; } if (r.erro){ toast(r.erro); return; }
       if (modo!=='cura') publicarEvento('dano', {texto:`${r.nome} sofreu ${n} de dano${r.pv<=0?' (caiu)':''}`, segredo:!r.vis, dados:{mid, alvo:r.nome, n}}); }
     if (inp) inp.value=''; render(true); }
-  else if (a==='cmb-tirar'){ const mid=t.dataset.mid, id=t.dataset.id, d0=cmbDoc(mid), v0=d0&&d0.vez, r0=d0&&(d0.rodada||1); if (S.isMaster){ cmbMexer(mid, doc=>{
+  else if (a==='cmb-tirar'){ const mid=t.dataset.mid, id=t.dataset.id, d0=cmbDoc(mid), v0=d0&&d0.vez, r0=d0&&(d0.rodada||1); if (S.isMaster){ cmbMexer(mid, doc=>{ const saiu = doc.vez===id ? cmbOrdem(doc, mid).com.find(x=>x.id===id) : null;
       if (doc.vez===id){ const {com}=cmbOrdem(doc, mid), k=com.findIndex(x=>x.id===id); const nx=com[k+1]||com[0]; doc.vez = nx && nx.id!==id ? nx.id : null; if (!com[k+1]) doc.rodada=(doc.rodada||1)+1; }
-      if (id.startsWith('pj:')) doc.pjs = rolArr(doc.pjs).filter(p=>'pj:'+p.charId!==id); else doc.mons = rolArr(doc.mons).map(m=>m.id===id ? {...m, fora:true} : m); });
+      if (id.startsWith('pj:')) doc.pjs = rolArr(doc.pjs).filter(p=>'pj:'+p.charId!==id); else doc.mons = rolArr(doc.mons).map(m=>m.id===id ? {...m, fora:true} : m);
+      if (saiu && MESA_API.lend) MESA_API.lend.passar(mid, doc, cmbOrdem(doc, mid).com, saiu); });
       cmbAndou(mid, v0, r0, false); } }
   else if (a==='cmb-add-mon'){ const mid=t.dataset.mid, nm=($('#cmb-nome')?.value||'').trim().slice(0,40), b=Math.max(-10,Math.min(20,Math.round(+($('#cmb-bonus')?.value)||0)));
     if (!nm){ toast('Escreva o nome do participante.'); return; } if (S.isMaster) cmbMexer(mid, doc=>{ doc.mons = [...rolArr(doc.mons), ...cmbRolarMons(mid, [{nome:nm, bonus:b}], doc.ocultar)]; }); }
@@ -5360,6 +5399,7 @@ document.addEventListener('change', async e=>{
   if (el.dataset && el.dataset.cmbOpt){ const k=el.dataset.cmbOpt, v=el.checked; if (k==='regraBonus') try { localStorage.setItem('mesa-desempate', v?'1':'0'); } catch {}
     if (S.isMaster) cmbMexer(el.dataset.mid, doc=>{ doc[k]=v; }); return; }
   if (el.dataset && el.dataset.rolquem!==undefined){ S.rolQuem = el.value; return; }
+  if (el.dataset && el.dataset.dado3d!==undefined){ MESA_DADO3D.mudar(el.checked); return; }
   if (el.dataset && el.dataset.roloculta!==undefined){ S.rolOculta = el.checked; return; }
   if (el.dataset && el.dataset.rolf){ S.rolF = {...S.rolF, [el.dataset.rolf]:el.value}; if (el.dataset.rolf==='esc') S.rolF.sala=''; S.rolLimp=false; render(true); return; }
   if (el.matches('[data-sub-sel]')){ const bx=el.form&&el.form.querySelector('[data-sub-det]'); if(bx){ bx.innerHTML=subDet(el.value); bx.hidden=!bx.innerHTML; } const i=el.form&&el.form.querySelector('[data-sub-outra]'); if(i){ i.hidden=el.value!=='__outra'; i.required=!i.hidden; if(!i.hidden) i.focus(); } return; }
@@ -5462,6 +5502,7 @@ function abrirFicha(id){
 const VE_CACHE = new Map();
 function visaoEscuro(id){
   const c = (S.chars||[]).find(x=>x.id===id); if (!c) return 0;
+  const fera = feraDe(efetiva(c)); if (fera) return fera.ve; /* Forma Selvagem: os sentidos da fera */
   const k = c.especie+'|'+(c.linhagem||'')+'|'+c.nivel, v = VE_CACHE.get(id);
   if (v && v.k===k) return v.m;
   let m = 0; try { (derive(c).tracos||[]).forEach(t=>{ const x = /vis[aã]o no escuro \((\d+(?:,\d+)?) ?m\)/i.exec(t); if (x) m = Math.max(m, parseFloat(x[1].replace(',','.'))); }); } catch(e){ falhou('visão no escuro', e); }
@@ -5495,6 +5536,8 @@ const MESA_API = {
       dados:{chave:k, rot:r.rot, cd:o.cd??null, local:o.local||'', sala:o.sala||'', mid:r.mid||o.mid||'', oculta:!!o.oculta, rolagem:r.id}});
     return r; },
   lembrancas: txt => { try { return S.isMaster ? DIARIO.lembrancaHtml(DIARIO.lembrancas(txt)) : ''; } catch { return ''; } },
+  /* viagem (mesa-viagem.js): passa minutos nos efeitos, na Fúria e na Forma; devolve os nomes do que acabou */
+  passarTempo: m => { const r = EF.passarTempo(m); if (!r || r.erro) return []; FURIA.tempo(m); FORMA.tempo(m); return r.acabou.map(x=>EF.nomeEf(x)+' ('+x.alvo.nome+')'); }, tabelas: () => TAB,
   evento: (tipo, o) => publicarEvento(tipo, o), abaDiario: () => S.aba==='diario',
   /* movimento no mapa (mesa-tokens.js): deslocamento em quadrados e a fila do combate */
   desloc: id => { const c=S.chars.find(x=>x.id===id); return c ? Math.floor(derive(efetiva(c)).desl/5) : 0; },
@@ -5536,8 +5579,10 @@ const MESA_API = {
 Object.assign(MESA_API, {efFila: mid => efFila(mid), efAncora: ef => efAncora(ef), efCandidatos: o => efCandidatos(o||{}), efResolver: (a, q) => efResolver(a, q),
   efDoMon: id => EF.doAlvo('mon', id), efChips: (efs, op) => EF.chips(efs, op), efAbrir: o => EF.abrir(o||{}),
   alvoToque: tid => JOGADA.toque(tid), alvoMarcas: () => JOGADA.marcas(), incapacita: k => EFX.incapacita(k), condsPj: id => { const c=S.chars.find(x=>x.id===id); return c ? condDe(c).l : []; },
-  efVirtuais: () => { let l = []; try { l = FURIA.virtuais(); } catch {} try { l = [...l, ...CHAMA.virtuais()]; } catch {} return l; },
-  efVirtualBt: ef => { const c = S.chars.find(x=>x.id===ef.alvo.id); if (!c || !isMine(c)) return ''; return ef.virtual==='chama' ? CHAMA.btApagar(c, 'Apagar a chama') : `<button type="button" class="btn sm" data-act="furia-fim" data-id="${h(c.id)}">Encerrar Fúria</button>`; }});
+  efVirtuais: () => { let l = []; try { l = FURIA.virtuais(); } catch {} try { l = [...l, ...CHAMA.virtuais()]; } catch {} try { l = [...l, ...FORMA.virtuais()]; } catch {} return l; },
+  /* Forma Selvagem no mapa (mesa-tokens.js): a figura e o tamanho da fera */
+  formaPj: id => { const c = S.chars.find(x=>x.id===id), F = c && feraDe(efetiva(c)); return F ? {en:F.en, nome:F.nome, tam:MAS.tokTam(F.en)} : null; },
+  efVirtualBt: ef => { const c = S.chars.find(x=>x.id===ef.alvo.id); if (!c || !isMine(c)) return ''; return ef.virtual==='chama' ? CHAMA.btApagar(c, 'Apagar a chama') : ef.virtual==='forma' ? `<button type="button" class="btn sm" data-act="forma-fim" data-id="${h(c.id)}">Voltar à forma normal</button>` : `<button type="button" class="btn sm" data-act="furia-fim" data-id="${h(c.id)}">Encerrar Fúria</button>`; }});
 const EF = window.MESA_EFEITOS_UI(MESA_API);
 /* Fúria do Bárbaro, a única condição que entra sozinha nas jogadas: módulo no arquivo mesa-furia.js */
 const FURIA = window.MESA_FURIA ? window.MESA_FURIA({h, toast:m=>toast(m), render:()=>render(true), mestre:()=>S.isMaster, chars:()=>S.chars, isMine:c=>isMine(c), dono:c=>c.ownerId===S.myId, oculta:c=>fichaOculta(c),
@@ -5548,6 +5593,13 @@ const FURIA = window.MESA_FURIA ? window.MESA_FURIA({h, toast:m=>toast(m), rende
   rollFormula:(f, crit)=>rollFormula(f, crit), registrar:r=>registrarRolagem(r), rolarCon:(c, cd)=>rolExec(c, {k:'res:CON'}, {cd}), evento:(t, o)=>publicarEvento(t, o),
   bonus:c=>bonusTurno(c), marcaBonus:(e, ch, o)=>marcaBonus(e, ch, o)})
   : {ativa:()=>null, emFuria:()=>false, descanso(){}, fimCombate(){}, tempo(){}, vigia(){}, virtuais:()=>[], linha:()=>'', agora:()=>null, alertas:()=>[], fila:()=>'', extraHtml:()=>''};
+/* Forma Selvagem do Druida (mesa-forma.js): os números da fera entram pelo derive() */
+const FORMA = window.MESA_FORMA ? window.MESA_FORMA({h, toast:m=>toast(m), render:()=>render(true), mestre:()=>S.isMaster, chars:()=>S.chars, isMine:c=>isMine(c), dono:c=>c.ownerId===S.myId, oculta:c=>fichaOculta(c),
+  bruto:c=>S.estado[c.ownerId]?.chars?.[c.id] || {}, efetiva:c=>efetiva(c), maxPv:c=>hpMax(c, Math.max(+(c.atributos||{}).CON||0, itemEfeitos(c).fixa.CON||0)), incapaz:id=>EF.incapaz(id, false), sub:c=>(subInfo(c)||{}).n||'',
+  usos:c=>{ const r=classRes(c).find(x=>x.k==='forma'), g=+(est(c).recursos||{}).forma||0; return r ? {total:r.total, livres:Math.max(0, r.total-g)} : {total:0, livres:0}; },
+  ficha:en=>(MAS.monstro(en, {semMestre:true})||{}).oficial||null, nomes:()=>MAS.monLista().filter(m=>/Fera/.test(m.tipo) && !/Enxame/.test(m.tipo)).map(m=>m.en), nomePt:en=>(MAS.monLista().find(m=>m.en===en)||{}).pt||en,
+  emCombate:c=>{ try { return !!FURIA.turno(c); } catch { return false; } }, mudar:(c, fn)=>changeEstado(c, fn), evento:(t, o)=>publicarEvento(t, o), bonus:c=>bonusTurno(c), marcaBonus:(e, ch, o)=>marcaBonus(e, ch, o)})
+  : {ativa:()=>null, semMagia:()=>'', descanso(){}, tempo(){}, vigia(){}, virtuais:()=>[], painel:()=>'', linha:()=>'', agora:()=>null};
 /* ação bônus do turno gasta sem pedido (Fúria, Língua Flamejante): conta da mesa-acoes.js, pelo JOGADA (montado mais abaixo) */
 function bonusTurno(c){ try { return JOGADA.acoes ? JOGADA.acoes.bonusLivre(c) : null; } catch { return null; } }
 function marcaBonus(e, ch, o){ try { if (JOGADA.acoes) JOGADA.acoes.marca(e, ch, o); } catch {} }
@@ -5652,7 +5704,7 @@ const INICIO = window.MESA_INICIO ? window.MESA_INICIO({h, icon, pend:()=>pendin
   ir:(aba, tab)=>{ entrarAba(aba); if (tab) S.tab=tab; render(true); window.scrollTo(0,0); },
   abrirFicha:id=>abrirFicha(id)}) : {view:()=>'<div class="empty">O Início não carregou.</div>'};
 /* quadro "O que fazer agora" no topo da ficha do jogador: módulo no arquivo mesa-agora.js */
-const AGORA = window.MESA_AGORA ? window.MESA_AGORA({h, render:()=>render(true), furia:c=>FURIA.agora(c), chama:c=>CHAMA.agora(c), alertas:c=>[...alertasJog(), ...concAlertas(), ...FURIA.alertas(), ...JOGADA.alertas()].filter(x=>x.id===c.id),
+const AGORA = window.MESA_AGORA ? window.MESA_AGORA({h, render:()=>render(true), furia:c=>FURIA.agora(c), forma:c=>FORMA.agora(c), chama:c=>CHAMA.agora(c), alertas:c=>[...alertasJog(), ...concAlertas(), ...FURIA.alertas(), ...JOGADA.alertas()].filter(x=>x.id===c.id),
   combates:()=>CMB.docs, ordem:(doc, mid)=>cmbOrdem(doc, mid), semCura:c=>semCuraLista().some(x=>x.id===c.id), pedidos:c=>myRequests().filter(i=>i.charId===c.id),
   descrever:(i, c)=>describe(i.type, i.payload||{}, c), emLote:()=>emLote(), falhaLote:c=>!!(c._pendFalha && c._pendFalha.length),
   cond:c=>{ const r=condDe(c); return {efs:r.efs, velhas:[...r.velhas.map(k=>({k, ico:COND[k].ico, nome:COND[k].nome})), ...(r.exVelha && !r.efs.some(e=>e.k==='exaustao') ? [{k:'exaustao', ico:'😩', nome:'Exaustão '+r.exVelha}] : [])]}; },
@@ -5687,7 +5739,8 @@ function pendIr(id, t, f){
 /* resistências a dano que vêm do texto dos traços da espécie e da linhagem (Anão: veneno; Tiefling: fogo...); e as da Fúria; usadas no dano em combate */
 function pjResist(id){
   const c=S.chars.find(x=>x.id===id); if (!c) return [];
-  const d=derive(efetiva(c)), op=((LINHAGENS[c.especie]||{}).ops||{})[c.linhagem];
+  const d=derive(efetiva(c)); if (d.forma) return [...new Set([...d.forma.resist, ...(furiaDe(c) ? FURIA.TIPOS : [])])]; /* Forma Selvagem: as da fera, sem as da espécie */
+  const op=((LINHAGENS[c.especie]||{}).ops||{})[c.linhagem];
   const txt=[...(d.tracos||[]), (op&&op.txt)||''].join(' . ').toLowerCase(), out=new Set();
   for (const m of txt.matchAll(/resist[êe]ncia a (?:dano )?(?:de |do |da )?([a-zçãâéêíóú]+)/g)) out.add(m[1]);
   if (furiaDe(c)) FURIA.TIPOS.forEach(t=>out.add(t));
@@ -5706,13 +5759,13 @@ const DANO = window.MESA_DANO ? window.MESA_DANO({h, sg, mestre:()=>S.isMaster, 
   mudarPv:(id, n, op)=>{ const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, 'dano', n, op); }, reacDano:o=>{ if (MESA_API.reac) MESA_API.reac.dano(o); }, escudoSegura:o=>!!(MESA_API.reac && MESA_API.reac.escudoSegura(o)), escudoLinha:(r, c, mid, n)=>MESA_API.reac ? MESA_API.reac.escudoLinha(r, c, mid, n) : '', teste:(id, k, o)=>MESA_API.teste(id, k, o),
   pedir:(mid, p)=>cmbPedir(mid, p), cmbAtivo:mid=>!!cmbDoc(mid), respostas:(mid, id)=>cmbRespostas(mid, id),
   rolarMon:(mid, nome, ab, bonus, cd)=>{ const r=testeD20({nome, rot:'Resistência de '+AB_NOME[ab], tipo:'resistencia', bonus, cd, oculta:true}); r.mid=mid; registrarRolagem(r, true); return r; },
-  rollExpr:e=>rollExpr(e), marcaDe:(cid, tid)=>MESA_API.reac ? MESA_API.reac.marcaDe(cid, tid) : null, golpe:()=>MESA_API.golpe || null, pjResist, som:(mid, ok, visto)=>somResultado(mid, ok, visto), evento:o=>publicarEvento('dano', o), AB_NOME, DANO_TIPOS})
+  lendBotao:(mid, id, onde, ref)=>MESA_API.lend ? MESA_API.lend.botaoRes(mid, id, onde, ref) : '', rollExpr:e=>rollExpr(e), marcaDe:(cid, tid)=>MESA_API.reac ? MESA_API.reac.marcaDe(cid, tid) : null, golpe:()=>MESA_API.golpe || null, pjResist, som:(mid, ok, visto)=>somResultado(mid, ok, visto), evento:o=>publicarEvento('dano', o), AB_NOME, DANO_TIPOS})
   : {botao:()=>'', painel:()=>'', area:()=>'', temResistencia:()=>false, areaDeMon:()=>false, temAtaque:()=>false, rolarAtaqueMon:()=>null, monHtml:()=>''};
 /* conjurar magias e rolar recursos com dado: módulo no arquivo mesa-conjurar.js (window.MESA_CJ) */
 window.MESA_CJ = window.MESA_CONJ ? window.MESA_CONJ() : null;
 /* ataque e magia com alvo, aprovados pelo mestre antes de rolar: módulo no arquivo mesa-jogada.js */
 const JOGADA = window.MESA_JOGADA ? window.MESA_JOGADA({h, toast:m=>toast(m), somarMarca:(r, tid)=>!!(MESA_API.reac && MESA_API.reac.somarMarca(r, tid)), estBruto:c=>S.estado[c.ownerId]?.chars?.[c.id] || {}, render:()=>render(true), mestre:()=>S.isMaster, myId:()=>S.myId, dono:()=>S.isOwner, chars:()=>S.chars, isMine:c=>isMine(c),
-  ativo:c=>statusOf(c).tipo==='ativo', derive:c=>derive(c), efetiva:c=>efetiva(c), rolAlvo:(c, a)=>rolAlvo(c, a), modoJunto:(...m)=>modoJunto(...m), talento:(c, n)=>temTalento(c, n), emFuria:c=>!!furiaDe(efetiva(c)),
+  ativo:c=>statusOf(c).tipo==='ativo', derive:c=>derive(c), efetiva:c=>efetiva(c), rolAlvo:(c, a)=>rolAlvo(c, a), modoJunto:(...m)=>modoJunto(...m), talento:(c, n)=>temTalento(c, n), naoConjura:(c, n)=>naoConjura(efetiva(c), n),
   lembretes:c=>rolLembretes(efetiva(c), 'atk', undefined, []), cond:k=>EFX.COND[k], rolModo:()=>S.rolModo||'', limparModo:()=>{ S.rolModo=''; }, cj:()=>window.MESA_CJ, tok:()=>MAS.tok, ca:en=>DANO.ca ? DANO.ca(en) : null,
   sessao:()=>MAS.sessao(), naSessao:()=>MAS.naSessao(), entrar:()=>{ if (S.aba!=='masmorra') entrarAba('masmorra'); MAS.entrarSessao(); }, combates:()=>CMB.docs, ordem:(doc, mid)=>cmbOrdem(doc, mid),
   atacar:(c, p, o)=>rolExec(c, {atk:p.ref, forma:p.forma}, o),
@@ -5731,7 +5784,7 @@ const JOGADA = window.MESA_JOGADA ? window.MESA_JOGADA({h, toast:m=>toast(m), so
   resMon:(en, ab)=>DANO.teste ? DANO.teste.salvaMon(DANO.teste.fichaMon(en).f, ab) : 0,
   imuneMon:(en, nome)=>{ const f=DANO.teste ? DANO.teste.fichaMon(en).f : null, x=f && (f.info||[]).find(r=>/^Imun/i.test(r[0])); return !!x && new RegExp('\\b'+nome, 'i').test(String(x[1]).split(';').slice(1).join(';')); },
   rolarMon:(mid, nome, ab, bonus, cd)=>{ const r=testeD20({nome, rot:'Resistência de '+AB_NOME[ab], tipo:'resistencia', bonus, cd, oculta:true}); r.mid=mid; registrarRolagem(r, true); return r; },
-  tamMon:en=>MAS.tamCat ? MAS.tamCat(en) : 2, tamPj:c=>{ const sp=SPECIES[c.especie]; return ['gnomo','halfling'].includes(c.especie) || (sp && /pequen/i.test(sp.tamanho||'') && !/m[ée]dio/i.test(sp.tamanho||'')) ? 1 : 2; },
+  tamMon:en=>MAS.tamCat ? MAS.tamCat(en) : 2, tamPj:c=>{ const fera=feraDe(efetiva(c)); if (fera && MAS.tamCat) return MAS.tamCat(fera.en); const sp=SPECIES[c.especie]; return ['gnomo','halfling'].includes(c.especie) || (sp && /pequen/i.test(sp.tamanho||'') && !/m[ée]dio/i.test(sp.tamanho||'')) ? 1 : 2; },
   danoTipos:()=>window.MESA_CJ && MESA_CJ.teste.tipos ? MESA_CJ.teste.tipos : DANO_TIPOS,
   teste:(c, k, op)=>rolExec(c, {k}, op), cdAgarrar:c=>{ const d=derive(efetiva(c)); return 8 + d.m.FOR + d.P; }, pericia:k=>(SKILLS.find(x=>x[0]===k)||[k, k])[1],
   feats:c=>[...clsFeats(c), ...subFeats(c)].map(f=>f[1]),
@@ -5741,13 +5794,22 @@ const JOGADA = window.MESA_JOGADA ? window.MESA_JOGADA({h, toast:m=>toast(m), so
   /* aprovação sozinha e desfazer (Parte B, pedido de 25/12) */
   rolMarcar:(id, p)=>rolMarcar(id, p), danoDesfazer:rid=>DANO.desfazer ? DANO.desfazer(rid) : null, diario:(tipo, o)=>publicarEvento(tipo, o)})
   : {start(){}, usa:()=>false, iniciar:()=>false, painel:()=>'', toque:()=>false, marcas:()=>null, alertas:()=>[], doMestre:()=>'', mostra:()=>false, opcao:()=>'', alcTxt:a=>a.alc ? pesM(a.alc)+' m' : ''};
+/* ações e resistências lendárias dos monstros, só para o mestre (mesa-lendarias.js) */
+MESA_API.lend = window.MESA_LEND ? window.MESA_LEND({h, toast:m=>toast(m), render:()=>render(true), mestre:()=>S.isMaster, id:()=>rolId(),
+  doc:mid=>cmbDoc(mid), fila:(doc, mid)=>{ const {com, sem}=cmbOrdem(doc, mid); return [...com, ...sem]; }, mexer:(mid, fn)=>cmbMexer(mid, fn),
+  monstro:en=>MAS.monstro(en), salaTipo:(mid, s, a)=>MAS.salaTipo(mid, s, a), monsDe:mid=>{ try { return MAS.tok.monstrosPv(mid) || []; } catch { return []; } },
+  toksDe:(x, toks, doc)=>cmbToksDe(x, toks, new Set(rolArr(doc.mons).map(m=>m.tok).filter(Boolean))),
+  efsMon:id=>{ try { return EF.doAlvoTodos('mon', id); } catch { return []; } }, evento:o=>publicarEvento('dano', o),
+  temAtaque:l=>DANO.temAtaque(l), temResistencia:l=>DANO.temResistencia(l), rolarAtaque:(en, nome, l)=>DANO.rolarAtaqueMon(en, nome, l), area:(en, nome, l)=>DANO.areaDeMon(en, nome, l),
+  aindaFalha:(onde, mid, ref)=>onde==='area' ? DANO.areaFalhou(mid, ref) : onde==='contra' ? MESA_API.reac.contraFalhou(ref) : EF.resistPend(mid).some(ef=>ef.id===ref),
+  resolver:(onde, mid, ref)=>{ if (onde==='area') DANO.areaPassou(mid, ref); else if (onde==='contra') MESA_API.reac.contraPassou(ref); else EF.resDecidir(ref, true); }}) : null;
 /* reações no combate (mesa-reacoes.js): reação contada, Repreensão Infernal por dano e ataque de oportunidade. MESA_API.reac vai para os tokens */
-MESA_API.reac = window.MESA_REAC ? window.MESA_REAC({h, toast:m=>toast(m), render:()=>render(true), mestre:()=>S.isMaster, chars:()=>S.chars, isMine:c=>isMine(c), myId:()=>S.myId,
+MESA_API.reac = window.MESA_REAC ? window.MESA_REAC({lendBotao:(mid, id, onde, ref)=>MESA_API.lend ? MESA_API.lend.botaoRes(mid, id, onde, ref) : '', h, toast:m=>toast(m), render:()=>render(true), mestre:()=>S.isMaster, chars:()=>S.chars, isMine:c=>isMine(c), myId:()=>S.myId,
   derive:c=>derive(efetiva(c)), monstro:en=>{ try { return MAS.monstro(en); } catch { return null; } }, temAtaque:l=>DANO.temAtaque(l), rolarMon:(en, nome, l)=>DANO.rolarAtaqueMon(en, nome, l),
   efsPj:id=>{ try { return S.isMaster ? EF.doAlvoTodos('pj', id) : EF.doAlvo('pj', id); } catch { return []; } }, incapaz:id=>{ try { return EF.incapaz(id, false); } catch { return ''; } },
   cmbAtivo:mid=>!!cmbDoc(mid), cmbMexer:(mid, fn)=>cmbMexer(mid, fn), combates:()=>CMB.docs, monsDe:mid=>{ try { return MAS.tok.monstrosPv(mid) || []; } catch { return []; } },
   magia:n=>SPELLS[ruleKey(n)] || null, pvAtual:c=>pvAtual(c), reacao:c=>JOGADA.acoes ? JOGADA.acoes.reacao(c) : null,
-  temEspaco:(c, n)=>{ try { const m=SPELLS[ruleKey(n)]; return !!m && (+m.circ===0 || MESA_CJ.teste.opcoes(c, derive(efetiva(c)), m).length>0); } catch { return false; } },
+  temEspaco:(c, n)=>{ if (naoConjura(c, n)) return false; try { const m=SPELLS[ruleKey(n)]; return !!m && (+m.circ===0 || MESA_CJ.teste.opcoes(c, derive(efetiva(c)), m).length>0); } catch { return false; } },
   iniciar:(c, o)=>{ if (!JOGADA.iniciar(c, o)) toast('Abra a masmorra da sessão para escolher o alvo.'); },
   /* Escudo Arcano */
   estBruto:c=>S.estado[c.ownerId]?.chars?.[c.id] || {}, mudar:(c, fn)=>changeEstado(c, fn), chaveReac:c=>JOGADA.chaveReac ? JOGADA.chaveReac(c) : '',

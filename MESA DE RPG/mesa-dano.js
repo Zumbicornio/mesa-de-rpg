@@ -449,7 +449,8 @@ function areaHtml(mid){
       const rol = x.espera ? '<span class="muted">⏳ esperando o jogador</span>' : `<span class="muted">d20 [${(x.dados || []).join(', ')}] =</span> <span class="t">${x.total}</span> ${x.ok ? '<span class="n20">✅</span>' : '<span class="n1">❌</span>'}`;
       const nota = d && d.notas.length ? ` · <span style="color:var(--orange)">${h(d.notas.join('; '))}</span>` : '';
       const fim = !d ? '' : x.aplicado ? ` · −${x.n} <span class="muted">(aplicado${x.mon && x.pvDepois != null ? ', PV ' + x.pvDepois : ''})</span>` : d.n > 0 ? ` · <button class="btn sm" data-dn="area-aplicar" data-mid="${h(mid)}" data-k="${h(k)}">Aplicar −${d.n}</button>` : ' · sem dano';
-      return `<div><b>${h(x.nome)}</b>${x.mon ? ' <span class="muted small">(monstro)</span>' : ''} ${rol}${nota}${fim}</div>`; }).join('');
+      const lend = x.lend ? ' <span class="small">👑 Resistência Lendária</span>' : x.mon && !x.ok && !x.aplicado && M.lendBotao ? M.lendBotao(mid, x.id, 'area', k) : '';
+      return `<div><b>${h(x.nome)}</b>${x.mon ? ' <span class="muted small">(monstro)</span>' : ''} ${rol}${lend}${nota}${fim}</div>`; }).join('');
     const falta = Object.values(R.lin).some(x => !x.aplicado && !x.espera && (danoLinha(R, x) || {}).n > 0);
     res = `${A.depois ? '<div class="small n1" role="alert">⚠ As resistências já foram roladas para os alvos antigos: a área mudou de lugar depois da rolagem. Use "Novo efeito" para rolar nos novos.</div>' : ''}<div class="rol-lista dn-area-r" aria-live="polite"><div class="small muted">${h('Resistência de ' + M.AB_NOME[R.ab])} CD ${R.cd} · dano ${h(R.dano.expr)}${R.dano.dados.length ? ' [' + R.dano.dados.join(', ') + ']' : ''} = <b>${R.dano.total}</b> ${R.partes ? '' : h(R.tipo)} (${R.metade ? 'sucesso: metade' : 'sucesso: nenhum'})</div>${lin}
       <div class="row" style="gap:6px;margin-top:6px">${falta ? `<button class="btn sm pri" data-dn="area-aplicar" data-mid="${h(mid)}" data-k="">Aplicar em todos que já rolaram</button>` : ''}<button class="btn sm" data-dn="area-novo" data-mid="${h(mid)}">Novo efeito</button></div></div>`;
@@ -494,5 +495,8 @@ document.addEventListener('input', e => {
     b.textContent = 'Aplicar −' + ajusta(v, defDe(b.dataset.tipo || '', def)); });
 });
 
-return {aplicar:(rid, tid, mid, n) => aplicarAtaque(rid, tid, mid, true, n), errou:rid => errou(rid), feito:id => !!D.feito[id], desfazer, botao, painel, area:areaHtml, abrirArea:abrirAreaDe, lerAtaque, temAtaque, rolarAtaqueMon, monHtml, ca:en => fichaMon(en).ca, lerResistencia, temResistencia, areaDeMon, teste:{D, fichaMon, salvaMon, defDe, ajusta, rolarDano, alvosArea, lerAtaque, danoContra, lerResistencia, danoLinha}};
+/* Resistência Lendária (mesa-lendarias.js): o monstro que falhou passa, antes de aplicar o dano */
+const areaFalha = (mid, k) => { const R = areaDe(mid).res, x = R && R.lin[k]; return x && !x.ok && !x.espera && !x.aplicado ? x : null; };
+const areaPassou = (mid, k) => { const x = areaFalha(mid, k); if (x){ x.ok = true; x.lend = true; M.render(); } };
+return {areaFalhou:(mid, k) => !!areaFalha(mid, k), areaPassou, aplicar:(rid, tid, mid, n) => aplicarAtaque(rid, tid, mid, true, n), errou:rid => errou(rid), feito:id => !!D.feito[id], desfazer, botao, painel, area:areaHtml, abrirArea:abrirAreaDe, lerAtaque, temAtaque, rolarAtaqueMon, monHtml, ca:en => fichaMon(en).ca, lerResistencia, temResistencia, areaDeMon, teste:{D, fichaMon, salvaMon, defDe, ajusta, rolarDano, alvosArea, lerAtaque, danoContra, lerResistencia, danoLinha}};
 };

@@ -317,7 +317,7 @@ async function ler(file){
 
 /* ===== tela ===== */
 function resumo(c, avisos, pdf){
-  const D = M.dados(), d = D.derive(c), cl = D.CLASSES[c.classe], sp = D.SPECIES[c.especie];
+  const D = M.dados(), d = D.derive({...c, _semFuria:true}), cl = D.CLASSES[c.classe], sp = D.SPECIES[c.especie];
   const lin = D.LINHAGENS[c.especie] && c.linhagem ? D.LINHAGENS[c.especie].ops[c.linhagem].nome : '';
   const lin1 = (r, v) => v ? `<dt>${r}</dt><dd>${v}</dd>` : '';
   return `<dl class="kv">${lin1('Classe', h(cl.nome + ' · nível ' + c.nivel + (c.subclasse ? ' · ' + c.subclasse : '') + (c.ordem ? ' · ' + D.ORDENS[c.classe].ops[c.ordem].nome : '')))}

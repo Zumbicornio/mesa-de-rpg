@@ -40,7 +40,7 @@ return 'ok';`;
 
   /* um Chrome sem janela por trabalhador */
   async function abrirChrome(n){
-    const porta = 9400 + n * 37 + Math.floor(Math.random() * 30);
+    const porta = +(process.env.TESTES_PORTA || 9400) + n * 37 + Math.floor(Math.random() * 30);
     const ch = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + porta, '--user-data-dir=' + path.join(tmp, 'perfil-' + n), '--window-size=1300,900', 'about:blank']);
     let alvo;
     for (let i = 0; i < 60 && !alvo; i++){ try { alvo = (await (await fetch('http://127.0.0.1:' + porta + '/json')).json()).find(t => t.type === 'page'); } catch {} if (!alvo) await espera(200); }

@@ -261,7 +261,7 @@ function gerais(P){
 /* ---------- escolha do alvo (jogador) ---------- */
 function iniciar(c, o){
   if (!usa(c)) return false;
-  if (o.tipo === 'magia' && M.emFuria(c)){ M.toast('😡 Em Fúria você não pode conjurar.'); return true; }
+  if (o.tipo === 'magia'){ const nao = M.naoConjura(c, o.ref); if (nao){ M.toast(nao); return true; } }
   if (o.tipo === 'item'){ const U = M.item(c, o.ref, o.cargas); if (!U) return false; if (U.erro){ M.toast(U.erro); return true; } }
   if (o.tipo === 'arma' && M.munFalta){ const f = M.munFalta(c, o.ref, o.mun || ''); if (f){ M.toast(f + ' Ponha munição no inventário ou recupere as gastas no quadro Munição.'); return true; } }
   if (pendentes().filter(p => p.charId === c.id).length >= MAX){ M.toast('Já há ' + MAX + ' pedidos esperando o mestre. Cancele um antes.'); return true; }

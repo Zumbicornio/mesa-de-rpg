@@ -2,6 +2,7 @@
 const R = {}, w = ms => new Promise(r => setTimeout(r, ms));
 const ok = (k, v, obs) => { R[k] = (v ? 'OK' : 'FALHA') + (obs ? ' · ' + obs : ''); };
 const dz = () => document.querySelector('.dz');
+MESA_DADO3D.mudar(false); /* aqui é o dado simples; o 3D está no caso 135 */
 
 /* dados livres: 3d8 → dado de 8 lados, total e os 3 valores */
 S.rolQtd = 3; rolLivre(8); await w(120);

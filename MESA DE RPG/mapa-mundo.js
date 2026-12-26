@@ -322,13 +322,15 @@ const S = {db:null, assets:null, assetsPedido:false, lista:{}, pubs:{}, bib:[], 
   novo:{nome:'', tam:'m', base:'p'}, apagar:null, grade:true, imgBusy:false, vb:null};
 let B = null;              /* o tabuleiro (div com o svg): fica vivo entre as renderizações da página */
 let tSalvar = null;
+/* viagem e calendário: módulo no arquivo mesa-viagem.js */
+const VIA = window.MESA_VIAGEM ? window.MESA_VIAGEM({S, M, h, geo, hexEm, centro, prender, doPincel, curva, HH, PECAS, render, marcar:() => marcar(), desenhar:(...q) => desenhar(...q), gravarDemo:() => gravarDemo()}) : null;
 
 /* ---------- banco ---------- */
 function paraDoc(m){
   return {nome:m.nome || 'Mapa', tam:m.tam || 'm', C:m.C, L:m.L, ter:m.ter, rev:m.rev || '', nevoa:!!m.nevoa, pub:!!m.pub, at:m.at || Date.now(), autor:m.autor || '',
     pecas:arr(m.pecas).map(p => { const o = {id:p.id, t:p.t, x:p.x, y:p.y, s:p.s || 1, n:p.n || '', oc:!!p.oc, no:p.no || ''}; if (p.src) o.src = p.src; return o; }),
     linhas:arr(m.linhas).map(l => ({id:l.id, t:l.t, w:l.w || 1, oc:!!l.oc, pts:arr(l.p).flat()})),
-    textos:arr(m.textos).map(t => ({id:t.id, x:t.x, y:t.y, tx:t.tx || '', e:t.e || 'cidade', s:t.s || 1, oc:!!t.oc}))};
+    textos:arr(m.textos).map(t => ({id:t.id, x:t.x, y:t.y, tx:t.tx || '', e:t.e || 'cidade', s:t.s || 1, oc:!!t.oc})), ...(VIA && m.viag ? {viag:VIA.paraDoc(m)} : {})};
 }
 function deDoc(id, v){
   const C = +v.C || 56, L = +v.L || 38, n = C * L;
@@ -337,7 +339,7 @@ function deDoc(id, v){
   return {id, nome:v.nome || 'Mapa', tam:v.tam || 'm', C, L, ter, rev, nevoa:!!v.nevoa, pub:!!v.pub, at:v.at || 0, autor:v.autor || '',
     pecas:arr(v.pecas).filter(p => p && p.id).map(p => ({...p, s:+p.s || 1})),
     linhas:arr(v.linhas).filter(l => l && l.id).map(l => { const q = arr(l.pts), p = []; for (let i = 0; i + 1 < q.length; i += 2) p.push([+q[i], +q[i + 1]]); return {id:l.id, t:l.t, w:+l.w || 1, oc:!!l.oc, p}; }),
-    textos:arr(v.textos).filter(t => t && t.id).map(t => ({...t, s:+t.s || 1}))};
+    textos:arr(v.textos).filter(t => t && t.id).map(t => ({...t, s:+t.s || 1})), viag:VIA ? VIA.deDoc(v.viag) : null};
 }
 /* cópia dos jogadores: sem peças/textos/linhas escondidos, sem notas, e com o terreno debaixo da névoa apagado */
 function copiaJog(m){
@@ -346,12 +348,12 @@ function copiaJog(m){
   d.linhas = d.linhas.filter(l => !l.oc);
   d.textos = d.textos.filter(t => !t.oc && vis(t.x, t.y));
   if (m.nevoa){ let t = ''; for (let i = 0; i < m.ter.length; i++) t += m.rev[i] === '1' ? m.ter[i] : '?'; d.ter = t; } else d.rev = '';
-  delete d.pub; delete d.autor;
+  delete d.pub; delete d.autor; delete d.viag; { const v = VIA && VIA.copiaJog(m); if (v) d.viag = v; } /* viagem: só onde o grupo está e o que já andou */
   return d;
 }
 function lerDemo(){ try { return JSON.parse(localStorage.getItem(DEMO) || '{}') || {}; } catch { return {}; } }
 function gravarDemo(){
-  try { const o = {mapas:{}, bib:S.bib}; Object.values(S.lista).forEach(m => { o.mapas[m.id] = paraDoc(m); }); localStorage.setItem(DEMO, JSON.stringify(o)); }
+  try { const o = {mapas:{}, bib:S.bib, cal:VIA ? VIA.cal() : null}; Object.values(S.lista).forEach(m => { o.mapas[m.id] = paraDoc(m); }); localStorage.setItem(DEMO, JSON.stringify(o)); }
   catch { S.erro = 'O navegador não tem mais espaço para guardar o mapa de demonstração.'; }
 }
 function marcar(){
@@ -504,6 +506,7 @@ function desenhar(...q){
   if (tem('pec')) camada('mm-pec', [...m.pecas].sort((a, b) => a.y - b.y).map(svgPeca).join(''));
   if (tem('txt')) camada('mm-txt', m.textos.map(svgTexto).join(''));
   if (tem('nev')) camada('mm-nev', svgNevoa(m));
+  if (tem('via')) camada('mm-via', VIA ? VIA.svg(m) : '');
   if (tem('ter') || tem('nev') || tem('pec') || tem('ui') || tem('lin') || tem('txt')) camada('mm-ui', S.ro ? '' : svgUi());
 }
 function aplicarVb(){ const svg = B && B.querySelector('svg'); if (svg && S.vb) svg.setAttribute('viewBox', [S.vb.x, S.vb.y, S.vb.w, S.vb.h].map(n1).join(' ')); }
@@ -530,7 +533,8 @@ const DICAS = {
   pincel:'Arraste para pintar o terreno. Para andar pelo mapa, use Mover ou dois dedos.',
   linha:'Toque ponto por ponto. Dê dois cliques, aperte Enter ou toque em Terminar para fechar a linha.',
   texto:'Toque no mapa onde o nome vai ficar.',
-  nevoa:'Arraste para revelar ou esconder hexágonos dos jogadores.'
+  nevoa:'Arraste para revelar ou esconder hexágonos dos jogadores.',
+  viagem:'Toque na origem e no destino da viagem. Arraste o fundo para andar pelo mapa.'
 };
 function criarBoard(){
   B = document.createElement('div'); B.className = 'mm-board'; B.dataset.k = S.m.id + (S.ro ? ':ro' : ':ed');
@@ -539,7 +543,7 @@ function criarBoard(){
     <rect x="-4000" y="-4000" width="${n1(d.w + 8000)}" height="${n1(d.h + 8000)}" fill="#0d0b09"/>
     <rect x="-6" y="-6" width="${n1(d.w + 12)}" height="${n1(d.h + 12)}" fill="#3a2e22" rx="4"/>
     <g id="mm-ter"></g><g id="mm-tmp"></g><g id="mm-grade" style="pointer-events:none"></g><g id="mm-lin"></g><g id="mm-pec"></g><g id="mm-txt"></g>
-    <g id="mm-nev" style="pointer-events:none"></g><g id="mm-ui"></g></svg>
+    <g id="mm-nev" style="pointer-events:none"></g><g id="mm-via" style="pointer-events:none"></g><g id="mm-ui"></g></svg>
     <div class="mm-zoom"><button data-mm="zoom" data-v="in" title="Aproximar" aria-label="Aproximar">+</button><button data-mm="zoom" data-v="out" title="Afastar" aria-label="Afastar">−</button><button data-mm="zoom" data-v="fit" title="Mapa inteiro" aria-label="Mapa inteiro">⤢</button>${S.ro ? '' : `<button data-mm="grade" class="${S.grade ? 'on' : ''}" title="Mostrar ou esconder os hexágonos" aria-label="Hexágonos">⬡</button>`}</div>
     <div class="mm-dica"></div>`;
   const svg = B.querySelector('svg');
@@ -694,6 +698,7 @@ function tocar(w){
     if (Math.hypot(u[0] - q[0], u[1] - q[1]) > 3) S.lin.p.push(q);
     camada('mm-ui', svgUi()); if (S.lin.p.length === 2) render(); return;
   }
+  if (S.ferr === 'viagem'){ if (VIA) VIA.tocar(w); return; }
   if (S.ferr === 'texto'){
     undoPush();
     const [x, y] = prender(m, w.x, w.y), t = {id:novoId('t'), x, y, tx:'Novo nome', e:S.txtE, s:1, oc:false};
@@ -732,6 +737,7 @@ function viewLista(){
         <label class="f" style="flex:1 1 130px">Começar com<select data-mmf="novo-base">${[['p', 'Planície'], ['m', 'Mar'], ['x', 'Pergaminho em branco']].map(([k, n]) => `<option value="${k}" ${nv.base === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <button class="btn pri" data-mm="novo">Criar mapa</button>
       </div></div>
+    ${VIA ? VIA.calHtml() : ''}
     ${L.length ? `<div class="mm-cards">${cards}</div>` : `<div class="empty">Nenhum mapa ainda.</div>`}
   </div>`;
 }
@@ -772,6 +778,7 @@ function painel(){
       <div class="row" style="margin-top:8px"><button class="btn sm" data-mm="nv-tudo" data-v="1">Revelar tudo</button><button class="btn sm" data-mm="nv-tudo" data-v="0">Esconder tudo</button></div>
       <p class="small muted" style="margin:8px 0 0">${n} de ${m.rev.length} hexágonos revelados. A parte escura é o que os jogadores não veem (peças e nomes debaixo dela também não aparecem para eles).</p>` : '<p class="small muted" style="margin:8px 0 0">Sem névoa, os jogadores veem o mapa inteiro (menos o que você marcar como escondido).</p>'}</div>`;
   }
+  if (S.ferr === 'viagem') return VIA.painel();
   /* Mover: propriedades do que está escolhido */
   const o = selObj();
   if (!o) return `<div class="panel"><h3>Mover</h3><p class="small muted" style="margin:0">Toque numa peça, nome ou linha para mudar o tamanho, escrever o nome, esconder dos jogadores ou apagar.</p>
@@ -809,7 +816,7 @@ function viewEditor(){
       <button class="btn sm" data-mm="redo" ${S.redo.length ? '' : 'disabled'} title="Refazer (Ctrl+Y)">↷</button>
       <button class="btn sm ${m.pub ? 'on' : ''}" data-mm="pub" aria-pressed="${m.pub}">${m.pub ? '👁 Jogadores veem' : 'Mostrar aos jogadores'}</button>
     </div>
-    <div class="mm-ferr" role="group" aria-label="Ferramentas">${ferrBtn('sel', 'Mover')}${ferrBtn('carimbo', 'Peças')}${ferrBtn('pincel', 'Terreno')}${ferrBtn('linha', 'Rios e estradas')}${ferrBtn('texto', 'Nomes')}${ferrBtn('nevoa', 'Névoa')}</div>
+    <div class="mm-ferr" role="group" aria-label="Ferramentas">${ferrBtn('sel', 'Mover')}${ferrBtn('carimbo', 'Peças')}${ferrBtn('pincel', 'Terreno')}${ferrBtn('linha', 'Rios e estradas')}${ferrBtn('texto', 'Nomes')}${ferrBtn('nevoa', 'Névoa')}${VIA ? ferrBtn('viagem', '🧭 Viagem') : ''}</div>
     <div class="mm-ed"><div id="mm-slot"></div><aside class="mm-side">${painel()}</aside></div>
   </div>`;
 }
@@ -824,10 +831,10 @@ function viewJog(){
   if (S.jid && P[S.jid]){
     const j = S.jid;
     if (!S.m || S.m.id !== j || !S.ro || S.m.at !== P[j].at){ S.m = deDoc(j, P[j]); S.ro = true; S.sel = null; S.lin = null; if (B && B.dataset.k === j + ':ro') desenhar(); }
-    return `<div class="mm"><div class="mm-top">${ids.length > 1 ? '<button class="btn sm" data-mm="voltar">← Mapas</button>' : ''}<h2 style="font-size:19px;color:var(--gold2);margin:0">${h(S.m.nome)}</h2></div><div id="mm-slot"></div></div>`;
+    return `<div class="mm"><div class="mm-top">${ids.length > 1 ? '<button class="btn sm" data-mm="voltar">← Mapas</button>' : ''}<h2 style="font-size:19px;color:var(--gold2);margin:0">${h(S.m.nome)}</h2></div>${VIA ? VIA.jogHtml(S.m) : ''}<div id="mm-slot"></div></div>`;
   }
-  if (!ids.length) return `<div class="mm"><div class="empty">O mestre ainda não mostrou nenhum mapa.</div></div>`;
-  return `<div class="mm"><div class="mm-cards">${ids.map(id => { const m = deDoc(id, P[id]); return `<div class="panel mm-card"><h3>${h(m.nome)}</h3>${miniatura(m)}<button class="btn pri sm" data-mm="abrir" data-v="${h(id)}">Abrir</button></div>`; }).join('')}</div></div>`;
+  if (!ids.length) return `<div class="mm">${VIA ? VIA.jogHtml(null) : ''}<div class="empty">O mestre ainda não mostrou nenhum mapa.</div></div>`;
+  return `<div class="mm">${VIA ? VIA.jogHtml(null) : ''}<div class="mm-cards">${ids.map(id => { const m = deDoc(id, P[id]); return `<div class="panel mm-card"><h3>${h(m.nome)}</h3>${miniatura(m)}<button class="btn pri sm" data-mm="abrir" data-v="${h(id)}">Abrir</button></div>`; }).join('')}</div></div>`;
 }
 function view(){
   if (!M.isMestre()) return viewJog();
@@ -839,7 +846,7 @@ function view(){
 
 /* ================= ações ================= */
 function abrir(id){
-  S.sel = null; S.lin = null; S.undo = []; S.redo = []; S.apagar = null;
+  S.sel = null; S.lin = null; S.undo = []; S.redo = []; S.apagar = null; if (VIA) VIA.abrir();
   if (M.isMestre()){ S.id = id; S.m = S.lista[id]; S.ro = false; S.tela = 'editor'; }
   else S.jid = id;
   render(); window.scrollTo(0, 0);
@@ -862,6 +869,7 @@ document.addEventListener('click', e => {
     S.bib = S.bib.filter(x => x !== b); if (S.peca === 'img:' + v) S.peca = 'cidade';
     salvarBib().catch(e => falhou('gravar imagens do mapa', e)); M.toast('Imagem tirada da lista (as peças já postas continuam no mapa).'); render(); return;
   }
+  if (a.startsWith('vg-')){ if (VIA) VIA.acao(a); return; }
   switch (a){
     case 'novo': criar(); return;
     case 'abrir': abrir(v); return;
@@ -872,7 +880,7 @@ document.addEventListener('click', e => {
       if (S.lin && v !== 'linha') fimLinha();
       S.ferr = v; if (v !== 'sel') S.sel = null;
       if (v === 'nevoa' && S.m && !S.m.nevoa){ S.m.nevoa = true; desenhar('nev'); marcar(); }
-      classeSvg(); render(); return;
+      classeSvg(); desenhar('via'); if (v === 'viagem') dica(DICAS.viagem); render(); return;
     case 'cat': S.cat = v; render(); return;
     case 'peca': S.peca = v; render(); return;
     case 'terr': S.terr = v; render(); return;
@@ -902,7 +910,7 @@ let undoCampo = null;
 document.addEventListener('focusin', e => {
   if (!M.abaMundo()) return;
   const f = e.target.closest && e.target.closest('[data-mmf]'); if (!f || !S.m) return;
-  const k = f.dataset.mmf; if (/^novo-|^nome$|^nevoa$/.test(k)) return;
+  const k = f.dataset.mmf; if (/^novo-|^nome$|^nevoa$|^vg-/.test(k)) return;
   if (undoCampo !== f){ undoCampo = f; undoPush(); }
 });
 document.addEventListener('focusout', e => { if (e.target === undoCampo) undoCampo = null; });
@@ -913,6 +921,7 @@ function campo(e, fim){
   if (k === 'novo-nome'){ S.novo.nome = v; return; }
   if (k === 'novo-tam'){ S.novo.tam = v; return; }
   if (k === 'novo-base'){ S.novo.base = v; return; }
+  if (k.startsWith('vg-')){ if (fim && VIA) VIA.campo(k, v); return; }
   if (!S.m) return;
   if (k === 'nome'){ S.m.nome = v.slice(0, 60); marcar(); return; }
   if (k === 'nevoa'){ if (!fim) return; S.m.nevoa = !!v; desenhar('nev'); marcar(); render(); return; }
@@ -982,7 +991,7 @@ async function enviarImg(file){
 /* ================= início ================= */
 function lerMundos(snap){
   const novo = {}; let bib = null;
-  snap.docs.forEach(d => { const v = d.data(); if (!v) return; if (d.id === 'bib'){ bib = arr(v.lista); return; } novo[d.id] = deDoc(d.id, v); });
+  snap.docs.forEach(d => { const v = d.data(); if (!v) return; if (d.id === 'bib'){ bib = arr(v.lista); return; } if (d.id === '_cal'){ if (VIA) VIA.ler(v); return; } novo[d.id] = deDoc(d.id, v); });
   /* o mapa aberto no editor fica com a versão daqui (não pula no meio da edição) */
   if (S.m && !S.ro && novo[S.m.id]) novo[S.m.id] = S.m;
   S.lista = novo; if (bib) S.bib = bib;
@@ -1002,16 +1011,16 @@ function start(db){
   if (!db){
     const o = lerDemo();
     S.lista = Object.fromEntries(Object.entries(o.mapas || {}).map(([id, v]) => [id, deDoc(id, v)]));
-    S.bib = arr(o.bib); S.carregou = true; return;
+    S.bib = arr(o.bib); if (VIA && o.cal) VIA.ler(o.cal); S.carregou = true; return;
   }
   db.collection('mundosPub').onSnapshot(snap => {
-    const novo = {}; snap.docs.forEach(d => { const v = d.data(); if (v) novo[d.id] = v; });
-    S.pubs = novo; render();
+    const novo = {}; let cal = null; snap.docs.forEach(d => { const v = d.data(); if (!v) return; if (d.id === '_cal') cal = v; else novo[d.id] = v; });
+    if (VIA) VIA.ler(cal, true); S.pubs = novo; render();
   }, falhouLeitura('mapas visíveis'));
   papel();
 }
-const temPub = () => Object.keys(pubsVisiveis()).length > 0;
+const temPub = () => Object.keys(pubsVisiveis()).length > 0 || !!(VIA && VIA.calVisto()); /* só a data também abre a aba dos jogadores */
 /* limpeza de arquivos (mesa-arquivos.js): tudo o que os mapas do mundo guardam, como texto (as imagens são /_blob/<id> dentro dele) */
 const usos = () => ({pronto:!S.db || (!!S.carregou && !S.aviso), txt:JSON.stringify([S.lista, S.bib, S.m || null])});
-return {view, depois, start, papel, temPub, usos};
+return {view, depois, start, papel, temPub, usos, viagem:VIA, teste:{S, tocar:w => tocar(w), copiaJog, deDoc, paraDoc, salvar}};
 };
