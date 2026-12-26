@@ -1,5 +1,5 @@
 /* Itens mágicos acrescentados em 26/12 (dados-itens.js, pedido do usuário): os que faltavam do livro de regras livre 5.2.1, com texto próprio,
-   e os do livro do mestre de 2014 marcados para validar antes do app (MESA_ITENS_FORA). Entram na lista de itens da ficha, no tesouro das
+   e os do livro do mestre marcados para validar antes do app (MESA_ITENS_FORA). Entram na lista de itens da ficha, no tesouro das
    masmorras e na loja pela raridade; o artefato fica só na lista. Efeitos na ficha (CA, atributo fixo, ataque de magia), cargas e poções. */
 const R = {}, w = ms => new Promise(r => setTimeout(r, ms));
 const ok = (k, v, obs) => { R[k] = (v ? 'OK' : 'FALHA') + (obs !== undefined ? ' · ' + obs : ''); };
@@ -9,11 +9,11 @@ const I = window.MESA_ITENS, F = window.MESA_ITENS_FORA, RAR = ['comum', 'incomu
 const tem = n => I.find(x => x[0] === n);
 
 /* 1. a lista */
-ok('1a. a lista do QG passou de 91 para mais de 330 itens, sem nomes repetidos', I.length >= 330 && new Set(I.map(x => normItem(x[0]))).size === I.length, I.length + ' itens');
+ok('1a. a lista do QG passou de 91 para mais de 400 itens, sem nomes repetidos', I.length >= 400 && new Set(I.map(x => normItem(x[0]))).size === I.length, I.length + ' itens');
 ok('1b. os que faltavam do livro de regras livre, com texto próprio', ['Braçadeiras de Defesa', 'Pedra Ioun (Proteção)', 'Estatueta Maravilhosa (Corvo de Prata)', 'Varinha do Mago de Guerra +2', 'Clava Trovejante', 'Arco de Energia', 'Cinto de Força de Gigante das Nuvens', 'Poção de Força de Gigante de Fogo', 'Trompa de Valhalla (Ferro)'].every(n => tem(n) && tem(n)[2].length > 20));
 ok('1c. pela raridade, entram no sorteio das masmorras e da loja', MAS.itens.rara.includes('Braçadeiras de Defesa') && MAS.itens.lendaria.includes('Pedra Ioun (Regeneração)') && MAS.itens.incomum.includes('Estatueta Maravilhosa (Corvo de Prata)') && MAS.itens.muitorara.includes('Varinha do Mago de Guerra +3') && MAS.itens.comum.includes('Conta de Nutrição'));
 ok('1d. o artefato fica só na lista (fora do tesouro e da loja)', (MAS.itens.artefato || []).includes('Orbe do Dragão') && !RAR.some(r => MAS.itens[r].includes('Orbe do Dragão')));
-ok('1e. os de fora do livro de regras livre ficam marcados para validar', F.length === 26 && ['Espada Tocada pela Lua', 'Bastão do Guardião do Pacto +2', 'Instrumento dos Bardos (Lira)', 'Pomada Restauradora'].every(n => F.includes(n)) && MAS.itens.rara.includes('Bastão de Tentáculos'), F.length + ' marcados');
+ok('1e. os de fora do livro de regras livre ficam marcados para validar', F.length === 101 && ['Espada Tocada pela Lua', 'Bastão do Guardião do Pacto +2', 'Instrumento dos Bardos (Lira)', 'Pomada Restauradora'].every(n => F.includes(n)) && MAS.itens.rara.includes('Bastão de Tentáculos'), F.length + ' marcados');
 ok('1f. nenhum texto cita o nome de livro nem da marca', !I.some(x => /D&D|Dungeons|Dungeon Master|Player'?s Handbook|Xanathar|Vecna|Orcus|Keoghtom|Heward|Nolzur|Quaal|Daern|Bilarro|Kwalish/i.test(x[0] + ' ' + x[2])));
 
 /* 2. lista de itens da ficha */

@@ -1238,8 +1238,22 @@ const ITEM_EF = {
   'cajado do trovao e relampago':{arma:['bordao',2], nota:'Bordão +2'},
   'cajado do definhar':{arma:['bordao',0], nota:'Entra nos ataques (bordão)'},
   'bastao do poder senhorial':{arma:['maca',3], nota:'Maça +3'},
-  'espada da resposta':{arma:['espada_longa',3], nota:'Espada longa +3'}
+  'espada da resposta':{arma:['espada_longa',3], nota:'Espada longa +3'},
+  /* só do livro do mestre de 2024 (26/12). desarmado: bônus no ataque e no dano do Ataque Desarmado */
+  'faixas do lutador +1':{desarmado:1, nota:'+1 no ataque e no dano do Ataque Desarmado'},
+  'faixas do lutador +2':{desarmado:2, nota:'+2 no ataque e no dano do Ataque Desarmado'},
+  'faixas do lutador +3':{desarmado:3, nota:'+3 no ataque e no dano do Ataque Desarmado'},
+  'cota do efreeti':{armadura:[['malha','camisao'],3], nota:'+3 na CA vestindo (cota de malha ou camisão de malha)'},
+  'espada vingativa':{arma:['espada_longa',1], escolhe:['glaive','espada_grande','espada_longa','rapieira','cimitarra','espada_curta'], nota:'Arma +1 (glaive, espada grande, espada longa, rapieira, cimitarra ou espada curta)'},
+  'lamina ancestral elfica':{arma:['espada_longa',1], escolhe:['espada_grande','espada_longa','rapieira','cimitarra','espada_curta'], nota:'Arma +1 (espada grande, espada longa, rapieira, cimitarra ou espada curta)'},
+  'machado do carrasco':{arma:['machado_batalha',1], escolhe:['machado_batalha','machado_grande','alabarda','machadinha'], contra:{rot:'Humanoide', dado:'2d6'}, nota:'Arma +1. Botão "contra Humanoide" nos ataques: soma +2d6 Cortante; ganhe PV temporários iguais a esse dano extra'},
+  'alaude trovejante':{arma:['clava',0], nota:'Entra nos ataques (clava); ao acertar, some +2d8 Trovejante'},
+  'arma prateada magica':{arma:['espada_longa',0], escolhe:'qualquer', nota:'Entra nos ataques (qualquer arma simples ou marcial)'},
+  'arma de adamante':{arma:['espada_longa',0], escolhe:'corpo', nota:'Entra nos ataques (qualquer arma corpo a corpo); acerto em objeto é crítico'},
+  'garra silvestre':{arma:['adaga',0], escolhe:['adaga','rapieira','cimitarra','espada_curta','foice_curta','lanca'], nota:'Entra nos ataques'},
+  'bengala do veterano':{arma:['espada_longa',0], nota:'Entra nos ataques (espada longa, depois da Ação Bônus)'}
 };
+['até 1º círculo','2º ou 3º círculo','4º ou 5º círculo','6º a 8º círculo'].forEach(v=>{ ITEM_EF[normItem('Arma com Magia ('+v+')')] = {arma:['espada_longa',0], escolhe:'qualquer', nota:'Entra nos ataques (qualquer arma simples ou marcial)'}; });
 const efEscolhe = nome => ITEM_EF[normItem(nome)]?.escolhe || '';
 /* cargas, poções e Espada Tocada pela Lua (mesa-itens.js). Montado aqui, cedo: applyChange e a ficha usam já na abertura */
 const ITUSO = window.MESA_ITUSO({h:s=>h(s), toast:m=>toast(m), render:()=>render(true), chars:()=>S.chars, isMine:c=>isMine(c), bruto:c=>S.estado[c.ownerId]?.chars?.[c.id] || {},
@@ -1314,9 +1328,9 @@ function itemAtivo(i){
   return !(d && String(d[1]||'').trim() && !/n[aã]o exige/i.test(d[1]));
 }
 function itemEfeitos(c){
-  const ef = {ca:0, salv:0, teste:0, cdMag:0, atkMag:0, fixa:{}, arco:0, arquimago:false, vantInit:'', vantSk:{}, notas:[]};
+  const ef = {ca:0, salv:0, teste:0, cdMag:0, atkMag:0, fixa:{}, arco:0, desarmado:0, arquimago:false, vantInit:'', vantSk:{}, notas:[]};
   (c.inventario||[]).forEach(i=>{ const e = efItem(i); if (!e || !itemAtivo(i)) return;
-    ef.ca += e.ca||0; ef.salv += e.salv||0; ef.teste += e.teste||0; ef.cdMag += e.cdMag||0; ef.atkMag += e.atkMag||0; ef.arco = Math.max(ef.arco, e.arco||0);
+    ef.ca += e.ca||0; ef.salv += e.salv||0; ef.teste += e.teste||0; ef.cdMag += e.cdMag||0; ef.atkMag += e.atkMag||0; ef.arco = Math.max(ef.arco, e.arco||0); ef.desarmado = Math.max(ef.desarmado, e.desarmado||0);
     if (e.arquimago) ef.arquimago = true;
     if (e.fixa){ const [a,v] = e.fixa; ef.fixa[a] = Math.max(ef.fixa[a]||0, v); }
     if (e.escudo && c.escudo) ef.ca += e.escudo;
@@ -2099,6 +2113,9 @@ function attacks(c,d){
   const artes = monge ? (c.nivel<5?'1d6':c.nivel<11?'1d8':c.nivel<17?'1d10':'1d12') : null;
   const abU = monge && d.m.DES>d.m.FOR ? 'DES' : 'FOR';
   const u = {id:'_desarmado', nome:'Ataque desarmado', ab:abU, prof:true, atk:d.m[abU]+d.P, dado:artes||'1', mod:d.m[abU], dano:'concussão', props:monge?['artes marciais']:[], fixo:true, modos:[], notas:[]};
+  /* Faixas do Lutador +N: ataque e dano do Ataque Desarmado */
+  const fx = d.ief && d.ief.desarmado || 0;
+  if (fx){ u.atk += fx; u.mod += fx; u.notas.push('Faixas do Lutador +'+fx+' no ataque e no dano; o dano pode ser de Energia'); }
   if (desarm){
     u.dado = maior(artes||'1','1d6');
     const livre = maior(artes||'1','1d8');

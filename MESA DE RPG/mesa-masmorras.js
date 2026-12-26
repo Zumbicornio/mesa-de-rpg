@@ -479,7 +479,7 @@ const ITENS = {
  lendaria:['Espada Vorpal','Manto de Invisibilidade','{armadura} +3','Anel de Três Desejos','Cajado dos Magos','Cinto de Força de Gigante da Tempestade','Pergaminho de Magia (9º círculo)',
    'Poção de Força de Gigante da Tempestade','Manto do Arquimago','Armadura de Invulnerabilidade','Defensora','Vingadora Sagrada','Anel de Invisibilidade']
 };
-/* itens acrescentados em 26/12 (dados-itens.js: livro de regras livre 5.2.1 e livro do mestre de 2014), pela raridade. artefato: só na lista de itens */
+/* itens acrescentados em 26/12 (dados-itens.js: livro de regras livre 5.2.1 e livro do mestre), pela raridade. artefato: só na lista de itens */
 Object.entries(window.MESA_ITENS_RAR || {}).forEach(([r, L]) => { const A = ITENS[r] || (ITENS[r] = []); L.forEach(n => { if (!A.includes(n)) A.push(n); }); });
 /* quantidade de itens mágicos (campo do formulário). chefe: soma no dado de itens do covil de 2024 (HOARD_ITENS; Normal = a tabela do livro);
    tes: garantidos + chance de mais um; ind: chance */
@@ -1083,6 +1083,9 @@ const ctxChefe = c => ({V:c.nome, Vc:cap(c.nome), Oc:c.vfem ? 'A' : 'O', Vs:c.no
 /* sorteia um item mágico que ainda não está na masmorra (usados = Set de nomes sem raridade).
    Se a raridade esgotou, tenta as outras do mesmo tier e depois as menores; sem opção, devolve null. */
 const RAR_ORDEM = ['comum','incomum','rara','muitorara','lendaria'];
+/* peso no sorteio dentro da raridade (1 = igual aos outros): com os comuns curiosos de 26/12, a poção de cura e os pergaminhos simples
+   sumiriam do tesouro; com estes pesos ficam perto da chance das tabelas de 2024 */
+const ITEM_PESO = {'Poção de Cura':5, 'Pergaminho de Magia (truque)':3, 'Pergaminho de Magia (1º círculo)':3};
 const itemNome = txt => String(txt).split(' · ')[0].trim();
 function pickItem(rng, rar, usados, t){
   usados = usados || new Set();
@@ -1091,7 +1094,7 @@ function pickItem(rng, rar, usados, t){
     const livres = [];
     for (const tpl of ITENS[r]){
       const vs = tpl.includes('{arma}') ? ARMAS.map(a=>tpl.replace('{arma}',a)) : tpl.includes('{armadura}') ? ARMADURAS.map(a=>tpl.replace('{armadura}',a)) : [tpl];
-      const ok = vs.filter(v=>!usados.has(v)); if (ok.length) livres.push(ok);
+      const ok = vs.filter(v=>!usados.has(v)); if (ok.length) for (let k = ITEM_PESO[tpl] || 1; k > 0; k--) livres.push(ok);
     }
     if (livres.length){ const nome = rng.pick(rng.pick(livres)); usados.add(nome); return nome+' · '+RAR_NOME[r]; }
   }

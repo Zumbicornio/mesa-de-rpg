@@ -67,8 +67,21 @@ const CARGAS = {
   'sino da abertura':{n:10, rec:''},
   'escaravelho da protecao':{n:12, rec:''},
   'talisma do bem puro':{n:7, rec:''},
-  'talisma do mal supremo':{n:6, rec:''}
+  'talisma do mal supremo':{n:6, rec:''},
+  /* só do livro do mestre de 2024 (dados-itens.js, 26/12) */
+  'chapeu dos bichinhos':{n:3, rec:'todos'},
+  'bolsa de temperos':{n:10, rec:'1d6+4'},
+  'trompa do alarme silencioso':{n:4, rec:'1d4'},
+  'instrumento da escrita':{n:3, rec:'todos'},
+  'moeda dos rivais':{n:1, rec:'todos'},
+  'cajado do canto dos passaros':{n:10, rec:'1d6+4'},
+  'cajado das flores':{n:10, rec:'1d6+4'},
+  'varinha da regencia':{n:3, rec:'todos', cinzas:1},
+  'varinha da pirotecnia':{n:7, rec:'1d6+1', cinzas:1},
+  'olho da bruxa':{n:3, rec:'todos'},
+  'tabua dos espiritos':{n:3, rec:'1'}
 };
+['armadura', 'arma', 'cajado'].forEach(t => ['até 1º círculo', '2º ou 3º círculo', '4º ou 5º círculo', '6º a 8º círculo'].forEach(v => { CARGAS[M.normItem(t + ' com magia (' + v + ')')] = {n:6, rec:'1d6'}; }));
 const POCOES = {
   'pocao de cura':{cura:'2d4+2'},
   'pocao de cura maior':{cura:'4d4+4'},
@@ -103,7 +116,10 @@ const POCOES = {
   'filtro do amor':{txt:'fica Enfeitiçado pela primeira criatura que vir nos próximos 10 minutos, por 1 hora'},
   'oleo da etereidade':{txt:'passou o óleo (10 minutos): efeito de Etereidade por 1 hora', verbo:'usou'},
   'oleo do afiamento':{txt:'passou o óleo numa arma ou em 20 munições: viram +3 por 1 hora', verbo:'usou'},
-  'pocao de sopro de fogo':{txt:'por 1 hora, Ação Bônus: sopro de fogo a até 9 m (Destreza CD 13, 4d6 de Fogo), até três vezes'}
+  'pocao de sopro de fogo':{txt:'por 1 hora, Ação Bônus: sopro de fogo a até 9 m (Destreza CD 13, 4d6 de Fogo), até três vezes'},
+  'pocao da compreensao':{txt:'efeito de Compreender Idiomas por 1 hora'},
+  'pocao do pugilista':{txt:'por 10 minutos, cada Ataque Desarmado que acertar causa +1d6 de dano de Energia'},
+  'pocao de invisibilidade maior':{txt:'Invisível por 1 hora, mesmo que ataque ou conjure'}
 };
 const LUAR = {b:3, f:3}; /* 4,5 m + 4,5 m, em quadrados de 1,5 m */
 

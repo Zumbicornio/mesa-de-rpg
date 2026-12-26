@@ -271,12 +271,92 @@ varias('Instrumento dos Bardos', 'Exige sintonia por um Bardo', 'Instrumento. To
   ['rara', 'Lira', 'Lira. Moldar Pedra, Muralha de Fogo e Muralha de Vento.'],
   ['muitorara', 'Harpa Menor', 'Harpa menor. Curar Ferimentos (5º círculo), Tempestade de Gelo e Muralha de Espinhos.'],
   ['lendaria', 'Harpa Maior', 'Harpa maior. Confusão, Controlar o Clima e Tempestade de Fogo.']], FORA);
+/* itens que só existem no livro do mestre de 2024 (pedido de 26/12, os "cerca de 65" que esperavam decisão): 64 itens, 75 nomes com as variantes.
+   Textos próprios e nomes descritivos, como os de cima; todos em MESA_ITENS_FORA. */
+FORA.push(
+ /* comuns */
+ ['comum','Conta Refrescante','','Água. Dissolvida em até meio litro de um líquido, transforma-o em água potável e fresca. Não funciona em líquidos mágicos nem em substâncias nocivas, como veneno.'],
+ ['comum','Botas das Pegadas Falsas',A,'Pegadas. Você escolhe se elas deixam as pegadas de outro tipo de Humanoide do seu tamanho.'],
+ ['comum','Armadura de Despir Rápido','','Despir. Você tira a armadura inteira com uma ação Magia.|Tipo. Qualquer armadura leve, média ou pesada.'],
+ ['comum','Dado do Trapaceiro',A,'Dado. Um d6 comum à vista: sempre que você o joga, escolhe o número que sai.'],
+ ['comum','Manto Esvoaçante','','Esvoaçar. Ação Bônus: o manto tremula de forma dramática por 1 minuto.'],
+ ['comum','Roupa que se Remenda','','Remendo. O traje elegante conserta sozinho o desgaste do dia a dia. Partes destruídas não voltam.'],
+ ['comum','Amuleto do Estilhaço Sombrio','Exige sintonia por um Bruxo','Foco. Serve de foco para as suas magias de bruxo.|Truque desconhecido. Ação Magia: tente conjurar um truque de bruxo que você não conhece (tempo de conjuração de uma ação) com Inteligência (Arcanismo) CD 10; se falhar, a ação se perde. Uma vez por descanso longo.'],
+ ['comum','Elmo Assustador','','Aparência. Com ele, os seus olhos brilham vermelhos e o resto do rosto some na sombra.'],
+ ['comum','Corneta Auditiva','','Ouvir. Encostada na orelha, suspende em você os efeitos da condição Surdo.'],
+ ['comum','Olho Substituto','','Olho. No lugar de um olho perdido, enxerga como um olho natural. Colocar ou tirar é uma ação Magia; ninguém o tira à força enquanto você estiver vivo.'],
+ ['comum','Chapéu dos Bichinhos','','Cargas. 3 (recupera todas ao amanhecer).|Bichinho. Segurando o chapéu, ação Magia, 1 carga: surge nele um morcego, um sapo ou um rato, à sua escolha. O bicho não obedece, tenta fugir e some em 1 hora ou a 0 PV.'],
+ ['comum','Chapéu do Aprendiz de Mago','Exige sintonia por um Mago','Foco. Serve de foco para as suas magias de mago.|Truque desconhecido. Ação Magia: tente conjurar um truque de mago que você não conhece (tempo de conjuração de uma ação) com Inteligência (Arcanismo) CD 10; se falhar, a ação se perde. Uma vez por descanso longo.'],
+ ['comum','Bolsa de Temperos','','Cargas. 10 (recupera 1d6 + 4 ao amanhecer).|Tempero. Ação Magia, 1 carga: diga um tempero comum e tire da bolsa uma pitada, o bastante para uma refeição.'],
+ ['comum','Trompa do Alarme Silencioso','','Cargas. 4 (recupera 1d4 ao amanhecer).|Alarme. Ação Magia, 1 carga: só uma criatura escolhida, a até 180 m da trompa, ouve o toque.'],
+ ['comum','Instrumento das Ilusões','','Ilusões. Enquanto toca, ação Magia: cria efeitos visuais inofensivos (notas de luz, borboletas, neve) numa emanação de 1,5 m ao redor do instrumento, ou 4,5 m se você for bardo. Não têm som, são claramente ilusórios e acabam quando você para de tocar.'],
+ ['comum','Instrumento da Escrita','','Cargas. 3 (recupera todas ao amanhecer).|Mensagem. Enquanto toca, ação Magia, 1 carga: escreve até seis palavras, num idioma que você conhece, num objeto ou superfície não mágica que você vê a até 9 m. Some em 24 horas ou com Dissipar Magia.|Bardo. Pode escrever mais sete palavras e fazer a mensagem brilhar de leve, visível na escuridão não mágica.'],
+ ['comum','Cadeado Ardiloso','','Cadeado. Parece um cadeado comum, com uma chave só. O mecanismo muda sozinho: os testes de Destreza para arrombá-lo têm Desvantagem.'],
+ ['comum','Orbe da Direção','','Foco. Serve de foco arcano.|Norte. Ação Magia: mostra onde fica o norte magnético, se houver um no lugar.'],
+ ['comum','Orbe do Tempo','','Foco. Serve de foco arcano.|Hora. Ação Magia: diz se é manhã, tarde, fim de tarde ou noite. Só funciona no Plano Material.'],
+ ['comum','Perfume Encantador','','Perfume. Um uso. Ação Magia: por 1 hora, Vantagem em Carisma (Enganação) e Carisma (Persuasão) para influenciar criaturas a até 1,5 m de você.'],
+ ['comum','Cachimbo dos Monstros de Fumaça','','Fumaça. Enquanto fuma, ação Magia: solta uma baforada com a forma de uma criatura, de até 30 cm, que se desfaz em poucos segundos.'],
+ ['comum','Vara de Pesca Dobrável','','Vara. Funciona como uma vara comum. Ação Magia: vira uma vara de pescar com linha, anzol e carretilha, ou volta ao normal.'],
+ ['comum','Vara Retrátil','','Vara. Funciona como uma vara comum. Ação Magia: encolhe para um bastão de 30 cm (o peso não muda) ou volta ao tamanho normal, até onde o espaço deixar.'],
+ ['comum','Vaso do Despertar','','Plantar. Um arbusto comum que cresce 30 dias neste vaso de barro vira um Arbusto Desperto e quebra o vaso. Ele é amigável e obedece a você; sem ordens, não faz nada.'],
+ ['comum','Poção da Compreensão','','Efeito. Por 1 hora, você tem o efeito de Compreender Idiomas.'],
+ ['comum','Membro Protético','','Prótese. No lugar de uma mão, braço, pé, perna ou parte parecida que se perdeu, funciona igual à original. Colocar ou tirar é uma ação Magia; ninguém a tira à força enquanto você estiver vivo.'],
+ ['comum','Moeda dos Rivais','','Moeda. Traz dois rivais famosos, um em cada face. 1 carga (volta ao amanhecer). Ação Magia: jogue a moeda e role um dado qualquer.|Cara (par). Uma criatura que você vê a até 18 m faz Sabedoria CD 13: falhou, sofre 2d4 de dano Psíquico e tem Desvantagem no próximo ataque até o fim do próximo turno dela; passou, só metade do dano.|Coroa (ímpar). Você sofre 1d4 de dano Psíquico.'],
+ ['comum','Corda que se Emenda','','Corda. 15 m. Ação Magia: os pedaços cortados que estiverem encostados se juntam de novo. Se um pedaço se perder ou for destruído, ela fica mais curta para sempre.'],
+ ['comum','Escudo das Expressões','','Rosto. A frente do escudo tem a forma de um rosto. Ação Bônus: você muda a expressão dele.'],
+ ['comum','Arma Prateada Mágica','','Arma. Qualquer arma simples ou marcial, com prata unida ao metal.|Prata. Num acerto crítico contra uma criatura transformada (metamorfo fora da forma verdadeira), role mais um dado de dano da arma.'],
+ ['comum','Armadura Fumegante','','Fumaça. Vestida, solta fios de fumaça sem cheiro e inofensivos.|Tipo. Qualquer armadura leve, média ou pesada.'],
+ ['comum','Cajado dos Adornos','','Adornos. Até três objetos Miúdos de no máximo 0,5 kg flutuam a poucos centímetros da ponta do cajado e podem girar devagar. Ficam ali até serem tirados ou até o cajado deixar de estar com você.'],
+ ['comum','Cajado do Canto dos Pássaros','','Cargas. 10 (recupera 1d6 + 4 ao amanhecer; ao gastar a última, 1d20: com 1 ele se desfaz em penas).|Canto. Ação Magia, 1 carga: imita o som de uma ave (corvo, pato, coruja, águia, gaivota e outras), ouvido a até 36 m.'],
+ ['comum','Cajado das Flores','','Cargas. 10 (recupera 1d6 + 4 ao amanhecer; ao gastar a última, 1d20: com 1 ele se desfaz em pétalas).|Flor. Ação Magia, 1 carga: uma flor comum brota da terra a até 1,5 m ou do próprio cajado. Sem escolher o tipo, nasce uma margarida.'],
+ ['comum','Garra Silvestre',A,'Arma. Adaga, rapieira, cimitarra, espada curta, foice curta ou lança.|Feéricos. Com ela, você entende a comunicação não escrita de todos os Feéricos, e eles entendem a sua.|Mensagem. Ação Magia: conjura Mensagem, uma vez por amanhecer.'],
+ ['comum','Boneca Falante',A,'Falas. Num descanso curto, com a boneca a até 1,5 m, ensine até seis frases de até seis palavras e diga quando ela fala cada uma. A condição precisa acontecer a até 1,5 m dela. As frases se perdem quando a sintonia acaba.'],
+ ['comum','Caneca da Sobriedade','','Beber. Você bebe nela qualquer bebida alcoólica não mágica sem ficar bêbado. Não funciona em líquidos mágicos nem em substâncias nocivas, como veneno.'],
+ ['comum','Bengala do Veterano','','Bengala. Ação Bônus, segurando-a: vira uma espada longa comum ou volta a ser bengala.'],
+ ['comum','Munição Derrubadora','','Munição. Qualquer tipo. A criatura atingida faz Força CD 10 ou fica Caída.'],
+ ['comum','Varinha da Regência','','Cargas. 3 (recupera todas ao amanhecer; ao gastar a última, 1d20: com 1 uma tuba triste toca e a varinha se desfaz).|Música. Ação Magia, 1 carga: ao balançá-la, soa uma orquestra, ouvida a até 36 m, até você parar.'],
+ ['comum','Varinha da Pirotecnia','','Cargas. 7 (recupera 1d6 + 1 ao amanhecer; ao gastar a última, 1d20: com 1 ela se acaba em fogos inofensivos).|Fogos. Ação Magia, 1 carga: um clarão colorido e inofensivo num ponto que você vê a até 36 m, claro como uma tocha por um segundo, com estalos ouvidos a até 90 m.'],
+ ['comum','Armadura Sempre Limpa','','Limpa. Nunca fica suja.|Tipo. Qualquer armadura leve, média ou pesada.'],
+ /* incomuns */
+ ['incomum','Arma de Adamante','','Arma. Qualquer arma corpo a corpo, ou munição, feita de adamante.|Objetos. Todo acerto contra um objeto é crítico.'],
+ ['incomum','Vassoura Dançante',A,'Animar. Ação Magia: vira uma Vassoura Animada sob o seu controle, que age logo depois de você, até uma Ação Bônus sua com a palavra de comando.|Comandar. A até 9 m e sem estar Incapacitado, você diz em pensamento o que ela faz (sem gastar ação).|Quebra. A 0 PV, é destruída. Se voltar a ser vassoura antes disso, recupera todos os PV.'],
+ ['incomum','Olho da Bruxa','','Cargas. 3 (recupera todas ao amanhecer).|Magias. 1 carga: conjura Visão no Escuro (só em você) ou Ver o Invisível.|Vigia. As bruxas do conciliábulo que fez o olho podem ver o que ele vê, no mesmo plano (ação Magia e concentração delas).'],
+ ['incomum','Poção do Pugilista','','Efeito. Por 10 minutos, cada Ataque Desarmado seu que acertar causa +1d6 de dano de Energia.'],
+ ['incomum','Espada Vingativa',A,'Arma. Glaive, espada grande, espada longa, rapieira, cimitarra ou espada curta, com +1 no ataque e no dano.|Maldição. Você não se separa dela e tem Desvantagem com outras armas. Quando uma criatura causa dano em você em combate, faça Sabedoria CD 15; falhou, precisa atacar essa criatura até um dos dois cair a 0 PV ou até não conseguir alcançá-la.|Fim. Quebre a maldição do jeito normal, ou conjure Banimento na espada: o espírito sai e ela vira uma arma +1 comum.'],
+ ['incomum','Manto da Natureza','Exige sintonia por um Druida ou Patrulheiro','Foco. Serve de foco para as suas magias de druida e de patrulheiro.|Camuflagem. O manto toma as cores do terreno: em área de escuridão leve, você pode se Esconder com uma Ação Bônus, mesmo observado.'],
+ ['incomum','Cajado da Víbora',A,'Serpente. Ação Bônus: a ponta vira uma cabeça de serpente viva por 1 minuto, ou volta ao normal.|Picada. Na ação de Ataque, um dos ataques pode ser da serpente (alcance 1,5 m): soma a sua proficiência e o modificador de Sabedoria no ataque; acertou, 1d6 Perfurante e 3d6 de Veneno.|Cabeça. CA 15, 20 PV, imune a dano de Veneno e Psíquico. A 0 PV, o cajado é destruído; se não, recupera os PV ao voltar à forma normal.'],
+ /* raros */
+ ['rara','Cubo das Invocações','','Invocar. Ação Magia, girando a manivela: uma criatura sai da caixa no espaço livre mais próximo, pela magia sorteada em 1d6: Invocar Aberração, Fera, Constructo, Dragão, Elemental ou Feérico (5º círculo, CD 17, +9 no ataque, sem concentração). Você conta como o conjurador.|Uso. Uma vez por amanhecer.'],
+ ['rara','Pergaminho de Proteção','','Proteção. Vale contra um tipo de criatura (o mestre escolhe ou rola). Ação Magia para ler: por 5 minutos, criaturas desse tipo não entram nem afetam nada numa emanação de 1,5 m ao seu redor. Se o seu movimento puser uma delas dentro da área, o efeito acaba.|Vencer. Uma criatura a até 1,5 m da emanação pode usar uma ação Magia e fazer Carisma CD 15; se passar, a proteção não vale mais contra ela.'],
+ /* muito raros */
+ ['muitorara','Caldeirão do Renascimento','Exige sintonia por um Druida ou Bruxo','Foco. Serve de foco para as suas magias e de componente para Vidência.|Poção. Ao terminar um descanso longo, em 1 minuto faz uma Poção de Cura Maior, que dura 24 horas.|Reviver. Ação Magia: o caldeirão cresce até caber uma criatura Média, ou volta ao tamanho. Um cadáver Humanoide coberto com 90 kg de sal (10 PO) por 8 horas volta à vida no amanhecer seguinte, como em Reviver os Mortos. Depois, 7 dias sem esse uso.'],
+ ['muitorara','Alaúde Trovejante','','Arma. Alaúde reforçado que funciona como uma clava mágica: ao acertar, +2d8 de dano Trovejante.|Bardo. Cantando ou cantarolando no ataque, você pode usar Carisma no lugar de Força na jogada de ataque.'],
+ ['muitorara','Machado do Carrasco','','Arma. Machado de batalha, machado grande, alabarda ou machadinha, com +1 no ataque e no dano.|Humanoides. Ao acertar um Humanoide, +2d6 de dano Cortante, e você ganha PV temporários iguais a esse dano extra.'],
+ ['muitorara','Tábua dos Espíritos','','Cargas. 3 (recupera 1 ao amanhecer).|Magias. Tocando o ponteiro por 1 minuto, conjura Augúrio (1 carga) ou Comunhão (3 cargas); os espíritos dos mortos respondem movendo o ponteiro pelas letras.'],
+ ['muitorara','Poção de Invisibilidade Maior','','Efeito. Você fica Invisível por 1 hora, mesmo que ataque ou conjure.'],
+ /* lendários */
+ ['lendaria','Pergaminho da Invocação do Titã','','Titã. Ação Magia para ler: o titã escrito no pergaminho (o mestre escolhe) surge no chão ou na água, num espaço livre que você vê a até 1,5 km. Ele é Hostil a todas as outras criaturas e some a 0 PV. Se não couber no lugar, a invocação falha e o pergaminho se perde.'],
+ ['lendaria','Tomo da Língua Cortada','Exige sintonia por um Mago','Livro. Serve de grimório e de foco arcano.|Conjurar. Segurando o tomo, Ação Bônus: conjura uma magia escrita nele sem gastar espaço e sem componentes verbais ou somáticos. Uma vez por amanhecer.|Língua. Só você consegue arrancar a língua presa à capa; se fizer isso, todas as magias escritas se apagam para sempre.'],
+ ['lendaria','Lâmina Ancestral Élfica','Exige sintonia por quem a espada aceitar','Arma. Espada grande, espada longa, rapieira, cimitarra ou espada curta, com +1 no ataque e no dano.|Escolha. A espada decide se aceita você. Recusado, você fica amaldiçoado: Desvantagem em Testes de D20 por 24 horas ou até receber Remover Maldição. Aceito, a sintonia é na hora e dura até você morrer ou ela ser destruída; para os outros, é uma arma comum.|Runas. Tem uma runa por portador. Cada runa depois da primeira dá mais um poder (mais bônus, dano de Energia, arremesso, crítico com 19, clarão que cega e outros), que o mestre define.'],
+ ['lendaria','Cota do Efreeti',A,'Armadura. Cota de malha ou camisão de malha, com +3 na CA.|Fogo. Imunidade a dano de Fogo; você sabe Primordial e anda sobre rocha derretida como se fosse chão firme.']);
+[['incomum',1],['rara',2],['muitorara',3]].forEach(([r, n]) => FORA.push([r, 'Faixas do Lutador +' + n, '',
+  'Bônus. +' + n + ' no ataque e no dano dos seus Ataques Desarmados.|Energia. O dano deles pode ser de Energia ou do tipo normal, à sua escolha.']));
+/* itens com uma magia presa: a raridade vem do círculo da magia (mesma tabela de CD e ataque para os três) */
+const PRESA = [['incomum', 'até 1º círculo', 'Truque ou magia de 1º círculo, CD 13, +5 no ataque.'],
+  ['rara', '2º ou 3º círculo', 'Magia de 2º círculo (CD 13, +5 no ataque) ou de 3º (CD 15, +7).'],
+  ['muitorara', '4º ou 5º círculo', 'Magia de 4º círculo (CD 15, +7 no ataque) ou de 5º (CD 17, +9).'],
+  ['lendaria', '6º a 8º círculo', 'Magia de 6º círculo (CD 17, +9 no ataque), de 7º ou de 8º (CD 18, +10).']];
+[['Armadura com Magia', A, 'Vestindo a armadura', 'Tipo. Qualquer armadura leve, média ou pesada; a magia é de Abjuração ou Ilusão.'],
+ ['Arma com Magia', A, 'Empunhando a arma', 'Arma. Qualquer arma simples ou marcial; a magia é de Conjuração, Adivinhação, Evocação, Necromancia ou Transmutação.'],
+ ['Cajado com Magia', AC, 'Segurando o cajado', 'Fim. Ao gastar a última carga, 1d20: com 1 vira um bordão comum. A magia pode ser de qualquer escola.']]
+.forEach(([nome, sint, como, tipo]) => varias(nome, sint, 'Cargas. 6 (recupera 1d6 ao amanhecer). ' + como + ', 1 carga: conjura a magia presa no item, que o mestre define.|' + tipo,
+  PRESA.map(([r, v, t]) => [r, v, 'Magia. ' + t]), FORA));
 FORA.forEach(x => N.push(x));
 
 const R = window.MESA_ITENS_RAR = {comum:[], incomum:[], rara:[], muitorara:[], lendaria:[], artefato:[]};
 const ja = new Set((window.MESA_ITENS || []).map(x => String(x[0]).toLowerCase()));
 N.forEach(([r, nome, sint, txt]) => { if (ja.has(nome.toLowerCase())) return; ja.add(nome.toLowerCase()); (window.MESA_ITENS ||= []).push([nome, sint, txt]); (R[r] || R.rara).push(nome); });
-/* fora do livro de regras livre: os comuns que o QG já tinha + os do livro do mestre de 2014 */
+/* fora do livro de regras livre: os comuns que o QG já tinha + os do livro do mestre */
 window.MESA_ITENS_FORA = ['Espada Tocada pela Lua', 'Manto de Muitas Modas', 'Amuleto Mecânico', 'Chave Misteriosa', 'Rubi do Mago de Guerra', 'Vela das Profundezas', 'Grimório Durável',
   ...FORA.map(x => x[1])];
 })();
