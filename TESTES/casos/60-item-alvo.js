@@ -87,7 +87,9 @@ for (let i = 0; i < 30 && !(acertou && errou); i++){
   p = await pede(kV, [e2]); const rs = await JOGADA.aprovar(p.id), r = rs && rs[0]; if (!r) break;
   if (i === 0) ok('12. aprovado: rola o ataque do item no alvo e gasta 1 uso', r.tipo === 'ataque' && r.bonus === 7 && r.alvo.tid === e2 && r.para === A().ownerId && usos() === 1 && r.modo === 'desv', usos() + ' · ' + r.modo);
   if (r.acertou) acertou = r; else if (r.nat !== 1) errou = r; }
-ok('13. acerto e erro pela CA 14; quem errou não tem dano', acertou && errou && (acertou.nat === 20 || acertou.total >= 14) && acertou.danoN > 0 && errou.total < 14 && !errou.danoN, acertou && errou && acertou.total + ' / ' + errou.total);
+/* o alvo está atrás do outro esqueleto: meia cobertura (+2 na CA, regra de 26/12) */
+const caE = r => 14 + ((r && r.alvo && r.alvo.cob) || 0);
+ok('13. acerto e erro pela CA 14 (+2 de meia cobertura: outro esqueleto no caminho); quem errou não tem dano', acertou && errou && (acertou.nat === 20 || acertou.total >= caE(acertou)) && acertou.danoN > 0 && errou.total < caE(errou) && !errou.danoN && caE(errou) === 16, acertou && errou && acertou.total + ' / ' + errou.total + ' contra CA ' + caE(errou));
 JT.J.res = [acertou.id]; render(true); await w(200);
 { const bt = $('.jog-r [data-dn="aplicar"]'); ok('14. "Aplicar" já vem com o alvo', !!bt && /em Esqueleto/.test(bt.textContent) && bt.dataset.t === e2.slice(4), bt && bt.textContent); }
 

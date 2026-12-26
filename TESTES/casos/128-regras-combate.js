@@ -175,8 +175,9 @@ await mestre(); await clica('[data-act="sel"][data-i="1"]', 300); await clica('[
 ok('4e. a sala tem a escolha da surpresa ao lado de "Rolar iniciativa"', !!$('[data-act-change="cmb-surp"]') && $$('[data-act-change="cmb-surp"] option').map(o => o.value).join() === ',mons,pjs');
 
 /* 7. recompensas da IA */
-{ const t1 = AV._teste.recompensasTxt(3), t3 = AV._teste.recompensasTxt(12);
-  ok('7a. nível 3: comum ou incomum, com os nomes que o QG conhece', /comum ou incomum/.test(t1) && /Bolsa de Contenção/.test(t1) && !/Tapete Voador/.test(t1) && /\+1/.test(t1), t1.slice(0, 160));
-  ok('7b. nível 12: raro ou muito raro, armas +2 ou +3', /raro ou muito raro/.test(t3) && /Tapete Voador/.test(t3) && /\+2 ou \+3/.test(t3) && !/Bolsa de Contenção/.test(t3), t3.slice(0, 120)); }
+{ const t1 = AV._teste.recompensasTxt(3), t3 = AV._teste.recompensasTxt(12), t4 = AV._teste.recompensasTxt(18), n = t => (t.split('exatamente assim: ')[1] || '').split(';')[0].split(', ').length;
+  ok('7a. nível 3 (regras de 2024): comum ou incomum, com nomes que o QG conhece', /itens mágicos comum ou incomum \(/.test(t1) && /Poção de Cura Maior/.test(t1) && !/Tapete Voador/.test(t1) && /\+1/.test(t1), t1.slice(0, 160));
+  ok('7b. nível 12: incomum, raro ou muito raro (lendário é raro demais para entrar); nível 18: raro, muito raro ou lendário', /itens mágicos incomum, raro ou muito raro \(/.test(t3) && /Poção de Cura Suprema/.test(t3) && !/lendário/.test(t3.split('(')[0]) && /itens mágicos raro, muito raro ou lendário \(/.test(t4), t3.slice(0, 120) + ' | ' + t4.slice(0, 90));
+  ok('7c. no máximo 40 nomes por raridade', n(t3) <= 120 && n(t1) <= 80, n(t1) + ' / ' + n(t3)); }
 } catch (e){ ok('erro no caso', false, e && e.stack ? e.stack.slice(0, 500) : String(e)); }
 return R;

@@ -89,7 +89,9 @@ let acertou = null, errou = null;
 for (let i = 0; i < 30 && !(acertou && errou); i++){
   await papel('Jogador'); await inicia(A(), {tipo:'arma', ref:'ac'}); if (!JT.cena(A()).L.length){ await jogador(); await inicia(A(), {tipo:'arma', ref:'ac'}); } JT.tocar(e2, 0); await JT.enviar(false);
   await papel('Mestre'); const p = JT.pendentes()[0]; const rs = await JOGADA.aprovar(p.id); const r = rs && rs[0]; if (!r) break; if (r.acertou) acertou = r; else if (r.nat !== 1) errou = r; }
-ok('21. acerto e erro contra a CA 14', acertou && errou && (acertou.nat === 20 || acertou.total >= 14) && errou.total < 14 && acertou.alvo.tid === e2, acertou && errou && acertou.total + ' / ' + errou.total);
+/* cobertura no mapa (regra de 26/12): se houver algo no caminho, a CA sobe (r.alvo.cob) */
+const caE = r => 14 + ((r && r.alvo && r.alvo.cob) || 0);
+ok('21. acerto e erro contra a CA 14 (mais a cobertura, se houver)', acertou && errou && (acertou.nat === 20 || acertou.total >= caE(acertou)) && errou.total < caE(errou) && acertou.alvo.tid === e2, acertou && errou && acertou.total + ' / ' + errou.total + ' contra CA ' + caE(errou));
 ok('22. quem errou não tem dano', errou && !errou.danoN && !errou.extra && /errou Esqueleto/.test(limpo(rolLinha(errou))), errou && limpo(rolLinha(errou)));
 ok('23. a rolagem é do personagem e vai com o dado e o som do jogador', acertou && acertou.charId === idA && acertou.para === A().ownerId);
 await jogador(); ok('24. a CA não aparece para o jogador', !/CA 14/.test(limpo(rolLinha(acertou))) && !JSON.stringify(acertou).includes('"ca"')); await mestre();

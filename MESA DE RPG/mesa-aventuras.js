@@ -25,10 +25,11 @@ reindexar();
 const crXp = cr => CRXP[String(cr ?? '').trim().replace(/^nd\s*/i, '')] ?? null;
 /* recompensas do capítulo (conferência de 26/12): as raridades da faixa do nível, as mesmas do tesouro das masmorras, e os nomes que o QG conhece
    (com lembrete na ficha). Sem a lista (versão antiga das masmorras), o pedido antigo */
+const ouLista = L => L.length > 1 ? L.slice(0, -1).join(', ') + ' ou ' + L[L.length - 1] : L.join('');
 function recompensasTxt(nivel){
   const R = X.recompensas ? X.recompensas(nivel) : null;
   if (!R || !R.rar.length) return '- Recompensas: itens mágicos da 5ª edição (regras de 2024) adequados ao nível, mais ouro.';
-  return `- Recompensas: 1 a 3 itens mágicos ${R.rar.join(' ou ')} (a faixa do nível ${nivel}; nada mais raro), mais ouro. Use de preferência nomes desta lista, escritos exatamente assim: ${R.nomes.join(', ')}${R.mais.length ? `; ou uma arma ou armadura ${R.mais.map(n => '+' + n).join(' ou ')} (ex.: "Espada Longa +${R.mais[0]}")` : ''}.`;
+  return `- Recompensas: 1 a 3 itens mágicos ${ouLista(R.rar)} (o que a faixa do nível ${nivel} costuma dar pelas regras de 2024; nada mais raro), mais ouro. Use de preferência nomes desta lista, escritos exatamente assim: ${R.nomes.join(', ')}${R.mais.length ? `; ou uma arma ou armadura ${ouLista(R.mais.map(n => '+' + n))} (ex.: "Espada Longa +${R.mais[0]}")` : ''}.`;
 }
 /* monstros do Homebrew: o gerador reconhece pelo nome (completo, sem artigo ou só a parte antes da vírgula) e usa a ficha do mestre */
 const semArt = s => s.replace(/^(o|a|os|as|the)\s+/, '');

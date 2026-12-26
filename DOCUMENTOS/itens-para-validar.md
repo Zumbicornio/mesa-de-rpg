@@ -17,7 +17,7 @@ Os textos de todos os itens são resumos próprios. Nenhum trecho dos livros foi
 - Vela das Profundezas
 - Grimório Durável
 
-**Do livro do mestre de 2014 (acrescentados em 26/12):**
+**Do livro do mestre (acrescentados em 26/12, a partir do livro de 2014):**
 - Jarra Alquímica (incomum)
 - Gorro de Respirar na Água (incomum)
 - Globo Flutuante (incomum)
@@ -36,10 +36,25 @@ Os textos de todos os itens são resumos próprios. Nenhum trecho dos livros foi
 
 Os nomes estão em português e são descritivos, sem os nomes próprios do livro.
 
+No mesmo dia, o usuário trocou o livro do mestre de 2014 pelo de 2024. Os 26 itens existem no de 2024 e os textos foram conferidos e ajustados para ele.
+
+O que mudou em 2024:
+- O Globo Flutuante não exige sintonia.
+- A Pomada só cura PV e Envenenado.
+- A Armadura do Marinheiro recupera 1d4 PV a 0 PV debaixo da água.
+- O Bastão de Tentáculos causa dano Psíquico e Contém o alvo.
+- A Espada da Resposta não exige alinhamento.
+- A Harpa Menor tem Tempestade de Gelo no lugar de Controlar o Clima.
+- O Rubi do Mago de Guerra exige sintonia por um conjurador.
+- A Espada Tocada pela Lua aceita glaive.
+- A Vela das Profundezas não se apaga na água.
+
 ## Não colocados
 
-Ficaram de fora os artefatos e as armas com nome e personalidade próprios do livro do mestre de 2014.
+Ficaram de fora os artefatos e as armas com nome e personalidade próprios do livro do mestre.
 São únicos, levam nomes da marca e não saem em tesouro.
+
+O livro de 2024 tem ainda cerca de 65 itens que o QG não tem, quase todos comuns curiosos. Eles não foram acrescentados: esperam a decisão do usuário.
 
 ## O que fazer na validação (etapa do app)
 
@@ -51,8 +66,6 @@ São únicos, levam nomes da marca e não saem em tesouro.
 3. Se o item tiver efeito na ficha, tirar também de `ITEM_EF` (mesa.html), `CARGAS` e `POCOES` (mesa-itens.js).
 4. Masmorras salvas que já sorteiam o item continuam com o nome no tesouro, mas sem a descrição. Conferir nelas.
 
-## Lembrete
+## Tesouro
 
-O tesouro (moedas e raridades) segue como está: parte é a tabela de 2014, parte parece ser a de 2024.
-O usuário pediu para ser lembrado de atualizar para 2024.
-Para isso, é preciso a tabela de tesouro de 2024 do livro dele (páginas 121 e 218).
+Em 26/12 o tesouro das masmorras passou para as tabelas do livro do mestre de 2024: covil do chefe, raridade por faixa, gemas e as cinco faixas de obras de arte. Os nomes das gemas são os das pedras. As obras de arte têm descrições inventadas, não as do livro.

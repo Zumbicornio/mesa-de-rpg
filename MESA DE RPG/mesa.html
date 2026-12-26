@@ -1176,7 +1176,7 @@ const ITEM_EF = {
   'defensora':{arma:['espada_longa',3], escolhe:'corpo', nota:'Arma +3 (qualquer arma corpo a corpo)'},
   'vingadora sagrada':{arma:['espada_longa',3], escolhe:'qualquer', nota:'Arma +3 (qualquer arma simples ou marcial)'},
   'espada matadora de dragoes':{arma:['espada_longa',1], escolhe:'qualquer', contra:{rot:'Dragão', dado:'3d6'}, nota:'Arma +1 (qualquer arma simples ou marcial). Botão "contra Dragão" nos ataques: soma +3d6 do mesmo tipo da arma'},
-  'espada tocada pela lua':{arma:['espada_longa',0], escolhe:['espada_grande','espada_longa','rapieira','cimitarra','espada_curta'], luar:1, nota:'Entra nos ataques (espada grande, espada longa, rapieira, cimitarra ou espada curta). Desembainhada, ilumina 4,5 m (e mais 4,5 m de penumbra) no mapa: botão Guardar / Desembainhar nos ataques'},
+  'espada tocada pela lua':{arma:['espada_longa',0], escolhe:['glaive','espada_grande','espada_longa','rapieira','cimitarra','espada_curta'], luar:1, nota:'Entra nos ataques (glaive, espada grande, espada longa, rapieira, cimitarra ou espada curta). Desembainhada, ilumina 4,5 m (e mais 4,5 m de penumbra) no mapa: botão Guardar / Desembainhar nos ataques'},
   'espada lingua flamejante':{arma:['espada_longa',0], escolhe:'corpo', chama:1, nota:'Qualquer arma corpo a corpo, que entra nos ataques. Botão Acender nos ataques (Ação Bônus): acesa, o QG soma +2d6 de Fogo no dano e o token ilumina 12 m. Acende e apaga quantas vezes quiser'},
   'espada dancante':{arma:['espada_longa',0], escolhe:['espada_grande','espada_longa','rapieira','cimitarra','espada_curta'], nota:'Entra nos ataques (espada grande, espada longa, rapieira, cimitarra ou espada curta)'},
   'espada afiada':{arma:['espada_longa',0], escolhe:['glaive','espada_grande','espada_longa','cimitarra'], nota:'Entra nos ataques (glaive, espada grande, espada longa ou cimitarra)'},
@@ -1190,6 +1190,7 @@ const ITEM_EF = {
   /* itens acrescentados em 26/12 (dados-itens.js). caNu: CA sem armadura e sem escudo; armadura: [chave ou lista de chaves ou '*' (qualquer), bônus];
      vantIni / vantPer: Vantagem na Iniciativa / em Percepção */
   'bracadeiras de defesa':{caNu:2, nota:'+2 na CA sem armadura e sem escudo'},
+  'escaravelho da protecao':{ca:1, nota:'+1 na CA'},
   'tiara do intelecto':{fixa:['INT',19], nota:'Inteligência 19'},
   'cinto de forca de gigante do gelo':{fixa:['FOR',23], nota:'Força 23'},
   'cinto de forca de gigante de pedra':{fixa:['FOR',23], nota:'Força 23'},
@@ -1230,7 +1231,7 @@ const ITEM_EF = {
   'espada rouba-vida':{arma:['espada_longa',0], escolhe:['glaive','espada_grande','espada_longa','rapieira','cimitarra','espada_curta'], nota:'Entra nos ataques'},
   'espada do ferimento':{arma:['espada_longa',0], escolhe:['glaive','espada_grande','espada_longa','rapieira','cimitarra','espada_curta'], nota:'Entra nos ataques; ao acertar, some +2d6 Necrótico'},
   'tridente do comando dos peixes':{arma:['tridente',0], nota:'Entra nos ataques (tridente)'},
-  'arma cruel':{arma:['espada_longa',0], escolhe:'qualquer', nota:'Entra nos ataques; num 20 natural, some +7'},
+  'arma cruel':{arma:['espada_longa',0], escolhe:'qualquer', nota:'Entra nos ataques; ao acertar uma criatura, some +2d6 do mesmo tipo da arma'},
   'martelo arremessador anao':{arma:['martelo_guerra',3], nota:'Martelo de guerra +3'},
   'cajado do golpe':{arma:['bordao',3], nota:'Bordão +3'},
   'cajado dos bosques':{arma:['bordao',2], atkMag:2, nota:'Bordão +2; +2 no ataque de magia'},

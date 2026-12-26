@@ -450,8 +450,21 @@ const PISTA_SECRETA = 'Marcas de arrasto vão até a parede {sdir} e somem sob e
 const PISTAS = ['Pegadas recentes levam para a sala {k}.','Um diário rasgado menciona um ponto fraco de {n}.','Os restos de um aventureiro ainda carregam {pouco}.','Nada além de poeira e ecos.','Um aviso riscado na parede: "não abram a sala {k}".'];
 
 /* tesouro */
-const GEMAS = {10:['Ágata musgo','Quartzo azul','Hematita','Malaquita','Obsidiana','Turquesa'],50:['Calcedônia','Cornalina','Jaspe','Ônix','Pedra-da-lua','Zircão'],100:['Âmbar','Ametista','Coral','Granada','Jade','Pérola'],500:['Alexandrita','Água-marinha','Pérola negra','Topázio'],1000:['Esmeralda','Opala de fogo','Safira','Opala negra'],5000:['Diamante','Rubi','Jacinto','Safira-estrela']};
-const ARTE = {25:['Cálice de prata','Estatueta de marfim','Pulseira de ouro','Espelho de bronze emoldurado'],250:['Coroa de prata simples','Pente de ouro com pedras','Estatueta de jade','Tapeçaria fina'],750:['Ídolo de ouro maciço','Taça de ouro com rubis','Máscara cerimonial de ouro'],2500:['Coroa de ouro com gemas','Anel de platina com safira','Tiara de diamantes']};
+/* gemas por valor (regras de 2024: as mesmas faixas e pedras do livro do mestre, nomes em português) */
+const GEMAS = {10:['Azurita','Ágata listrada','Quartzo azul','Ágata-olho','Hematita','Lápis-lazúli','Malaquita','Ágata musgo','Obsidiana','Rodocrosita','Olho de tigre','Turquesa'],
+  50:['Heliotrópio','Cornalina','Calcedônia','Crisoprásio','Citrino','Jaspe','Pedra-da-lua','Ônix','Quartzo','Sardônica','Quartzo rosa estrelado','Zircão'],
+  100:['Âmbar','Ametista','Crisoberilo','Coral','Granada','Jade','Azeviche','Pérola','Espinélio','Turmalina'],
+  500:['Alexandrita','Água-marinha','Pérola negra','Espinélio azul','Peridoto','Topázio'],
+  1000:['Opala negra','Safira azul','Esmeralda','Opala de fogo','Opala','Rubi-estrela','Safira-estrela','Safira amarela'],
+  5000:['Safira negra','Diamante','Jacinto','Rubi']};
+/* obras de arte por valor (as cinco faixas de 2024; descrições inventadas, não as do livro) */
+const ARTE = {25:['Cálice de prata','Estatueta de marfim','Pulseira de ouro','Espelho de bronze emoldurado','Castiçal de estanho com figuras de lobos','Fivela de prata com runas antigas','Pente de casco de tartaruga com aro de cobre','Miniatura pintada de um navio'],
+  250:['Coroa de prata simples','Pente de ouro com pedras','Estatueta de jade','Tapeçaria fina','Leque de seda com varetas de marfim','Vaso de porcelana pintado com garças','Caneca de prata com tampa lavrada','Mapa antigo em pergaminho iluminado'],
+  750:['Ídolo de ouro maciço','Taça de ouro com rubis','Máscara cerimonial de ouro','Relicário de ouro com a mecha de cabelo de um santo','Ampulheta de cristal com areia de ouro','Sino cerimonial de bronze dourado','Cinto de elos de ouro com granadas'],
+  2500:['Coroa de ouro com gemas','Anel de platina com safira','Tiara de diamantes','Espada cerimonial de prata com punho de jade','Globo celeste de prata com estrelas de diamante','Livro de orações com capa de ouro e esmalte','Estátua de bronze de um herói antigo'],
+  7500:['Cetro de platina com esmeraldas','Trono portátil de ébano com incrustações de ouro','Mapa do mundo gravado numa placa de ouro','Coroa de platina de uma dinastia esquecida','Relógio de sol de ouro maciço com rubis','Máscara funerária de ouro e lápis-lazúli de um rei antigo']};
+/* barras de comércio (regras de 2024): prata de 1 kg (10 PO), prata de 2,5 kg (25 PO), ouro de 2,5 kg (250 PO) */
+const BARRAS = [[10, 'Barra de prata de 1 kg'], [25, 'Barra de prata de 2,5 kg'], [250, 'Barra de ouro de 2,5 kg']];
 const ARMAS = ['Espada Longa','Machado de Batalha','Arco Longo','Adaga','Maça','Lança','Martelo de Guerra','Rapieira','Besta Leve','Espada Curta'];
 const ARMADURAS = ['Cota de Malha','Couro Batido','Meia-Armadura','Brunea','Placas','Camisão de Malha'];
 const ITENS = {
@@ -468,12 +481,13 @@ const ITENS = {
 };
 /* itens acrescentados em 26/12 (dados-itens.js: livro de regras livre 5.2.1 e livro do mestre de 2014), pela raridade. artefato: só na lista de itens */
 Object.entries(window.MESA_ITENS_RAR || {}).forEach(([r, L]) => { const A = ITENS[r] || (ITENS[r] = []); L.forEach(n => { if (!A.includes(n)) A.push(n); }); });
-/* quantidade de itens mágicos (campo do formulário). chefe: [mín,máx] nos tiers 1–2 e 3–4; tes: garantidos + chance de mais um; ind: chance */
+/* quantidade de itens mágicos (campo do formulário). chefe: soma no dado de itens do covil de 2024 (HOARD_ITENS; Normal = a tabela do livro);
+   tes: garantidos + chance de mais um; ind: chance */
 const ITEM_QTD = {
-  poucos:{nome:'Poucos', chefe:[[1,2],[1,2]], tes:[0,.25], ind:.08},
-  normal:{nome:'Normal', chefe:[[1,3],[1,4]], tes:[0,.45], ind:.15},
-  muitos:{nome:'Muitos', chefe:[[2,4],[3,5]], tes:[1,.5], ind:.3},
-  fartura:{nome:'Fartura', chefe:[[3,6],[4,7]], tes:[2,.6], ind:.5}
+  poucos:{nome:'Poucos', chefe:-1, tes:[0,.25], ind:.08},
+  normal:{nome:'Normal', chefe:0, tes:[0,.45], ind:.15},
+  muitos:{nome:'Muitos', chefe:1, tes:[1,.5], ind:.3},
+  fartura:{nome:'Fartura', chefe:2, tes:[2,.6], ind:.5}
 };
 const RAR_NOME = {comum:'comum',incomum:'incomum',rara:'raro',muitorara:'muito raro',lendaria:'lendário'};
 
@@ -494,7 +508,15 @@ function itemKey(txt){
 }
 const itemSlug = k => 'item-'+String(k).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const linkItem = txt => itemKey(txt) ? `<button class="rl" data-act="item" data-it="${h(txt)}">${h(txt)}</button>` : h(txt);
-const RAR_TIER = {1:{comum:6,incomum:4},2:{incomum:6,rara:4},3:{rara:6,muitorara:4},4:{muitorara:6,lendaria:4}};
+/* raridade de cada item mágico pela faixa de nível: os pesos do d100 da tabela de raridades do livro do mestre de 2024
+   (níveis 1–4: 01–54 comum, 55–91 incomum, 92–00 raro; 5–10: 01–30, 31–81, 82–98, 99–00 muito raro; 11–16: 01–11, 12–34, 35–70, 71–93, 94–00 lendário;
+   17–20: 01–20 raro, 21–64 muito raro, 65–00 lendário). Antes (até 26/12) eram só duas raridades por faixa, sem saltos */
+const RAR_TIER = {1:{comum:54, incomum:37, rara:9}, 2:{comum:30, incomum:51, rara:17, muitorara:2}, 3:{comum:11, incomum:23, rara:36, muitorara:23, lendaria:7}, 4:{rara:20, muitorara:44, lendaria:36}};
+/* covil (tesouro do chefe), regras de 2024: valor total em PO pelo ND (o de 11–16 está impresso "8d8 × 10.000 (36.000)": vale a média, 8d8 × 1.000)
+   e o dado de itens mágicos. O valor sai em moedas, gemas, obras de arte e barras de comércio */
+const HOARD_PO = {1:[2, 4, 100], 2:[8, 10, 100], 3:[8, 8, 1000], 4:[6, 10, 10000]};
+const HOARD_ITENS = {1:[1, 4, -1], 2:[1, 3, 0], 3:[1, 4, 0], 4:[1, 6, 0]};
+const HOARD_GEMAS = {1:[10, 50], 2:[50, 100, 500], 3:[100, 500, 1000], 4:[1000, 5000]}, HOARD_ARTE = {1:[25], 2:[250, 750], 3:[750, 2500], 4:[2500, 7500]};
 
 /* ================= gerador de mapa ================= */
 /* v18: salas com o dobro de quadrados de cada lado (8–18 × 8–16); a grade dobrou junto. Cada quadrado = 1,5 m. */
@@ -1089,11 +1111,20 @@ function genTesouro(rng, t, tipo, qtd, usados){
   const add = rar => { const it = pickItem(rng, rar, usados, t); if (it) mag.push(it); };
   const baixa = Object.keys(RAR_TIER[t])[0];
   if (tipo==='chefe'){
-    moedas = t===1 ? fmt(rng.roll(2,4)*100)+' PO' : t===2 ? fmt(rng.roll(2,6)*100)+' PO e '+fmt(rng.roll(3,6)*10)+' PL' : t===3 ? fmt(rng.roll(4,6)*1000)+' PO e '+fmt(rng.roll(5,6)*100)+' PL' : fmt(rng.roll(12,6)*1000)+' PO e '+fmt(rng.roll(8,6)*1000)+' PL';
-    const gv = {1:[10,50],2:[50,100],3:[100,500,1000],4:[1000,5000]}[t]; const ng=rng.int(1,3)+t-1;
-    for(let i=0;i<ng;i++) itens.push(gem(rng, rng.pick(gv)));
-    const av = {1:25,2:250,3:750,4:2500}[t]; if (rng.chance(.6)) itens.push(rng.pick(ARTE[av])+' ('+fmt(av)+' PO)');
-    const [lo,hi] = Q.chefe[t<=2?0:1], nm = rng.int(lo,hi);
+    /* covil (regras de 2024): valor total pelo ND; de 25% a 45% dele vira gemas, obras de arte e barras de comércio (até 12 peças), o resto é moeda
+       (a partir de 1.000 PO nas faixas 3 e 4, cerca de 30% em platina) */
+    const [hn, hd, hx] = HOARD_PO[t], V = rng.roll(hn, hd) * hx; let parte = Math.floor(V * rng.int(25, 45) / 100), gasto = 0;
+    for (let k = 0; k < 12 && parte > 0; k++){
+      const tp = rng.f() < .55 ? 'g' : rng.f() < .65 ? 'a' : 'b';
+      const vals = (tp==='g' ? HOARD_GEMAS[t] : tp==='a' ? HOARD_ARTE[t] : BARRAS.map(b=>b[0])).filter(v => v <= parte); if (!vals.length) continue;
+      const v = rng.pick(vals);
+      if (tp==='b'){ const q = Math.max(1, Math.min(20, Math.floor(parte / v / 2))); itens.push((q>1 ? q+'× ' : '')+BARRAS.find(b=>b[0]===v)[1]+' ('+fmt(v)+' PO'+(q>1 ? ' cada' : '')+')'); parte -= q*v; gasto += q*v; }
+      else { itens.push(tp==='g' ? gem(rng, v) : rng.pick(ARTE[v])+' ('+fmt(v)+' PO)'); parte -= v; gasto += v; }
+    }
+    const mv = V - gasto, pl = t>=3 && mv>=1000 ? Math.floor(mv * .3 / 10) : 0;
+    moedas = fmt(mv - pl*10)+' PO'+(pl ? ' e '+fmt(pl)+' PL' : '');
+    /* itens mágicos: o dado do covil de 2024 (1d4 − 1, 1d3, 1d4, 1d6) mais o ajuste do formulário (Poucos −1, Muitos +1, Fartura +2) */
+    const [in_, id_, im] = HOARD_ITENS[t], nm = Math.max(0, rng.roll(in_, id_) + im + (+Q.chefe || 0));
     for(let i=0;i<nm;i++) add(rng.weighted(RAR_TIER[t]));
   } else if (tipo==='tesouro'){
     moedas = individual(rng,t)+' + '+individual(rng,t)+' + '+individual(rng,t);
@@ -5025,9 +5056,11 @@ function aplicarHb(lista){
 /* usado pela aba Aventuras: gerar a planta, guardar e abrir a masmorra de um capítulo */
 const av = {
   dados:{BUD, CRXP, MON, foraSorteio},
-  /* recompensas dos capítulos (conferência de 26/12): as raridades da faixa do nível (as mesmas do tesouro das masmorras, RAR_TIER) e os nomes que o QG conhece */
-  recompensas(nivel){ const R = RAR_TIER[tierOf(Math.max(1, Math.min(20, +nivel || 1)))], rs = Object.keys(R);
-    return {rar:rs.map(r => RAR_NOME[r]), nomes:rs.flatMap(r => (ITENS[r] || []).filter(x => !x.includes('{') && !/^Pergaminho de Magia \(/.test(x))),
+  /* recompensas dos capítulos (conferência de 26/12): as raridades que a faixa do nível costuma dar (as do tesouro das masmorras, RAR_TIER de 2024,
+     com peso de 15% ou mais) e até 40 nomes de cada uma que o QG conhece */
+  recompensas(nivel){ const R = RAR_TIER[tierOf(Math.max(1, Math.min(20, +nivel || 1)))], rs = Object.keys(R).filter(r => R[r] >= 15);
+    const ate40 = L => L.length <= 40 ? L : Array.from({length:40}, (_, i) => L[Math.floor(i * L.length / 40)]);
+    return {rar:rs.map(r => RAR_NOME[r]), nomes:rs.flatMap(r => ate40((ITENS[r] || []).filter(x => !x.includes('{') && !/^Pergaminho de Magia \(/.test(x)))),
       mais:[...new Set(rs.flatMap(r => (ITENS[r] || []).map(x => (/^\{arma\} \+(\d)$/.exec(x) || [])[1]).filter(Boolean)))]}; },
   hbFicha: en => HB_MON[en] ? HB_MON[en].ficha : null,
   temas: () => Object.fromEntries(Object.entries(TEMAS).map(([k,t])=>[k,{nome:t.nome, aberto:!!t.aberto}])),
