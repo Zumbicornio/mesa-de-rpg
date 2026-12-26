@@ -3486,7 +3486,7 @@ function hpPanel(c,d){
       <span class="small"><b>Testes contra a morte</b></span>
       <span class="small muted">Sucessos</span><span class="pips">${[1,2,3].map(n=>`<i class="pip ${e.morte.s>=n?'on':''}" ${pode?`data-act="ds" data-k="s" data-n="${n}" style="cursor:pointer"`:''}></i>`).join('')}</span>
       <span class="small muted">Falhas</span><span class="pips">${[1,2,3].map(n=>`<i class="pip ${e.morte.f>=n?'on':''}" style="border-color:var(--red);${e.morte.f>=n?'background:var(--red);':''}${pode?'cursor:pointer':''}" ${pode?`data-act="ds" data-k="f" data-n="${n}"`:''}></i>`).join('')}</span>
-      ${e.morte.s>=3?'<span class="chip aprovado">Estável</span>':e.morte.f>=3?'<span class="chip rejeitado">Morto</span>':''}</div>` : '';
+      ${e.morte.s>=3?'<span class="chip aprovado">Estável</span>':e.morte.f>=3?'<span class="chip rejeitado">Morto</span>':pode?'<button class="btn sm" data-act="ds-rolar" title="d20: 10 ou mais é sucesso; 1 conta duas falhas; 20 volta com 1 PV">🎲 Rolar teste</button>':''}</div>` : '';
   return `<div class="panel"><div class="row between"><h3 style="margin:0">Pontos de vida</h3><span class="small muted">Dados de vida: ${c.nivel}d${d.cls.dado} · editável durante o jogo</span></div>
     ${semCura?'<div class="semcura-faixa" role="status">🩸 <b>Sem cura:</b> este personagem não recupera pontos de vida (cura, magia, poção nem descanso) até o mestre tirar a condição. PV temporários continuam valendo.</div>':''}
     <div class="hpbar" style="height:12px"><i style="width:${r*100}%;background:${hpColor(r)}"></i></div>
@@ -4486,9 +4486,16 @@ async function condTog(c, k){ if (!COND[k] || !S.isMaster) { toast('Só o mestre
 function aplicarPv(c, modo, n){
   if (modo==='cura' && condDe(c).l.includes('semcura')){ toast(c.nome+' está com Sem cura: não recupera PV (só o mestre tira essa condição).'); return Promise.resolve(); }
   const conc = modo==='dano' && n>0 ? EF.concDe(c.id) : [];
-  return changeEstado(c,(e,d)=>{ if(modo==='dano'){ const t2=Math.min(e.temp,n); e.temp-=t2; const resto=n-t2; if(d.max-e.dano<=0 && resto>0) e.morte.f=Math.min(3,e.morte.f+1); e.dano+=resto;
+  /* regras de 2024 (SRD 5.2.1, Dropping to 0 Hit Points): dano a 0 PV = 1 falha (o estável deixa de estar e recomeça a contar); dano igual ou maior que os PV máximos
+     a 0 PV mata; dano maciço: ao cair a 0, se o que sobra do dano for igual ou maior que os PV máximos, morre na hora */
+  let morreu = '';
+  return changeEstado(c,(e,d)=>{ if(modo==='dano'){ const t2=Math.min(e.temp,n); e.temp-=t2; const resto=n-t2, pv0=d.max-e.dano;
+      if (resto>0 && pv0<=0){ if (e.morte.s>=3) e.morte = {s:0, f:0}; e.morte.f = resto>=d.max ? 3 : Math.min(3, e.morte.f+1); if (resto>=d.max) morreu = 'a 0 PV'; }
+      else if (resto>0 && resto-pv0>=d.max){ e.morte = {s:0, f:3}; morreu = 'maciço'; }
+      e.dano+=resto;
       if (conc.length) e.concPend = {cd:EFX.cdConc(n), dano:n, at:Date.now()}; } else if(modo==='cura') e.dano-=n; else e.temp=Math.max(e.temp,n); })
-    .then(()=>{ if (conc.length) toast(`🧠 ${c.nome} sofreu ${n} de dano: teste de resistência de Constituição CD ${EFX.cdConc(n)} para manter ${EF.concTxt(conc)}.`);
+    .then(()=>{ if (morreu) setTimeout(()=>toast(`💀 ${c.nome} morreu: ${morreu==='maciço' ? 'dano maciço (o dano que sobrou ao cair a 0 PV é igual ou maior que os PV máximos)' : 'sofreu, a 0 PV, dano igual ou maior que os PV máximos'}. Se o mestre decidir diferente, desmarque as falhas nos testes contra a morte.`), 300);
+      if (conc.length) toast(`🧠 ${c.nome} sofreu ${n} de dano: teste de resistência de Constituição CD ${EFX.cdConc(n)} para manter ${EF.concTxt(conc)}.`);
       if (isMine(c)) efConcVigia(); if (isMine(c)) publicarEvento('mudanca_ficha', {charId:c.id, charNome:c.nome, dados:{campo:'pv', modo, n},
       texto:`${c.nome}: ${modo==='dano'?'sofreu '+n+' de dano':modo==='cura'?'recuperou '+n+' PV':'ganhou '+n+' PV temporários'}`}); });
 }
@@ -5128,6 +5135,8 @@ document.addEventListener('click', async e=>{
   else if (a==='inspiracao'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; let tem=false;
     await changeEstado(c,e=>{ e.inspiracao=!e.inspiracao; tem=e.inspiracao; }); toast(tem?'Inspiração Heroica marcada.':'Inspiração Heroica gasta.'); }
   else if (a==='rest'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const longo=t.dataset.tipo==='longo';
+    /* regras de 2024: para começar um descanso curto ou longo é preciso ter pelo menos 1 PV */
+    if (pvAtual(c, derive(c))<=0){ toast(`Para descansar, ${c.nome} precisa ter pelo menos 1 PV (cure ou estabilize antes).`); return; }
     const rs=classRes(c);
     const semCura = condDe(c).l.includes('semcura'), exEf = condDe(c).efs.find(x=>x.k==='exaustao');
     /* cargas dos itens da lista (mesa-itens.js): rola o que cada um recupera antes de gravar */
@@ -5180,6 +5189,15 @@ document.addEventListener('click', async e=>{
       const ng = dd==='metade' ? g-Math.floor(g/2) : g+(+dd);
       e.municao[k]=Math.max(0,Math.min(it.qtd,ng)); });
     if (dd==='metade') toast('Metade das munições gastas recuperada.'); }
+  /* teste contra a morte (regras de 2024): d20 sem bônus; 10 ou mais = sucesso; 1 = duas falhas; 20 = volta com 1 PV; 3 sucessos = estável, 3 falhas = morre */
+  else if (a==='ds-rolar'){ const c=S.chars.find(x=>x.id===S.charId); if(!c || !isMine(c)) return; const e0=est(c); if (e0.morte.s>=3 || e0.morte.f>=3) return;
+    const r=testeD20({c, rot:'Teste contra a morte', tipo:'resistencia', bonus:0, cd:10, modo:S.rolModo||''});
+    r.extra = r.nat===20 ? 'volta com 1 PV' : r.nat===1 ? 'duas falhas' : r.ok ? 'um sucesso' : 'uma falha';
+    registrarRolagem(r);
+    let fim='';
+    await changeEstado(c,(e,d)=>{ if (r.nat===20){ e.dano=d.max-1; fim=c.nome+' volta com 1 PV.'; } else if (r.nat===1) e.morte.f=Math.min(3,e.morte.f+2); else if (r.ok) e.morte.s=Math.min(3,e.morte.s+1); else e.morte.f=Math.min(3,e.morte.f+1);
+      if (!fim && e.morte.s>=3) fim=c.nome+' está estável (continua inconsciente; sem cura, volta com 1 PV em 1d4 horas).'; if (!fim && e.morte.f>=3) fim='💀 '+c.nome+' morreu (três falhas).'; });
+    if (fim) setTimeout(()=>toast(fim), 600); }
   else if (a==='ds'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const k=t.dataset.k, n=+t.dataset.n;
     await changeEstado(c,e=>{ e.morte[k] = e.morte[k]===n ? n-1 : n; }); }
   else if (a==='atk'){ const c=S.chars.find(x=>x.id===S.charId); if (c && t.dataset.id!=='_intercept' && JOGADA.iniciar(c, {tipo:'arma', ref:t.dataset.id, forma:t.dataset.modo||''})) return; if(c) rolPedir(c, {atk:t.dataset.id, forma:t.dataset.modo||''}); }

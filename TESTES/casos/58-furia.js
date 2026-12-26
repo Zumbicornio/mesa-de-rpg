@@ -87,9 +87,9 @@ ok('31. Fanático: 1d6+2, necrótico ou radiante', $$('[data-act="furia-extra"]'
 await muda({armadura:'cota_malha' in ARMOR_INFO && ARMOR_INFO.cota_malha.cat === 'pesada' ? 'cota_malha' : Object.keys(ARMOR_INFO).find(x => ARMOR_INFO[x].cat === 'pesada')}); await w(300);
 ok('32. vestir armadura pesada encerra e bloqueia o botão', !fu().on && /pesada/.test(FURIA.podeEntrar(a()).motivo), fu().fim);
 await muda({armadura:'nenhuma'}); await zera(); await FURIA.entrar(a()); await w(200);
-await aplicarPv(a(), 'dano', 999); await w(400); ok('33. cair a 0 PV encerra (nível 5)', !fu().on, fu().fim);
+await aplicarPv(a(), 'dano', pvAtual(a())); await w(400); ok('33. cair a 0 PV encerra (nível 5)', !fu().on, fu().fim);
 await zera(); await muda({nivel:11, pvBase:a().pvBase}); await FURIA.entrar(a()); await w(200);
-await aplicarPv(a(), 'dano', 999); await w(500); await abre();
+await aplicarPv(a(), 'dano', pvAtual(a())); await w(500); await abre(); /* o dano exato até 0 PV: 999 seria dano maciço, que mata (caso 127) */
 const im = $('.agora li[data-k="implacavel"] [data-act="furia-imp"]');
 ok('34. nível 11: pede a Fúria Implacável, sem bônus enquanto caído', fu().on && !!im && !FURIA.ativa(a()));
 if (im) im.click(); await w(500); const ri = S.rolls.find(x => x.cd === 10 && /Constitui/.test(x.rot));

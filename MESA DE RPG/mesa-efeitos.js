@@ -59,7 +59,7 @@ const CATALOGO = [
     txt:'Incapacitado e com deslocamento 0. Falha automática nas resistências de Força e Destreza. Ataques contra a criatura têm vantagem, e um acerto a até 1,5 m é crítico.',
     lembrete:'Incapacitado. Deslocamento 0. Falha automática em resistências de Força e Destreza.', contra:'Vantagem; acerto a até 1,5 m é crítico'},
   {k:'petrificado', nome:'Petrificado', ico:'🗿', inclui:['incapacitado'], falha:['FOR','DES'],
-    txt:'Vira pedra (ou outra substância inanimada): Incapacitado, deslocamento 0, não envelhece. Falha automática nas resistências de Força e Destreza; ataques contra a criatura têm vantagem. Resistência a todo dano e imune a veneno.',
+    txt:'Vira pedra (ou outra substância inanimada): Incapacitado, deslocamento 0, não envelhece. Falha automática nas resistências de Força e Destreza; ataques contra a criatura têm vantagem. Resistência a todo dano e imune à condição Envenenado.',
     lembrete:'Incapacitado. Deslocamento 0. Falha automática em resistências de Força e Destreza. Resistência a todo dano.', contra:'Vantagem'},
   {k:'surdo', nome:'Surdo', ico:'🔇',
     txt:'Não ouve e falha em testes que dependem da audição.',

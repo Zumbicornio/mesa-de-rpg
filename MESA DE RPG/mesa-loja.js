@@ -89,14 +89,17 @@ const ARTE = [[2500,['Cálice de prata','Estatueta de marfim','Pulseira de ouro'
 const B = {
   armazem:[
     ['Exploração', [['Mochila',200],['Saco de dormir',100],['Cobertor',50],['Corda de cânhamo (15 m)',100],['Tocha',1],['Vela',1],['Pederneira',50],['Rações (1 dia)',50],['Cantil',20],
-      ['Lamparina',50],['Lanterna coberta',500],['Lanterna furta-fogo',1000],['Óleo (frasco)',10],['Tenda (2 pessoas)',200],['Kit de escalada',2500],['Gancho de escalada',200],['Apito de sinalização',5],['Sino',100]]],
+      ['Lamparina',50],['Lanterna coberta',500],['Lanterna furta-fogo',1000],['Óleo (frasco)',10],['Tenda (2 pessoas)',200],['Kit de escalada',2500],['Gancho de escalada',200],['Apito de sinalização',5],['Sino',100],['Barbante (3 m)',10]]],
     ['Ferramentas e utilidades', [['Pé de cabra',200],['Pá',200],['Cravos de ferro (10)',100],['Vara (3 m)',5],['Escada (3 m)',10],['Corrente (3 m)',500],['Cadeado',1000],['Algemas',200],
-      ['Esferas de metal (bolsa)',100],['Estrepes (bolsa)',100],['Rede',100],['Armadilha de caça',500],['Talha',100],['Aríete portátil',400],['Espelho',500],['Lupa',10000,'','prospera'],['Luneta',100000,'','rica']]],
+      ['Ferramentas de ladrão',2500],['Esferas de metal (bolsa)',100],['Estrepes (bolsa)',100],['Rede',100],['Armadilha de caça',500],['Talha',100],['Aríete portátil',400],['Espelho',500],['Lupa',10000,'','prospera'],['Luneta',100000,'','rica']]],
     ['Recipientes', [['Saco',1],['Bolsa',50],['Cesto',40],['Balde',5],['Jarro',2],['Frasco',2],['Ampola',100],['Garrafa de vidro',200],['Barril',200],['Baú',500],['Panela de ferro',200]]],
     ['Escrita', [['Papel (folha)',20],['Pergaminho (folha)',10],['Tinta (frasco)',1000],['Pena de escrever',2],['Livro em branco',2500],['Estojo de mapas ou pergaminhos',100],['Mapa da região',100]]],
     ['Ferramentas de artesão', [['Ferramentas de carpinteiro',800],['Utensílios de cozinheiro',100],['Ferramentas de oleiro',1000],['Ferramentas de pedreiro',1000],['Ferramentas de entalhador',100],
-      ['Ferramentas de funileiro',5000],['Ferramentas de cartógrafo',1500],['Ferramentas de navegador',2500],['Jogo de dados',10],['Baralho',50]]],
-    ['Pacotes', [['Pacote de aventureiro',1000],['Pacote de explorador de masmorras',1200],['Pacote de ladrão',1600]]]
+      ['Ferramentas de funileiro',5000],['Ferramentas de cartógrafo',1500],['Ferramentas de navegador',2500],['Suprimentos de cervejeiro',2000],['Ferramentas de vidreiro',3000],['Suprimentos de pintor',1000],
+      ['Jogo de dados',10],['Baralho',50],['Xadrez dos dragões',100],['Jogo dos três dragões',100]]],
+    /* instrumentos musicais e pacotes de diplomata e de artista (livro de regras livre, 5.2.1): faltavam na lista (conferência de 26/12) */
+    ['Instrumentos musicais', [['Flauta',200],['Charamela',200],['Trompa',300],['Tambor',600],['Flauta de Pã',1200],['Saltério',2500],['Gaita de foles',3000],['Lira',3000],['Viola',3000],['Alaúde',3500]]],
+    ['Pacotes', [['Pacote de aventureiro',1000],['Pacote de explorador de masmorras',1200],['Pacote de ladrão',1600],['Pacote de diplomata',3900],['Pacote de artista',4000]]]
   ],
   ferreiro:[
     ['Armas simples', 'armas:s:perto'], ['Armas marciais', 'armas:m:perto'], ['Armas de fogo', 'armas:fogo'],
@@ -146,7 +149,7 @@ const B = {
     ['Comida e bebida', [['Cerveja (caneca)',4],['Pão',2],['Queijo (fatia)',10],['Vinho comum (garrafa)',20],['Vinho fino (garrafa)',1000,'','prospera'],['Rações (1 dia)',50]]],
     ['Refeições', [['Refeição miserável',1],['Refeição pobre',2],['Refeição modesta',10],['Refeição confortável',20,'','modesta'],['Refeição rica',30,'','prospera'],['Refeição aristocrática',60,'','rica']]],
     ['Estadia (por noite)', [['Quarto miserável',7],['Quarto pobre',10],['Quarto modesto',50],['Quarto confortável',80,'','modesta'],['Quarto rico',200,'','prospera'],['Quarto aristocrático',400,'','rica']]],
-    ['Diversão', [['Jogo de dados',10],['Baralho',50]]]
+    ['Diversão', [['Jogo de dados',10],['Baralho',50],['Xadrez dos dragões',100],['Jogo dos três dragões',100]]]
   ]
 };
 function moeda(pc){
