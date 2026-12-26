@@ -302,14 +302,14 @@ function lojasDoItem(nome, cat, arma){
   const t = norm(nome + ' ' + (cat || '')), L = new Set();
   if (arma) L.add(arma.dist ? 'arqueiro' : 'ferreiro');
   if (/\{arma\}/.test(nome)){ L.add('ferreiro'); L.add('arqueiro'); }
-  if (/\{armadura\}|^escudo|armadura|\bescudo\b/.test(t)) L.add('armaduras');
+  if (/\{armadura\}|^escudo|armadura|\bescudo\b|\bcota\b|couro batido/.test(t)) L.add('armaduras'); /* cota e couro batido: itens de 26/12 */
   if (/\barco\b|\bbesta\b|flecha|virote|arquearia|aljava|municao/.test(t)) L.add('arqueiro');
-  if (/espada|machado|martelo|\bmaca\b|lanca|defensora|vingadora|adaga|tridente|cimitarra|rapieira|mangual|\barma\b/.test(t)) L.add('ferreiro');
-  if (/pocao|oleo|elixir|filtro|antidoto|unguento|veneno/.test(t)) L.add('alquimista');
-  if (/pocao de cura|heroismo|pocao de resistencia|sagrad|santo|bento|divin|amuleto da saude|reliqu|simbolo/.test(t)) L.add('templo');
+  if (/espada|machado|martelo|\bmaca\b|lanca|defensora|vingadora|adaga|tridente|cimitarra|rapieira|mangual|\barma\b|azagaia|\bclava\b|bordao|matadora|lamina|ladra das nove/.test(t)) L.add('ferreiro');
+  if (/pocao|oleo|elixir|filtro|antidoto|unguento|veneno|pomada|\bpo d[aoe]/.test(t)) L.add('alquimista');
+  if (/pocao de cura|heroismo|pocao de resistencia|sagrad|santo|bento|divin|amuleto da saude|reliqu|simbolo|talisma|pomada|contas de oracao/.test(t)) L.add('templo');
   if (/pergaminho/.test(t)){ L.add('arcana'); L.add('templo'); }
   if (/varinha|cajado|bastao|bola de cristal|tomo|manual|grimorio|vela|chave|rubi do mago|orbe|lanterna da revela|livro|foco/.test(t)) L.add('arcana');
-  if (/\banel\b|amuleto|colar|pedra|perola|broche|rubi|joia|gema|tiara|coroa|pingente|brinco/.test(t)) L.add('joalheiro');
+  if (/\banel\b|amuleto|colar|pedra|perola|broche|rubi|joia|gema|tiara|coroa|pingente|brinco|periapto|medalhao|diadema|escaravelho|talisma/.test(t)) L.add('joalheiro');
   if (/manto|capa|botas|luvas|manoplas|cinto|chapeu|robe|veste|tunica|oculos|elmo|bracelete|bracadeira|mascara|sapato/.test(t)) L.add('alfaiate');
   if (/elmo|manoplas|bracadeira/.test(t)) L.add('armaduras');
   if (/sela|ferradura|redea|estatueta|figura|cavalo|montaria/.test(t)) L.add('estabulo');

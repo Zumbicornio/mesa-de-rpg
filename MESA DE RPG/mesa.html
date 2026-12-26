@@ -797,6 +797,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script>window.IA_TAG = '<span class="ia-tag" title="Texto gerado por inteligência artificial (Claude, da Anthropic). Confira antes de usar.">✨ IA</span>';</script>
 <script src="dados-srd.js"></script>
 <script src="dados-regras.js"></script>
+<script src="dados-itens.js"></script>
 <script src="dados-magias.js"></script>
 <script src="dados-magias-rolagem.js"></script>
 <script src="dados-eventos.js"></script>
@@ -1185,7 +1186,58 @@ const ITEM_EF = {
   'escudo +1':{escudo:1, nota:'+1 na CA com escudo equipado'},
   'escudo +2':{escudo:2, nota:'+2 na CA com escudo equipado'},
   'escudo +3':{escudo:3, nota:'+3 na CA com escudo equipado'},
-  'escudo sentinela':{sentinela:1, nota:'Com o escudo equipado: Vantagem na Iniciativa e em Sabedoria (Percepção); Percepção passiva +5'}
+  'escudo sentinela':{sentinela:1, nota:'Com o escudo equipado: Vantagem na Iniciativa e em Sabedoria (Percepção); Percepção passiva +5'},
+  /* itens acrescentados em 26/12 (dados-itens.js). caNu: CA sem armadura e sem escudo; armadura: [chave ou lista de chaves ou '*' (qualquer), bônus];
+     vantIni / vantPer: Vantagem na Iniciativa / em Percepção */
+  'bracadeiras de defesa':{caNu:2, nota:'+2 na CA sem armadura e sem escudo'},
+  'tiara do intelecto':{fixa:['INT',19], nota:'Inteligência 19'},
+  'cinto de forca de gigante do gelo':{fixa:['FOR',23], nota:'Força 23'},
+  'cinto de forca de gigante de pedra':{fixa:['FOR',23], nota:'Força 23'},
+  'cinto de forca de gigante das nuvens':{fixa:['FOR',27], nota:'Força 27'},
+  'pedra ioun (protecao)':{ca:1, nota:'+1 na CA'},
+  'pedra ioun (percepcao)':{vantIni:1, vantPer:1, nota:'Vantagem na Iniciativa e em Sabedoria (Percepção)'},
+  'bastao do alerta':{vantIni:1, vantPer:1, nota:'Vantagem na Iniciativa e em Sabedoria (Percepção)'},
+  'arma de alerta':{vantIni:1, arma:['espada_longa',0], escolhe:'qualquer', nota:'Entra nos ataques; Vantagem na Iniciativa'},
+  'tunica das estrelas':{salv:1, nota:'+1 nas salvaguardas'},
+  'varinha do mago de guerra +1':{atkMag:1, nota:'+1 no ataque de magia'},
+  'varinha do mago de guerra +2':{atkMag:2, nota:'+2 no ataque de magia'},
+  'varinha do mago de guerra +3':{atkMag:3, nota:'+3 no ataque de magia'},
+  'bastao do guardiao do pacto +1':{atkMag:1, cdMag:1, nota:'+1 no ataque e na CD de magia (vale só para as magias de bruxo)'},
+  'bastao do guardiao do pacto +2':{atkMag:2, cdMag:2, nota:'+2 no ataque e na CD de magia (vale só para as magias de bruxo)'},
+  'bastao do guardiao do pacto +3':{atkMag:3, cdMag:3, nota:'+3 no ataque e na CD de magia (vale só para as magias de bruxo)'},
+  'escudo do cavaleiro':{escudo:2, nota:'+2 na CA com o escudo equipado'},
+  'armadura de placas ana':{armadura:[['placas','meia'],2], nota:'+2 na CA vestindo (placas ou meia-armadura)'},
+  'cota elfica':{armadura:[['malha','camisao'],1], nota:'+1 na CA vestindo (cota de malha ou camisão de malha)'},
+  'couro batido ilusorio':{armadura:['couro_batido',1], nota:'+1 na CA vestindo'},
+  'cota de escamas de dragao':{armadura:['brunea',1], nota:'+1 na CA vestindo (brunea)'},
+  'armadura demoniaca':{armadura:['*',1], nota:'+1 na CA vestindo a armadura'},
+  'clava trovejante':{fixa:['FOR',20], arma:['clava_grande',0], nota:'Força 20; entra nos ataques (clava grande; some +1d8 Trovejante)'},
+  'lamina da sorte':{salv:1, arma:['espada_longa',1], escolhe:['glaive','espada_grande','espada_longa','rapieira','cimitarra','foice_curta','espada_curta'], nota:'Arma +1 e +1 nas salvaguardas'},
+  'machado do berserker':{arma:['machado_batalha',1], escolhe:['machado_batalha','machado_grande','alabarda'], nota:'Arma +1 (machado de batalha, machado grande ou alabarda)'},
+  'adaga do veneno':{arma:['adaga',1], nota:'Adaga +1'},
+  'matadora de gigantes':{arma:['espada_longa',1], escolhe:'qualquer', contra:{rot:'Gigante', dado:'2d6'}, nota:'Arma +1 (qualquer arma simples ou marcial). Botão "contra Gigante" nos ataques: soma +2d6 do mesmo tipo da arma'},
+  'arco do juramento':{arma:['arco_longo',0], escolhe:['arco_longo','arco_curto'], contra:{rot:'Inimigo jurado', dado:'3d6'}, nota:'Entra nos ataques. Botão "contra Inimigo jurado": soma +3d6 Perfurante'},
+  'marca gelida':{arma:['espada_longa',0], escolhe:['glaive','espada_grande','espada_longa','rapieira','cimitarra','espada_curta'], nota:'Entra nos ataques; ao acertar, some +1d6 de Frio'},
+  'martelo dos raios':{arma:['malho',1], escolhe:['malho','martelo_guerra'], nota:'Arma +1 (malho ou martelo de guerra)'},
+  'azagaia do relampago':{arma:['azagaia',0], nota:'Entra nos ataques (azagaia)'},
+  'maca da ruptura':{arma:['maca',0], nota:'Entra nos ataques; contra Ínfero ou Morto-Vivo, some +2d6 Radiante'},
+  'maca da destruicao':{arma:['maca',1], nota:'Maça +1 (+3 contra Constructos)'},
+  'maca do terror':{arma:['maca',0], nota:'Entra nos ataques (maça)'},
+  'ladra das nove vidas':{arma:['espada_longa',2], escolhe:'qualquer', nota:'Arma +2 (qualquer arma simples ou marcial)'},
+  'bordao do acrobata':{arma:['bordao',2], nota:'Bordão +2'},
+  'cimitarra da velocidade':{arma:['cimitarra',2], nota:'Cimitarra +2'},
+  'lamina do sol':{arma:['espada_longa',2], nota:'Espada longa +2 (dano Radiante; contra Morto-Vivo, some +1d8)'},
+  'espada rouba-vida':{arma:['espada_longa',0], escolhe:['glaive','espada_grande','espada_longa','rapieira','cimitarra','espada_curta'], nota:'Entra nos ataques'},
+  'espada do ferimento':{arma:['espada_longa',0], escolhe:['glaive','espada_grande','espada_longa','rapieira','cimitarra','espada_curta'], nota:'Entra nos ataques; ao acertar, some +2d6 Necrótico'},
+  'tridente do comando dos peixes':{arma:['tridente',0], nota:'Entra nos ataques (tridente)'},
+  'arma cruel':{arma:['espada_longa',0], escolhe:'qualquer', nota:'Entra nos ataques; num 20 natural, some +7'},
+  'martelo arremessador anao':{arma:['martelo_guerra',3], nota:'Martelo de guerra +3'},
+  'cajado do golpe':{arma:['bordao',3], nota:'Bordão +3'},
+  'cajado dos bosques':{arma:['bordao',2], atkMag:2, nota:'Bordão +2; +2 no ataque de magia'},
+  'cajado do trovao e relampago':{arma:['bordao',2], nota:'Bordão +2'},
+  'cajado do definhar':{arma:['bordao',0], nota:'Entra nos ataques (bordão)'},
+  'bastao do poder senhorial':{arma:['maca',3], nota:'Maça +3'},
+  'espada da resposta':{arma:['espada_longa',3], nota:'Espada longa +3'}
 };
 const efEscolhe = nome => ITEM_EF[normItem(nome)]?.escolhe || '';
 /* cargas, poções e Espada Tocada pela Lua (mesa-itens.js). Montado aqui, cedo: applyChange e a ficha usam já na abertura */
@@ -1209,7 +1261,7 @@ function itemCatalogo(){
   if (_catCache && _catCache.hb === Object.keys(HB_ITEMF).join('|')) return _catCache.grupos;
   const descs = {}; (window.MESA_ITENS||[]).forEach(([nm, sint, txt])=>{ descs[normItem(nm)] = {sint:!!String(sint||'').trim() && !/n[aã]o exige/i.test(sint), sintTxt:String(sint||''), desc:String(txt||'').split('|').join('\n')}; });
   const RAR = (typeof MAS!=='undefined' && MAS.itens) || {};
-  const NOMES = {comum:'Itens mágicos comuns', incomum:'Itens mágicos incomuns', rara:'Itens mágicos raros', muitorara:'Itens mágicos muito raros', lendaria:'Itens mágicos lendários'};
+  const NOMES = {comum:'Itens mágicos comuns', incomum:'Itens mágicos incomuns', rara:'Itens mágicos raros', muitorara:'Itens mágicos muito raros', lendaria:'Itens mágicos lendários', artefato:'Artefatos'};
   const grupos = [];
   Object.keys(NOMES).forEach(r=>{ const its = [];
     (RAR[r]||[]).forEach(t=>{
@@ -1269,7 +1321,12 @@ function itemEfeitos(c){
     if (e.escudo && c.escudo) ef.ca += e.escudo;
     /* Escudo Sentinela: só vale com o escudo empunhado (Escudo marcado no equipamento) */
     if (e.sentinela && c.escudo){ ef.vantInit = semPar(i.nome); ef.vantSk.percepcao = semPar(i.nome); }
-    if (e.armadura && c.armadura===e.armadura[0]) ef.ca += e.armadura[1];
+    /* armadura: uma chave, uma lista de chaves ou '*' (qualquer armadura vestida) */
+    if (e.armadura){ const k = e.armadura[0], veste = c.armadura && c.armadura!=='nenhuma'; if (Array.isArray(k) ? k.includes(c.armadura) : k==='*' ? veste : c.armadura===k) ef.ca += e.armadura[1]; }
+    /* Braçadeiras de Defesa: sem armadura e sem escudo */
+    if (e.caNu && (!c.armadura || c.armadura==='nenhuma') && !c.escudo) ef.ca += e.caNu;
+    if (e.vantIni) ef.vantInit = semPar(i.nome);
+    if (e.vantPer) ef.vantSk.percepcao = semPar(i.nome);
   });
   return ef;
 }

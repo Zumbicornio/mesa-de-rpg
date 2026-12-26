@@ -466,6 +466,8 @@ const ITENS = {
  lendaria:['Espada Vorpal','Manto de Invisibilidade','{armadura} +3','Anel de Três Desejos','Cajado dos Magos','Cinto de Força de Gigante da Tempestade','Pergaminho de Magia (9º círculo)',
    'Poção de Força de Gigante da Tempestade','Manto do Arquimago','Armadura de Invulnerabilidade','Defensora','Vingadora Sagrada','Anel de Invisibilidade']
 };
+/* itens acrescentados em 26/12 (dados-itens.js: livro de regras livre 5.2.1 e livro do mestre de 2014), pela raridade. artefato: só na lista de itens */
+Object.entries(window.MESA_ITENS_RAR || {}).forEach(([r, L]) => { const A = ITENS[r] || (ITENS[r] = []); L.forEach(n => { if (!A.includes(n)) A.push(n); }); });
 /* quantidade de itens mágicos (campo do formulário). chefe: [mín,máx] nos tiers 1–2 e 3–4; tes: garantidos + chance de mais um; ind: chance */
 const ITEM_QTD = {
   poucos:{nome:'Poucos', chefe:[[1,2],[1,2]], tes:[0,.25], ind:.08},
