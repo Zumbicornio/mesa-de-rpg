@@ -109,7 +109,7 @@ function prompt(f){
     ? `{"nome": "nome em português", "original": "nome original, como está na fonte", "gatilho": "o que dispara a armadilha", "efeito": "o que acontece, com salvaguardas, CDs e dano", "cd": "CD para perceber e desarmar, só o número, ou vazio", "desarmar": "como desarmar, se a fonte disser, ou vazio", "temas": ["chaves dos temas"], ${fonteFmt}}`
     : mon
     ? `{"pt": "nome em português", "en": "nome original, como está na fonte", "cr": "Nível de Desafio só com o número: 0, 1/8, 1/4, 1/2, 1 a 30", "tipo": "Tamanho, tipo e tendência, ex.: Médio Morto-Vivo, Neutro e Mau", "ca": "16", "pv": "45 (6d10+12)", "desl": "9 m, voo 18 m", "ini": "+2 (12), ou vazio", "atr": [FOR, DES, CON, INT, SAB, CAR], "info": [["Salvaguardas", "..."], ["Perícias", "..."], ["Resistências", "..."], ["Imunidades", "..."], ["Sentidos", "..."], ["Idiomas", "..."]], "linhas": ["— Traços —", "Nome do traço. Texto.", "— Ações —", "Ataque Múltiplo. Texto.", "Nome do ataque. Corpo a corpo +5 (1,5 m). Acerto: 8 (1d10+3) Perfurante."], "temas": ["chaves dos temas"], "fonte": {"nome": "", "pagina": "", "certeza": "alta, media ou baixa", "como": "uma frase dizendo como identificou"}${imgFmt}}`
-    : `{"nome": "nome em português", "original": "nome original, como está na fonte", "raridade": "comum, incomum, rara, muitorara, lendaria ou artefato", "categoria": "ex.: Arma (espada longa), Anel, Poção, Item Maravilhoso", "sint": "Exige sintonia (e por quem), ou vazio se não exige", "linhas": ["Nome da propriedade. Texto.", "..."], "usos": quantas vezes por dia o item pode ser usado (cargas que voltam ao amanhecer ou num descanso longo), só o número, 0 se não tiver, "arma": null se o item não for uma arma; se for, {"base": "chave da arma comum em que ela se baseia (${Object.keys(X.armas().lista).join(', ')}) ou custom se não houver", "bonus": bônus mágico no ataque e no dano (0, 1, 2 ou 3), "dado": "dado de dano, ex.: 1d8 (só para custom)", "dano": "tipo de dano em português (só para custom)", "categoria": "simples ou marcial (só para custom)", "distancia": true se for arma à distância, "propriedades": ["propriedades em português, ex.: acuidade, leve, versátil (só para custom)"], "versatil": "dado com duas mãos, se versátil (só para custom)", "alcance": "alcance em pés, ex.: 80/320 (só para custom)"}, "acao": null se o item não causa dano por conta própria (armas comuns também ficam null: o ataque delas já vem de "arma"); se o item solta um ataque ou um efeito com dano (varinha, cajado, fogo alquímico), {"tipo": "ataque" ou "resistencia", "nome": "nome curto da ação, ex.: Raio de Fogo", "bonus": bônus para acertar (só para ataque), "atributo": "FOR, DES, CON, INT, SAB ou CAR (só para resistência)", "cd": CD da resistência (só para resistência), "dano": "dado de dano, ex.: 8d6 ou 2d6+3", "tipoDano": "um de: ${X.armas().danos.join(', ')}", "metade": true se quem passa na resistência leva metade do dano, "alcance": alcance em metros, só o número (a fonte em pés: divida por 5 e multiplique por 1,5; 1.5 se for toque ou corpo a corpo; 0 se não disser)}, "fonte": {"nome": "", "pagina": "", "certeza": "alta, media ou baixa", "como": "uma frase dizendo como identificou"}${imgFmt}}`;
+    : `{"nome": "nome em português", "original": "nome original, como está na fonte", "raridade": "comum, incomum, rara, muitorara, lendaria ou artefato", "categoria": "ex.: Arma (espada longa), Anel, Poção, Item Maravilhoso", "sint": "Exige sintonia (e por quem), ou vazio se não exige", "linhas": ["Nome da propriedade. Texto.", "..."], "usos": quantas vezes por dia o item pode ser usado (cargas que voltam ao amanhecer ou num descanso longo), só o número, 0 se não tiver, "arma": null se o item não for uma arma; se for, {"base": "chave da arma comum em que ela se baseia (${Object.keys(X.armas().lista).join(', ')}) ou custom se não houver", "bonus": bônus mágico no ataque e no dano (0, 1, 2 ou 3), "dado": "dado de dano, ex.: 1d8 (só para custom)", "dano": "tipo de dano em português (só para custom)", "categoria": "simples ou marcial (só para custom)", "distancia": true se for arma à distância, "propriedades": ["propriedades em português, ex.: acuidade, leve, versátil (só para custom)"], "versatil": "dado com duas mãos, se versátil (só para custom)", "alcance": "alcance em pés, ex.: 80/320 (só para custom)"}, "acao": null se o item não causa dano por conta própria (armas comuns também ficam null: o ataque delas já vem de "arma"); se o item solta um ataque ou um efeito com dano (varinha, cajado, fogo alquímico), {"tipo": "ataque" ou "resistencia", "nome": "nome curto da ação, ex.: Raio de Fogo", "bonus": bônus para acertar (só para ataque), "atributo": "FOR, DES, CON, INT, SAB ou CAR (só para resistência)", "cd": CD da resistência (só para resistência), "dano": "dado de dano, ex.: 8d6 ou 2d6+3", "tipoDano": "um de: ${X.armas().danos.join(', ')}", "metade": true se quem passa na resistência leva metade do dano, "alcance": alcance em metros, só o número (a fonte em pés: divida por 5 e multiplique por 1,5; 1.5 se for toque ou corpo a corpo; 0 se não disser)}, "municao": null se o item não for munição; se for (flechas, virotes, balas, agulhas), {"tipo": "flecha, virote, funda, agulha, bala ou qualquer", "bonus": bônus mágico no ataque e no dano (0, 1, 2 ou 3), "dano": "dano extra ao acertar, ex.: 1d6 (vazio se não tiver)", "tipoDano": "um de: ${X.armas().danos.join(', ')}", "area": null se o dano extra for só no alvo; se explodir em área, {"forma": "esfera, cilindro ou cubo", "tamanho": metros (raio, ou o lado do cubo), "atributo": "FOR, DES, CON, INT, SAB ou CAR", "cd": CD da resistência, "metade": true se quem passa leva metade}}, "fonte": {"nome": "", "pagina": "", "certeza": "alta, media ou baixa", "como": "uma frase dizendo como identificou"}${imgFmt}}`;
   const oQue = ant ? 'a descrição do antecedente' : esp ? 'a descrição da espécie' : mon ? 'a ficha do monstro' : arm ? 'a descrição da armadilha' : per ? 'a descrição do perigo' : cls ? 'a descrição da classe' : scl ? 'a descrição da subclasse' : tal ? 'a descrição do talento' : 'a descrição do item', ser = mon ? 'a ficha de um monstro' : arm ? 'uma armadilha' : per ? 'um perigo' : cls ? 'uma classe' : scl ? 'uma subclasse' : tal ? 'um talento' : 'um item';
   const passo3 = cls ? 'Em "caracteristicas", ponha uma entrada para cada característica da tabela da classe, com o nível em que ela é ganha (inclua as que se repetem com nome diferente, mas não a escolha de subclasse nem as Melhorias de Atributo, que a Mesa já trata). Se a característica melhora em níveis mais altos, explique no próprio texto. Em "truques", use 0 se a classe não conhece truques.'
     : scl ? 'Em "caracteristicas", ponha uma entrada para cada característica da subclasse, com o nível em que ela é ganha. Se a característica melhora em níveis mais altos, explique no próprio texto.'
@@ -196,7 +196,7 @@ function revDe(r, f){
   if (rar.startsWith('artef')){ rar = 'lendaria'; tes = false; }
   rar = rar.startsWith('muito') ? 'muitorara' : rar.startsWith('lend') ? 'lendaria' : rar.startsWith('rar') ? 'rara' : rar.startsWith('incom') ? 'incomum' : rar.startsWith('com') ? 'comum' : '';
   return {tipo:'item', nome:str(r.nome), original:str(r.original), raridade:rar, categoria:str(r.categoria), sint:str(r.sint),
-    linhasTxt:arr(r.linhas).map(str).filter(Boolean).join('\n'), tesouro:tes, fonte:fonteDe(r, f), arma:armaLida(r), acao:acaoRev(acaoLida(r)), usos:String(Math.max(0, Math.min(20, Math.floor(+r.usos || 0)))), img:imgInicial(r, f, true)};
+    linhasTxt:arr(r.linhas).map(str).filter(Boolean).join('\n'), tesouro:tes, fonte:fonteDe(r, f), arma:armaLida(r), acao:acaoRev(acaoLida(r)), mun:munRev(munLida(r)), usos:String(Math.max(0, Math.min(20, Math.floor(+r.usos || 0)))), img:imgInicial(r, f, true)};
 }
 /* arma do item lido: base pela chave, ou pelo nome da arma na categoria ("Arma (espada longa)"); bônus do campo ou do nome (+1) */
 function armaLida(r){
@@ -216,6 +216,8 @@ const acaoRev = a => ({on:!!a, tipo:a && a.tipo === 'res' ? 'res' : 'ataque', ro
   fo:a && a.forma && a.forma.f || '', ft:a && a.forma && +a.forma.t > 0 ? String(+a.forma.t).replace('.', ',') : ''});
 /* área do efeito (mesa-areas.js): {f, t} do banco, do editor ou do texto */
 const formaOk = o => window.MESA_AREAS ? MESA_AREAS.valida(o) : null;
+/* resumo da munição salva: "Flechas (arco) · +1 no ataque e no dano · +2d6 de fogo em área (...)" */
+const munTxt = m => { const f = X.mun().ok(m); return f ? [X.mun().tipos[f.tipo], X.mun().txt(f)].filter(Boolean).join(' · ') : ''; };
 /* alcance da ação em metros: "18", "18 m", "1,5"; 0 = sem limite conhecido; null = inválido */
 const alcDe = v => { const t = String(v == null ? '' : v).trim().replace(',', '.').replace(/\s*m(etros?)?$/i, ''); if (!t || t === '0') return 0; const n = +t; return Number.isFinite(n) && n > 0 && n <= 300 ? Math.round(n * 10) / 10 : null; };
 /* no texto: "alcance de 18 m", "a até 36 metros", "alcance de 60 pés" (pés → metros: ÷5 ×1,5) */
@@ -244,6 +246,16 @@ function acaoDoTexto(txt){
     if (at) return {tipo:'ataque', rot, bonus:parseInt((at[1] || at[2]).replace(/\s/g, ''), 10), dano:danoExpr(dn[1]), dt, alc:alcDoTexto(l)};
   }
   return null;
+}
+/* munição do item (pedido de 25/12): no banco municao {tipo, bonus, dano, dt, area:{f, t, ab, cd, metade}} (validada por X.mun().ok);
+   na ficha, o ataque com arco, besta etc. que usa a munição soma o bônus e o dano extra e, com área, abre o Efeito em área no alvo */
+const munRev = m => ({on:!!m, tipo:m && m.tipo || 'flecha', bonus:String(m && m.bonus || 0), dano:m && m.dano || '', dt:m && m.dt || 'fogo', area:!!(m && m.area),
+  af:m && m.area && m.area.f || 'esfera', at:m && m.area && +m.area.t > 0 ? String(+m.area.t).replace('.', ',') : '3', ab:m && m.area && m.area.ab || 'DES', cd:String(m && m.area && m.area.cd || 13), metade:m && m.area ? m.area.metade !== false : true});
+function munLida(r){
+  const m = r.municao && typeof r.municao === 'object' ? r.municao : null; if (!m) return null;
+  const T = {flecha:'flecha', flechas:'flecha', virote:'virote', virotes:'virote', funda:'funda', agulha:'agulha', agulhas:'agulha', bala:'bala', balas:'bala'}, A = m.area && typeof m.area === 'object' ? m.area : null;
+  return X.mun().ok({tipo:T[norm(m.tipo)] || 'qualquer', bonus:+m.bonus || 0, dano:danoExpr(m.dano), dt:tipoDanoDe(m.tipoDano || m.dt),
+    area:A ? {f:norm(A.forma || A.f) || 'esfera', t:+String(A.tamanho ?? A.t ?? '').replace(',', '.'), ab:ATR_PT[norm(A.atributo || A.ab)] || '', cd:+A.cd, metade:A.metade !== false} : null});
 }
 const armaRev = a => ({on:!!a, base:a ? a.base : 'espada_longa', bonus:String(a ? a.bonus || 0 : 0), dado:a && a.dado || '', dano:a && a.dano || 'cortante', cat:a && a.cat || 'm', dist:!!(a && a.dist), props:arr(a && a.props).join(', '), vers:a && a.vers || '', alc:a && a.alc || ''});
 async function ler(){
@@ -433,7 +445,18 @@ function montar(r){
       acao = {tipo:'res', rot, ab:C.ab, cd, dano, dt, metade:C.metade !== false, ...(alc ? {alc} : {}), ...(forma ? {forma} : {})}; }
     else { const b = Math.floor(+C.bonus); if (!Number.isFinite(b) || b < -5 || b > 20) return {erro:'Ação de dano: bônus para acertar de −5 a +20.'};
       acao = {tipo:'ataque', rot, bonus:b, dano, dt, ...(alc ? {alc} : {})}; } }
-  return {doc:{tipo:'item', nome, original:str(r.original), raridade:r.raridade, categoria:str(r.categoria), sint:str(r.sint), linhas:linhas(r.linhasTxt), tesouro:!!r.tesouro, usos, arma, acao, fonte}};
+  let municao = null; const U = r.mun || {};
+  if (U.on){ if (A.on) return {erro:'Um item não pode ser arma e munição ao mesmo tempo: desmarque "É uma arma" ou "É munição".'};
+    const dano = str(U.dano) ? danoExpr(U.dano) : '';
+    if (str(U.dano) && !dano) return {erro:'Munição: dano extra inválido (use 1d6, 2d6+1 ou um número; vazio = sem dano extra).'};
+    let area = null;
+    if (U.area){ const t = +String(U.at || '').replace(',', '.'), cd = Math.floor(+U.cd || 0);
+      if (!dano) return {erro:'Munição em área: escreva o dano extra da explosão (ex.: 2d6).'};
+      if (!(t >= 1.5 && t <= 36)) return {erro:'Munição em área: tamanho em metros, de 1,5 a 36.'};
+      if (!ATR.includes(U.ab) || cd < 5 || cd > 30) return {erro:'Munição em área: escolha o atributo da resistência e uma CD de 5 a 30.'};
+      area = {f:U.af, t, ab:U.ab, cd, metade:U.metade !== false}; }
+    municao = X.mun().ok({tipo:U.tipo, bonus:U.bonus, dano, dt:U.dt, area}); }
+  return {doc:{tipo:'item', nome, original:str(r.original), raridade:r.raridade, categoria:str(r.categoria), sint:str(r.sint), linhas:linhas(r.linhasTxt), tesouro:!!r.tesouro, usos, arma, acao, municao, fonte}};
 }
 async function salvar(){
   const r = S.rev; if (!r || S.salvando) return;
@@ -522,7 +545,7 @@ function editar(id){
   else if (x.tipo === 'talento') S.rev = {id, tipo:'talento', nome:x.nome || '', original:x.original || '', categoria:x.categoria || 'geral', atributos:arr(x.atributos).slice(), reqAtr:arr(x.reqAtr).slice(),
     reqMin:x.reqMin ? String(x.reqMin) : '13', reqMagia:!!x.reqMagia, reqOutro:x.reqOutro || '', repetivel:!!x.repetivel, texto:x.texto || '', fonte:{...(x.fonte || {})}};
   else if (x.tipo === 'perigo') S.rev = {id, tipo:'perigo', nome:x.nome || '', original:x.original || '', descricao:x.descricao || '', efeito:x.efeito || '', cd:str(x.cd), lidar:x.lidar || '', nivelMin:str(x.nivelMin), nivelMax:str(x.nivelMax), temas:arr(x.temas).slice(), soSalas:!!x.soSalas, fonte:{...(x.fonte || {})}};
-  else S.rev = {id, tipo:'item', nome:x.nome || '', original:x.original || '', raridade:x.raridade || '', categoria:x.categoria || '', sint:x.sint || '', linhasTxt:arr(x.linhas).join('\n'), tesouro:x.tesouro !== false, usos:String(x.usos || 0), arma:armaRev(x.arma), acao:acaoRev(x.acao), fonte:{...(x.fonte || {})}};
+  else S.rev = {id, tipo:'item', nome:x.nome || '', original:x.original || '', raridade:x.raridade || '', categoria:x.categoria || '', sint:x.sint || '', linhasTxt:arr(x.linhas).join('\n'), tesouro:x.tesouro !== false, usos:String(x.usos || 0), arma:armaRev(x.arma), acao:acaoRev(x.acao), mun:munRev(x.municao), fonte:{...(x.fonte || {})}};
   if (x.tipo === 'item'){ const a = X.img.de(imgK(x)); S.rev.img = {modo:a ? 'atual' : 'nenhuma', i:0, caixa:[0, 0, 1, 1], achou:false, jogadores:a ? !!a.jogadores : true, arquivo:null}; }
   S.rev.fonte = {nome:'', pagina:'', link:'', certeza:'', como:'', ...S.rev.fonte};
   if (DESC_T[x.tipo]) S.rev.descSimples = x.descSimples || '';
@@ -569,7 +592,7 @@ function fichaHtml(x){
     <p><b>Perceber.</b> ${x.cd ? 'CD ' + h(x.cd) : 'CD da faixa de nível do grupo'}</p>
     <p><b>Níveis.</b> ${niveisTxt(x)}</p>
     <p><b>Efeito.</b> ${h(x.efeito)}</p>${x.lidar ? `<p><b>Como lidar.</b> ${h(x.lidar)}</p>` : ''}</div>`;
-  if (x.tipo === 'item'){ const im = X.img.de(imgK(x)); return `<div class="ficha">${im ? `<img class="hb-img" src="${h(im.src)}" alt="Imagem de ${h(x.nome)}"><p class="small muted">${im.jogadores ? 'Os jogadores veem esta imagem.' : 'Só o mestre vê esta imagem.'}</p>` : ''}${x.categoria || x.sint ? `<p class="muted small">${h([x.categoria, x.sint || 'Não exige sintonia'].filter(Boolean).join(' · '))}</p>` : ''}${+x.usos ? `<p class="small"><b>Usos por dia:</b> ${+x.usos} (o descanso longo recarrega)</p>` : ''}${x.arma && X.armas().txt(x.arma) ? `<p class="small"><b>Arma na ficha:</b> ${h(X.armas().txt(x.arma))}</p>` : ''}${arr(x.linhas).map(linhaHtml).join('')}</div>`; }
+  if (x.tipo === 'item'){ const im = X.img.de(imgK(x)); return `<div class="ficha">${im ? `<img class="hb-img" src="${h(im.src)}" alt="Imagem de ${h(x.nome)}"><p class="small muted">${im.jogadores ? 'Os jogadores veem esta imagem.' : 'Só o mestre vê esta imagem.'}</p>` : ''}${x.categoria || x.sint ? `<p class="muted small">${h([x.categoria, x.sint || 'Não exige sintonia'].filter(Boolean).join(' · '))}</p>` : ''}${+x.usos ? `<p class="small"><b>Usos por dia:</b> ${+x.usos} (o descanso longo recarrega)</p>` : ''}${x.arma && X.armas().txt(x.arma) ? `<p class="small"><b>Arma na ficha:</b> ${h(X.armas().txt(x.arma))}</p>` : ''}${x.municao ? `<p class="small"><b>Munição:</b> ${h(munTxt(x.municao))}</p>` : ''}${arr(x.linhas).map(linhaHtml).join('')}</div>`; }
   const f = x.ficha || {}, im = X.img.de(x.en || x.pt);
   const kv = [['CA', f.ca], ['PV', f.pv], ['Deslocamento', f.desl], ['Iniciativa', f.ini]].filter(([, v]) => str(v));
   return `<div class="ficha">${im ? `<img class="hb-img" src="${h(im.src)}" alt="Imagem de ${h(x.pt)}"><p class="small muted">${im.jogadores ? 'Os jogadores veem esta imagem.' : 'Só o mestre vê esta imagem.'}</p>` : ''}${f.tipo ? `<p class="muted small">${h(f.tipo)}</p>` : ''}
@@ -611,6 +634,7 @@ function catalogo(){
     if (ehArm || ehPer) chips.push(x.soSalas ? '<span class="chip gold">Só nas salas</span>' : '<span class="chip">Salas e corredores</span>');
     if (mon || ehArm || ehPer) arr(x.temas).forEach(t => chips.push(`<span class="chip">${h((temas[t] || {}).nome || t)}</span>`));
     if (x.tipo === 'item' && x.arma) chips.push('<span class="chip">Arma</span>');
+    if (x.tipo === 'item' && x.municao) chips.push('<span class="chip">Munição</span>');
     if (x.tipo === 'item') chips.push(x.tesouro !== false ? '<span class="chip">Nos tesouros</span>' : '<span class="chip">Fora dos tesouros</span>');
     return `<div class="panel hb-card" data-busca="${h(norm([nome, x.en, x.original, x.fonte && x.fonte.nome].join(' ')))}">
       <div class="row between" style="align-items:flex-start"><div style="min-width:0"><h3>${h(nome)}</h3><p class="muted small" style="margin:2px 0 0">${linha2}${x.ia ? ' ' + (window.IA_TAG||'') : ''}</p></div></div>
@@ -726,6 +750,14 @@ function revisar(){
       ${A.on ? `<div class="form">${sel('arma.base', 'Arma base', A.base, [['custom', 'Personalizada (digitar os números)'], ...Object.entries(AX.lista)])}${sel('arma.bonus', 'Bônus mágico', A.bonus, [['0', 'Nenhum'], ['1', '+1'], ['2', '+2'], ['3', '+3']])}
         ${A.base === 'custom' ? `${inp('arma.dado', 'Dado de dano *', A.dado, 'half')}${sel('arma.dano', 'Tipo de dano', A.dano, AX.danos.map(d => [d, d]))}${sel('arma.cat', 'Categoria', A.cat, [['s', 'Simples'], ['m', 'Marcial']])}${inp('arma.vers', 'Dado com 2 mãos (versátil)', A.vers, 'half')}${inp('arma.alc', 'Alcance em pés, ex.: 80/320', A.alc, 'half')}${inp('arma.props', 'Propriedades, separadas por vírgula (acuidade, leve, pesada, duas mãos, versátil, arremesso, alcance, munição)', A.props, 'wide')}
           <label class="hb-check"><input type="checkbox" data-hbc="rev.arma.dist" ${A.dist ? 'checked' : ''}> <span><b>Arma à distância</b></span></label>` : `<p class="small muted" style="margin:0">${h(AX.resumo[A.base] || '')}</p>`}</div>` : ''}</div>`; };
+  /* munição (pedido de 25/12): tipo, bônus, dano extra com o tipo e, se explode, a área com a resistência */
+  const munPainel = r => { const U = r.mun || (r.mun = munRev(null)), AX = X.armas(), MX = X.mun();
+    return `<div class="panel"><h3>Munição</h3>
+      ${chk('mun.on', U.on, 'É munição', 'Flechas, virotes, balas ou agulhas. Na ficha ganha um contador; o ataque com a arma certa usa esta munição, gasta 1 e soma o que ela faz. Na sessão, com a aprovação das jogadas ligada, munição especial sempre espera o mestre.')}
+      ${U.on ? `<div class="form">${sel('mun.tipo', 'Serve em', U.tipo, Object.entries(MX.tipos))}${sel('mun.bonus', 'Bônus mágico (ataque e dano)', U.bonus, [['0', 'Nenhum'], ['1', '+1'], ['2', '+2'], ['3', '+3']])}
+        ${inp('mun.dano', 'Dano extra ao acertar (ex.: 1d6; vazio = nenhum)', U.dano, 'half')}${sel('mun.dt', 'Tipo do dano extra', U.dt, AX.danos.map(d => [d, d]))}</div>
+        ${chk('mun.area', U.area, 'O dano extra é em área (explode no alvo)', 'Quem estiver na área faz o teste de resistência; o QG abre o Efeito em área do combate com a área centrada no alvo. Sem marcar, o dano extra vai só no alvo e dobra no crítico.')}
+        ${U.area ? `<div class="form">${sel('mun.af', 'Forma da área', U.af, Object.entries(MX.formas))}${inp('mun.at', U.af === 'cubo' ? 'Lado em metros *' : 'Raio em metros *', U.at, 'half')}${sel('mun.ab', 'Resistência de', U.ab, atrs)}${inp('mun.cd', 'CD *', U.cd, 'half')}</div>${chk('mun.metade', U.metade, 'Quem passa na resistência leva metade', 'Sem marcar, quem passa não leva dano.')}` : ''}` : ''}</div>`; };
   const acaoPainel = r => { const C = r.acao || (r.acao = acaoRev(null)), AX = X.armas();
     return `<div class="panel"><h3>Ação de dano</h3>
       <label class="hb-check"><input type="checkbox" data-hbc="rev.acao.on" ${C.on ? 'checked' : ''}> <span><b>O item causa dano quando usado</b><br><span class="muted small">Varinha, cajado, fogo alquímico... Na ficha do jogador aparece "Usar": gasta 1 uso (se o item tiver usos por dia), rola o dano e manda para o mestre aplicar. Na sessão, com a aprovação das jogadas ligada, o jogador escolhe o alvo antes, o QG confere o alcance e o uso só é gasto quando o mestre aprova. Armas comuns não precisam: o ataque delas já vem de "É uma arma".</span></span></label>
@@ -834,7 +866,7 @@ function revisar(){
       ${ta('linhasTxt', 'O que o item faz *', r.linhasTxt, 'Uma propriedade por linha. O trecho até o primeiro ponto aparece em destaque.')}
     </div>
     <label class="hb-check"><input type="checkbox" data-hbc="rev.tesouro" ${r.tesouro ? 'checked' : ''}> <span><b>Pode aparecer nos tesouros das masmorras</b><br><span class="muted small">Entra no sorteio de tesouros da raridade escolhida.</span></span></label></div>
-    ${armaPainel(r)}${acaoPainel(r)}`;
+    ${armaPainel(r)}${munPainel(r)}${acaoPainel(r)}`;
   return `<div class="stack">
     <p class="notice">${r.id ? 'Editando um homebrew do catálogo.' : 'Confira o que o Claude leu. Corrija o que precisar antes de salvar.'}</p>
     ${AVISO_PRIV}
@@ -1196,14 +1228,14 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   if (!M.abaHb()) return;
   const el = e.target;
-  if (el.dataset.hbc){ const k = el.dataset.hbc; if (k.startsWith('rev.')){ if (S.rev){ setPath(S.rev, k.slice(4), el.checked); if (k === 'rev.arma.on' || k === 'rev.acao.on') render(); } } else S.form[k] = el.checked; return; }
+  if (el.dataset.hbc){ const k = el.dataset.hbc; if (k.startsWith('rev.')){ if (S.rev){ setPath(S.rev, k.slice(4), el.checked); if (k === 'rev.arma.on' || k === 'rev.acao.on' || k === 'rev.mun.on' || k === 'rev.mun.area') render(); } } else S.form[k] = el.checked; return; }
   if (el.hasAttribute('data-hb-imgfile') && S.rev && S.rev.img){
     const f = el.files && el.files[0]; el.value = ''; if (!f) return;
     if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)){ S.erro = 'Formato de imagem não aceito. Use PNG, JPG ou WebP.'; render(); return; }
     miniatura(f).then(mini => { S.rev.img.arquivo = f; S.rev.img.mini = mini; S.erro = ''; render(); }, () => { S.erro = 'Não consegui abrir esta imagem.'; render(); });
     return;
   }
-  if (el.dataset.hbf && S.rev){ setPath(S.rev, el.dataset.hbf, el.value); if (el.dataset.hbf === 'magia' || el.dataset.hbf === 'categoria' || el.dataset.hbf === 'arma.base' || el.dataset.hbf === 'acao.tipo' || el.dataset.hbf === 'acao.fo') render(); return; }
+  if (el.dataset.hbf && S.rev){ setPath(S.rev, el.dataset.hbf, el.value); if (el.dataset.hbf === 'magia' || el.dataset.hbf === 'categoria' || el.dataset.hbf === 'arma.base' || el.dataset.hbf === 'acao.tipo' || el.dataset.hbf === 'acao.fo' || el.dataset.hbf === 'mun.af') render(); return; }
   if (el.hasAttribute('data-hb-reffile') && R.ed){
     const f = el.files && el.files[0]; el.value = ''; if (!f) return;
     if (f.size > REF_MAX * 4 && !/\.pdf$/i.test(f.name) && f.type !== 'application/pdf'){ R.erro = 'Arquivo grande demais.'; render(); return; }

@@ -34,7 +34,7 @@ const [e1, e2, e3] = E.map(x => 'mon:' + x.id);
 await poe('pj:' + idA, 10, 2); await poe('pj:' + idB, 10, 7); await poe(e1, 11, 2); await poe(e2, 20, 2); await poe(e3, 28, 2);
 const W_ = (id, nome, base, o) => ({id, nome, base, dado:'1d6', dano:'perfurante', dist:false, cat:'s', bonus:0, props:[], alc:'', ...o});
 const armas = [W_('aa', 'Adaga', 'adaga', {dado:'1d4', props:['acuidade', 'leve', 'arremesso'], alc:'20/60'}), W_('ac', 'Arco curto', 'arco_curto', {dist:true, props:['munição', 'duas mãos'], alc:'80/320'}), W_('al', 'Alabarda', 'custom', {prof:true, dado:'1d10', dano:'cortante', props:['alcance'], alc:''})];
-await store.saveCharacter({...P(A()), armas, talentos:[], maestrias:[]}); await store.saveCharacter({...P(B()), talentos:[], magias:[{nome:'Raio de Fogo', circ:0, extra:true}, {nome:'Raio Ardente', circ:2, prep:true}, {nome:'Curar Ferimentos', circ:1, prep:true}, {nome:'Bola de Fogo', circ:3, prep:true}, {nome:'Mísseis Mágicos', circ:1, prep:true}], nivel:5}); await w(200);
+await store.saveCharacter({...P(A()), inventario:[...(A().inventario || []).filter(i => String(i.nome).toLowerCase() !== 'flechas'), {nome:'Flechas', qtd:40, obs:'', municao:true}] /* o arco gasta flechas (caso 126) */, armas, talentos:[], maestrias:[]}); await store.saveCharacter({...P(B()), talentos:[], magias:[{nome:'Raio de Fogo', circ:0, extra:true}, {nome:'Raio Ardente', circ:2, prep:true}, {nome:'Curar Ferimentos', circ:1, prep:true}, {nome:'Bola de Fogo', circ:3, prep:true}, {nome:'Mísseis Mágicos', circ:1, prep:true}], nivel:5}); await w(200);
 await changeEstado(B(), e => { e.espacos = []; e.dano = 10; }); await w(100);
 
 /* item 7: o texto do alcance */

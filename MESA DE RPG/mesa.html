@@ -1201,6 +1201,8 @@ const escRot = tipo => Array.isArray(tipo) ? 'Qual espada' : tipo==='corpo' ? 'Q
 const atrLim = (c,a,base=20) => base + (base<30 ? (+(c.atrMax||{})[a]||0) : 0);
 const MUNICOES = ['Flechas','Virotes','Balas','Agulhas','Pedras de funda'];
 const semPar = n => String(n||'').replace(/ *\(.*\)/,'');
+/* nome da Munição Matadora no inventário: "Flechas Matadoras", "Virotes Matadores" */
+const munMatNome = b => b + (/^virote/i.test(b) ? ' Matadores' : ' Matadoras');
 let _catCache = null;
 /* grupos da lista: {nome, itens:[{k, nome, desc, sint, tipo, n}]}. k: m:<nome> mágico, w:N arma +N, a:N armadura +N, hb:<nome>, mun:<nome> */
 function itemCatalogo(){
@@ -1219,7 +1221,10 @@ function itemCatalogo(){
     if (its.length) grupos.push({nome:NOMES[r], itens:its}); });
   const hbs = Object.keys(HB_ITEMF).sort((a,b)=>a.localeCompare(b,'pt'));
   if (hbs.length) grupos.push({nome:'Homebrew', itens:hbs.map(nm=>({k:'hb:'+nm, nome:nm, desc:HB_ITEMF[nm].desc||'', sint:!!HB_ITEMF[nm].sint, tipo:'hb'}))});
-  grupos.push({nome:'Munição', itens:MUNICOES.map(nm=>({k:'mun:'+nm, nome:nm, desc:'Munição: ganha um contador na ficha.', sint:false, tipo:'mun'}))});
+  /* munição mágica do livro de regras livre (pedido de 25/12): o tipo (flechas, virotes...) se escolhe como a arma da Arma +N */
+  const dm = n => (descs[normItem(n)]||{}).desc||'';
+  grupos.push({nome:'Munição', itens:[...MUNICOES.map(nm=>({k:'mun:'+nm, nome:nm, desc:'Munição: ganha um contador na ficha.', sint:false, tipo:'mun'})),
+    ...[1,2,3].map(n=>({k:'mn:'+n, nome:'Munição +'+n+' (escolha o tipo)', desc:dm('Munição +'+n), sint:false, tipo:'mn', n})), {k:'mm', nome:'Munição Matadora (escolha o tipo)', desc:dm('Munição Matadora'), sint:false, tipo:'mm'}]});
   _catCache = {hb:Object.keys(HB_ITEMF).join('|'), grupos};
   return grupos;
 }
@@ -1229,11 +1234,12 @@ function resolveCat(p){
   if (!p.cat || p.cat==='outro') return null;
   const it = catItem(p.cat); if (!it) throw new Error('Esse item não está mais na lista.');
   if (it.tipo==='w'){ const w = WEAPONS[p.base]; if (!w) throw new Error('Escolha qual arma é a '+it.nome.replace(/ \(.*/,'')+'.'); p.nome = w.nome+' +'+it.n; }
+  else if (it.tipo==='mn' || it.tipo==='mm'){ if (!MUNICOES.includes(p.base)) throw new Error('Escolha o tipo de munição: flechas, virotes, balas...'); p.nome = it.tipo==='mn' ? p.base+' +'+it.n : munMatNome(p.base); delete p.base; }
   else if (it.tipo==='a'){ const a = ARMORS[p.base]; if (!a || p.base==='nenhuma') throw new Error('Escolha qual armadura é a '+it.nome.replace(/ \(.*/,'')+'.'); p.nome = semPar(a.nome)+' +'+it.n; }
   else { p.nome = it.nome;
     if (it.tipo==='m' && efEscolhe(it.nome)){ if (!armasDe(efEscolhe(it.nome)).some(([k])=>k===p.base)) throw new Error(escRot(efEscolhe(it.nome))+' é a '+it.nome+'?'); }
     else delete p.base; }
-  if (it.tipo==='mun') p.municao = 'on'; else delete p.municao;
+  if (['mun','mn','mm'].includes(it.tipo)) p.municao = 'on'; else delete p.municao;
   if (p.catSint==='on') p.msintOn='on'; delete p.catSint;
   delete p.magico;
   return it;
@@ -1267,9 +1273,92 @@ function itemEfeitos(c){
   });
   return ef;
 }
-const isAmmo = i => !!i && (i.municao===true || (i.municao!==false && AMMO_RE.test(String(i.nome||''))));
+const isAmmo = i => !!i && (i.municao===true || (i.municao!==false && (AMMO_RE.test(String(i.nome||'')) || !!hbMunDe(i))));
 const ammoKey = i => String(i.nome||'').toLowerCase();
 const ammoLeft = (i,e) => Math.max(0, i.qtd - Math.min(i.qtd, +(e.municao||{})[ammoKey(i)]||0));
+/* ============ MUNIÇÃO NO ATAQUE (pedido de 25/12) ============
+   Arma com a propriedade Munição (attacks: usaMun, munK = chave do MUN_TIPO): o ataque usa a munição escolhida do inventário e gasta 1 sozinho
+   (no pedido de jogada, só quando o mestre aprova; o desfazer devolve). Sem munição que sirva, o ataque fica travado.
+   MUN_TIPO: [arma pela base ou pelo nome, munição pelo nome, nome no plural, chave do Homebrew].
+   Munição especial (munEf): "+1/+2/+3" no nome soma no ataque e no dano; "Matadora" lembra a resistência e rola o dano extra;
+   do Homebrew (item.municao = {tipo, bonus, dano, dt, area:{f, t, ab, cd, metade}}): bônus, dano extra do tipo escolhido
+   e, com área, a explosão vira um Efeito em área (mesa-dano.js) centrado no alvo; outras mágicas só lembram a descrição.
+   A escolha de cada arma fica neste aparelho (localStorage qg-mun:<ficha>:<ataque>). */
+const MUN_TIPO = [[/^arco/, /flecha|seta|arrow/i, 'Flechas', 'flecha'], [/^besta/, /virote|seta|bolt/i, 'Virotes', 'virote'], [/^funda/, /bala|pedra|bullet/i, 'Balas de funda', 'funda'], [/^zarabatana/, /agulha|dardo|needle/i, 'Agulhas', 'agulha'], [/^(mosquete|pistola)/, /bala|bullet/i, 'Balas', 'bala']];
+const MUN_HB = {flecha:'Flechas (arco)', virote:'Virotes (besta)', funda:'Balas de funda', agulha:'Agulhas (zarabatana)', bala:'Balas (mosquete e pistola)', qualquer:'Qualquer arma de munição'};
+const MUN_FORMAS = {esfera:'Esfera (raio)', cilindro:'Cilindro (raio)', cubo:'Cubo (lado)'};
+const munTipoDe = w => MUN_TIPO.find(x=>x[0].test(String(w.base||''))) || MUN_TIPO.find(x=>x[0].test(normItem(w.nome))) || null;
+const numBr = n => String(Math.round(+n*100)/100).replace('.', ',');
+/* munição do Homebrew, validada (aplicarHb e a aba Homebrew): {tipo, bonus, dano?, dt?, area?} ou null */
+function hbMunOk(m){
+  if (!m || typeof m!=='object') return null;
+  const tipo = MUN_HB[m.tipo] ? m.tipo : 'qualquer', bonus = Math.max(0, Math.min(3, Math.floor(+m.bonus||0)));
+  const dano = /^(\d+d\d+([+-]\d+)?|\d+)$/.test(String(m.dano||'').replace(/\s+/g,'').toLowerCase()) ? String(m.dano).replace(/\s+/g,'').toLowerCase() : '', dt = DANO_TIPOS.includes(m.dt) ? m.dt : '';
+  let area = null; const a = m.area;
+  if (a && typeof a==='object' && dano && dt){ const t = +String(a.t).replace(',', '.'), cd = Math.floor(+a.cd||0);
+    if (t>0 && t<=36 && AB.includes(a.ab) && cd>=5 && cd<=30) area = {f:MUN_FORMAS[a.f] ? a.f : 'esfera', t:Math.round(t*10)/10, ab:a.ab, cd, metade:a.metade!==false}; }
+  return {tipo, bonus, ...(dano && dt ? {dano, dt} : {}), ...(area ? {area} : {})};
+}
+function hbMunDe(i){ const n = hbAtual(i); return n && HB_ITEMF[n] && HB_ITEMF[n].mun || null; }
+/* o que a munição tem de especial (null = comum) */
+function munEf(i){
+  if (!i) return null;
+  const H = hbMunDe(i); if (H) return {...H, hb:true, desc:HB_ITEMF[hbAtual(i)].desc||''};
+  const n = normItem(i.nome), b = /(?:^|\s)\+([123])(?:\s|$)/.exec(n);
+  if (/matador/.test(n)) return {mata:true};
+  if (b) return {bonus:+b[1]};
+  if (i.magico) return {desc:String(i.magico.desc||'').trim()};
+  return null;
+}
+const munAreaTxt = a => (a.f==='cubo' ? 'cubo de '+numBr(a.t)+' m' : (a.f==='cilindro' ? 'cilindro' : 'esfera')+' de '+numBr(a.t)+' m de raio')+`, ${AB_NOME[a.ab]} CD ${a.cd}${a.metade ? ', metade se passar' : ', nada se passar'}`;
+const munEfTxt = f => !f ? '' : [f.bonus ? `+${f.bonus} no ataque e no dano` : '', f.dano ? `+${f.dano} de ${f.dt}${f.area ? ' em área ('+munAreaTxt(f.area)+')' : ''}` : '',
+  f.mata ? 'Matadora: o alvo do tipo dela faz Constituição CD 17 ou sofre +6d10 de energia (metade se passar)' : ''].filter(Boolean).join(' · ') || (f.desc ? 'especial (veja a descrição)' : '');
+/* a munição i serve na arma do tipo T (null = qualquer)? */
+function munServe(T, i){
+  if (!T) return true; const H = hbMunDe(i);
+  if (H) return H.tipo==='qualquer' || H.tipo===T[3];
+  return T[1].test(String(i.nome||'')) || /^muni/i.test(String(i.nome||''));
+}
+const munTA = a => a && a.munK ? MUN_TIPO.find(x=>x[3]===a.munK) || null : null;
+const munFicha = c => S.chars.find(x=>x.id===c.id) || c;
+/* munições do inventário que servem no ataque a: [{k, it, left, ef}] */
+function munOpcoes(c, a){
+  if (!a || !a.usaMun) return [];
+  const c0 = munFicha(c), e = est(c0);
+  return (c0.inventario||[]).filter(i=>isAmmo(i) && munServe(munTA(a), i)).map(i=>({k:ammoKey(i), it:i, left:ammoLeft(i, e), ef:munEf(i)}));
+}
+const munChave = (c, a) => 'qg-mun:'+c.id+':'+a.id;
+const munLida = (c, a) => { try { return localStorage.getItem(munChave(c, a)) || ''; } catch { return ''; } };
+function munGuardar(c, a, k){ try { localStorage.setItem(munChave(c, a), k); } catch {} }
+/* a munição do próximo ataque: a pedida (k), a última escolhida neste aparelho ou a comum; null = nenhuma com estoque */
+function munDe(c, a, k){
+  const L = munOpcoes(c, a).filter(o=>o.left>0); if (!L.length) return null;
+  if (k) return L.find(o=>o.k===k) || null;
+  const s = munLida(c, a); return L.find(o=>o.k===s) || L.find(o=>!o.ef) || L[0];
+}
+const munNomeT = a => munTA(a) ? munTA(a)[2].toLowerCase() : 'munição';
+/* por que não dá para atacar (vazio = dá) */
+function munFalta(c, a, k){
+  if (!a || !a.usaMun || munDe(c, a, k)) return '';
+  if (k){ const o = munOpcoes(c, a).find(x=>x.k===k); return o ? `Acabou: ${o.it.nome}.` : 'A munição escolhida saiu do inventário.'; }
+  return `Sem ${munNomeT(a)} para ${a.nome}.`;
+}
+/* linha curta da munição: "Flechas +1 (4) · +1 no ataque e no dano" */
+const munRot = o => `${o.it.nome} (${o.left})${o.ef ? ' · '+munEfTxt(o.ef) : ''}`;
+/* gasta (n = 1) ou devolve (n = −1) uma munição. Grava quem pode (o dono ou o mestre, na aprovação); o estado local muda já,
+   para dois ataques seguidos não contarem a mesma flecha */
+function munGastar(c, k, n){
+  const c0 = munFicha(c), it = (c0.inventario||[]).find(x=>isAmmo(x) && ammoKey(x)===k); if (!it || !isMine(c0)) return Promise.resolve();
+  return changeEstado(c0, e=>{ e.municao ||= {}; e.municao[k] = Math.max(0, Math.min(it.qtd, (+e.municao[k]||0) + n));
+    const loc = S.estado[c0.ownerId]?.chars?.[c0.id]; if (loc) loc.municao = {...(loc.municao||{}), [k]:e.municao[k]}; });
+}
+/* seletor da munição de um ataque (ficha e pedido de jogada). attr = atributos do select */
+function munSelect(c, a, attr, k){
+  const L = munOpcoes(c, a).filter(o=>o.left>0), cur = munDe(c, a, k) || L[0];
+  if (!L.length) return `<span class="small mun-falta">🏹 Sem ${h(munNomeT(a))}</span>`;
+  if (L.length===1) return `<span class="small mun-sel">🏹 ${h(munRot(L[0]))}</span>`;
+  return `<label class="small mun-sel">🏹 <select class="btn sm" style="width:auto;max-width:100%" ${attr} aria-label="Munição de ${h(a.nome)}">${L.map(o=>`<option value="${h(o.k)}"${o.k===cur.k?' selected':''}>${h(munRot(o))}</option>`).join('')}</select></label>`;
+}
 
 /* ============ TEXTOS DE REGRAS (janela ao clicar) ============
    Resumos próprios em português, baseados no SRD 5.2 (CC BY 4.0, Wizards of the Coast).
@@ -1993,7 +2082,8 @@ function attacks(c,d){
     const contra = w.item ? (ITEM_EF[normItem(w.item)]||{}).contra : null;
     if (contra) [{k:'', rot:'', dado, mod, gwf:gw, titulo:'Ataque'}, ...modos].forEach(m=>modos.push({...m, k:(m.k?m.k+'-':'')+'contra', rot:(m.rot?m.rot+', ':'')+'contra '+contra.rot, extra:contra.dado,
       titulo:(m.k?m.titulo:'Ataque')+` contra ${contra.rot}: +${contra.dado} ${w.dano}`}));
-    out.push({id:w.id, nome:w.nome, dist:w.dist, ab, prof, atk:d.m[ab]+(prof?d.P:0)+b+est, dado, vers:w.vers, mod, gwf:gw, modos, notas, dano:w.dano, props:w.props, alc:w.alc, obs:w.obs, bonus:b, base:w.base, cat:w.cat, ...maeInfo(c,d,w,ab)});
+    out.push({id:w.id, nome:w.nome, dist:w.dist, ab, prof, atk:d.m[ab]+(prof?d.P:0)+b+est, dado, vers:w.vers, mod, gwf:gw, modos, notas, dano:w.dano, props:w.props, alc:w.alc, obs:w.obs, bonus:b, base:w.base, cat:w.cat, ...maeInfo(c,d,w,ab),
+      ...(w.props.includes('munição') ? {usaMun:true, munK:(munTipoDe(w)||[])[3]||''} : {})}); /* munição no ataque: munDe / munGastar */
   });
   /* Fúria: exceção à regra de só lembrar (mesa-furia.js). Soma no modificador de todo ataque com Força; não dobra no crítico */
   const fu = c._semFuria ? null : furiaDe(c);
@@ -3254,17 +3344,17 @@ function itemOpts(q, sel){
   return `<option value="">${gs.length?'Escolha um item…':'Nada encontrado na lista'}</option>`+gs.map(g=>`<optgroup label="${h(g.nome)}">${g.itens.map(it=>`<option value="${h(it.k)}" ${it.k===sel?'selected':''}>${h(it.nome)}${it.sint?' · sintonia':''}</option>`).join('')}</optgroup>`).join('')
     +`<optgroup label="Fora da lista"><option value="outro" ${sel==='outro'?'selected':''}>Outro item (escrever o nome)</option></optgroup>`;
 }
-const efTexto = it => !it ? '' : it.tipo==='w' ? `+${it.n} no ataque e no dano; a arma entra nos ataques` : it.tipo==='a' ? `+${it.n} na CA vestindo essa armadura` : it.tipo==='m' ? (ITEM_EF[normItem(it.nome)]?.nota||'') : '';
+const efTexto = it => !it ? '' : it.tipo==='mn' ? `+${it.n} no ataque e no dano ao atacar com esta munição (o QG soma sozinho e gasta 1 a cada ataque)` : it.tipo==='mm' ? 'ao atacar com ela, o QG rola os 6d10 e lembra a resistência de Constituição CD 17' : it.tipo==='w' ? `+${it.n} no ataque e no dano; a arma entra nos ataques` : it.tipo==='a' ? `+${it.n} na CA vestindo essa armadura` : it.tipo==='m' ? (ITEM_EF[normItem(it.nome)]?.nota||'') : '';
 /* item escolhido: mostra a descrição, a escolha da arma/armadura, a sintonia ou o nome livre */
 function itemCatMudou(sel){
   const fm = sel.form; if (!fm) return; const v = sel.value, it = v && v!=='outro' ? catItem(v) : null;
   const base = fm.querySelector('.item-base'), bs = fm.elements.base, info = fm.querySelector('.item-info'), si = fm.querySelector('.item-sint'), outro = fm.querySelector('.item-outro'), nome = fm.elements.nome;
   const esc = !!it && it.tipo==='m' && efEscolhe(it.nome);
-  const tb = !!it && (it.tipo==='w' || it.tipo==='a' || !!esc);
+  const mun = !!it && (it.tipo==='mn' || it.tipo==='mm'), tb = !!it && (it.tipo==='w' || it.tipo==='a' || !!esc || mun);
   base.hidden = !tb; bs.disabled = !tb; bs.required = tb;
-  if (tb){ const ops = it.tipo!=='a' ? armasDe(esc).map(([k,w])=>[k,w.nome]) : Object.entries(ARMORS).filter(([k])=>k!=='nenhuma').map(([k,a])=>[k,semPar(a.nome)]);
+  if (tb){ const ops = mun ? MUNICOES.map(n=>[n,n]) : it.tipo!=='a' ? armasDe(esc).map(([k,w])=>[k,w.nome]) : Object.entries(ARMORS).filter(([k])=>k!=='nenhuma').map(([k,a])=>[k,semPar(a.nome)]);
     const cur = bs.value; bs.innerHTML = '<option value="">Escolha…</option>'+ops.map(([k,n])=>`<option value="${k}">${h(n)}</option>`).join(''); bs.value = cur;
-    fm.querySelector('.item-base-rot').textContent = esc ? escRot(esc) : it.tipo==='w' ? 'Qual arma' : 'Qual armadura'; }
+    fm.querySelector('.item-base-rot').textContent = mun ? 'Qual munição' : esc ? escRot(esc) : it.tipo==='w' ? 'Qual arma' : 'Qual armadura'; }
   const ef = efTexto(it);
   info.hidden = !it; info.textContent = it ? (it.sint ? (it.sintTxt||'Exige sintonia')+'.\n' : '')+(it.desc||'')+(ef ? '\n\nNa ficha: '+ef+'.' : '') : '';
   si.hidden = !(it && it.sint); fm.elements.catSint.disabled = si.hidden; if (si.hidden) fm.elements.catSint.checked = false;
@@ -3443,9 +3533,10 @@ function magicPanel(c){
 function ammoPanel(c){
   const its=(c.inventario||[]).filter(isAmmo); if(!its.length) return '';
   const e=est(c); const pode=isMine(c);
-  return `<div class="panel"><h3>Munição</h3>${pode?'<div class="small muted" style="margin-bottom:6px">Clique para gastar ou recuperar. Depois da luta, metade das munições gastas pode ser recuperada.</div>':''}
+  return `<div class="panel"><h3>Munição</h3>${pode?'<div class="small muted" style="margin-bottom:6px">O ataque com arco, besta, funda ou zarabatana gasta 1 sozinho (a munição se escolhe nos Ataques). Clique para gastar ou recuperar à mão. Depois da luta, metade das munições gastas pode ser recuperada.</div>':''}
     <div class="list">${its.map(i=>{ const k=h(ammoKey(i)); const left=ammoLeft(i,e); const gastas=i.qtd-left;
-      return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>${ruleLink(i.nome,'item')} <b style="font-size:18px;margin-left:6px">${left}</b> <span class="muted small">de ${i.qtd}</span></span>
+      const fx=munEf(i);
+      return `<div class="li" style="flex-wrap:wrap;gap:6px"><span>${ruleLink(i.nome,'item')} <b style="font-size:18px;margin-left:6px">${left}</b> <span class="muted small">de ${i.qtd}</span>${fx?`<br><span class="small muted">✨ ${h(munEfTxt(fx))}</span>`:''}</span>
         ${pode?`<span class="row" style="gap:4px"><button class="btn sm danger" data-act="ammo" data-k="${k}" data-d="1" ${left?'':'disabled'} title="Gastar 1">−1</button><button class="btn sm ok" data-act="ammo" data-k="${k}" data-d="-1" ${gastas?'':'disabled'} title="Recuperar 1">+1</button><button class="btn sm" data-act="ammo" data-k="${k}" data-d="metade" ${gastas>1?'':'disabled'} title="Recupera metade das gastas (arredondado para baixo)">Recuperar metade</button></span>`:''}
         ${i.qtd<=40?`<span class="pips" style="flex-basis:100%;flex-wrap:wrap">${Array.from({length:i.qtd},(_,j)=>{ const on=j<left; return `<i class="pip ${on?'on':''}" ${pode?`data-act="ammo" data-k="${k}" data-d="${on?1:-1}" style="cursor:pointer" title="${on?'Gastar':'Recuperar'}"`:''}></i>`; }).join('')}</span>`:''}</div>`; }).join('')}</div></div>`;
 }
@@ -3503,10 +3594,10 @@ function compPanel(c,d,ro){
 }
 function attackPanel(c,d){
   const pede = JOGADA.usa(c); /* na sessão, o jogador escolhe o alvo e o mestre aprova (mesa-jogada.js) */
-  const linhas = d.ataques.map(a=>`<div class="li" style="align-items:center">
-      <span><b>${ruleLink(a.nome,'arma',` data-w="${h(a.id)}"`)}</b>${a.bonus?` <span class="muted small">+${a.bonus}</span>`:''}<br><span class="small muted">${[a.dist?'à distância':'', ...a.props.map(p=>ruleBuiltin(p,'prop')?ruleLink(p,'prop'):h(p))].filter(Boolean).join(', ')}${(x=>x?` · ${h(x)}`:'')(JOGADA.alcTxt(a))}${a.mae?` · Maestria: ${ruleLink(MAESTRIAS[a.mae],'maestria')}${a.maeDet?` (${h(a.maeDet)})`:''}`:''}${a.notas.length?` · ${a.notas.map(h).join(' · ')}`:''}${a.obs?` · ${h(a.obs)}`:''}${!a.prof?' · <span style="color:#f0a492">sem proficiência</span>':''}</span></span>
+  const linhas = d.ataques.map(a=>{ const semM = a.usaMun && !munDe(c, a, ''), tr = semM ? ` disabled title="${h(munFalta(c, a, ''))}"` : ''; return `<div class="li" style="align-items:center">
+      <span><b>${ruleLink(a.nome,'arma',` data-w="${h(a.id)}"`)}</b>${a.bonus?` <span class="muted small">+${a.bonus}</span>`:''}<br><span class="small muted">${[a.dist?'à distância':'', ...a.props.map(p=>ruleBuiltin(p,'prop')?ruleLink(p,'prop'):h(p))].filter(Boolean).join(', ')}${(x=>x?` · ${h(x)}`:'')(JOGADA.alcTxt(a))}${a.mae?` · Maestria: ${ruleLink(MAESTRIAS[a.mae],'maestria')}${a.maeDet?` (${h(a.maeDet)})`:''}`:''}${a.notas.length?` · ${a.notas.map(h).join(' · ')}`:''}${a.obs?` · ${h(a.obs)}`:''}${!a.prof?' · <span style="color:#f0a492">sem proficiência</span>':''}</span>${a.usaMun ? '<br>'+munSelect(c, a, `data-munsel data-c="${h(c.id)}" data-w="${h(a.id)}"`) : ''}</span>
       <span class="row" style="gap:6px;flex-wrap:nowrap"><span class="small" style="text-align:right">${sg(a.atk)} · ${a.dado}${modTxt(a.mod, a.furia)} ${h(a.dano)}${a.chama?` + ${a.chama} ${CHAMA.TIPO}`:''}</span>
-      ${CHAMA.botao(c, a)}${ITUSO.botaoLuar(c, a)}<button class="btn sm" data-act="atk" data-id="${h(a.id)}">${pede?'Atacar':'Rolar'}</button>${a.modos.map(m=>`<button class="btn sm" data-act="atk" data-id="${h(a.id)}" data-modo="${m.k}" title="${h(m.titulo)}: ${m.dado}${modTxt(m.mod, a.furia)}${m.extra?' + '+m.extra:''}">${h(m.rot)}</button>`).join('')}</span></div>`).join('');
+      ${CHAMA.botao(c, a)}${ITUSO.botaoLuar(c, a)}<button class="btn sm" data-act="atk" data-id="${h(a.id)}"${tr}>${pede?'Atacar':'Rolar'}</button>${a.modos.map(m=>`<button class="btn sm" data-act="atk" data-id="${h(a.id)}" data-modo="${m.k}" ${tr || `title="${h(m.titulo)}: ${m.dado}${modTxt(m.mod, a.furia)}${m.extra?' + '+m.extra:''}"`}>${h(m.rot)}</button>`).join('')}</span></div>`; }).join('');
   const reac = [];
   if (temTalento(c,'Interceptação')) reac.push(`<div class="li" style="align-items:center"><span><b>${ruleLink('Interceptação','talento')}</b><br><span class="small muted">Reação: reduz em 1d10${sg(d.P)} o dano de quem foi acertado a até 1,5 m de você (com escudo ou arma simples ou marcial)</span></span><button class="btn sm" data-act="atk" data-id="_intercept">Rolar</button></div>`);
   if (temTalento(c,'Proteção')) reac.push(`<div class="li"><span><b>${ruleLink('Proteção','talento')}</b><br><span class="small muted">Reação: desvantagem no ataque contra quem está a até 1,5 m de você (com escudo)</span></span></div>`);
@@ -4125,7 +4216,7 @@ function rolLinha0(r, hist){
   const atk = r.tipo==='ataque';
   const al = alvoTxt(r), tag = r.nat===20 ? ` · <span class="n20">${atk?'CRÍTICO':'20 natural'}</span>` : r.nat===1 ? ` · <span class="n1">${atk?'falha automática':'1 natural'}</span>` : '';
   const cd = r.cd!=null ? ` vs CD ${r.cd} ${r.ok?'<span class="n20">✅ sucesso</span>':'<span class="n1">❌ falha</span>'}` : '';
-  return `<div>${r.oculta?'🔒 ':''}${quem}<b>${h(r.rot)}</b> <span class="muted">· d20${r.modo?` (${r.modo==='vant'?'vantagem':'desvantagem'})`:''} [${ds}] ${sg(r.bonus)} =</span> <span class="t">${r.total}</span>${cd}${al}${tag}${r.auto?` · <span class="n1">falha automática (${h(r.auto)})</span>`:''}${r.cond?` <span class="muted small">· ${h(r.cond.join(', '))}</span>`:''}${r.lem?` <span class="muted small rol-lemh">· ${r.escolha!==r.sug?`escolheu ${r.escolha==='vant'?'vantagem':r.escolha==='desv'?'desvantagem':'normal'} (sugerida: ${r.sug==='vant'?'vantagem':r.sug==='desv'?'desvantagem':'normal'}) · `:''}lembretes: ${h(r.lem.join('; '))}${r.avisoFalha?' · ⚠ '+h(r.avisoFalha):''}</span>`:''}${r.extra?` <span class="muted">→</span> ${h(r.extra)}`:''}${r.furia?` <span class="muted small">· 😡 Fúria: ${h(r.furia)}</span>`:''}${r.local?` <span class="muted small">· ${h(r.local)}</span>`:''}${hora}${DANO.botao(r)}</div>${DANO.painel(r)}`;
+  return `<div>${r.oculta?'🔒 ':''}${quem}<b>${h(r.rot)}</b> <span class="muted">· d20${r.modo?` (${r.modo==='vant'?'vantagem':'desvantagem'})`:''} [${ds}] ${sg(r.bonus)} =</span> <span class="t">${r.total}</span>${cd}${al}${tag}${r.auto?` · <span class="n1">falha automática (${h(r.auto)})</span>`:''}${r.cond?` <span class="muted small">· ${h(r.cond.join(', '))}</span>`:''}${r.lem?` <span class="muted small rol-lemh">· ${r.escolha!==r.sug?`escolheu ${r.escolha==='vant'?'vantagem':r.escolha==='desv'?'desvantagem':'normal'} (sugerida: ${r.sug==='vant'?'vantagem':r.sug==='desv'?'desvantagem':'normal'}) · `:''}lembretes: ${h(r.lem.join('; '))}${r.avisoFalha?' · ⚠ '+h(r.avisoFalha):''}</span>`:''}${r.extra?` <span class="muted">→</span> ${h(r.extra)}`:''}${r.furia?` <span class="muted small">· 😡 Fúria: ${h(r.furia)}</span>`:''}${r.mun?` <span class="muted small rol-mun">· 🏹 ${h(r.mun.txt)}${r.mun.mata && r.acertou!==false ? ' · '+h(r.mun.mata) : ''}</span>`:''}${r.local?` <span class="muted small">· ${h(r.local)}</span>`:''}${hora}${DANO.botao(r)}</div>${DANO.painel(r)}`;
 }
 function rolBox(c){
   const rs = rolFeed().filter(r=>r.charId===c.id && !rolEscondida(r)).slice(0,5), m = S.rolModo||'';
@@ -4154,13 +4245,17 @@ function rolAlvo(c, alvo){
    Exceção: a Fúria (mesa-furia.js), que soma no dano (attacks) e dá vantagem em Força (rolAlvo). */
 function rolExec(c, alvo, op){
   op = op || {}; const A = rolAlvo(c, alvo); if (!A) return null;
+  /* arma de munição: a escolhida (op.mun no pedido aprovado) ou a deste aparelho; sem nenhuma que sirva, não rola */
+  const MU = A.a && A.a.usaMun ? munDe(A.c, A.a, op.mun||'') : null;
+  if (A.a && A.a.usaMun && !MU){ toast(munFalta(A.c, A.a, op.mun||'')+' Ponha munição no inventário ou recupere as gastas no quadro Munição.'); return null; }
+  const fx = MU && MU.ef || {}, mb = +fx.bonus||0, dz = z => z.dados && z.dados.length ? ` [${z.dados.join(', ')}]` : '';
   const lem = rolLembretes(A.c, A.tc, A.ab, A.fm, A.fu);
   const modo = op.modo!=null ? op.modo : modoJunto(S.rolModo, ...A.fm);
-  const r = testeD20({c:A.c, ...A.o, modo, cd:op.cd, oculta:op.oculta});
+  const r = testeD20({c:A.c, ...A.o, ...(mb ? {bonus:A.o.bonus+mb} : {}), modo, cd:op.cd, oculta:op.oculta});
   if (!lem.vazio){ r.lem = lem.textos; r.sug = lem.sug; r.escolha = modo; if (lem.falha) r.avisoFalha = lem.falha; }
   if (A.fu) r.furia = modo==='vant' ? 'vantagem (FOR)' : op.modo!=null ? 'vantagem (FOR) não usada' : 'vantagem (FOR) anulada pela desvantagem';
   if (A.a && A.a.furia){ r.furiaD = A.a.furia; r.furia = `+${A.a.furia} dano`; }
-  if (A.a){ const crit=r.nat===20, dado=A.m?A.m.dado:A.a.dado, mod=A.m?A.m.mod:A.a.mod, x=rollExpr(dado,crit,A.m?!!A.m.gwf:!!A.a.gwf), dano=Math.max(1,x.total+mod);
+  if (A.a){ const crit=r.nat===20, dado=A.m?A.m.dado:A.a.dado, mod=(A.m?A.m.mod:A.a.mod)+mb, x=rollExpr(dado,crit,A.m?!!A.m.gwf:!!A.a.gwf), dano=Math.max(1,x.total+mod);
     r.extra = `dano ${x.dados.length?`${dado}${crit?' ×2':''} [${x.dados.join(', ')}]`:dado}${modTxt(mod, A.a.furia)} = ${dano} ${A.a.dano}`; r.danoN = dano; r.danoTipo = A.a.dano||'';
     /* forma "contra Dragão" (Matadora de Dragões): dados extras do mesmo tipo, que dobram no crítico */
     /* corpo a corpo (arma ou desarmado, sem ser arremesso): o Golpe Divino do Paladino pode vir depois (mesa-golpe.js) */
@@ -4168,13 +4263,36 @@ function rolExec(c, alvo, op){
     if (A.m && A.m.extra){ const z = rollExpr(A.m.extra, crit, false); r.danoN = dano + z.total; r.extra = r.extra.replace(/ = \d+ (\S*)$/, (s, t)=>` + ${A.m.extra}${crit?' ×2':''} [${z.dados.join(', ')}] = ${r.danoN} ${t}`); }
     /* Língua Flamejante acesa: segunda parte do dano, de Fogo (o mestre aplica com as resistências de cada tipo) */
     if (A.a.chama){ const y = rollExpr(A.a.chama, crit, false); r.danoPartes = [{n:r.danoN, tipo:A.a.dano||''}, {n:y.total, tipo:CHAMA.TIPO}]; r.danoN += y.total; r.chama = y.total;
-      r.extra += ` + 🔥 ${A.a.chama}${crit?' ×2':''} [${y.dados.join(', ')}] = ${y.total} ${CHAMA.TIPO} (total ${r.danoN})`; } }
+      r.extra += ` + 🔥 ${A.a.chama}${crit?' ×2':''} [${y.dados.join(', ')}] = ${y.total} ${CHAMA.TIPO} (total ${r.danoN})`; }
+    /* munição do Homebrew com dano extra (sem área): outra parte do dano, do tipo dela, que dobra no crítico */
+    if (fx.dano && !fx.area){ const z = rollExpr(fx.dano, crit, false), tA = A.a.dano||'';
+      if (fx.dt===tA && !r.danoPartes) r.danoN += z.total; else { r.danoPartes = [...(r.danoPartes || [{n:r.danoN, tipo:tA}]), {n:z.total, tipo:fx.dt}]; r.danoN += z.total; }
+      r.extra += ` + 🏹 ${fx.dano}${crit?' ×2':''}${dz(z)} = ${z.total} ${fx.dt} (total ${r.danoN})`; } }
+  /* munição usada: gasta 1 (quem grava é o dono ou o mestre que aprovou) e vai escrita na rolagem; a Matadora rola o dano extra para o mestre */
+  if (MU){ const et = munEfTxt(MU.ef), soDesc = !!fx.desc && !(fx.bonus || fx.dano || fx.mata); /* sem números: a descrição vai na rolagem */
+    r.mun = {k:MU.k, nome:MU.it.nome, resta:MU.left-1, esp:!!MU.ef, txt:`${MU.it.nome}${et && !soDesc ? ' ('+et+')' : ''} · restam ${MU.left-1}`};
+    if (fx.mata){ const z = rollExpr('6d10', false, false); r.mun.mata = `Matadora: se o alvo for do tipo dela, Constituição CD 17 ou +${z.total} de energia (6d10${dz(z)}; ${Math.floor(z.total/2)} se passar). Depois do dano extra, a munição deixa de ser mágica`; } /* some se errou (rolLinha) */
+    else if (soDesc) r.mun.txt += ' · '+fx.desc.replace(/\s+/g,' ').slice(0, 160);
+    munGuardar(A.c, A.a, MU.k);
+    munGastar(A.c, MU.k, 1).catch(e=>falhou('gastar munição', e)); }
   /* pedido aprovado (mesa-jogada.js): lembretes do jogador, dono da rolagem e resultado contra a CA do alvo */
   if (op.lem && op.lem.length){ r.lem = [...new Set([...(r.lem||[]), ...op.lem])]; r.sug = op.sug||''; r.escolha = modo; }
   if (op.para) r.para = op.para;
   if (op.resolver) op.resolver(r, A.a && A.a.mae==='raspao' && !A.a.dist && alvo.forma!=='arremesso' ? Math.max(0, A.d.m[A.a.ab]) : 0);
   if (op.local) r.local = op.local; if (op.sala) r.sala = op.sala; if (op.mid) r.mid = op.mid; if (op.pedido) r.pedido = op.pedido;
-  registrarRolagem(r, op.quieto); return r;
+  /* munição com área (Homebrew): se não errou, a explosão vira um efeito em área com o alvo marcado e a área centrada nele (mesa-dano.js) */
+  let ar = null;
+  if (MU && fx.area && fx.dano && r.acertou!==false){
+    const z = rollExpr(fx.dano, false, false), fo = window.MESA_AREAS ? MESA_AREAS.valida({f:fx.area.f, t:fx.area.t}) : null, an = r.alvo && r.alvo.nome;
+    ar = {charId:A.c.id, nome:A.c.nome, rot:MU.it.nome, tipo:'efeito', at:Date.now(),
+      texto:`🏹 ${MU.it.nome} ${r.acertou ? 'acertou e explode' : 'explode se acertar'}${an ? ' em '+an : ''}: dano ${fx.dano}${dz(z)} = ${z.total} ${fx.dt} · ${munAreaTxt(fx.area)}`,
+      area:{ab:fx.area.ab, cd:fx.area.cd, tipo:fx.dt, metade:fx.area.metade, dano:{expr:fx.dano, total:z.total, dados:z.dados||[]}, ...(fo ? {forma:fo} : {})}};
+    if (r.alvo && r.alvo.tid){ ar.alvos = [r.alvo.tid]; const mid = r.mid, cen = mid && fo && MAS.tok && MAS.tok.centro ? MAS.tok.centro(mid, r.alvo.tid) : null;
+      if (cen){ const p = MESA_AREAS.posicionar({...fo}, cen.x, cen.y, []); if (p && isFinite(+p.x) && isFinite(+p.y)) ar.forma = {f:fo.f, t:fo.t, x:+p.x, y:+p.y, mid, andar:cen.andar}; } }
+    ['para','mid','sala','local'].forEach(k=>{ if (r[k]) ar[k] = r[k]; }); }
+  registrarRolagem(r, op.quieto || !!ar);
+  if (ar){ registrarRolagem(ar, op.quieto); if (S.isMaster && ar.alvos && DANO && DANO.abrirArea) DANO.abrirArea(ar.id); }
+  return r;
 }
 /* rolagem sem janela (testes, pedidos do mestre pelo módulo das masmorras) */
 function rolarFicha(c, k, op){ return rolExec(c, {k}, op); }
@@ -5132,6 +5250,8 @@ document.addEventListener('change', async e=>{
   }
   if (el.matches('[data-spell-name]')){ const m=SPELLS[ruleKey(el.value)]; const sel=el.form?.elements.circ; if(m && sel) sel.value=String(m.circ); if(m && ruleKey(m.nome)!==ruleKey(el.value)){ el.value=m.nome; toast('Magia encontrada: '+m.nome); } return; }
   if (el.matches('[data-item-cat]')){ itemCatMudou(el); return; }
+  /* munição escolhida para o ataque: fica neste aparelho até trocar */
+  if (el.matches('[data-munsel]')){ munGuardar({id:el.dataset.c}, {id:el.dataset.w}, el.value); render(true); return; }
   if (el.matches('[data-magic-chk]')){ const fm=el.form; const box=fm?.querySelector('.magic-box'); if(box) box.hidden=!el.checked; if(fm?.elements.mdesc) fm.elements.mdesc.required=el.checked; return; }
   if (el.matches('[data-magic-sint]')){ const o=el.form?.elements.msintOn; if(o){ o.disabled=!el.checked; if(!el.checked) o.checked=false; } return; }
   if (el.matches('[data-magic-usos]')){ const u=el.form?.elements.musos; if(u){ u.disabled=!el.checked; u.required=el.checked; } return; }
@@ -5426,13 +5546,12 @@ function comPedidos(c){
     .forEach(i=>{ try { n = applyChange(n, i.type, i.payload||{}); } catch { /* pedido que não se aplica mais: o mestre vê o motivo na aprovação */ } });
   return n;
 }
-/* armas que usam munição sem nenhuma na ficha (ou com tudo gasto) */
-const MUN_TIPO = [[/^arco/, /flecha|seta|arrow/i, 'Flechas'], [/^besta/, /virote|seta|bolt/i, 'Virotes'], [/^funda/, /bala|pedra|bullet/i, 'Balas de funda'], [/^zarabatana/, /agulha|dardo|needle/i, 'Agulhas'], [/^(mosquete|pistola)/, /bala|bullet/i, 'Balas']];
+/* armas que usam munição sem nenhuma na ficha (ou com tudo gasto). MUN_TIPO e munServe ficam junto de isAmmo */
 function semMunicao(c){
   const e = est(c), M_ = (c.inventario||[]).filter(isAmmo), vistos = new Set(), out = [];
   (c.armas||[]).forEach(w=>{ if (!(w.props||[]).includes('munição')) return;
-    const t = MUN_TIPO.find(x=>x[0].test(w.base||'')); if (t && vistos.has(t[2])) return; if (t) vistos.add(t[2]);
-    if (!M_.some(i=>(!t || t[1].test(i.nome) || /^muni/i.test(i.nome)) && ammoLeft(i, e)>0)) out.push({arma:w.nome, nome:t ? t[2] : 'Munição'}); });
+    const t = munTipoDe(w); if (t && vistos.has(t[2])) return; if (t) vistos.add(t[2]);
+    if (!M_.some(i=>munServe(t, i) && ammoLeft(i, e)>0)) out.push({arma:w.nome, nome:t ? t[2] : 'Munição'}); });
   return out;
 }
 /* botão de uma pendência: abre a ficha (se preciso) no formulário certo */
@@ -5474,7 +5593,12 @@ const JOGADA = window.MESA_JOGADA ? window.MESA_JOGADA({h, toast:m=>toast(m), so
   ativo:c=>statusOf(c).tipo==='ativo', derive:c=>derive(c), efetiva:c=>efetiva(c), rolAlvo:(c, a)=>rolAlvo(c, a), modoJunto:(...m)=>modoJunto(...m), talento:(c, n)=>temTalento(c, n), emFuria:c=>!!furiaDe(efetiva(c)),
   lembretes:c=>rolLembretes(efetiva(c), 'atk', undefined, []), cond:k=>EFX.COND[k], rolModo:()=>S.rolModo||'', limparModo:()=>{ S.rolModo=''; }, cj:()=>window.MESA_CJ, tok:()=>MAS.tok, ca:en=>DANO.ca ? DANO.ca(en) : null,
   sessao:()=>MAS.sessao(), naSessao:()=>MAS.naSessao(), entrar:()=>{ if (S.aba!=='masmorra') entrarAba('masmorra'); MAS.entrarSessao(); }, combates:()=>CMB.docs, ordem:(doc, mid)=>cmbOrdem(doc, mid),
-  atacar:(c, p, o)=>rolExec(c, {atk:p.ref, forma:p.forma}, o), item:(c, k, n)=>itemUsoDe(c, k, n), usarItem:(c, p, o)=>usarItem(c, p.ref, o), feed:()=>rolFeed(), rolLinha:r=>rolLinha(r), som:(mid, ok, visto)=>somResultado(mid, ok, visto), falhou:(o, e)=>falhou(o, e), falhouLeitura:o=>falhouLeitura(o),
+  atacar:(c, p, o)=>rolExec(c, {atk:p.ref, forma:p.forma}, o),
+  /* munição no ataque (pedido de 25/12): a = o ataque (derive), ref = id do ataque */
+  munAtk:(c, ref)=>derive(efetiva(c)).ataques.find(x=>x.id===ref)||null, munDe:(c, a, k)=>munDe(c, a, k), munFalta:(c, ref, k)=>{ const a=derive(efetiva(c)).ataques.find(x=>x.id===ref); return a ? munFalta(c, a, k||'') : ''; },
+  munRot:o=>munRot(o), munSelect:(c, a, attr, k)=>munSelect(c, a, attr, k), munGuardar:(c, a, k)=>munGuardar(c, a, k), munDevolver:(c, k)=>munGastar(c, k, -1),
+  munInfo:(c, a)=>{ if (!a || !a.usaMun) return null; const o=munDe(c, a, ''); return o ? {txt:'🏹 '+munRot(o)} : {nao:munFalta(c, a, '').replace(/\.$/, '')}; },
+  item:(c, k, n)=>itemUsoDe(c, k, n), usarItem:(c, p, o)=>usarItem(c, p.ref, o), feed:()=>rolFeed(), rolLinha:r=>rolLinha(r), som:(mid, ok, visto)=>somResultado(mid, ok, visto), falhou:(o, e)=>falhou(o, e), falhouLeitura:o=>falhouLeitura(o),
   /* ações de combate (mesa-acoes.js) e o painel do alvo */
   magias:c=>c.magias||[], cjOpcoes:(c, nome)=>{ const m=SPELLS[ruleKey(nome)]; return m && window.MESA_CJ ? MESA_CJ.teste.opcoes(c, derive(efetiva(c)), m) : []; }, magia:nome=>SPELLS[ruleKey(nome)]||null,
   pocoes:c=>(c.inventario||[]).filter(i=>i.qtd>0 && ITUSO.pocaoDe(i)).map(i=>({nome:i.nome, qtd:i.qtd, P:ITUSO.pocaoDe(i)})), beber:(c, n)=>ITUSO.beber(c, n),

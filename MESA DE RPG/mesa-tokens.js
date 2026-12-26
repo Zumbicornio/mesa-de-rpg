@@ -1229,6 +1229,8 @@ return {
   nomesNoMapa: () => T.nomes || [], /* etiquetas desenhadas por último (testes) */
   /* monstros de uma masmorra (todos os andares), para ligar condições da fila de iniciativa aos tokens */
   /* dano em combate (mesa-dano.js, só o mestre): PV dos monstros e descontar dano */
+  /* centro do token tid no mapa aberto (em quadrados), para a área da munição que explode no alvo (mesa.html rolExec) */
+  centro:(mid, tid) => { const d = X.mapa(); if (!d || d.id !== mid) return null; const t = lista(d, true).find(x=>x.tid === tid); return t ? {x:t.x + (t.tam||1)/2, y:t.y + (t.tam||1)/2, andar:t.andar||0} : null; },
   monstrosPv: id => X.mestre() ? Object.entries((T.mest[id] || {}).mon || {}).map(([k, m])=>({id:k, nome:m.nome||'', en:m.en||'', pv:+m.pv||0, max:+m.max||0, vis:!!m.vis, andar:m.andar||0, sala:m.sala, caido:!!m.caido || (m.max>0 && m.pv<=0)})) : [],
   danoMon: (id, tid, n) => { if (!X.mestre()) return null; const doc = docMest(id), t = doc.mon[tid]; if (!t) return null;
     t.pv = Math.max(0, (+t.pv||0) - Math.max(0, Math.floor(+n||0))); if (t.pv>0) t.caido = false; gravarMest(id, doc); X.render(); return {nome:t.nome, pv:t.pv, max:t.max||0, vis:!!t.vis}; },

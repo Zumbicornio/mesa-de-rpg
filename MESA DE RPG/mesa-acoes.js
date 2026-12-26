@@ -232,6 +232,8 @@ function opcoes(c, t, perto){
   (d.ataques || []).forEach(a => {
     const x = ver({tipo:'arma', ref:a.id, forma:''}, a.nome, `${sg(a.atk)} · ${a.dado}${a.mod ? sg(a.mod) : ''} ${a.dano || ''}${J.alcTxt(a) ? ' · ' + J.alcTxt(a) : ''}`); if (!x) return;
     if (x.nao && (a.modos || []).some(m => m.k === 'arremesso')){ const y = ver({tipo:'arma', ref:a.id, forma:'arremesso'}, a.nome + ' (arremessar)', x.info); if (y && !y.nao){ G.atk.push(y); return; } }
+    /* arma de munição: qual vai ser usada (dá para trocar no pedido) ou o aviso de que acabou */
+    const mu = M.munInfo ? M.munInfo(c, a) : null; if (mu){ if (mu.txt) x.info = (x.info ? x.info + ' · ' : '') + mu.txt; if (mu.nao && !x.nao) x.nao = mu.nao.charAt(0).toLowerCase() + mu.nao.slice(1); }
     G.atk.push(x); });
   const furia = M.emFuria(c);
   (M.magias(c) || []).forEach(s => {

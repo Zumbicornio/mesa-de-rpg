@@ -5,7 +5,8 @@
      pedido {id, by, charId, nome, mid, at, tipo:'arma'|'magia'|'item', ref (id do ataque, nome da magia ou chave do item), forma, slot, gastar, circLivre, tipoDano,
              rot, det, alvos:[{tid, nome, pj, n, dist (quadrados), sug, lem:[]}], sug, lem:[] (gerais), turno, fora (fora da vez), status, motivo,
              opc, per, texto, res (só ações de combate), gasto (o que gastou do turno, gravado ao aprovar: ver mesa-acoes.js),
-             areaF (magia de área posta no mapa pelo jogador: {f, t, x, y, ang, de, mid, andar}; spec areas-magia-mapa.md, Fase 4)}
+             areaF (magia de área posta no mapa pelo jogador: {f, t, x, y, ang, de, mid, andar}; spec areas-magia-mapa.md, Fase 4),
+             mun, munNome, munEsp (arma de munição, pedido de 25/12: a escolhida no inventário; gasta 1 ao aprovar, o desfazer devolve; munEsp = especial, não passa sozinha)}
      status: pendente -> feito | recusado (-> visto) | cancelado. Pendente com mais de 1 hora some (VALE).
    tid = 'mon:<token>', 'pj:<ficha>' ou 'fila:<entrada>' (monstro da fila sem token: sem distância nem CA).
    Quem rola é o aparelho do mestre, ao aprovar: a CA não sai de lá. A rolagem leva r.para (dono da ficha: dado e som de quem rolou),
@@ -104,7 +105,7 @@ function autoOk(p){
   const c = ficha(p.charId); if (!c || p.fora || p.reacao || p.reac || !p.turno || p.turno !== chave(c) || velho(p)) return false;
   const g = ecoDe(p, c); if (!g || g.nao) return false; /* sem a ação livre no turno (ou sem saber): o mestre decide */
   const A = p.alvos || [], umInimigo = A.length === 1 && (+A[0].n || 1) === 1 && String(A[0].tid || '').startsWith('mon:') && A[0].dist != null && !A[0].longo;
-  if (p.tipo === 'arma') return !!J.regras.arma && umInimigo;
+  if (p.tipo === 'arma') return !!J.regras.arma && umInimigo && !p.munEsp; /* munição especial é recurso limitado: espera o mestre */
   if (p.tipo === 'magia'){ const m = M.magia(p.ref); return !!J.regras.truque && !!m && !(+m.circ > 0) && !!p.atk && p.modo === 'atk' && !p.areaF && umInimigo; }
   if (p.tipo === 'acao') return (p.ref === 'esquivar' || p.ref === 'desengajar') && !!J.regras[p.ref];
   return false;
@@ -130,19 +131,20 @@ const desfazeis = () => M.chars().map(c => ultimoAuto(c.id)).filter(p => p && po
 async function desfazer(id){
   /* J.desOc, e não J.ocup: o pedido aprovado continua em J.ocup depois de aprovar */
   const p = todos().find(x => x.id === id); if (!podeDesfazer(p) || J.desOc.has(id)) return false;
-  const c = ficha(p.charId), pv = []; let semRegistro = false; J.desOc.add(id);
+  const c = ficha(p.charId), pv = [], mun = []; let semRegistro = false; J.desOc.add(id);
   try {
     for (const rid of p.rids || []){
       const r = (M.feed() || []).find(x => x.id === rid), x = M.danoDesfazer ? M.danoDesfazer(rid) : null;
       if (x) x.devolvidos.forEach(d => pv.push(`${d.nome} +${d.n} PV`));
       if (r && r.acertou && r.danoN > 0 && !(x && x.tinha)) semRegistro = true; /* o dano pode ter sido aplicado em outro aparelho */
+      if (r && r.mun && r.mun.k && M.munDevolver && !r.desfeita){ await M.munDevolver(c, r.mun.k); mun.push(r.mun.nome); } /* a munição gasta volta */
       if (M.rolMarcar) M.rolMarcar(rid, {desfeita:true});
     }
     if (p.tipo === 'acao' && AC && AC.desfazer) AC.desfazer(p, c);
     await gravar(p.by, id, {...p, status:'desfeito', desAt:Date.now()});
     J.res = J.res.filter(x => !(p.rids || []).includes(x));
     if (M.diario) M.diario('jogada', {texto:`↩ O mestre desfez a jogada aprovada sozinha: ${p.nome} · ${p.rot}${emTxt(p)}${pv.length ? ' (PV devolvidos: ' + pv.join(', ') + ')' : ''}`, charId:c.id, charNome:c.nome});
-    M.toast(`↩ Desfeito: ${p.nome} · ${p.rot}. O que foi gasto no turno voltou${pv.length ? '; PV devolvidos: ' + pv.join(', ') : ''}.${semRegistro ? ' Se o dano deste ataque foi aplicado em outro aparelho, ajuste os PV à mão.' : ''}`);
+    M.toast(`↩ Desfeito: ${p.nome} · ${p.rot}. O que foi gasto no turno voltou${pv.length ? '; PV devolvidos: ' + pv.join(', ') : ''}${mun.length ? '; munição devolvida: ' + mun.join(', ') : ''}.${semRegistro ? ' Se o dano deste ataque foi aplicado em outro aparelho, ajuste os PV à mão.' : ''}`);
   } catch (e){ M.toast('Não foi possível desfazer (' + (e && e.code || 'erro') + ').'); }
   J.desOc.delete(id); M.render(); return true;
 }
@@ -199,7 +201,10 @@ function plano0(q){
   if (q.tipo === 'arma'){
     const A = M.rolAlvo(c, {atk:q.ref, forma:q.forma}); if (!A) return null;
     if (!A.a) return {c, A, rot:'Ataque com magia', atk:true, max:1, alc:{n:0, l:0, dist:true}, trava:false};
-    return {c, A, a:A.a, rot:A.o.rot, atk:true, max:1, alc:alcArma(A.a, q.forma), trava:true, formas:[{k:'', rot:A.a.dist ? 'Normal' : 'Corpo a corpo'}, ...(A.a.modos || [])]};
+    /* arma de munição: a escolhida (q.mun) ou a deste aparelho; mun = null sem nenhuma (o pedido não sai) */
+    const mun = A.a.usaMun && M.munDe ? M.munDe(c, A.a, q.mun || '') : null;
+    return {c, A, a:A.a, rot:A.o.rot, atk:true, max:1, alc:alcArma(A.a, q.forma), trava:true, formas:[{k:'', rot:A.a.dist ? 'Normal' : 'Corpo a corpo'}, ...(A.a.modos || [])],
+      ...(A.a.usaMun ? {usaMun:true, mun, det:mun ? '🏹 ' + M.munRot(mun) : ''} : {})};
   }
   if (q.tipo === 'item'){
     /* item com cargas (varinhas): q.cargas = quantas gastar; auto = acerta sempre, os dardos se repartem entre os alvos */
@@ -253,6 +258,7 @@ function iniciar(c, o){
   if (!usa(c)) return false;
   if (o.tipo === 'magia' && M.emFuria(c)){ M.toast('😡 Em Fúria você não pode conjurar.'); return true; }
   if (o.tipo === 'item'){ const U = M.item(c, o.ref, o.cargas); if (!U) return false; if (U.erro){ M.toast(U.erro); return true; } }
+  if (o.tipo === 'arma' && M.munFalta){ const f = M.munFalta(c, o.ref, o.mun || ''); if (f){ M.toast(f + ' Ponha munição no inventário ou recupere as gastas no quadro Munição.'); return true; } }
   if (pendentes().filter(p => p.charId === c.id).length >= MAX){ M.toast('Já há ' + MAX + ' pedidos esperando o mestre. Cancele um antes.'); return true; }
   { const g = AC && AC.custo(o, c); if (g && g.nao){ M.toast(`${c.nome}: ${g.nao}.`); return true; } }
   J.q = {charId:c.id, forma:'', ...o, sel:o.sel ? {...o.sel} : {}, modo:M.rolModo()};
@@ -329,11 +335,13 @@ async function enviar(sem){
     if (P.reparte && somaSel(q) < P.max){ M.toast(`Faltam ${P.max - somaSel(q)} de ${P.max}: toque de novo num alvo para mandar mais de um nele.`); return; }
   }
   if (P.I && P.I.falta){ M.toast(P.I.falta); return; }
+  if (P.usaMun && !P.mun){ M.toast(M.munFalta(P.c, q.ref, q.mun || '') || 'Sem munição.'); return; }
   if (P.acao && AC){ const e = AC.valida(q, P); if (e){ M.toast(e); return; } }
   const g = AC && AC.custo(q, P.c); if (g && g.nao){ M.toast(`${P.c.nome}: ${g.nao}.`); J.q = null; M.render(); return; }
   const F = combateDe(q.charId), vez = F ? F.doc.vez : '';
   const p = {id:'j' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), by:M.myId(), charId:q.charId, nome:P.c.nome, mid:(F && F.mid) || (M.sessao() || {}).id || '', at:Date.now(), tipo:q.tipo, ref:q.ref, forma:q.forma || '',
     ...(q.tipo === 'item' ? {cargas:+q.cargas || 1} : {}),
+    ...(P.usaMun && P.mun ? {mun:P.mun.k, munNome:P.mun.it.nome, ...(P.mun.ef ? {munEsp:true} : {})} : {}), /* munEsp: a aprovação sozinha espera o mestre */
     ...((g0 => g0 && g0.k === 'reacao' && chaveReac(P.c) ? {reac:chaveReac(P.c), ...(q.reacao ? {reacao:true} : {})} : {})(AC && AC.custoBase(q, P.c))),
     ...(q.tipo === 'magia' ? {slot:P.I.slot || '', gastar:q.gastar !== false, circLivre:+q.circLivre || 0, tipoDano:q.tipoDano || '', ...(q.posta ? {areaF:q.posta} : {})} : {}),
     ...(P.acao && AC ? AC.extras(q, P) : {}),
@@ -364,6 +372,7 @@ function painel(){
     <div class="small muted">${P.reparte ? `Toque nos alvos: ${tot} de ${P.max}. Tocar de novo manda mais um.` : P.max > 1 ? `Toque nos alvos no mapa ou na lista${P.max < 99 ? ` (até ${P.max})` : ''}.` : 'Toque no alvo no mapa ou na lista.'}${P.alc.n ? ` Alcance ${P.alc.l > P.alc.n ? metros(P.alc.n) + ', longo ' + metros(P.alc.l) : metros(P.alc.n)}.` : ''}${C.aviso ? ' ' + h(C.aviso) : ''}</div>
     ${P.formas && P.formas.length > 1 ? `<div class="row" style="gap:6px">${P.formas.map(f => `<button type="button" class="btn sm${(q.forma || '') === f.k ? ' pri' : ''}" data-jog="forma" data-k="${h(f.k)}" aria-pressed="${(q.forma || '') === f.k}">${h(f.rot)}</button>`).join('')}</div>` : ''}
     ${P.atk ? `<label class="small">Você tem <select id="jog-modo" class="btn sm" style="width:auto" data-jogm><option value="">nada a mais</option><option value="vant"${q.modo === 'vant' ? ' selected' : ''}>vantagem</option><option value="desv"${q.modo === 'desv' ? ' selected' : ''}>desvantagem</option></select></label>` : ''}
+    ${P.usaMun && M.munSelect ? `<div>${M.munSelect(P.c, P.a, 'data-jogmun', q.mun || '')}</div>` : ''}
     ${extra}${G.lem.length ? `<div class="small jog-l">${G.lem.map(h).join(' · ')}</div>` : ''}
     <ul class="jog-lista">${L.map(linha).join('') || '<li class="small muted">Ninguém à vista. Você pode pedir sem alvo e dizer ao mestre quem é.</li>'}</ul>
     <div class="row" style="gap:6px"><button type="button" class="btn pri" data-jog="enviar"${tot ? '' : ' disabled'}>Pedir ao mestre</button><button type="button" class="btn sm" data-jog="sem">Pedir sem alvo</button></div></section>`;
@@ -426,6 +435,8 @@ function resolver(r, a, mid, raspao){
 async function aprovar(id, o = {}){
   const p = pendentes().find(x => x.id === id); if (!p || !M.mestre() || J.ocup.has(id)) return null;
   const c = ficha(p.charId), E = edDe(p), alvos = alvosFinais(p), dono = c.ownerId, auto = !!o.auto, marca = r => { if (auto && r) r.sozinho = true; };
+  /* arma de munição: a escolhida acabou ou saiu do inventário (ou nenhuma serve) */
+  if (p.tipo === 'arma' && M.munFalta){ const f = M.munFalta(c, p.ref, p.mun || ''); if (f){ if (!auto) M.toast(`${p.nome}: ${f} Recuse o pedido ou peça para escolher outra munição.`); return null; } }
   J.ocup.add(id);
   const gasto = AC ? AC.gastoDe(ecoDe(p, c)) : null;
   const modo = a => E.modo === 'sug' ? (a ? a.sug : p.sug) || '' : E.modo === 'n' ? '' : E.modo;
@@ -433,7 +444,7 @@ async function aprovar(id, o = {}){
   try {
     if (p.tipo === 'acao'){ const x = AC ? await AC.aprovar(p, c, alvos, E) : {erro:'Ação de combate indisponível.'};
       if (x.erro){ J.ocup.delete(id); M.toast(x.erro); M.render(); return null; } rs = x.rs; res = x.res; }
-    else if (p.tipo === 'arma'){ const a = alvos[0], r = M.atacar(c, p, {modo:modo(a), mid:p.mid, para:dono, lem:[...(p.lem || []), ...(a ? a.lem || [] : [])], sug:a ? a.sug || '' : p.sug || '', resolver:(r, rasp) => { marca(r); if (a) resolver(r, a, p.mid, rasp); }}); rs = r ? [r] : null; }
+    else if (p.tipo === 'arma'){ const a = alvos[0], r = M.atacar(c, p, {modo:modo(a), mid:p.mid, para:dono, mun:p.mun || '', lem:[...(p.lem || []), ...(a ? a.lem || [] : [])], sug:a ? a.sug || '' : p.sug || '', resolver:(r, rasp) => { marca(r); if (a) resolver(r, a, p.mid, rasp); }}); rs = r ? [r] : null; }
     else if (p.tipo === 'item'){ const a = alvos[0], r = await M.usarItem(c, p, {modo:p.atk ? modo(a) : '', alvos, mid:p.mid, para:dono, lem:[...(p.lem || []), ...(p.atk && a ? a.lem || [] : [])], sug:a ? a.sug || '' : p.sug || '',
       cargas:p.cargas, resolver:(r, g) => { if (p.modo === 'auto' && g) resolver(r, g, p.mid, 0); else if (p.atk && a) resolver(r, a, p.mid, 0); }}); rs = Array.isArray(r) ? r : r ? [r] : null; }
     else rs = await M.cj().conjurar(c, {Q:{nome:p.ref, slot:p.slot, gastar:p.gastar, circLivre:p.circLivre, tipo:p.tipoDano, ...(p.areaF ? {posta:p.areaF} : {})}, modo, alvos, mid:p.mid, para:dono, resolver:(r, a) => { marca(r); resolver(r, a, p.mid, 0); }});
@@ -533,6 +544,7 @@ document.addEventListener('change', ev => {
   if ('jogm' in d && J.q){ J.q.modo = ev.target.value; M.render(); }
   else if ('jogslot' in d && J.q){ J.q.slot = ev.target.value; M.render(); }
   else if ('jogtipo' in d && J.q){ J.q.tipoDano = ev.target.value; M.render(); }
+  else if ('jogmun' in d && J.q){ J.q.mun = ev.target.value; const P = plano(J.q); if (P && P.a) M.munGuardar(P.c, P.a, J.q.mun); M.render(); }
   else if (d.jogal && de(d.jogal)){ edDe(de(d.jogal)).alvos[+d.i] = ev.target.value; M.render(); }
   else if (d.jogmo && de(d.jogmo)) edDe(de(d.jogmo)).modo = ev.target.value;
   else if (d.jogregra && REGRAS0[d.jogregra] !== undefined && M.dono()) salvarCfg({regras:{...J.regras, [d.jogregra]:!!ev.target.checked}});

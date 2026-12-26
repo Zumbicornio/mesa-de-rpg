@@ -35,7 +35,7 @@ const poe = async (k, x, y) => { const s = JSON.parse(localStorage.getItem('mesa
 const [e1, e2, e3] = E.map(x => 'mon:' + x.id);
 await poe('pj:' + idA, 10, 2); await poe('pj:' + idB, 10, 7); await poe(e1, 11, 2); await poe(e2, 20, 2); await poe(e3, 28, 2);
 const W_ = (id, nome, base, o) => ({id, nome, base, dado:'1d6', dano:'perfurante', dist:false, cat:'s', bonus:0, props:[], alc:'', ...o});
-await store.saveCharacter({...P(A()), armas:[W_('aa', 'Adaga', 'adaga', {dado:'1d4', props:['acuidade', 'leve', 'arremesso'], alc:'20/60'}), W_('ac', 'Arco curto', 'arco_curto', {dist:true, props:['munição', 'duas mãos'], alc:'80/320'})], talentos:[], maestrias:[], magias:[]});
+await store.saveCharacter({...P(A()), inventario:[...(A().inventario || []).filter(i => String(i.nome).toLowerCase() !== 'flechas'), {nome:'Flechas', qtd:40, obs:'', municao:true}] /* o arco gasta flechas (caso 126) */, armas:[W_('aa', 'Adaga', 'adaga', {dado:'1d4', props:['acuidade', 'leve', 'arremesso'], alc:'20/60'}), W_('ac', 'Arco curto', 'arco_curto', {dist:true, props:['munição', 'duas mãos'], alc:'80/320'})], talentos:[], maestrias:[], magias:[]});
 await store.saveCharacter({...P(B()), talentos:[], magias:[{nome:'Raio de Fogo', circ:0, extra:true}, {nome:'Raio Ardente', circ:2, prep:true}, {nome:'Curar Ferimentos', circ:1, prep:true}], nivel:5}); await w(200);
 await changeEstado(B(), e => { e.espacos = []; }); await w(100);
 cmbIniciar(mid, [A(), B()].map(c => ({charId:c.id, nome:c.nome, bonus:0})), [], {}); await w(300);

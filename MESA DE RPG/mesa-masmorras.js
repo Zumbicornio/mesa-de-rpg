@@ -4994,7 +4994,7 @@ function aplicarHb(lista){
       const hw = hbArmaObj(nome, x.arma); if (hw){ hw.hbDesc = ITEM_DESC[nome].linhas; HB_WEAP[nome] = hw; }
       const sintTxt = String(x.sint||'');
       if (x.id){ HB_ID[x.id] = nome; (Array.isArray(x.antigos)?x.antigos:[]).forEach(a => { const k = String(a||'').trim().toLowerCase(); if (k) hbAnts.push([k, nome]); }); }
-      HB_ITEMF[nome] = {id:x.id||'', desc:ITEM_DESC[nome].linhas.join('\n').slice(0,1500) || nome, usos:Math.max(0, Math.min(20, Math.floor(+x.usos||0))), sint:/exige/i.test(sintTxt) && !/n[aã]o exige/i.test(sintTxt), acao:x.acao && typeof x.acao==='object' ? x.acao : null};
+      HB_ITEMF[nome] = {id:x.id||'', desc:ITEM_DESC[nome].linhas.join('\n').slice(0,1500) || nome, usos:Math.max(0, Math.min(20, Math.floor(+x.usos||0))), sint:/exige/i.test(sintTxt) && !/n[aã]o exige/i.test(sintTxt), acao:x.acao && typeof x.acao==='object' ? x.acao : null, mun:x.municao ? hbMunOk(x.municao) : null};
     } else if (x.tipo==='armadilha'){
       const nome = String(x.nome||'').trim(), ef = String(x.efeito||'').trim(), lim = s => s.toLowerCase();
       const temas = (Array.isArray(x.temas)?x.temas:[]).filter(t=>TEMAS[t]), cd = String(x.cd??'').trim();
@@ -5040,6 +5040,8 @@ const hb = {
   armas: () => ({lista:Object.fromEntries(Object.entries(WEAPONS).map(([k,w])=>[k,w.nome])), danos:DANO_TIPOS,
     resumo:Object.fromEntries(Object.entries(WEAPONS).map(([k,w])=>[k,armaResumo(w)])),
     txt: a => { const w = hbArmaObj('x', a); return w ? (a.base!=='custom' ? WEAPONS[a.base].nome+' · ' : '')+armaResumo(w)+(w.hbBonus ? ` · +${w.hbBonus} no ataque e no dano` : '') : ''; }}),
+  /* munição do Homebrew (pedido de 25/12): tipos, áreas, validação e o texto do efeito (mesa.html, junto de isAmmo) */
+  mun: () => ({tipos:MUN_HB, formas:MUN_FORMAS, ok:hbMunOk, txt:f => munEfTxt(f)}),
   img: {pode:podeImg, de:en=>{ const x = imgDe(en); return x ? {src:imgSrc(x), jogadores:!!x.jogadores} : null; }, item:nome=>({item:nome}), recortar:recortarImg, salvar:salvarImg, remover:removerImg, jogadores:imgJogadores, mover:moverImg, erro:erroImg},
   temas: () => Object.fromEntries(Object.entries(TEMAS).map(([k,t])=>[k,{nome:t.nome, aberto:!!t.aberto}])),
   CRXP, RAR_NOME, conflito: hbConflito, fonteTxt,
