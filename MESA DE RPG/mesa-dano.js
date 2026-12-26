@@ -138,10 +138,13 @@ function painel(r){
     <span class="small muted">${h((r.danoPartes || []).length > 1 ? r.danoPartes.map(p => p.n + ' ' + p.tipo).join(' + ') : tipo)}${r.nat === 20 ? ' · crítico' : ''}${r.semAtaque ? ' · acerta sempre' : ' · ataque ' + r.total}</span><button class="btn sm" data-dn="fechar">Fechar</button></div>`;
   if (!L.length) return `<div class="dn-painel">${topo}<p class="small muted" style="margin:6px 0 0">${mid ? 'Nenhum monstro com token nesta masmorra. Ponha os monstros no mapa (botão dos tokens no encontro) para descontar o PV por aqui.' : 'Abra a masmorra do combate para aplicar o dano.'}</p></div>`;
   const {fila, outros} = separaFila(mid, L);
+  /* cobertura do monstro contra quem rolou (mapa aberto, mesa-tokens.js): +2 ou +5 na CA */
+  const cobDe = t => { if (r.semAtaque || !r.charId) return null; try { const T = M.tok(), x = T && T.cobertura ? T.cobertura(mid, r.charId, 'mon:' + t.id) : null; return x && x.n ? x : null; } catch { return null; } };
   const linha = t => {
-    const {def, ca} = fichaMon(t.en), acerta = r.semAtaque ? true : r.nat === 20 ? true : r.nat === 1 ? false : ca != null ? r.total >= ca : null, rm = comMarca(comGolpe(r, t), t), dc = danoContra(rm, def);
+    const cb = cobDe(t), {def, ca:ca0} = fichaMon(t.en), ca = ca0 != null && cb ? ca0 + cb.n : ca0;
+    const acerta = r.semAtaque ? true : r.nat === 20 ? true : r.nat === 1 ? false : ca != null ? r.total >= ca : null, rm = comMarca(comGolpe(r, t), t), dc = danoContra(rm, def);
     return `<div class="dn-alvo${t.caido ? ' caido' : ''}${acerta === false ? ' erra' : ''}">
-      <span class="dn-nome"><b>${h(t.nome)}</b>${t.vis ? '' : ' <span class="muted small">(escondido)</span>'} <span class="muted small">· CA ${ca != null ? ca : '?'} · PV ${t.pv}/${t.max}${t.caido ? ' · caído' : ''}</span></span>
+      <span class="dn-nome"><b>${h(t.nome)}</b>${t.vis ? '' : ' <span class="muted small">(escondido)</span>'} <span class="muted small">· CA ${ca != null ? ca : '?'}${cb ? ` <span class="dn-cob" title="${h((cb.n === 5 ? 'Cobertura de três quartos' : 'Meia cobertura') + (cb.por && cb.por !== 'parede' ? ': ' + cb.por + ' no caminho' : ': parede no caminho'))}">(${ca0} +${cb.n} ${cb.n === 5 ? 'três quartos' : 'meia cobertura'})</span>` : ''} · PV ${t.pv}/${t.max}${t.caido ? ' · caído' : ''}</span></span>
       <span class="small">${acerta == null ? '' : acerta ? '<span class="n20">acerta</span>' : '<span class="n1">erra</span>'}${rm.gTxt ? ` · ${h(rm.gTxt)}` : ''}${rm.mkTxt ? ` · ${h(rm.mkTxt)}` : ''}${dc.notas.length ? ` · <span style="color:var(--orange)">${h(dc.notas.join('; '))}</span>` : ''}</span>
       <button class="btn sm${acerta === false || t.caido ? '' : ' pri'}" data-dn="aplicar" data-id="${h(r.id)}" data-t="${h(t.id)}" data-mid="${h(mid)}" data-tipo="${h(tipo)}" data-def="${defAttr(def)}">Aplicar −${dc.n}</button></div>`;
   };
@@ -156,14 +159,17 @@ function painelMon(r, mid, base, tipo){
     <span class="small muted">${h((r.danoPartes || []).map(p => p.n + ' ' + p.tipo).join(' + ') || tipo)}${r.nat === 20 ? ' · crítico' : ''}${r.semAtaque ? ' · acerta sempre' : ' · ataque ' + r.total}</span><button class="btn sm" data-dn="fechar">Fechar</button></div>`;
   if (!L.length) return `<div class="dn-painel">${topo}<p class="small muted" style="margin:6px 0 0">Nenhum personagem ativo para receber o dano.</p></div>`;
   const linhas = L.map(c => {
-    const def = defPj(c.id), acerta = r.nat === 20 ? true : r.nat === 1 ? false : r.total >= c.ca, dc = danoContra(r, def);
+    const def = defPj(c.id), acerta = r.nat === 20 ? true : r.nat === 1 ? false : r.total >= c.ca, dc = danoContra(r, def), cr = c.pv <= 0 && acerta && critEm(r, c);
     return `<div class="dn-alvo${c.pv <= 0 ? ' caido' : ''}${acerta ? '' : ' erra'}">
       <span class="dn-nome"><b>${h(c.nome)}</b> <span class="muted small">· CA ${c.ca} · PV ${c.pv}/${c.max}${c.pv <= 0 ? ' · caído' : ''}</span></span>
-      <span class="small">${acerta ? '<span class="n20">acerta</span>' : '<span class="n1">erra</span>'}${dc.notas.length ? ` · <span style="color:var(--orange)">${h(dc.notas.join('; '))}</span>` : ''}</span>
+      <span class="small">${acerta ? '<span class="n20">acerta</span>' : '<span class="n1">erra</span>'}${cr ? ` · <span class="n1" title="${h(r.nat === 20 ? 'Acerto crítico a 0 PV: duas falhas nos testes contra a morte' : 'Inconsciente: ataque corpo a corpo a 1,5 m que acerta é crítico (duas falhas)')}">💀 crítico: 2 falhas</span>` : ''}${dc.notas.length ? ` · <span style="color:var(--orange)">${h(dc.notas.join('; '))}</span>` : ''}</span>
       <button class="btn sm${acerta ? ' pri' : ''}" data-dn="aplicar" data-id="${h(r.id)}" data-t="${h(c.id)}" data-mid="${h(mid)}" data-tipo="${h(tipo)}" data-def="${defAttr(def)}">Aplicar −${dc.n}</button>${M.escudoLinha ? M.escudoLinha(r, c, mid, dc.n) : ''}</div>`;
   }).join('');
   return `<div class="dn-painel">${topo}${linhas}</div>`;
 }
+/* acerto crítico no personagem (regras de 2024): 20 natural, ou alvo Inconsciente (a 0 PV) e ataque corpo a corpo de 1,5 m (r.cac15, lido do ataque).
+   A 0 PV, crítico conta duas falhas nos testes contra a morte */
+const critEm = (r, c) => r.nat === 20 || (!!r.cac15 && (+c.pv || 0) <= 0);
 /* acerto e erro têm som para a mesa toda. 20 e 1 natural já tocaram quando o dado apareceu: não repete */
 const jaTocou = r => !!r.somJa || (!r.semAtaque && (r.nat === 20 || r.nat === 1));
 function errou(rid){
@@ -187,7 +193,7 @@ function aplicarAtaque(rid, tid, mid, forca, nForca){
     const n = nForca != null ? Math.max(0, Math.floor(+nForca) || 0) : danoContra(r, defPj(c.id)).n;
     /* reações que mudam o dano (mesa-reacoes.js: Escudo Arcano, Esquiva Sobrenatural, Desviar Ataques, Resistência da Pedra, Interceptação): o dano espera */
     if (!forca && M.escudoSegura && M.escudoSegura({rid, mid, c, total:r.total, nat:r.nat, n, de:r.nome || '', r})){ M.render(); return; }
-    M.mudarPv(c.id, n); (D.feito[rid] ||= []).push({nome:c.nome, n}); guardarFeito(); D.aberto = '';
+    M.mudarPv(c.id, n, {crit:critEm(r, c)}); (D.feito[rid] ||= []).push({nome:c.nome, n}); guardarFeito(); D.aberto = '';
     M.evento({texto:`${r.nome || 'Um monstro'} acertou ${c.nome}: ${n} de dano${r.danoTipo ? ' ' + r.danoTipo : ''}`, charId:c.id, charNome:c.nome, dados:{mid, de:r.nome || '', n, tipo:r.danoTipo || ''}});
     if (!jaTocou(r)) M.som(mid, true, !r.oculta);
     /* reação do personagem a dano (Repreensão Infernal, mesa-reacoes.js) */
@@ -216,7 +222,9 @@ function lerAtaque(linha){
   const re = /(\d+)\s*(?:\(\s*(\d+d\d+)\s*(?:([+-])\s*(\d+))?\s*\))?\s*(?:de dano\s+)?(?:de\s+)?([A-Za-zÀ-ú]+)/g;
   let m; while ((m = re.exec(resto))){ if (!TIPO_RE.test(m[5])) continue;
     partes.push({fixo:+m[1], dado:m[2] || '', mod:m[3] ? (m[3] === '-' ? -1 : 1) * +m[4] : 0, tipo:m[5].toLowerCase()}); }
-  return partes.length ? {nome, bonus:parseInt(b[1].replace(/\s/g, ''), 10), partes} : null;
+  /* corpo a corpo com alcance de 1,5 m (sem "à distância"): contra alvo Inconsciente, o acerto é crítico */
+  const cab = l.slice(0, ac), cac15 = /corpo a corpo/i.test(cab) && /\b1,5 m\b/.test(cab) && !/à distância/i.test(cab);
+  return partes.length ? {nome, bonus:parseInt(b[1].replace(/\s/g, ''), 10), partes, cac15} : null;
 }
 function rolarAtaqueMon(en, nomeMon, linha){
   if (!M.mestre()) return null;
@@ -226,7 +234,7 @@ function rolarAtaqueMon(en, nomeMon, linha){
   const ps = a.partes.map(p => { if (!p.dado) return {n:p.fixo, tipo:p.tipo, txt:p.fixo + ''};
     const x = M.rollExpr(p.dado, crit), n = Math.max(0, x.total + p.mod);
     return {n, tipo:p.tipo, txt:`${p.dado}${crit ? ' ×2' : ''} [${x.dados.join(', ')}]${p.mod ? (p.mod > 0 ? '+' : '−') + Math.abs(p.mod) : ''} = ${n}`}; });
-  r.danoPartes = ps.map(p => ({n:p.n, tipo:p.tipo})); r.danoN = ps.reduce((s, p) => s + p.n, 0); r.danoTipo = ps[0].tipo; r.mon = en;
+  r.danoPartes = ps.map(p => ({n:p.n, tipo:p.tipo})); r.danoN = ps.reduce((s, p) => s + p.n, 0); r.danoTipo = ps[0].tipo; r.mon = en; if (a.cac15) r.cac15 = 1;
   r.extra = 'dano ' + ps.map(p => p.txt + ' ' + p.tipo).join(' + ') + (ps.length > 1 ? ' (total ' + r.danoN + ')' : '');
   if (mid) r.mid = mid;
   M.registrar(r); D.ultMon[en] = r.id; D.aberto = r.id; D.val[r.id] = undefined; M.render();

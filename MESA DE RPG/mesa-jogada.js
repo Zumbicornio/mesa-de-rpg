@@ -244,6 +244,11 @@ function avalia(P, t, perto){
       const m = k === 'caido' ? (t.dist == null ? '' : t.dist <= 1 ? 'vant' : 'desv') : /^Vantagem/.test(s) ? 'vant' : /^Desvantagem/.test(s) ? 'desv' : '';
       lem.push(`Alvo ${x.nome}: ${s.charAt(0).toLowerCase() + s.slice(1)}`); if (m) ms.push(m); });
   }
+  /* cobertura no mapa (mesa-tokens.js, regras de 2024): +2 (meia) ou +5 (três quartos) na CA do alvo e nas resistências de Destreza dele.
+     Chama Sagrada ignora a cobertura. Ao aprovar, o QG soma na CA (resolver) */
+  if (t.cob && !t.pj && !(P.I && P.I.m && P.I.m.en === 'Sacred Flame') && (P.atk || (P.modo === 'res' && P.I && P.I.R && P.I.R.ab === 'DES'))){
+    const nm = t.cob === 5 ? 'Cobertura de três quartos' : 'Meia cobertura', por = t.cobPor && t.cobPor !== 'parede' ? ` (${t.cobPor} no caminho)` : '';
+    lem.push(P.atk ? `${nm}${por}: +${t.cob} na CA do alvo` : `${nm}${por}: +${t.cob} na resistência de Destreza do alvo`); }
   if (P.acao && AC){ const x = AC.avalia(P, t); if (x.nao && !nao) nao = x.nao; lem.push(...x.lem); }
   if (P.atk && AC && !t.pj){ const aj = AC.ajuda(t.tid, P.c.id); if (aj){ lem.push(`🤝 ${aj.origem && aj.origem.nome || 'Um aliado'} ajudou: vantagem`); ms.push('vant'); } }
   return {nao, lem, ms};
@@ -305,7 +310,8 @@ const minhaVez = () => M.chars().find(c => usa(c) && vezDe(c)) || null;
 function abrirMenu(tid){
   if (!AC || M.mestre()) return false;
   const c = minhaVez(); if (!c || tid === 'pj:' + c.id) return false;
-  const t = cena(c).L.find(x => x.tid === tid); if (!t || t.pj) return false;
+  /* aliado também abre (26/12): Ajudar num teste e as magias de cura nele */
+  const t = cena(c).L.find(x => x.tid === tid); if (!t) return false;
   J.menu = {charId:c.id, tid, aba:J.menu && J.menu.charId === c.id ? J.menu.aba : ''}; M.render(); return true;
 }
 /* opção escolhida no painel do alvo: abre o pedido com o alvo marcado (ação em você sem campos vai direto) */
@@ -330,7 +336,8 @@ async function enviar(sem){
       const t = tid === eu ? {tid, nome:P.c.nome, pj:true, dist:null, ks:[]} : C.L.find(x => x.tid === tid); if (!t){ M.toast('Um dos alvos saiu de vista. Escolha de novo.'); delete q.sel[tid]; M.render(); return; }
       const v = avalia(P, t, C.perto); if (v.nao){ M.toast(`${t.nome}: ${v.nao}.`); M.render(); return; }
       alvos.push({tid, nome:t.nome, pj:!!t.pj, n, dist:t.dist == null ? null : Math.max(1, t.dist), sug:M.modoJunto(...G.ms, ...v.ms, q.modo), lem:v.lem,
-        ...(t.dist != null && P.alc.n && Math.max(1, t.dist) > P.alc.n ? {longo:true} : {})}); } /* longo: além do alcance normal (a aprovação sozinha não vale) */
+        ...(t.dist != null && P.alc.n && Math.max(1, t.dist) > P.alc.n ? {longo:true} : {}), /* longo: além do alcance normal (a aprovação sozinha não vale) */
+        ...(P.atk && t.cob && !t.pj && !(P.I && P.I.m && P.I.m.en === 'Sacred Flame') ? {cob:t.cob} : {})}); } /* cob: cobertura no mapa (+2 ou +5 na CA ao aprovar) */
     if (!alvos.length){ M.toast('Escolha o alvo no mapa ou na lista.'); return; }
     if (P.reparte && somaSel(q) < P.max){ M.toast(`Faltam ${P.max - somaSel(q)} de ${P.max}: toque de novo num alvo para mandar mais de um nele.`); return; }
   }
@@ -423,7 +430,9 @@ function resolver(r, a, mid, raspao){
   const d = dados(mid, a); if (!d) return;
   r.alvo = {tid:d.tid, nome:d.nome}; if (d.pj) r.mon = 'pj';
   if (r.semAtaque || r.nat == null || d.ca == null) return;
-  r.acertou = r.nat === 20 || (r.nat !== 1 && r.total >= d.ca);
+  /* cobertura medida no mapa quando o jogador pediu (a.cob: +2 ou +5); alvo trocado pelo mestre não leva */
+  const cob = !d.pj && (a.cob === 2 || a.cob === 5) ? a.cob : 0; if (cob) r.alvo.cob = cob;
+  r.acertou = r.nat === 20 || (r.nat !== 1 && r.total >= d.ca + cob);
   if (!r.acertou){ const tipo = r.danoTipo; delete r.danoN; delete r.danoTipo; delete r.danoPartes; delete r.chama; delete r.extra; delete r.furiaD; if (/dano/.test(r.furia || '')) delete r.furia;
     if (raspao > 0){ r.danoN = raspao; r.danoTipo = tipo; r.extra = `Raspão: ${raspao} de dano ${tipo} mesmo errando`; } }
   /* Bruxaria e Marca do Caçador de quem atacou nesse alvo: +1d6 (mesa-reacoes.js) */
@@ -471,7 +480,9 @@ function ecoDe(p, c){ if (!AC || !c || p.fora || !p.turno || p.turno !== chave(c
 function velho(p){ if (!p.turno) return false; const [mid, ini, rod, ...v] = p.turno.split('|'), d = M.combates()[mid]; return !d || !d.ativo || String(d.inicio || 0) !== ini || String(d.rodada || 1) !== rod || (d.vez || '') !== v.join('|'); }
 function cartao(p){
   const E = edDe(p), A = p.alvos && p.alvos.length ? p.alvos : [{tid:'', nome:''}], fixo = (p.tipo === 'magia' && !p.atk && p.modo !== 'auto') || (p.tipo === 'item' && !p.atk && p.modo !== 'auto') || (p.tipo === 'acao' && !(AC && AC.AC[p.ref] && AC.AC[p.ref].alvo)), ms = fixo ? [] : mons(p.mid).filter(t => !t.caido);
-  const pjs = fixo || p.tipo === 'acao' ? [] : M.chars().filter(c => c.id !== p.charId && M.ativo(c));
+  /* ação num aliado (Ajudar num teste): o mestre troca só entre os personagens */
+  const soPj = p.tipo === 'acao' && AC && AC.AC[p.ref] && AC.AC[p.ref].alvo === 'pj'; if (soPj) ms.length = 0;
+  const pjs = fixo || (p.tipo === 'acao' && !soPj) ? [] : M.chars().filter(c => c.id !== p.charId && M.ativo(c));
   const sel = (a, i) => { const v = E.alvos[i] ?? a.tid, tem = !v || ms.some(t => 'mon:' + t.id === v) || pjs.some(c => 'pj:' + c.id === v);
     return `<select class="btn sm" id="jog-al-${h(p.id)}-${i}" data-jogal="${h(p.id)}" data-i="${i}" aria-label="Alvo${A.length > 1 ? ' ' + (i + 1) : ''}">${a.tid ? '' : `<option value=""${v ? '' : ' selected'}>sem alvo</option>`}${tem ? '' : `<option value="${h(v)}" selected>${h(a.nome)}</option>`}${ms.map(t => `<option value="mon:${h(t.id)}"${v === 'mon:' + t.id ? ' selected' : ''}>${h(t.nome)}${t.vis ? '' : ' (escondido)'}</option>`).join('')}${pjs.map(c => `<option value="pj:${h(c.id)}"${v === 'pj:' + c.id ? ' selected' : ''}>${h(c.nome)}</option>`).join('')}</select>${a.n > 1 ? ' ×' + a.n : ''}${a.dist && v === a.tid ? ` <span class="small muted">a ${metros(a.dist)}</span>` : ''}`; };
   const fin = alvosFinais(p), sugs = [...new Set((fin.length ? fin : [{sug:p.sug}]).map(a => a.sug || ''))], lem = [...(p.lem || []), ...fin.flatMap(a => (a.lem || []).map(x => fin.length > 1 ? a.nome + ': ' + x : x))];

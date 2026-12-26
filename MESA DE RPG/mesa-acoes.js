@@ -5,6 +5,9 @@
    2. Ações de combate com regra (SRD 5.2.1): pedido tipo 'acao' {ref:<ação>, opc, per, texto}; o mestre aprova e a Mesa aplica:
       Agarrar e Empurrar (resistência de FOR ou DES do alvo, a melhor, contra CD 8 + FOR + proficiência), Ajudar no ataque, Esquivar,
       Disparada, Desengajar, Esconder (Furtividade CD 15), Buscar, Preparar e Escapar do agarrão.
+      Desde 26/12 (conferência das regras): Ajudar num teste (num aliado: vantagem no próximo teste de uma perícia em que você tem proficiência,
+      efeito acao:'ajudaTeste' com per, que sai quando ele rola essa perícia), Influenciar (Carisma ou Adestrar Animais numa criatura), Estudar
+      (Inteligência), Magia (outra: magia fora da lista, item ou traço mágico, com texto) e Usar um objeto (com texto).
    Criado por window.MESA_JOGADA, que passa as próprias funções em J. Nada é gravado aqui: o pedido vai pelo banco das jogadas. */
 window.MESA_ACOES = function(M, J){
 'use strict';
@@ -22,11 +25,19 @@ const AC = {
   desengajar:{rot:'Desengajar', ico:'🏃', desc:'Neste turno o seu movimento não provoca ataques de oportunidade.'},
   esconder:{rot:'Esconder', ico:'🫥', rola:true, desc:'Furtividade contra CD 15, com escuridão densa ou cobertura de três quartos e fora da vista dos inimigos. Passou: fica Invisível enquanto escondido.'},
   buscar:{rot:'Buscar', ico:'🔎', rola:true, per:['percepcao', 'intuicao', 'medicina', 'sobrevivencia'], desc:'Teste de Sabedoria para notar algo que não é óbvio: Percepção (criatura ou objeto escondido), Intuição (o que alguém pensa), Medicina (ferimento ou doença) ou Sobrevivência (rastros).'},
-  preparar:{rot:'Preparar', ico:'⏱️', txt:true, desc:'Diga o gatilho e o que vai fazer. Quando o gatilho acontecer, você usa a reação. Vale até o início do seu próximo turno.'},
+  preparar:{rot:'Preparar', ico:'⏱️', txt:{rot:'Gatilho e ação', ph:'Ex.: se o orc abrir a porta, ataco com a espada', falta:'Escreva o gatilho e a ação que você vai preparar.'}, desc:'Diga o gatilho e o que vai fazer. Quando o gatilho acontecer, você usa a reação. Vale até o início do seu próximo turno.'},
   escapar:{rot:'Escapar do agarrão', ico:'🔓', rola:true, per:['atletismo', 'acrobacia'], so:'agarrado', desc:'Atletismo ou Acrobacia contra a CD de fuga de quem agarra (o mestre diz a CD).'},
-  surto:{rot:'Surto de Ação', ico:'⚡', so:'surto', desc:'Uma ação a mais neste turno, que não pode ser a ação Magia. Só um por turno; volta no descanso curto ou longo.'}
+  surto:{rot:'Surto de Ação', ico:'⚡', so:'surto', desc:'Uma ação a mais neste turno, que não pode ser a ação Magia. Só um por turno; volta no descanso curto ou longo.'},
+  /* conferência das regras de 26/12 (SRD 5.2.1: Help, Influence, Study, Magic, Utilize) */
+  ajudaTeste:{rot:'Ajudar num teste', ico:'🙌', alvo:'pj', perDe:c => (M.derive(M.efetiva(c)).skills || []).filter(s => s.prof).map(s => s.k), desc:'Num aliado: escolha uma perícia em que você tem proficiência. O próximo teste dele com essa perícia tem vantagem. Vale até o início do seu próximo turno.'},
+  influenciar:{rot:'Influenciar', ico:'🗣️', alvo:true, rola:true, per:['persuasao', 'enganacao', 'intimidacao', 'atuacao', 'adestrar'], desc:'Teste de Carisma (Persuasão, Enganação, Intimidação ou Atuação) ou de Adestrar Animais para mudar a atitude de uma criatura. O mestre diz a CD e como ela reage.'},
+  estudar:{rot:'Estudar', ico:'📚', rola:true, per:['arcanismo', 'historia', 'investigacao', 'natureza', 'religiao'], desc:'Teste de Inteligência para lembrar ou descobrir algo: Arcanismo, História, Investigação, Natureza ou Religião. O mestre diz o que você descobre.'},
+  acaoMagia:{rot:'Magia (outra)', ico:'🪄', txt:{rot:'O que vai fazer', ph:'Ex.: ativo o amuleto que achei na cripta', falta:'Escreva a magia, o item ou o traço mágico que vai usar.'}, desc:'Conjurar uma magia que não está na lista, ativar um item mágico ou usar um traço mágico. Gasta a ação (não pode ser a do Surto de Ação).'},
+  usar:{rot:'Usar um objeto', ico:'🧰', txt:{rot:'Qual objeto e para quê', ph:'Ex.: puxo a alavanca que abre a grade', falta:'Escreva qual objeto vai usar e para quê.'}, desc:'Usar um objeto comum que pede uma ação: puxar uma alavanca, acender uma lanterna, passar um item para alguém.'}
 };
-const ALVO = ['agarrar', 'empurrar', 'ajudar'], PROPRIAS = ['esquivar', 'disparada', 'desengajar', 'esconder', 'buscar', 'preparar', 'escapar', 'surto'];
+const ALVO = ['agarrar', 'empurrar', 'ajudar', 'ajudaTeste', 'influenciar'], PROPRIAS = ['esquivar', 'disparada', 'desengajar', 'esconder', 'buscar', 'estudar', 'preparar', 'acaoMagia', 'usar', 'escapar', 'surto'];
+/* perícias que a ação deixa escolher (lista fixa ou as da ficha) */
+const perDe = (A, c) => A.perDe ? (c ? A.perDe(c) : []) : (A.per || null);
 const agarrado = c => (M.efs('pj:' + c.id) || []).some(e => e.k === 'agarrado');
 const temSurto = c => M.feats(c).includes('Surto de Ação');
 const proprias = c => PROPRIAS.filter(k => AC[k].so === 'agarrado' ? agarrado(c) : AC[k].so === 'surto' ? temSurto(c) : true);
@@ -42,13 +53,19 @@ const proprias = c => PROPRIAS.filter(k => AC[k].so === 'agarrado' ? agarrado(c)
    estado/<dono>.chars[ficha].turnoBonus = {ch (a vez dele, como p.turno), n, o (o que gastou)}, e entra na conta do turno. */
 const ARDIL = ['disparada', 'desengajar', 'esconder'];
 const nAtaques = c => { const f = M.feats(c); return f.includes('Três Ataques Extras') ? 4 : f.includes('Dois Ataques Extras') ? 3 : f.includes('Ataque Extra') ? 2 : 1; };
-const leve = (c, ref) => { const a = (M.derive(M.efetiva(c)).ataques || []).find(x => x.id === ref); return !!a && !a.dist && (a.props || []).includes('leve'); };
-/* custo sem olhar o turno: {k:'atq'|'acao'|'bonus'|'reacao'|'', mag, circ, leve, ardil, surto} */
+const atqDe = (c, ref) => (M.derive(M.efetiva(c)).ataques || []).find(x => x.id === ref) || null;
+const leve = (c, ref) => { const a = atqDe(c, ref); return !!a && !a.dist && (a.props || []).includes('leve'); };
+/* propriedade Recarga (regras de 2024): a arma só dispara uma munição por ação, ação bônus ou reação, mesmo com Ataque Extra.
+   Especialista em Besta ignora a Recarga das bestas. Devolve o id do ataque (a arma) ou '' */
+const recarga = (c, ref) => { const a = atqDe(c, ref); if (!a || !(a.props || []).includes('recarga')) return '';
+  return /^besta/.test(a.base || '') && M.talento && M.talento(c, 'Especialista em Besta') ? '' : ref; };
+/* custo sem olhar o turno: {k:'atq'|'acao'|'bonus'|'reacao'|'', mag, circ, leve, rec, ardil, surto} */
 function custoBase(q, c){
   if (q.reacao) return {k:'reacao'}; /* ataque de oportunidade e magia por gatilho (mesa-reacoes.js) */
-  if (q.tipo === 'arma') return {k:'atq', leve:leve(c, q.ref)};
+  if (q.tipo === 'arma') return {k:'atq', leve:leve(c, q.ref), rec:recarga(c, q.ref)};
   if (q.tipo === 'item') return {k:'acao', mag:1};
-  if (q.tipo === 'acao') return q.ref === 'surto' ? {k:'', surto:1} : q.ref === 'agarrar' || q.ref === 'empurrar' ? {k:'atq'} : {k:'acao', ardil:ARDIL.includes(q.ref)};
+  if (q.tipo === 'acao') return q.ref === 'surto' ? {k:'', surto:1} : q.ref === 'agarrar' || q.ref === 'empurrar' ? {k:'atq'}
+    : {k:'acao', ardil:ARDIL.includes(q.ref), ...(q.ref === 'acaoMagia' ? {mag:1} : {})};
   if (q.tipo === 'magia'){ const m = M.magia(q.ref), t = String(m && m.tempo || '');
     return {k:/^rea/i.test(t) ? 'reacao' : /^ação b[ôo]nus/i.test(t) ? 'bonus' : 'acao', mag:1, circ:!!m && +m.circ > 0 && q.gastar !== false}; }
   return {k:''};
@@ -59,8 +76,9 @@ function decide(S, b, c){
   if (b.circ && S.magC) return {...g, rot:'espaço de magia', nao:'já gastou um espaço de magia neste turno (só truque)'};
   if (b.surto) return S.surto ? {...g, rot:'', nao:'Surto de Ação: só um por turno'} : {...g, rot:'nada (dá uma ação a mais)'};
   if (b.k === 'atq'){
-    if (S.atq > 0) return {...g, rot:`ataque ${S.n - S.atq + 1} de ${S.n} da ação de Ataque`};
-    if (livreA) return {...g, nova:1, rot:S.n > 1 ? `a ação de Ataque (${S.n} ataques)` : 'a ação de Ataque'};
+    if (S.atq > 0){ if (b.rec && S.recs.includes(b.rec)) return {...g, rot:`ataque ${S.n - S.atq + 1} de ${S.n} da ação de Ataque`, nao:'Recarga: esta arma só dispara uma vez por ação (os outros ataques precisam ser com outra arma)'};
+      return {...g, rot:`ataque ${S.n - S.atq + 1} de ${S.n} da ação de Ataque`}; }
+    if (livreA) return {...g, nova:1, rot:S.n > 1 ? `a ação de Ataque (${S.n} ataques)` : 'a ação de Ataque', ...(b.rec && S.n > 1 ? {lem:'Recarga: só um disparo desta arma nesta ação; os outros ataques, com outra arma'} : {})};
     if (b.leve && S.leve && livreB && !S.mao) return {...g, k:'bonus', mao:1, rot:'a ação bônus (outra arma Leve)', lem:'Ataque extra com outra arma Leve: sem o modificador de atributo no dano (a não ser que seja negativo)'};
     return {...g, rot:'a ação', nao:'ação já usada neste turno'};
   }
@@ -77,7 +95,7 @@ function decide(S, b, c){
 }
 function gasta(S, g){
   if (!g) return;
-  if (g.k === 'atq'){ if (g.nova || S.atq <= 0){ S.acao++; S.atq = S.n - 1; } else S.atq--; if (g.leve) S.leve = 1; }
+  if (g.k === 'atq'){ if (g.nova || S.atq <= 0){ S.acao++; S.atq = S.n - 1; S.recs = []; } else S.atq--; if (g.leve) S.leve = 1; if (g.rec) S.recs.push(g.rec); }
   else if (g.k === 'acao') S.acao++;
   else if (g.k === 'bonus'){ S.bonus++; if (g.mao) S.mao = 1; }
   if (g.surto){ S.acoes++; S.surto = 1; }
@@ -86,7 +104,7 @@ function gasta(S, g){
 /* estado do turno do personagem (null fora da vez dele). antes = conta só o que foi pedido antes deste pedido */
 function turno(c, antes){
   const ch = J.chave(c); if (!ch) return null;
-  const S = {n:nAtaques(c), acao:0, acoes:1, bonus:0, atq:0, leve:0, mao:0, surto:0, magC:0};
+  const S = {n:nAtaques(c), acao:0, acoes:1, bonus:0, atq:0, leve:0, mao:0, surto:0, magC:0, recs:[]};
   { const t = (M.estBruto(c) || {}).turnoBonus; if (t && t.ch === ch) S.bonus += +t.n || 0; }
   J.todos().filter(p => p.charId === c.id && p.turno === ch && !p.fora && (!antes || (p.id !== antes.id && (p.at || 0) <= (antes.at || 0)))
       && (J.vivo(p) || (p.gasto && (p.status === 'feito' || p.status === 'visto'))))
@@ -109,7 +127,7 @@ function bonusLivre(c){ const ch = J.chave(c); if (!ch) return {ok:true, ch:''};
 function marca(e, ch, o){ if (!ch) return; const t = e.turnoBonus && e.turnoBonus.ch === ch ? e.turnoBonus : {ch, n:0, o:''}; e.turnoBonus = {ch, n:(+t.n || 0) + 1, o:[t.o, o].filter(Boolean).join(', ')}; }
 const custo = (q, c, S) => { S = S === undefined ? turno(c) : S; return S ? decide(S, custoBase(q, c), c) : null; };
 /* o custo que fica gravado no pedido aprovado (só o que conta para o turno) */
-const gastoDe = g => g ? Object.fromEntries(Object.entries(g).filter(([k, v]) => v && ['k', 'nova', 'leve', 'mao', 'surto', 'circ'].includes(k))) : null;
+const gastoDe = g => g ? Object.fromEntries(Object.entries(g).filter(([k, v]) => v && ['k', 'nova', 'leve', 'rec', 'mao', 'surto', 'circ'].includes(k))) : null;
 function resumo(S){
   const a = S.acoes - S.acao, L = [S.acoes > 1 ? `Ações: ${Math.max(0, a)} de ${S.acoes} livres` : a > 0 ? '🟢 Ação livre' : '⚫ Ação usada', S.bonus < 1 ? '🟢 Ação bônus livre' : '⚫ Ação bônus usada'];
   if (S.atq > 0) L.push(`⚔️ Falta${S.atq > 1 ? 'm' : ''} ${S.atq} ataque${S.atq > 1 ? 's' : ''} da ação de Ataque`);
@@ -120,15 +138,19 @@ function resumo(S){
 /* ---------- o que vai ser feito (como o plano das outras jogadas) ---------- */
 function plano(q, c){
   const A = AC[q.ref]; if (!A) return null;
-  const opc = A.opc ? A.opc.find(o => o[0] === q.opc) || A.opc[0] : null, per = A.per ? (A.per.includes(q.per) ? q.per : A.per[0]) : '';
+  const pl = perDe(A, c), opc = A.opc ? A.opc.find(o => o[0] === q.opc) || A.opc[0] : null, per = pl ? (pl.includes(q.per) ? q.per : pl[0] || '') : '';
   const det = A.rola && (q.ref === 'agarrar' || q.ref === 'empurrar') ? 'CD ' + M.cdAgarrar(c) : per ? M.pericia(per) : '';
+  /* Ajudar num teste e Influenciar: sem distância fixa (quem ajuda ou fala precisa ser ouvido; o mestre decide) */
+  const longe = q.ref === 'ajudaTeste' || q.ref === 'influenciar';
   return {c, acao:q.ref, A, opc:opc && opc[0], per, rot:A.ico + ' ' + A.rot + (opc ? ': ' + opc[1].toLowerCase() : ''), det, atk:false, modo:'acao',
-    alc:A.alvo ? {n:1, l:1, dist:false} : {n:0, l:0, pessoal:true}, max:1, trava:!!A.alvo, semAlvo:!A.alvo};
+    alc:A.alvo ? (longe ? {n:0, l:0, dist:false} : {n:1, l:1, dist:false}) : {n:0, l:0, pessoal:true}, max:1, trava:!!A.alvo, semAlvo:!A.alvo};
 }
 /* um alvo da ação: {nao (motivo para não dar), lem} */
 function avalia(P, t){
   const lem = []; let nao = '';
   if (!P.A.alvo) return {nao, lem};
+  if (P.A.alvo === 'pj'){ if (!t.pj) return {nao:'só em aliados', lem};
+    if (ajudaTesteDe(t.tid)) lem.push('Já tem uma ajuda esperando'); return {nao, lem}; }
   if (t.pj) return {nao:'só em inimigos', lem};
   if (P.acao === 'agarrar' || P.acao === 'empurrar'){
     if (t.en){ const ct = M.tamMon(t.en), cp = M.tamPj(P.c);
@@ -145,17 +167,22 @@ function avalia(P, t){
 /* ajuda de outro personagem esperando no alvo (efeito "Ajudado") */
 const ajuda = (tid, charId) => (M.efs(tid) || []).find(e => e.acao === 'ajuda' && !(e.origem && charId && e.origem.id === charId)) || null;
 function gastarAjuda(tid, charId){ const e = ajuda(tid, charId); if (e) M.efRemover(e.id, 'ajuda usada no ataque de ' + ((M.chars().find(c => c.id === charId) || {}).nome || 'um aliado')); }
+/* ajuda num teste esperando no aliado (efeito acao:'ajudaTeste', per); per = só a dessa perícia */
+const ajudaTesteDe = (tid, per) => (M.efs(tid) || []).find(e => e.acao === 'ajudaTeste' && (!per || e.per === per)) || null;
 
 /* campos do pedido no quadro de escolha (opção, perícia, texto); '' = não tem */
 function campos(q, P){
-  const A = P.A; let s = '';
+  const A = P.A, pl = perDe(A, P.c); let s = '';
   if (A.opc) s += `<div class="row" style="gap:6px">${A.opc.map(([k, t]) => `<button type="button" class="btn sm${P.opc === k ? ' pri' : ''}" data-aco="opc" data-k="${k}" aria-pressed="${P.opc === k}">${h(t)}</button>`).join('')}</div>`;
-  if (A.per) s += `<label class="small">Perícia <select class="btn sm" style="width:auto" data-acoper>${A.per.map(k => `<option value="${k}"${P.per === k ? ' selected' : ''}>${h(M.pericia(k))}</option>`).join('')}</select></label>`;
-  if (A.txt) s += `<label class="small aco-txt">Gatilho e ação<input id="aco-texto" maxlength="160" data-acotxt placeholder="Ex.: se o orc abrir a porta, ataco com a espada" value="${h(q.texto || '')}"></label>`;
+  if (pl) s += pl.length ? `<label class="small">Perícia <select class="btn sm" style="width:auto" data-acoper>${pl.map(k => `<option value="${k}"${P.per === k ? ' selected' : ''}>${h(M.pericia(k))}</option>`).join('')}</select></label>`
+    : '<span class="small" style="color:var(--orange)">Você não tem proficiência em nenhuma perícia para ajudar.</span>';
+  if (A.txt){ const T = typeof A.txt === 'object' ? A.txt : {rot:'Gatilho e ação', ph:''};
+    s += `<label class="small aco-txt">${h(T.rot)}<input id="aco-texto" maxlength="160" data-acotxt placeholder="${h(T.ph || '')}" value="${h(q.texto || '')}"></label>`; }
   return s;
 }
 const extras = (q, P) => ({opc:P.opc || '', per:P.per || '', texto:String(q.texto || '').trim().slice(0, 160)});
-const valida = (q, P) => P.A.txt && !String(q.texto || '').trim() ? 'Escreva o gatilho e a ação que você vai preparar.' : '';
+const valida = (q, P) => P.A.txt && !String(q.texto || '').trim() ? (P.A.txt.falta || 'Escreva o que vai fazer.')
+  : P.A.perDe && !P.per ? 'Você não tem proficiência em nenhuma perícia para ajudar.' : '';
 const rola = p => !!(AC[p.ref] && AC[p.ref].rola);
 
 /* ---------- mestre: aprovar aplica a regra. Devolve {rs:[rolagens], res:'texto para o jogador'} ou {erro} ---------- */
@@ -166,9 +193,20 @@ async function aprovar(p, c, alvos, E){
   const cond = (alvo, k, o) => { const r = M.efAplicar({tipo:'condicao', k, visivel:true, origem:ori, dur:{tipo:'indefinida'}, ...(o || {})}, [alvo]); if (r && r.erro) avisos.push(r.erro); else if (r && r.avisos) avisos.push(...r.avisos); return r; };
   const fim = (rs, res) => ({rs, res:res + (avisos.length ? ' (' + avisos.join(' ') + ')' : '')});
   const op = {para:c.ownerId, mid:p.mid};
+  /* Ajudar num teste: o aliado ganha vantagem no próximo teste da perícia (lembrete e sugestão na rolagem; sai quando ele rola essa perícia) */
+  if (A.alvo === 'pj'){
+    const a = alvos[0]; if (!a || !a.tid || !a.tid.startsWith('pj:')) return {erro:'Escolha o aliado no pedido.'};
+    const per = (perDe(A, c) || []).includes(p.per) ? p.per : ''; if (!per) return {erro:`${c.nome} não tem proficiência em ${p.per ? M.pericia(p.per) : 'nenhuma perícia'}: não dá para ajudar nesse teste.`};
+    const al = (M.chars().find(x => 'pj:' + x.id === a.tid) || {}).nome || a.nome, pn = M.pericia(per);
+    efeito(M.efAlvo(a.tid, al, p.mid), {acao:'ajudaTeste', per, nome:'Ajudado', ico:'🙌', desc:`${c.nome} ajudou (ação Ajudar): vantagem no próximo teste de ${pn}.`, lembrete:`vantagem no próximo teste de ${pn}`, dur:{tipo:'ate_inicio_turno', ref}});
+    return fim([], `${al} tem vantagem no próximo teste de ${pn} (até o início do seu próximo turno).`);
+  }
   if (A.alvo){
     const a = alvos[0]; if (!a || !a.tid || a.tid.startsWith('pj:')) return {erro:'Escolha o inimigo no pedido.'};
     const info = M.monEn(p.mid, a.tid) || {}, nome = info.nome || a.nome, alvo = M.efAlvo(a.tid, nome, p.mid);
+    if (p.ref === 'influenciar'){ const per = A.per.includes(p.per) ? p.per : A.per[0], cd = Math.floor(+E.cd || 0);
+      const r = M.teste(c, 'per:' + per, {...op, ...(cd > 0 ? {cd} : {})}); if (!r) return {erro:'A ficha não tem ' + M.pericia(per) + '.'};
+      return fim([r], cd > 0 ? `${M.pericia(per)} ${r.total} contra CD ${cd}: ${r.ok ? 'conseguiu' : 'não conseguiu'}. O mestre diz como ${nome} reage.` : `${M.pericia(per)}: ${r.total}. O mestre diz como ${nome} reage.`); }
     if (p.ref === 'ajudar'){ efeito(alvo, {acao:'ajuda', nome:'Ajudado', ico:'🤝', desc:`${c.nome} distraiu este inimigo (ação Ajudar). ${AJUDA_TXT}`, lembrete:AJUDA_TXT, dur:{tipo:'ate_inicio_turno', ref}});
       return fim([], `${nome} está distraído: o próximo ataque de um aliado contra ele tem vantagem.`); }
     const cd = M.cdAgarrar(c), k = p.ref === 'agarrar' ? 'agarrado' : p.opc === 'caido' ? 'caido' : '', cnome = k === 'agarrado' ? 'Agarrado' : 'Caído';
@@ -200,6 +238,11 @@ async function aprovar(p, c, alvos, E){
     cond(eu, 'invisivel', {origem:{id:c.id, nome:`Escondido (achar: Percepção CD ${r.total})`}});
     return fim([r], `Furtividade ${r.total}: escondido e Invisível. Para achar você: Sabedoria (Percepção) CD ${r.total}.`);
   }
+  if (p.ref === 'estudar'){ const per = A.per.includes(p.per) ? p.per : A.per[0];
+    const r = M.teste(c, 'per:' + per, op); if (!r) return {erro:'A ficha não tem ' + M.pericia(per) + '.'};
+    return fim([r], `${M.pericia(per)}: ${r.total}. O mestre diz o que você lembra ou descobre.`); }
+  if (p.ref === 'acaoMagia' || p.ref === 'usar'){ const tx = String(p.texto || '').slice(0, 160);
+    return fim([], `${p.ref === 'usar' ? 'Usou' : 'Ação Magia'}: ${tx}. O mestre narra o que acontece.`); }
   if (p.ref === 'buscar' || p.ref === 'escapar'){
     const per = A.per.includes(p.per) ? p.per : A.per[0], cd = p.ref === 'escapar' ? Math.floor(+E.cd || 0) : 0;
     const r = M.teste(c, 'per:' + per, {...op, ...(cd > 0 ? {cd} : {})}); if (!r) return {erro:'A ficha não tem ' + M.pericia(per) + '.'};
@@ -218,7 +261,7 @@ function desfazer(p, c){
   L.forEach(e => M.efRemover(e.id, 'jogada desfeita pelo mestre')); return L.length;
 }
 /* campo do cartão do mestre (CD de fuga) */
-const cartaoCampo = (p, E) => p.ref === 'escapar' ? `<label class="small">CD de fuga <input class="btn sm" style="width:64px" type="number" min="1" max="40" id="aco-cd-${h(p.id)}" data-acocd="${h(p.id)}" value="${h(E.cd || '')}" placeholder="?"></label>` : '';
+const cartaoCampo = (p, E) => p.ref === 'escapar' || p.ref === 'influenciar' ? `<label class="small">${p.ref === 'escapar' ? 'CD de fuga' : 'CD (se quiser)'} <input class="btn sm" style="width:64px" type="number" min="1" max="40" id="aco-cd-${h(p.id)}" data-acocd="${h(p.id)}" value="${h(E.cd || '')}" placeholder="?"></label>` : '';
 
 /* ---------- painel do alvo ---------- */
 const GRUPOS = [['atk', '⚔️ Ataques'], ['mag', '✨ Magias'], ['item', '🧪 Itens'], ['acao', '🤼 Ações']];
@@ -252,7 +295,9 @@ function opcoes(c, t, perto){
   /* poções (mesa-itens.js): em você, sem pedido ao mestre; gasta a ação bônus */
   (M.pocoes ? M.pocoes(c) : []).forEach(p => G.item.push({tipo:'beber', ref:p.nome, charId:c.id, beber:true, propria:true, nome:'🧪 ' + p.nome + (p.qtd > 1 ? ' ×' + p.qtd : ''),
     info:(p.P.cura ? 'cura ' + p.P.cura : p.P.txt) + ' · gasta a ação bônus', nao:S && S.bonus >= 1 ? 'ação bônus já usada neste turno' : '', lem:[]}));
-  ALVO.forEach(k => { const x = ver({tipo:'acao', ref:k}, AC[k].ico + ' ' + AC[k].rot, AC[k].desc); if (x) G.acao.push(x); });
+  /* Ajudar num teste só aparece num aliado (e vem primeiro); as outras ações no alvo, como antes */
+  (t.pj ? ['ajudaTeste', ...ALVO.filter(k => k !== 'ajudaTeste')] : ALVO.filter(k => AC[k].alvo !== 'pj'))
+    .forEach(k => { const x = ver({tipo:'acao', ref:k}, AC[k].ico + ' ' + AC[k].rot, AC[k].desc); if (x) G.acao.push(x); });
   proprias(c).forEach(k => { const r = k === 'surto' ? M.recurso(c, 'surto') : null;
     G.acao.push(eco({tipo:'acao', ref:k, nome:AC[k].ico + ' ' + AC[k].rot, info:AC[k].desc, nao:r && r.livres < 1 ? 'sem usos (volta no descanso curto ou longo)' : '', lem:[], propria:true})); });
   return {G, S};

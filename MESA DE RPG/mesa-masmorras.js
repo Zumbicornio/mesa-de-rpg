@@ -3995,7 +3995,10 @@ function monsDoEncontro(enc, i, andar){
 function cmbBtn(d, i){
   if (!d.id) return '<span class="muted small">Salve a masmorra para rolar iniciativa.</span>';
   const ja = M.cmbAtivo(d.id);
-  return `<button class="btn sm pri" data-act="cmb-come" data-i="${i}">${ja ? '⚔️ Pôr estes monstros no combate' : '⚔️ Rolar iniciativa'}</button><label class="small row" style="gap:4px"><input type="checkbox" data-act-change="cmb-um" ${S.cmbUm?'checked':''}> monstros um por um</label>`;
+  /* surpresa (regras de 2024): quem foi surpreendido rola a iniciativa com desvantagem; vale para o combate que começa agora */
+  const sp = S.cmbSurp || '';
+  return `<button class="btn sm pri" data-act="cmb-come" data-i="${i}">${ja ? '⚔️ Pôr estes monstros no combate' : '⚔️ Rolar iniciativa'}</button><label class="small row" style="gap:4px"><input type="checkbox" data-act-change="cmb-um" ${S.cmbUm?'checked':''}> monstros um por um</label>
+    <label class="small row" style="gap:4px" title="Surpreendido: desvantagem na iniciativa">😲 <select class="btn sm" style="width:auto" data-act-change="cmb-surp" aria-label="Quem foi surpreendido">${[['', 'Ninguém surpreso'], ['mons', 'Monstros surpresos'], ...(ja ? [] : [['pjs', 'Grupo surpreso']])].map(([k, t]) => `<option value="${k}"${sp===k?' selected':''}>${t}</option>`).join('')}</select></label>`;
 }
 function pedir(d, k){
   const e = elem(d, k); if (!e || !d.id) return;
@@ -4806,7 +4809,8 @@ document.addEventListener('click', e=>{
     const pjs = grupoTst(d).map(c=>({charId:c.id, nome:c.nome})), toks = TOK.naSala ? TOK.naSala(d, i) : [];
     const mons = toks.length ? monsDosTokens(toks) : sl.encontro ? monsDoEncontro(sl.encontro, i, d.andar||0) : [];
     if (!mons.length) return;
-    M.cmbIniciar(d.id, pjs, mons, {ocultar:true}); }
+    const surpresa = S.cmbSurp || ''; S.cmbSurp = ''; /* a surpresa vale para este começo de combate; o seletor volta para "Ninguém" */
+    M.cmbIniciar(d.id, pjs, mons, {ocultar:true, ...(surpresa ? {surpresa} : {})}); }
   else if (a==='tst-esconder'){ const e = S.cur && elem(S.cur, t.dataset.k); if (e){ e.o[e.flag] = false; delete S.tst[t.dataset.k]; mudouVisao(); } }
   else if (a==='revelar'){ const sl = S.cur && S.cur.salas[+t.dataset.i]; if (!sl) return; sl.revelada = !sl.revelada; mudouVisao(); }
   /* tesouro da sala para o baú do grupo (mesa-saque.js) */
@@ -4888,6 +4892,7 @@ document.addEventListener('change', e=>{
   if (t.dataset.actChange==='arm-tam' && S.cur){ armTamanho(S.cur, t.dataset.k, t.value); return; }
   if (t.dataset.actChange==='obj-add' && S.cur){ if (!t.value) return; if (!objPor(S.cur, +t.dataset.i, t.value)) M.toast('Não coube: a sala não tem espaço livre para esse objeto.'); return; }
   if (t.dataset.actChange==='cmb-um'){ S.cmbUm = t.checked; return; }
+  if (t.dataset.actChange==='cmb-surp'){ S.cmbSurp = t.value; return; }
   if (t.dataset.actChange==='tst-oculta'){ const k = t.dataset.k; (S.tst[k] = S.tst[k] || {alvo:'cada'}).oculta = t.checked; return; }
   if (t.dataset.actChange==='grupo-incluir' && S.cur){ if (!t.value) return;
     const fo = S.cur.params.fora||[];
@@ -5018,6 +5023,10 @@ function aplicarHb(lista){
 /* usado pela aba Aventuras: gerar a planta, guardar e abrir a masmorra de um capítulo */
 const av = {
   dados:{BUD, CRXP, MON, foraSorteio},
+  /* recompensas dos capítulos (conferência de 26/12): as raridades da faixa do nível (as mesmas do tesouro das masmorras, RAR_TIER) e os nomes que o QG conhece */
+  recompensas(nivel){ const R = RAR_TIER[tierOf(Math.max(1, Math.min(20, +nivel || 1)))], rs = Object.keys(R);
+    return {rar:rs.map(r => RAR_NOME[r]), nomes:rs.flatMap(r => (ITENS[r] || []).filter(x => !x.includes('{') && !/^Pergaminho de Magia \(/.test(x))),
+      mais:[...new Set(rs.flatMap(r => (ITENS[r] || []).map(x => (/^\{arma\} \+(\d)$/.exec(x) || [])[1]).filter(Boolean)))]}; },
   hbFicha: en => HB_MON[en] ? HB_MON[en].ficha : null,
   temas: () => Object.fromEntries(Object.entries(TEMAS).map(([k,t])=>[k,{nome:t.nome, aberto:!!t.aberto}])),
   tipos: () => TIPOS, pool: tema => poolFor(tema), gerar: p => genDungeon(p), caminho: m => salasNoCaminho(m), CAMINHO_MIN,

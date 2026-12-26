@@ -23,6 +23,13 @@ const MON_IDX = {}; /* refeito quando chegam monstros homebrew (reindexar) */
 function reindexar(){ Object.keys(MON_IDX).forEach(k => delete MON_IDX[k]); MON.forEach(m => { MON_IDX[norm(m.en)] = m; MON_IDX[norm(m.pt)] = m; }); }
 reindexar();
 const crXp = cr => CRXP[String(cr ?? '').trim().replace(/^nd\s*/i, '')] ?? null;
+/* recompensas do capítulo (conferência de 26/12): as raridades da faixa do nível, as mesmas do tesouro das masmorras, e os nomes que o QG conhece
+   (com lembrete na ficha). Sem a lista (versão antiga das masmorras), o pedido antigo */
+function recompensasTxt(nivel){
+  const R = X.recompensas ? X.recompensas(nivel) : null;
+  if (!R || !R.rar.length) return '- Recompensas: itens mágicos da 5ª edição (regras de 2024) adequados ao nível, mais ouro.';
+  return `- Recompensas: 1 a 3 itens mágicos ${R.rar.join(' ou ')} (a faixa do nível ${nivel}; nada mais raro), mais ouro. Use de preferência nomes desta lista, escritos exatamente assim: ${R.nomes.join(', ')}${R.mais.length ? `; ou uma arma ou armadura ${R.mais.map(n => '+' + n).join(' ou ')} (ex.: "Espada Longa +${R.mais[0]}")` : ''}.`;
+}
 /* monstros do Homebrew: o gerador reconhece pelo nome (completo, sem artigo ou só a parte antes da vírgula) e usa a ficha do mestre */
 const semArt = s => s.replace(/^(o|a|os|as|the)\s+/, '');
 const nomesHb = m => [...new Set([m.pt, m.en, m.pt.split(',')[0], m.en.split(',')[0]].map(x => semArt(norm(x))).filter(x => x.length >= 4))];
@@ -264,7 +271,7 @@ Nível do grupo: ${pc.nivel}. Orçamento do grupo inteiro: Baixa até ${fmt(B[0]
 - Cada combate tem um elemento de terreno interativo e um objetivo além de "matar todos" (resgatar, impedir um ritual, proteger alguém, cronômetro).
 - Antagonista recorrente que foge neste capítulo: explique como, no campo "fuga".
 - 2 a 4 cenas, cada uma com objetivo, testes (perícia em português e CD) e consequências de sucesso e de falha.
-- Recompensas: itens mágicos da 5ª edição (regras de 2024) adequados ao nível, mais ouro.
+${recompensasTxt(pc.nivel)}
 - Se algum combate deste capítulo acontece num lugar explorável (cripta, caverna, forte, templo, esgoto, covil, ruína, floresta, pântano, montanha, estrada), descreva esse lugar em "masmorra": a Mesa vai desenhar o mapa dele. Se nenhum combate acontece num lugar assim (ex.: briga numa taverna), use null.
 ${extra.join('\n')}
 ${marcaInv(A.params)}
@@ -1034,5 +1041,5 @@ async function mzDePedido(o, cb){
   try { const id = await X.guardar(d); return {id, nome:d.nome}; }
   catch (e){ throw {erro:'Não consegui salvar a masmorra (' + (e?.code || e?.message || e) + ').'}; }
 }
-return {view, start, papel, reindexar, daPedido, prontas, abrir, mzDePedido, temIa, _teste:{S, EXEMPLO, criarMz, avtK, promptPedMz, citadosNoPedido}}; /* _teste: só para TESTES/casos */
+return {view, start, papel, reindexar, daPedido, prontas, abrir, mzDePedido, temIa, _teste:{S, EXEMPLO, criarMz, avtK, promptPedMz, citadosNoPedido, recompensasTxt}}; /* _teste: só para TESTES/casos */
 };

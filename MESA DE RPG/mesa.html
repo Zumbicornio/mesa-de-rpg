@@ -3487,7 +3487,13 @@ function hpPanel(c,d){
       <span class="small muted">Sucessos</span><span class="pips">${[1,2,3].map(n=>`<i class="pip ${e.morte.s>=n?'on':''}" ${pode?`data-act="ds" data-k="s" data-n="${n}" style="cursor:pointer"`:''}></i>`).join('')}</span>
       <span class="small muted">Falhas</span><span class="pips">${[1,2,3].map(n=>`<i class="pip ${e.morte.f>=n?'on':''}" style="border-color:var(--red);${e.morte.f>=n?'background:var(--red);':''}${pode?'cursor:pointer':''}" ${pode?`data-act="ds" data-k="f" data-n="${n}"`:''}></i>`).join('')}</span>
       ${e.morte.s>=3?'<span class="chip aprovado">Estável</span>':e.morte.f>=3?'<span class="chip rejeitado">Morto</span>':pode?'<button class="btn sm" data-act="ds-rolar" title="d20: 10 ou mais é sucesso; 1 conta duas falhas; 20 volta com 1 PV">🎲 Rolar teste</button>':''}</div>` : '';
-  return `<div class="panel"><div class="row between"><h3 style="margin:0">Pontos de vida</h3><span class="small muted">Dados de vida: ${c.nivel}d${d.cls.dado} · editável durante o jogo</span></div>
+  /* dados de vida (regras de 2024): um por nível; gastos no descanso curto (dado + Constituição, mínimo 1 PV); o descanso longo devolve todos. e.dvGasto = quantos gastou */
+  const dvTot = Math.max(1, +c.nivel||1), dvLeft = dvTot - Math.min(dvTot, +e.dvGasto||0), dvCon = (d.m||{}).CON||0, semC = semCura || condDe(c).l.includes('semcura');
+  const dvNao = dvLeft<1 ? 'Acabaram: o descanso longo devolve todos' : pv<=0 ? 'Precisa ter pelo menos 1 PV' : pv>=d.max ? 'Os PV já estão cheios' : semC ? 'Sem cura: não recupera PV' : '';
+  const dv = `<div class="row dv-linha" style="margin-top:8px;gap:8px;flex-wrap:wrap"><span class="small">🎲 Dados de vida: <b>${dvLeft}</b> de ${dvTot} <span class="muted">(d${d.cls.dado})</span></span>
+      ${pode?`<button class="btn sm" data-act="dv-gastar"${dvNao?` disabled title="${h(dvNao)}"`:` title="Rola 1d${d.cls.dado} ${sg(dvCon)} (Constituição) e recupera esse tanto de PV, no mínimo 1"`}>Gastar 1 dado</button>`:''}
+      <span class="small muted">No descanso curto; o descanso longo devolve todos.</span></div>`;
+  return `<div class="panel"><div class="row between"><h3 style="margin:0">Pontos de vida</h3><span class="small muted">editável durante o jogo</span></div>
     ${semCura?'<div class="semcura-faixa" role="status">🩸 <b>Sem cura:</b> este personagem não recupera pontos de vida (cura, magia, poção nem descanso) até o mestre tirar a condição. PV temporários continuam valendo.</div>':''}
     <div class="hpbar" style="height:12px"><i style="width:${r*100}%;background:${hpColor(r)}"></i></div>
     <div class="row" style="gap:20px"><span style="font-size:22px;font-weight:700">${pv} / ${d.max}</span>${e.temp?`<span class="chip" style="color:var(--blue);border-color:var(--blue)">+${e.temp} temporários</span>`:''}${pv===0?'<span class="chip rejeitado">Caído</span>':''}
@@ -3496,7 +3502,7 @@ function hpPanel(c,d){
     ${pode?`<div class="row" style="margin-top:10px"><input id="hp-n" type="number" min="1" placeholder="Qtd." style="width:90px">
       <button class="btn sm danger" data-act="hp" data-mode="dano">Dano</button><button class="btn sm ok" data-act="hp" data-mode="cura" ${semCura?'disabled title="Sem cura: não recupera PV"':''}>Cura</button><button class="btn sm" data-act="hp" data-mode="temp">Temporários</button>
       <span style="flex:1"></span><button class="btn sm" data-act="rest" data-tipo="curto">Descanso curto</button><button class="btn sm" data-act="rest" data-tipo="longo">Descanso longo</button></div>`:''}
-    ${morte}</div>`;
+    ${dv}${morte}</div>`;
 }
 
 function resPanel(c){
@@ -3942,6 +3948,8 @@ function iniPj(doc, mid, charId){
   const r = rolFeed().find(x=>x.tipo==='iniciativa' && x.charId===charId && x.mid===mid && (x.at||0)>=doc.inicio && x.dados);
   return r ? {total:r.total, bonus:r.bonus, nat:r.nat} : null;
 }
+/* o personagem está num combate em que o grupo foi surpreendido e ainda não rolou a iniciativa? */
+const cmbSurpreso = charId => Object.entries(CMB.docs||{}).some(([mid, d])=>d && d.ativo && d.surpresa==='pjs' && rolArr(d.pjs).some(p=>p.charId===charId) && !iniPj(d, mid, charId));
 function cmbOrdem(doc, mid){
   const L = [...rolArr(doc.pjs).map(p=>{ const i=iniPj(doc, mid, p.charId); return {id:'pj:'+p.charId, pj:true, charId:p.charId, nome:p.nome, total:i?i.total:null, nat:i?i.nat:null, bonus:i?i.bonus:(p.bonus||0)}; }),
     ...rolArr(doc.mons).filter(m=>!m.fora && (m.qtd==null || m.qtd>0)).map(m=>({id:m.id, mon:true, nome:m.nome, qtd:m.qtd||1, total:m.total, nat:m.nat, bonus:m.bonus||0, tok:m.tok||'', de:m.de||'', en:m.en||'',
@@ -3953,8 +3961,9 @@ function cmbOrdem(doc, mid){
   return {com, sem:L.filter(x=>x.total==null), emp};
 }
 /* monstros: em grupo (um valor por tipo) ou um por um; a rolagem entra no histórico (oculta se a iniciativa dos monstros estiver escondida) */
-function cmbRolarMons(mid, lista, oculta){
-  return lista.map(m=>{ const r = testeD20({nome:m.nome, rot:'Iniciativa', tipo:'iniciativa', bonus:m.bonus, oculta}); r.mid = mid; registrarRolagem(r, true);
+/* surpresos (regras de 2024): desvantagem na iniciativa */
+function cmbRolarMons(mid, lista, oculta, surpresos){
+  return lista.map(m=>{ const r = testeD20({nome:m.nome, rot:'Iniciativa', tipo:'iniciativa', bonus:m.bonus, oculta, ...(surpresos ? {modo:'desv'} : {})}); r.mid = mid; if (surpresos) r.extra = '😲 surpreso: desvantagem'; registrarRolagem(r, true);
     return {id:'m:'+rolId(), nome:m.nome, bonus:m.bonus, total:r.total, nat:r.nat, qtd:m.qtd||1, fora:false, ...(m.en ? {en:m.en} : {}),
       ...(m.tok ? {tok:m.tok} : {}), ...(Array.isArray(m.toks) ? {toks:m.toks} : {}), ...(m.sala!=null ? {sala:m.sala, andar:m.andar||0} : {})}; });
 }
@@ -3977,13 +3986,15 @@ function cmbSemRepetir(velhos, mons){
 }
 function cmbIniciar(mid, pjs, mons, op){
   const velho = cmbDoc(mid);
-  if (velho){ const doc = clone(velho); doc.mons = [...rolArr(doc.mons), ...cmbRolarMons(mid, cmbSemRepetir(rolArr(doc.mons), mons), doc.ocultar)];
+  if (velho){ const doc = clone(velho); doc.mons = [...rolArr(doc.mons), ...cmbRolarMons(mid, cmbSemRepetir(rolArr(doc.mons), mons), doc.ocultar, op.surpresa==='mons')];
     const ja = new Set(rolArr(doc.pjs).map(p=>p.charId)); doc.pjs = [...rolArr(doc.pjs), ...pjs.filter(p=>!ja.has(p.charId))]; cmbSalvar(mid, doc); return; }
   let rb = true; try { rb = localStorage.getItem('mesa-desempate')!=='0'; } catch {}
-  const doc = {ativo:true, inicio:Date.now(), rodada:1, vez:null, pjs, mons:[], ocultar:!!op.ocultar, regraBonus:rb, desemp:[], pedido:(CMB.docs[mid]||{}).pedido||null};
-  doc.mons = cmbRolarMons(mid, mons, doc.ocultar);
+  /* surpresa (regras de 2024): op.surpresa = 'mons' (os monstros rolam com desvantagem) ou 'pjs' (o grupo: lembrete e sugestão de desvantagem ao rolar) */
+  const surp = ['mons', 'pjs'].includes(op.surpresa) ? op.surpresa : '';
+  const doc = {ativo:true, inicio:Date.now(), rodada:1, vez:null, pjs, mons:[], ocultar:!!op.ocultar, regraBonus:rb, desemp:[], pedido:(CMB.docs[mid]||{}).pedido||null, ...(surp ? {surpresa:surp} : {})};
+  doc.mons = cmbRolarMons(mid, mons, doc.ocultar, surp==='mons');
   cmbSalvar(mid, doc);
-  publicarEvento('iniciativa', {texto:`Combate começou: ${[...pjs.map(p=>p.nome), ...mons.map(m=>(m.qtd>1?m.qtd+'× ':'')+m.nome)].join(', ')||'sem participantes'}`,
+  publicarEvento('iniciativa', {texto:`Combate começou: ${[...pjs.map(p=>p.nome), ...mons.map(m=>(m.qtd>1?m.qtd+'× ':'')+m.nome)].join(', ')||'sem participantes'}${surp==='mons' ? ' (os monstros foram surpreendidos)' : surp==='pjs' ? ' (o grupo foi surpreendido)' : ''}`,
     dados:{mid, pjs:pjs.map(p=>({charId:p.charId, nome:p.nome})), mons:mons.map(m=>({nome:m.nome, qtd:m.qtd||1}))}});
   render(true);
 }
@@ -4148,7 +4159,7 @@ function cmbBarra(d, grupo){
     </div>
     ${DANO.area(mid)}
     <details class="cmb-mais"><summary class="small">Participantes e opções</summary>
-      <div class="small muted" style="margin:6px 0">${quem || 'Nenhum personagem no combate.'}</div>
+      <div class="small muted" style="margin:6px 0">${quem || 'Nenhum personagem no combate.'}${doc.surpresa ? `<span class="cmb-surp"> · 😲 ${doc.surpresa==='pjs' ? 'Grupo surpreendido: desvantagem na iniciativa (o QG lembra ao rolar)' : 'Monstros surpreendidos: rolaram a iniciativa com desvantagem'}</span>` : ''}</div>
       ${add.length ? `<div class="row" style="gap:6px"><select class="btn sm" data-cmb-add-pj="${h(mid)}" aria-label="Personagem para entrar no combate"><option value="">Pôr personagem no combate…</option>${add.map(c=>`<option value="${h(c.id)}">${h(c.nome)}</option>`).join('')}</select></div>` : ''}
       <div class="row" style="gap:6px;margin-top:6px"><input id="cmb-nome" placeholder="Nome (ex.: Goblin 5)" maxlength="40" style="width:150px" aria-label="Nome do participante novo"><input id="cmb-bonus" type="number" value="0" style="width:64px" aria-label="Bônus de iniciativa"><button class="btn sm" data-act="cmb-add-mon" data-mid="${h(mid)}">Adicionar e rolar</button></div>
       <label class="small row" style="gap:4px;margin-top:6px"><input type="checkbox" data-cmb-opt="ocultar" data-mid="${h(mid)}" ${doc.ocultar?'checked':''}> Esconder dos jogadores a iniciativa dos monstros</label>
@@ -4196,7 +4207,7 @@ function cmbPedir(mid, p){ const doc = clone(CMB.docs[mid] || {ativo:false}); do
     dados:{pedido:doc.pedido.id, chave:p.chave||'', rot:p.rot||'', cd:p.cd??null, alvos:rolArr(p.alvos), oculta:!!p.oculta, local:p.local||'', sala:p.sala||'', mid}});
   return doc.pedido.id; }
 function cmbRespostas(mid, id){ return rolFeed().filter(r=>r.pedido===id && r.mid===mid); }
-const alvoTxt = r => r.alvo && r.alvo.nome ? ` · ${r.acertou==null ? 'em <b>'+h(r.alvo.nome)+'</b>' : (r.acertou ? '<span class="n20">acertou</span>' : '<span class="n1">errou</span>')+' <b>'+h(r.alvo.nome)+'</b>'}` : '';
+const alvoTxt = r => r.alvo && r.alvo.nome ? ` · ${r.acertou==null ? 'em <b>'+h(r.alvo.nome)+'</b>' : (r.acertou ? '<span class="n20">acertou</span>' : '<span class="n1">errou</span>')+' <b>'+h(r.alvo.nome)+'</b>'}${r.alvo.cob ? ` <span class="muted small">(cobertura +${r.alvo.cob} na CA)</span>` : ''}` : '';
 /* aprovada sozinha (⚡ automático) e desfeita pelo mestre (riscada): mesa-jogada.js */
 function rolLinha(r, hist){
   const x = rolLinha0(r, hist); if (!r || (!r.sozinho && !r.desfeita)) return x;
@@ -4253,7 +4264,10 @@ function rolExec(c, alvo, op){
   const modo = op.modo!=null ? op.modo : modoJunto(S.rolModo, ...A.fm);
   const r = testeD20({c:A.c, ...A.o, ...(mb ? {bonus:A.o.bonus+mb} : {}), modo, cd:op.cd, oculta:op.oculta});
   if (!lem.vazio){ r.lem = lem.textos; r.sug = lem.sug; r.escolha = modo; if (lem.falha) r.avisoFalha = lem.falha; }
-  if (A.fu) r.furia = modo==='vant' ? 'vantagem (FOR)' : op.modo!=null ? 'vantagem (FOR) não usada' : 'vantagem (FOR) anulada pela desvantagem';
+  /* Ajudar num teste (mesa-acoes.js): a ajuda daquela perícia é usada neste teste. Só o mestre tira o efeito; no aparelho do jogador ele
+     some no início do próximo turno de quem ajudou */
+  if (A.tc==='teste' && S.isMaster && A.c && A.c.id) try { EF.doAlvo('pj', A.c.id).filter(e=>e.acao==='ajudaTeste' && e.per===A.ab).forEach(e=>EF.remover(e.id, 'ajuda usada no teste', {render:false})); } catch(e){ console.warn('ajuda no teste', e); }
+  if (A.fu) r.furia =modo==='vant' ? 'vantagem (FOR)' : op.modo!=null ? 'vantagem (FOR) não usada' : 'vantagem (FOR) anulada pela desvantagem';
   if (A.a && A.a.furia){ r.furiaD = A.a.furia; r.furia = `+${A.a.furia} dano`; }
   if (A.a){ const crit=r.nat===20, dado=A.m?A.m.dado:A.a.dado, mod=(A.m?A.m.mod:A.a.mod)+mb, x=rollExpr(dado,crit,A.m?!!A.m.gwf:!!A.a.gwf), dano=Math.max(1,x.total+mod);
     r.extra = `dano ${x.dados.length?`${dado}${crit?' ×2':''} [${x.dados.join(', ')}]`:dado}${modTxt(mod, A.a.furia)} = ${dano} ${A.a.dano}`; r.danoN = dano; r.danoTipo = A.a.dano||'';
@@ -4401,7 +4415,11 @@ function rolLembretes(c, tipo, ab, fm, fu){
     if (m){ fontes.push(m); textos.push(`${x.ico} ${x.nome}: ${nmM(m)}`); }
     if (tipo==='res' && x.falha && x.falha.includes(ab) && !falha) falha = `${x.nome}: falha automática em resistência de ${AB_NOME[ab]}.`; });
   if (ex) textos.push(`😩 Exaustão ${ex}: −${2*ex} no d20 (subtraia do resultado)`);
-  livres.forEach(ef=>{ if (ef.lembrete) textos.push(`${ef.ico||'✨'} ${ef.nome}: ${ef.lembrete}`); });
+  livres.forEach(ef=>{ if (ef.lembrete) textos.push(`${ef.ico||'✨'} ${ef.nome}: ${ef.lembrete}`);
+    /* ação Ajudar num teste (mesa-acoes.js): vantagem no próximo teste daquela perícia */
+    if (tipo==='teste' && ef.acao==='ajudaTeste' && ef.per===ab) fontes.push('vant'); });
+  /* surpreso no começo do combate (regras de 2024): desvantagem na iniciativa */
+  if (tipo==='ini' && c && cmbSurpreso(c.id)){ fontes.push('desv'); textos.push('😲 Surpreso: desvantagem na iniciativa'); }
   const vazio = !textos.length && !falha;
   const fichaM = (fm||[]).filter(Boolean); if (fu){ fichaM.pop(); fontes.push('vant'); if (!vazio) textos.push('😡 Fúria: vantagem'); } if (!vazio) fichaM.forEach(m=>textos.push(`📜 Pela ficha: ${nmM(m)}`));
   const todos = [...fontes, ...fichaM], anulam = todos.includes('vant') && todos.includes('desv');
@@ -4483,18 +4501,18 @@ function semCuraAlerta(){
 /* condições marcadas no jeito antigo (antes da conversão em efeitos): só o mestre tira */
 async function condTog(c, k){ if (!COND[k] || !S.isMaster) { toast('Só o mestre aplica e tira condições.'); return; } await changeEstado(c, e=>{ e.cond = {...(e.cond||{}), [k]:false}; }); }
 /* dano, cura e PV temporários (usado na ficha e no painel do grupo nas masmorras) */
-function aplicarPv(c, modo, n){
+function aplicarPv(c, modo, n, op){
   if (modo==='cura' && condDe(c).l.includes('semcura')){ toast(c.nome+' está com Sem cura: não recupera PV (só o mestre tira essa condição).'); return Promise.resolve(); }
   const conc = modo==='dano' && n>0 ? EF.concDe(c.id) : [];
-  /* regras de 2024 (SRD 5.2.1, Dropping to 0 Hit Points): dano a 0 PV = 1 falha (o estável deixa de estar e recomeça a contar); dano igual ou maior que os PV máximos
-     a 0 PV mata; dano maciço: ao cair a 0, se o que sobra do dano for igual ou maior que os PV máximos, morre na hora */
-  let morreu = '';
+  /* regras de 2024 (SRD 5.2.1, Dropping to 0 Hit Points): dano a 0 PV = 1 falha, 2 se for acerto crítico (op.crit; o estável deixa de estar e recomeça a contar);
+     dano igual ou maior que os PV máximos a 0 PV mata; dano maciço: ao cair a 0, se o que sobra do dano for igual ou maior que os PV máximos, morre na hora */
+  let morreu = ''; const crit = !!(op && op.crit);
   return changeEstado(c,(e,d)=>{ if(modo==='dano'){ const t2=Math.min(e.temp,n); e.temp-=t2; const resto=n-t2, pv0=d.max-e.dano;
-      if (resto>0 && pv0<=0){ if (e.morte.s>=3) e.morte = {s:0, f:0}; e.morte.f = resto>=d.max ? 3 : Math.min(3, e.morte.f+1); if (resto>=d.max) morreu = 'a 0 PV'; }
+      if (resto>0 && pv0<=0){ if (e.morte.s>=3) e.morte = {s:0, f:0}; e.morte.f = resto>=d.max ? 3 : Math.min(3, e.morte.f+(crit?2:1)); morreu = resto>=d.max ? 'a 0 PV' : e.morte.f>=3 ? 'falhas' : ''; }
       else if (resto>0 && resto-pv0>=d.max){ e.morte = {s:0, f:3}; morreu = 'maciço'; }
       e.dano+=resto;
       if (conc.length) e.concPend = {cd:EFX.cdConc(n), dano:n, at:Date.now()}; } else if(modo==='cura') e.dano-=n; else e.temp=Math.max(e.temp,n); })
-    .then(()=>{ if (morreu) setTimeout(()=>toast(`💀 ${c.nome} morreu: ${morreu==='maciço' ? 'dano maciço (o dano que sobrou ao cair a 0 PV é igual ou maior que os PV máximos)' : 'sofreu, a 0 PV, dano igual ou maior que os PV máximos'}. Se o mestre decidir diferente, desmarque as falhas nos testes contra a morte.`), 300);
+    .then(()=>{ if (morreu) setTimeout(()=>toast(`💀 ${c.nome} morreu: ${morreu==='maciço' ? 'dano maciço (o dano que sobrou ao cair a 0 PV é igual ou maior que os PV máximos)' : morreu==='falhas' ? `três falhas nos testes contra a morte${crit ? ' (o acerto crítico a 0 PV conta duas)' : ''}` : 'sofreu, a 0 PV, dano igual ou maior que os PV máximos'}. Se o mestre decidir diferente, desmarque as falhas nos testes contra a morte.`), 300);
       if (conc.length) toast(`🧠 ${c.nome} sofreu ${n} de dano: teste de resistência de Constituição CD ${EFX.cdConc(n)} para manter ${EF.concTxt(conc)}.`);
       if (isMine(c)) efConcVigia(); if (isMine(c)) publicarEvento('mudanca_ficha', {charId:c.id, charNome:c.nome, dados:{campo:'pv', modo, n},
       texto:`${c.nome}: ${modo==='dano'?'sofreu '+n+' de dano':modo==='cura'?'recuperou '+n+' PV':'ganhou '+n+' PV temporários'}`}); });
@@ -5146,11 +5164,22 @@ document.addEventListener('click', async e=>{
     if (S.isMaster){ const r = EF.descanso(longo?'longo':'curto', {tipo:'pj', id:c.id, nome:c.nome});
       if (r.acabou.length || r.ex) setTimeout(()=>toast(`Descanso ${longo?'longo':'curto'} de ${c.nome}: ${[r.acabou.length ? 'terminou '+r.acabou.map(x=>EF.nomeEf(x)).join(', ') : '', r.ex ? 'Exaustão '+r.ex+' → '+r.exDepois : ''].filter(Boolean).join('; ')}.`), 4200); }
     else if (pend) setTimeout(()=>toast(`Descanso anotado. ${[tira.length ? tira.map(x=>EF.nomeEf(x)).join(', ') : '', longo && exEf ? '1 nível de Exaustão' : ''].filter(Boolean).join(' e ')} sai assim que o QG do mestre estiver aberto.`), 4200);
-    await changeEstado(c,e=>{ if (pend) e.descPend = {tipo:longo?'longo':'curto', at:Date.now()}; FURIA.descanso(e); e.pacto=0; e.recursos ||= {}; rs.forEach(r=>{ const g=+e.recursos[r.k]||0; e.recursos[r.k] = (longo||r.curto==='todos') ? 0 : r.curto==='um' ? Math.max(0,g-1) : g; }); if(longo){ if(+e.exaustao>0) e.exaustao=Math.max(0, Math.floor(+e.exaustao)-1); if(c.especie==='humano') e.inspiracao=true; if(!semCura) e.dano=0; e.temp=0; e.espacos=[0,0,0,0,0,0,0,0,0]; e.itemUsos ||= {}; Object.keys(e.itemUsos).forEach(k=>{ const v=rec.out[k]; e.itemUsos[k] = v===null ? e.itemUsos[k] : typeof v==='number' ? Math.max(0, (+e.itemUsos[k]||0)-v) : 0; }); } });
+    await changeEstado(c,e=>{ if (pend) e.descPend = {tipo:longo?'longo':'curto', at:Date.now()}; FURIA.descanso(e); e.pacto=0; e.recursos ||= {}; rs.forEach(r=>{ const g=+e.recursos[r.k]||0; e.recursos[r.k] = (longo||r.curto==='todos') ? 0 : r.curto==='um' ? Math.max(0,g-1) : g; }); if(longo){ if(+e.exaustao>0) e.exaustao=Math.max(0, Math.floor(+e.exaustao)-1); if(c.especie==='humano') e.inspiracao=true; if(!semCura) e.dano=0; e.temp=0; e.dvGasto=0; e.espacos=[0,0,0,0,0,0,0,0,0]; e.itemUsos ||= {}; Object.keys(e.itemUsos).forEach(k=>{ const v=rec.out[k]; e.itemUsos[k] = v===null ? e.itemUsos[k] : typeof v==='number' ? Math.max(0, (+e.itemUsos[k]||0)-v) : 0; }); } });
     if (longo && rec.txt.length) setTimeout(()=>toast('Cargas: '+rec.txt.join('; ')+'.'), 4600);
     const rc=rs.filter(r=>r.curto!=='nada');
     if (longo && condDe(c).l.includes('semcura')) setTimeout(()=>toast('Descanso longo feito, mas os PV não voltaram: '+c.nome+' está com Sem cura.'), 3900);
-    toast(longo?`Descanso longo: PV, espaços de magia${rs.length?' e recursos da classe':''} restaurados${c.especie==='humano'?'; ganhou Inspiração Heroica (Engenhoso)':''}.`:`Descanso curto feito${rc.length?` (${rc.map(r=>r.curto==='todos'?r.nome+': todos':r.nome+': +1').join(', ')})`:''}. Gaste dados de vida curando pelo campo de PV.`); }
+    toast(longo?`Descanso longo: PV, dados de vida, espaços de magia${rs.length?' e recursos da classe':''} restaurados${c.especie==='humano'?'; ganhou Inspiração Heroica (Engenhoso)':''}.`:`Descanso curto feito${rc.length?` (${rc.map(r=>r.curto==='todos'?r.nome+': todos':r.nome+': +1').join(', ')})`:''}. Para curar, gaste dados de vida em "🎲 Dados de vida" (Pontos de vida).`); }
+  /* gastar 1 dado de vida (regras de 2024): rola o dado da classe + Constituição e recupera esse tanto (mínimo 1 PV); o descanso longo devolve todos */
+  else if (a==='dv-gastar'){ const c=S.chars.find(x=>x.id===S.charId); if(!c || !isMine(c)) return; const d=derive(c), tot=Math.max(1, +c.nivel||1), gasto=Math.min(tot, +est(c).dvGasto||0), pv=pvAtual(c, d);
+    if (gasto>=tot){ toast('Os dados de vida acabaram: o descanso longo devolve todos.'); return; }
+    if (pv<=0){ toast(`Para gastar dados de vida, ${c.nome} precisa ter pelo menos 1 PV.`); return; }
+    if (pv>=d.max){ toast('Os PV já estão cheios.'); return; }
+    if (condDe(c).l.includes('semcura')){ toast(c.nome+' está com Sem cura: não recupera PV.'); return; }
+    const dado='1d'+d.cls.dado, cm=(d.m||{}).CON||0, F=rollFormula(dado), n=Math.max(1, (F?F.total:1)+cm), resta=tot-gasto-1;
+    registrarRolagem({charId:c.id, nome:c.nome, rot:'Dado de vida', tipo:'recurso', formula:dado+(cm?(cm>0?'+':'')+cm:''), dados:F?F.dados:[], mod:cm, total:n, at:Date.now(),
+      texto:`gastou 1 dado de vida e recuperou ${n} PV (${resta} de ${tot} sobrando)`});
+    await changeEstado(c, e=>{ e.dvGasto=Math.min(tot, (+e.dvGasto||0)+1); e.dano-=n; });
+    toast(`🎲 ${c.nome} recuperou ${n} PV (d${d.cls.dado} ${cm>=0?'+':'−'}${Math.abs(cm)}). Dados de vida: ${resta} de ${tot}.`); }
   else if (a==='conj-abrir'){ const c=S.chars.find(x=>x.id===S.charId); if (c && window.MESA_CJ) MESA_CJ.abrir(c, t.dataset.n); return; }
   else if (a==='conj-nao'){ S.conj=null; render(true); return; }
   else if (a==='conj-ok'){ const c=S.chars.find(x=>x.id===(S.conj||{}).charId); if (!c || !window.MESA_CJ) return;
@@ -5599,7 +5628,7 @@ const DANO = window.MESA_DANO ? window.MESA_DANO({h, sg, mestre:()=>S.isMaster, 
   monstro:en=>MAS.monstro(en), tok:()=>MAS.tok, combateMid:()=>Object.keys(CMB.docs).find(m=>cmbDoc(m))||'', sessaoMid:()=>{ const s=MAS.sessao(); return s ? s.id : ''; },
   pjsCombate:mid=>{ const d=cmbDoc(mid); return d ? rolArr(d.pjs) : []; },
   monsCombate:mid=>{ const d=cmbDoc(mid); return d ? rolArr(d.mons).filter(m=>!m.fora && (m.qtd||1)>0).map(m=>({nome:m.nome, tok:m.tok||'', toks:Array.isArray(m.toks) ? m.toks : null, ...(m.sala!=null ? {sala:m.sala, andar:m.andar||0} : {})})) : []; }, rolagem:id=>rolFeed().find(x=>x.id===id)||null,
-  mudarPv:(id, n)=>{ const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, 'dano', n); }, reacDano:o=>{ if (MESA_API.reac) MESA_API.reac.dano(o); }, escudoSegura:o=>!!(MESA_API.reac && MESA_API.reac.escudoSegura(o)), escudoLinha:(r, c, mid, n)=>MESA_API.reac ? MESA_API.reac.escudoLinha(r, c, mid, n) : '', teste:(id, k, o)=>MESA_API.teste(id, k, o),
+  mudarPv:(id, n, op)=>{ const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, 'dano', n, op); }, reacDano:o=>{ if (MESA_API.reac) MESA_API.reac.dano(o); }, escudoSegura:o=>!!(MESA_API.reac && MESA_API.reac.escudoSegura(o)), escudoLinha:(r, c, mid, n)=>MESA_API.reac ? MESA_API.reac.escudoLinha(r, c, mid, n) : '', teste:(id, k, o)=>MESA_API.teste(id, k, o),
   pedir:(mid, p)=>cmbPedir(mid, p), cmbAtivo:mid=>!!cmbDoc(mid), respostas:(mid, id)=>cmbRespostas(mid, id),
   rolarMon:(mid, nome, ab, bonus, cd)=>{ const r=testeD20({nome, rot:'Resistência de '+AB_NOME[ab], tipo:'resistencia', bonus, cd, oculta:true}); r.mid=mid; registrarRolagem(r, true); return r; },
   rollExpr:e=>rollExpr(e), marcaDe:(cid, tid)=>MESA_API.reac ? MESA_API.reac.marcaDe(cid, tid) : null, golpe:()=>MESA_API.golpe || null, pjResist, som:(mid, ok, visto)=>somResultado(mid, ok, visto), evento:o=>publicarEvento('dano', o), AB_NOME, DANO_TIPOS})

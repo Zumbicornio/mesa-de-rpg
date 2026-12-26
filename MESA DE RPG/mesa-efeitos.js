@@ -135,6 +135,8 @@ function novoEfeito(o){
   if (o.conc && o.conc.charId) ef.conc = {charId:txtLim(o.conc.charId, 80), nome:txtLim(o.conc.nome, 60), id:txtLim(o.conc.id, 40)};
   /* efeito de uma ação de combate (mesa-acoes.js): esquivar, ajuda, desengajar, preparar, disparada */
   if (o.tipo==='efeito' && o.acao) ef.acao = txtLim(o.acao, 20);
+  /* Ajudar num teste: a perícia que ganha vantagem (sai quando o ajudado rola essa perícia) */
+  if (o.tipo==='efeito' && o.acao && o.per) ef.per = txtLim(o.per, 20);
   const d = normDur(o.dur); if (d.erro) return {erro:d.erro};
   ef.dur = d.dur;
   return {ef};

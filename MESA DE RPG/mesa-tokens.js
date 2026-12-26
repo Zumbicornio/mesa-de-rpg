@@ -258,8 +258,42 @@ function alvosDe(cid){
   const out = L.filter(t=>t!==eu).map(t=>{
     const eixo = (a, ta, b, tb) => Math.max(0, b-(a+ta-1), a-(b+tb-1)), dist = Math.max(eixo(eu.x, eu.tam, t.x, t.tam), eixo(eu.y, eu.tam, t.y, t.tam));
     const ks = [...new Set([...(t.mon ? [...(t.cond||[]), ...(M.efDoMon ? M.efDoMon(t.mid).map(e=>e.k) : [])] : M.condsPj ? M.condsPj(t.cid) : [])].filter(Boolean))];
-    return {tid:t.tid, nome:t.nome, pj:!!t.pj, dist, livre:linhaLivre(d, eu, t), caido:!!t.caido, ks, en:t.en||'', tam:t.tam||1}; });
+    const cb = cobertura(d, eu, t, L), livre = cb.livre;
+    return {tid:t.tid, nome:t.nome, pj:!!t.pj, dist, livre, caido:!!t.caido, ks, en:t.en||'', tam:t.tam||1, ...(livre && cb.n ? {cob:cb.n, cobPor:cb.por} : {})}; });
   return {L:out, perto:out.some(t=>!t.pj && !t.caido && t.dist<=1 && !t.ks.some(k=>M.incapacita && M.incapacita(k)))};
+}
+/* cobertura do alvo b contra quem ataca de a, no mapa aberto (regras de 2024; método da grade): do canto do espaço de a que vê melhor, linhas até os
+   4 cantos de um quadrado de b (o que aparece mais). 1 ou 2 linhas barradas por parede, porta fechada, janela ou parede fina = meia cobertura (+2 na CA
+   e nas resistências de Destreza); 3 ou 4 = três quartos (+5). Sem parede no caminho, outra criatura de pé cortando a linha de centro a centro dá meia.
+   Alcança (livre) se há a linha de centro (linhaLivre) ou alguma linha de canto a canto: alvo na quina da parede ou ao lado da porta entra, com cobertura.
+   Sem nenhuma é cobertura total: o alvo nem entra na lista. {livre, n:0|2|5, por:'parede' ou o nome da criatura} */
+function cobertura(d, a, b, L){
+  const c = cobertura0(d, a, b, L), centro = linhaLivre(d, a, b);
+  return {...c, livre:centro || c.menos < 4, n:centro || c.menos < 4 ? c.n : 0};
+}
+function cobertura0(d, a, b, L){
+  const m = d.mapa, W = m.w, ab = new Set(m.abertas||[]), fech = new Set([...(X.luz && X.luz.ativa(d) ? (m.doors||[]).map(p=>p.y*W+p.x).filter(n=>!ab.has(n)) : []), ...(m.doors||[]).filter(p=>p.t==='janela').map(p=>p.y*W+p.x)]);
+  const B = X.luz && X.luz.bloq ? X.luz.bloq(d) : null;
+  const barra = (x0, y0, x1, y1) => { const n = Math.ceil(Math.max(Math.abs(x1-x0), Math.abs(y1-y0))*6);
+    for (let k=1;k<n;k++){ const q = Math.floor(y0+(y1-y0)*k/n)*W + Math.floor(x0+(x1-x0)*k/n); if (m.grid[q]==='0' || fech.has(q) || (B && B.diag.has(q))) return true; }
+    return !!(B && window.MESA_PAREDES.corta(B, x0, y0, x1, y1)); };
+  const e = .08, cantos = (x, y, s) => [[x+e, y+e], [x+s-e, y+e], [x+e, y+s-e], [x+s-e, y+s-e]];
+  let menos = 4;
+  for (const [x0, y0] of cantos(a.x, a.y, a.tam||1)){
+    for (let j=0;j<(b.tam||1) && menos;j++) for (let i=0;i<(b.tam||1) && menos;i++){ const nb = cantos(b.x+i, b.y+j, 1).filter(([x1, y1]) => barra(x0, y0, x1, y1)).length; if (nb < menos) menos = nb; }
+    if (!menos) break; }
+  if (menos) return {menos, n:menos <= 2 ? 2 : 5, por:'parede'};
+  /* criatura no caminho: a linha do centro de a ao centro de b passa por dentro do espaço dela */
+  const x0 = a.x+(a.tam||1)/2, y0 = a.y+(a.tam||1)/2, x1 = b.x+(b.tam||1)/2, y1 = b.y+(b.tam||1)/2, n = Math.ceil(Math.max(Math.abs(x1-x0), Math.abs(y1-y0))*6), f = .12;
+  const o = (L||[]).find(o=>o!==a && o!==b && o.tid!==a.tid && o.tid!==b.tid && !o.caido && (o.andar||0)===(b.andar||0) && (()=>{ const s = o.tam||1;
+    for (let k=1;k<n;k++){ const x = x0+(x1-x0)*k/n, y = y0+(y1-y0)*k/n; if (x > o.x+f && x < o.x+s-f && y > o.y+f && y < o.y+s-f) return true; } return false; })());
+  return o ? {menos:0, n:2, por:o.nome||'outra criatura'} : {menos:0, n:0, por:''};
+}
+/* cobertura de um token contra o personagem cid, no mapa aberto da masmorra mid (aplicar dano, mesa-dano.js): {n, por} ou null sem o mapa */
+function coberturaDe(mid, cid, tid){
+  const d = X.ativo() && X.mapa(); if (!d || !d.id || d.id!==mid || !d.mapa) return null;
+  const L = lista(d), eu = L.find(t=>t.cid===cid && t.pj), t = L.find(x=>x.tid===tid); if (!eu || !t) return null;
+  const cb = cobertura(d, eu, t, L); return cb.livre ? cb : {n:0, por:''};
 }
 /* ações de combate aprovadas pelo mestre (mesa-acoes.js), no andar aberto */
 /* Disparada do personagem: o deslocamento dobra no turno dele (o mesmo botão 💨 do token) */
@@ -1230,6 +1264,7 @@ return {
   /* monstros de uma masmorra (todos os andares), para ligar condições da fila de iniciativa aos tokens */
   /* dano em combate (mesa-dano.js, só o mestre): PV dos monstros e descontar dano */
   /* centro do token tid no mapa aberto (em quadrados), para a área da munição que explode no alvo (mesa.html rolExec) */
+  cobertura:(mid, cid, tid) => coberturaDe(mid, cid, tid),
   centro:(mid, tid) => { const d = X.mapa(); if (!d || d.id !== mid) return null; const t = lista(d, true).find(x=>x.tid === tid); return t ? {x:t.x + (t.tam||1)/2, y:t.y + (t.tam||1)/2, andar:t.andar||0} : null; },
   monstrosPv: id => X.mestre() ? Object.entries((T.mest[id] || {}).mon || {}).map(([k, m])=>({id:k, nome:m.nome||'', en:m.en||'', pv:+m.pv||0, max:+m.max||0, vis:!!m.vis, andar:m.andar||0, sala:m.sala, caido:!!m.caido || (m.max>0 && m.pv<=0)})) : [],
   danoMon: (id, tid, n) => { if (!X.mestre()) return null; const doc = docMest(id), t = doc.mon[tid]; if (!t) return null;
