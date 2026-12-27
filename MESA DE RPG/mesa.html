@@ -822,6 +822,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-diario.js"></script>
 <script src="mesa-backup.js"></script>
 <script src="mesa-inicio.js"></script>
+<script src="mesa-guia-mestre.js"></script>
 <script src="dados-tabelas.js"></script>
 <script src="mesa-tabelas.js"></script>
 <script src="mesa-mensagens.js"></script>
@@ -3125,6 +3126,7 @@ function emBreve(titulo, texto, link, rotulo){
     ${link ? `<a class="btn pri" href="${link}" target="_blank" rel="noopener">${rotulo}</a>` : ''}</div>`;
 }
 function viewAba(){
+  if (S.isMaster && GUIAM) GUIAM.vigia(); /* guia do mestre: ✓ dos passos que acabaram de acontecer, em qualquer aba */
   switch (S.aba){
     case 'fichas': case 'minha': return subnav()+viewFichas();
     case 'grupo': return viewFichas();
@@ -5699,7 +5701,14 @@ const LOJA = window.MESA_LOJA ? window.MESA_LOJA(MESA_API) : {view:()=>'<div cla
 const BACKUP = window.MESA_BACKUP ? window.MESA_BACKUP({render:()=>render(true), toast:m=>toast(m), myId:()=>S.myId, dono:()=>S.mode==='db' && S.isOwner})
   : {view:()=>'<div class="panel">O backup não carregou.</div>', alerta:()=>'', start(){}, papel(){}};
 const DIARIO = window.MESA_DIARIO ? window.MESA_DIARIO(MESA_API) : {view:()=>'<div class="empty">O diário não carregou.</div>', start(){}, papel(){}, publicar:()=>'', marcas:()=>[], esconder:async()=>{}};
-const INICIO = window.MESA_INICIO ? window.MESA_INICIO({h, icon, pend:()=>pendingList(), emLote:()=>emLote(), toast:m=>toast(m), render:()=>render(true),
+/* guia do mestre no Início (mesa-guia-mestre.js): os sinais que dão o ✓ sozinho em cada passo */
+const GUIAM = window.MESA_GUIA_MESTRE ? window.MESA_GUIA_MESTRE({render:()=>render(true), ir:(aba, tab)=>{ entrarAba(aba); if (tab) S.tab=tab; render(true); window.scrollTo(0,0); },
+  masmorra:()=>{ entrarAba('masmorras'); render(true); MAS.guiaAbrir(); },
+  sinais:()=>{ const deJog=elegiveis().filter(c=>!isMasterId(c.ownerId)), z=MAS.guiaSinais(), ses=DIARIO.sessoes(), at=DIARIO.sessaoAtiva(), ev=at ? DIARIO.eventosDe(at.id) : [], comDiario=new Set(DIARIO.diarios().map(d=>d.sid));
+    return {convidar:deJog.length>0 || (S.pessoas||[]).some(id=>id && id!==S.myId && !isMasterId(id)), fichas:deJog.length>0 && !pendingList().some(i=>i.type==='criar'), aventura:(AV.prontas()||[]).length>0,
+      masmorra:z.salvas>0, marcar:!!MAS.sessao(), sessao:ses.length>0, testes:ev.some(e=>e.tipo==='rolagem' || e.tipo==='teste_solicitado'), combate:ev.some(e=>e.tipo==='iniciativa') || Object.keys(CMB.docs).some(m=>cmbDoc(m)),
+      tesouro:z.tesouro, encerrar:ses.some(s=>s.fim && (s.semDiario || comDiario.has(s.id)))}; }}) : null;
+const INICIO = window.MESA_INICIO ? window.MESA_INICIO({h, icon, guia:()=>GUIAM, pend:()=>pendingList(), emLote:()=>emLote(), toast:m=>toast(m), render:()=>render(true),
   grupo:()=>elegiveis().filter(c=>!isMasterId(c.ownerId)).map(c=>({...infoGrupo(c,false), falta:AGORA.resumo ? AGORA.resumo(c) : '', campanha:statusOf(c).campanha})).sort((a,b)=>a.nome.localeCompare(b.nome)),
   diario:()=>DIARIO, sessaoMas:()=>MAS.sessao(), backup:()=>BACKUP.resumo ? BACKUP.resumo() : null, prob:()=>window.MESA_PROB ? window.MESA_PROB.total() : 0,
   ir:(aba, tab)=>{ entrarAba(aba); if (tab) S.tab=tab; render(true); window.scrollTo(0,0); },

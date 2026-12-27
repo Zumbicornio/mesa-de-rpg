@@ -3704,7 +3704,7 @@ const opt = (v, cur, label) => `<option value="${h(v)}" ${String(v)===String(cur
 function viewForm(){
   const d = S.cur;
   if (!d) return viewGerador();
-  return `<details class="panel gen-det"${S.genAberto ? ' open' : ''}><summary><b style="color:var(--gold2)">＋ Nova masmorra</b> <span class="muted small">gerar outra ou ✏️ montar à mão</span></summary>${viewGerador(true)}</details>`;
+  return `<details class="panel gen-det"${S.genAberto ? ' open' : ''}><summary><b style="color:var(--gold2)">＋ Nova masmorra</b> <span class="muted small">gerar outra, 🧭 criar com ajuda ou ✏️ montar à mão</span></summary>${d.id && GUIAZ ? GUIAZ.botao() : ''}${viewGerador(true)}</details>`;
 }
 function viewGerador(dentro){
   const p = S.params;
@@ -4614,7 +4614,8 @@ function view(){
   if (S.cur) notarVisitas(S.cur, true);
   if (!mestre) S.tab = 'jogador'; else if (S.tab!=='gerar' && S.tab!=='salvas') S.tab = 'gerar';
   let body;
-  if (S.tab==='gerar') body = viewForm() + (S.cur ? viewMesa(S.cur, true) : '');
+  if (S.tab==='gerar' && GUIAZ && !S.mt && GUIAZ.ativo()) body = GUIAZ.view() + (GUIAZ.comMapa() ? viewMesa(S.cur, true) : ''); /* masmorra com ajuda (mesa-guia-mestre.js) */
+  else if (S.tab==='gerar') body = (GUIAZ && !S.mt && !(S.cur && S.cur.id) ? GUIAZ.convite() : '') /* masmorra salva aberta: nada empurra o mapa, e o botão fica em ＋ Nova masmorra */ + viewForm() + (S.cur ? viewMesa(S.cur, true) : '');
   else if (S.tab==='salvas') body = viewSalvas();
   else body = viewJogador();
   const nl = Object.keys(S.lista).length;
@@ -4820,7 +4821,7 @@ document.addEventListener('click', e=>{
   else if (a==='mt-pronto-ok'){ if (!S.mt || !S.cur || !S.mt.previa) return; mtPreviaConfirmar(S.cur); delete S.cur.mtRascunho; render(); M.toast('Salas numeradas e preenchidas. Confira cada uma no painel da sala e salve.'); }
   else if (a==='gerar'){
     if (S.dirty && !S.genArm){ S.genArm = true; render(); return; }
-    S.genArm = false; S.mtArm = false; S.genAberto = false; S.mt = null; mtImgTirar(); S.cur = genDungeon(S.params); S.sel = null; S.dirty = true; render();
+    S.genArm = false; S.mtArm = false; S.genAberto = false; S.mt = null; mtImgTirar(); S.cur = genDungeon(S.params); S.sel = null; S.dirty = true; if (GUIAZ) GUIAZ.gerou(S.cur); render();
   }
   else if (a==='andar'){ const d = mapaAtual(); if (!d || !d.andares) return; irAndar(d, +t.dataset.k);
     const sv = t.dataset.sel; S.sel = sv==='0' ? 0 : sv==='desce' ? Math.max(0, d.salas.findIndex(x=>ehEscada(x,'descida'))) : null; render(); }
@@ -5158,6 +5159,9 @@ const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
   /* armadilhas no mapa: quadrados escondidos e armados (só o mestre) e o aviso de que um personagem pisou */
   armadilhas: (d, cid) => armOcultas(d, cid), armPisou: (d, t, k) => armPisou(d, t, k)
 }) : {start(){}, papel(){}, desenhar(){}, ligar(){}, selecao:()=>'', controles:()=>'', botaoEnc:()=>'', acao(){}, mudou(){}, engoliu:()=>false, tocou:()=>false, limparSel:()=>false, alvo:()=>null};
+/* criar masmorra com ajuda (mesa-guia-mestre.js): mesmos parâmetros e botões do formulário */
+const GUIAZ = window.MESA_GUIA_MASMORRA ? window.MESA_GUIA_MASMORRA({params:() => S.params, temas:() => TEMAS, tamanhos:() => SIZES, itens:() => ITEM_QTD, andaresMax:MAX_ANDARES, difs:DIFS, cur:() => S.cur, armado:() => !!S.genArm, sujo:() => !!S.dirty,
+  grupoForm:() => grupoForm(), grupoInfo:() => grupoInfo(), aoAbrir:() => { S.tab = 'gerar'; S.genArm = false; }, aoSair:() => { S.genArm = false; S.genAberto = true; }, render:() => render()}) : null;
 const ctx = () => { if (!M.ativo()) return null; const d = mapaAtual(); if (!d || !d.id) return null; const g = d.grupoEm;
   return {mid:d.id, sala: g && (g.andar||0)===(d.andar||0) && d.salas[g.sala] ? palavras(d).S+' '+(g.sala+1) : ''}; };
 return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam, tamCat, itens:ITENS, monstro,
@@ -5176,6 +5180,9 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam
   imgItem: nome => { const n = String(nome||'').trim().toLowerCase(), k = Object.keys(HB_ITEM).find(x=>x.toLowerCase()===n); const x = k && imgDe({item:k}); return x && (isMestre() || x.jogadores) ? imgSrc(x) : ''; },
   /* ids das masmorras salvas (mestre), ou null enquanto a lista não chegou: o QG encerra combates de masmorras excluídas */
   lista: () => S.listaLida ? Object.keys(S.lista) : null,
+  /* guia do mestre (mesa-guia-mestre.js) */
+  guiaAbrir: () => { if (GUIAZ) GUIAZ.abrir(); }, guiaZ: () => GUIAZ,
+  guiaSinais: () => { const L = Object.values(S.lista); return {salvas:L.length, tesouro:L.some(d => (d.andares || [d]).some(A => (A.salas || []).some(s => s && s.tesouro && (s.tesouro.bau || s.verTes))))}; },
   /* limpeza de arquivos (mesa-arquivos.js): imagens dos monstros e masmorras, como texto, e se já chegaram */
   usosArq: () => ({pronto:!S.dbMode || (!!S.imgsLidas && !!S.listaLida), txt:JSON.stringify([S.imgs, S.lista, S.publicas, S.cur || null])}),
   sessao: () => { const s = sessaoAtual(); return s ? {id:s.id, nome:s.nome} : null; }, entrarSessao, pubLidas: () => !!S.pubLidas,

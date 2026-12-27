@@ -101,7 +101,8 @@ function ferramentasHtml(){
 }
 
 function view(){
-  return `<div class="ini stack">${sessaoHtml()}${pendHtml()}${grupoHtml()}${ultimaHtml()}${ferramentasHtml()}</div>`;
+  const G = M.guia && M.guia(); /* guia do mestre (mesa-guia-mestre.js) */
+  return `<div class="ini stack">${G ? G.view() : ''}${sessaoHtml()}${pendHtml()}${grupoHtml()}${ultimaHtml()}${ferramentasHtml()}${G ? G.botao() : ''}</div>`;
 }
 
 document.addEventListener('click', e => {
