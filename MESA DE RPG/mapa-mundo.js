@@ -1022,5 +1022,5 @@ function start(db){
 const temPub = () => Object.keys(pubsVisiveis()).length > 0 || !!(VIA && VIA.calVisto()); /* só a data também abre a aba dos jogadores */
 /* limpeza de arquivos (mesa-arquivos.js): tudo o que os mapas do mundo guardam, como texto (as imagens são /_blob/<id> dentro dele) */
 const usos = () => ({pronto:!S.db || (!!S.carregou && !S.aviso), txt:JSON.stringify([S.lista, S.bib, S.m || null])});
-return {view, depois, start, papel, temPub, usos, viagem:VIA, teste:{S, tocar:w => tocar(w), copiaJog, deDoc, paraDoc, salvar}};
+return {climaViagem:() => VIA && M.podeMestrar() ? VIA.climaHoje(Object.values(S.lista).map(m => S.m && !S.ro && S.m.id === m.id ? S.m : m)) : null, view, depois, start, papel, temPub, usos, viagem:VIA, teste:{S, tocar:w => tocar(w), copiaJog, deDoc, paraDoc, salvar}};
 };

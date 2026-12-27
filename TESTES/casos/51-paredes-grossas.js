@@ -3,7 +3,7 @@ const R = {}, w = ms => new Promise(r => setTimeout(r, ms));
 const ok = (k, v, obs) => { R[k] = (v ? 'OK' : 'FALHA') + (obs ? ' · ' + obs : ''); };
 const verComo = async q => { [...document.querySelectorAll('button')].find(b => b.textContent.trim() === q).click(); await w(500); };
 const base = () => document.getElementById('mapa');
-const cima = () => [...base().parentElement.querySelectorAll('canvas')].find(k => k !== base());
+const cima = () => document.getElementById('tokens'); /* a camada do escuro (antes dela agora vem a do clima) */
 const leitor = cv => { const g = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height), p = g.data; return (x, y) => { const k = (Math.floor(y) * cv.width + Math.floor(x)) * 4; return [p[k], p[k + 1], p[k + 2], p[k + 3]]; }; };
 const V8 = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 /* pontos dentro do quadrado, longe da divisa */

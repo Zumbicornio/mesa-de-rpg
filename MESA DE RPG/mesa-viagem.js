@@ -171,7 +171,9 @@ function clima(est, ter){
   const ch = c >= 18 ? 2 : c >= 13 ? 1 : 0, ve = b >= 18 ? 2 : b >= 13 ? 1 : 0, neve = t <= 1;
   const txt = [TEMP[t], ch === 2 ? (neve ? 'nevasca' : 'chuva forte') : ch ? (neve ? 'neve fraca' : 'chuva fraca') : 'céu limpo', ve === 2 ? 'vento forte' : ve ? 'brisa' : ''].filter(Boolean).join(', ');
   const ef = [ch === 2 ? 'Desvantagem em Percepção; apaga chamas abertas' : '', ve === 2 ? 'Desvantagem em ataques à distância com armas' : '', t === 0 ? 'frio extremo: sem roupa quente, teste de Constituição CD 10 por hora' : t === 4 ? 'calor extremo: sem água, teste de Constituição por hora' : ''].filter(Boolean).join('. ');
-  return {txt:txt[0].toUpperCase() + txt.slice(1), ef, ico:ch === 2 ? (neve ? '🌨️' : '⛈️') : ch ? (neve ? '🌨️' : '🌦️') : ve === 2 ? '💨' : t >= 3 ? '☀️' : '🌤️'};
+  /* o mesmo clima no mapa das masmorras (mesa-clima.js): [tipo, força], ou null com céu limpo */
+  const mp = ch && neve ? ['neve', ch === 2 ? 3 : 1] : ch === 2 ? (ve === 2 ? ['tempestade', 2] : ['chuva', 3]) : ch ? ['chuva', 1] : ve === 2 && ter === 'd' ? ['areia', 2] : null;
+  return {mp, txt:txt[0].toUpperCase() + txt.slice(1), ef, ico:ch === 2 ? (neve ? '🌨️' : '⛈️') : ch ? (neve ? '🌨️' : '🌦️') : ve === 2 ? '💨' : t >= 3 ? '☀️' : '🌤️'};
 }
 function encontro(v){
   if (!v.enc || d20() < v.enc) return '';
@@ -219,7 +221,7 @@ function umDia(parado){
   if (!parado) at.feito = Math.min(at.dias, at.feito + 1);
   if (at.dias - at.feito < 1e-3) at.feito = at.dias + 1e-3;
   const p = naRota(at, at.feito).p, chegou = at.feito >= at.dias; v.g = {x:p[0], y:p[1]};
-  at.log.push({dia:data, clima:c.txt, ico:c.ico, ef:c.ef, enc:e, fe:Math.round(antes * 1e4) / 1e4, ...(parado ? {par:true} : {})}); if (at.log.length > 60) at.log.shift();
+  at.log.push({dia:data, clima:c.txt, ico:c.ico, ef:c.ef, ...(c.mp ? {mp:c.mp} : {}), enc:e, fe:Math.round(antes * 1e4) / 1e4, ...(parado ? {par:true} : {})}); if (at.log.length > 60) at.log.shift();
   if (!parado) abrirNevoa(m, antes);
   evento(`Viagem, ${dataTxt(V.cal)}: ${c.txt.toLowerCase()}${parado ? ', o grupo ficou parado' : chegou ? `, chegada a ${at.para}` : ''}`, false, {clima:c.txt, chegou});
   if (e) evento(`Encontro na viagem: ${e}`, true, {});
@@ -346,7 +348,13 @@ function campo(k, v){
   if (k === 'vg-enc') g.enc = +v; else if (k === 'vg-tab') g.tab = String(v); else if (k === 'vg-rev') g.rev = !!v; else return;
   X.marcar(); X.render();
 }
-return {tocar, painel, calHtml, jogHtml, svg, acao, campo, deDoc, paraDoc, copiaJog, abrir(){ V.plano.pts = []; V.rota = null; V.enc = false; },
+/* clima do dia de hoje numa viagem em andamento, para sugerir no mapa da masmorra: {dia, txt, mp} ou null */
+function climaHoje(mapas){
+  if (!V.cal) return null; let r = null;
+  mapas.forEach(m => { const at = m && m.viag && m.viag.at, u = at && at.log[at.log.length - 1]; if (u && u.dia === V.cal.dia && arr(u.mp).length === 2 && (!r || (m.at || 0) > r.at)) r = {dia:u.dia, txt:u.clima, mp:u.mp, at:m.at || 0}; });
+  return r;
+}
+return {climaHoje, tocar, painel, calHtml, jogHtml, svg, acao, campo, deDoc, paraDoc, copiaJog, abrir(){ V.plano.pts = []; V.rota = null; V.enc = false; },
   ler(v, pub){ if (pub) V.calPub = calDe(v); else V.cal = calDe(v); }, cal:() => V.cal, calVisto, dataHoje:() => { const c = M.podeMestrar() ? V.cal : V.calPub; return c ? dataTxt(c) : ''; },
   teste:{V, calcular, camadas, kmDia, naRota, clima, dataDe, diaDe, dataTxt, lerMeses, vg, MODOS, RITMO}};
 };

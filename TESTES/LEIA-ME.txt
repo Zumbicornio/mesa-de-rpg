@@ -45,6 +45,7 @@ e 58-furia (dano, vantagem em Força, resistência, sem magia, pergunta no fim d
 e 59-jogada-alvo (alcance, alvo pelo mapa e pela lista, pedido ao mestre, aprovar/recusar, acerto pela CA, magias com vários alvos; celular).
 e 132-lendarias (ações e resistências lendárias dos chefes), 133-forma-selvagem (formas do Druida), 134-viagem-calendario (datas, caminho, dia a dia, névoa, visão do jogador)
 e 135-dado-3d (a face de frente é a do número sorteado; vantagem, d100, secreta, desligar). Para rodar partes ao mesmo tempo em janelas separadas: TESTES_PORTA=9400, 9600, 9800...
+e 136-clima-mapa (clima no mapa das masmorras: tipos, força, só nas salas marcadas, sala escondida, andar, desligar no aparelho, sugestão da viagem).
 e 93-via-rapida (via rápida com banco e room FALSOS: só coleções que todos leem saem, pedaços de 4 KiB, ritmo, camada por cima do banco até ele alcançar, versão nunca vista = o banco vence, arrasto sem voltar, desligar).
 No fim de cada caso, os erros que a Mesa registrou em Problemas recentes aparecem como INFO ("problema registrado"): o esperado é não aparecer nenhum fora do caso 12.
   01-fichas-e-rolagens.js  rolagem de perícia, histórico e limpar, iniciativa e desempate,

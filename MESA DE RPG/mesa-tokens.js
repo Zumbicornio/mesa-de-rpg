@@ -33,6 +33,14 @@ const DZ = window.MESA_DESENHO ? window.MESA_DESENHO(M, {geo: () => geometria(),
   ehMestreId: id => !!(M.ehMestreId && M.ehMestreId(id)),
   meuNome: d => { if (X.mestre()) return 'Mestre'; const meu = d && d.mapa ? lista(d).find(t=>t.pj && t.dono && t.dono===M.myId()) : null; return primeiroNome(meu ? meu.nome : (M.nomeDe ? M.nomeDe(M.myId()) : '')) || 'Jogador'; }}) : null;
 
+/* clima no mapa (mesa-clima.js): guardado por andar no documento de tokens e na cópia dos jogadores. gravar devolve false se os tokens ainda não
+   chegaram do banco (gravar antes apagaria os que estão lá) */
+const CLI = window.MESA_CLIMA ? window.MESA_CLIMA(M, {geo: () => geometria(), mestre: () => X.mestre(), render: () => X.render(), arrastando: () => !!T.drag,
+  ocultas: d => X.ocultas ? X.ocultas(d) : null, visivel: (d, i) => X.salaVis ? X.salaVis(d, i) : true, aberto: d => !!(X.aberto && X.aberto(d)),
+  ler: mid => ((X.mestre() ? T.mest[mid] : T.pub[mid]) || {}).clima || null,
+  gravar: (mid, andar, cl) => { if (!T.store || !T.mestPronto) return false; const doc = docMest(mid), c = {...(doc.clima||{})}; if (cl) c[andar] = cl; else delete c[andar];
+    if (Object.keys(c).length) doc.clima = c; else delete doc.clima; gravarMest(mid, doc); return true; }}) : null;
+
 /* formulário "✦ Criatura" (familiar, montaria ou convocação) no painel do personagem selecionado */
 function cvForm(t){
   const f = T.cv, L = X.monLista ? X.monLista() : [];
@@ -99,7 +107,7 @@ function erro(e){ T.msg = 'Não foi possível salvar o token (' + h(e && (e.code
 function pubDe(doc){
   const mon = {};
   Object.entries(doc.mon||{}).forEach(([k,t])=>{ if (t.vis) mon[k] = {nome:t.nome, en:t.en||'', n:t.n||0, x:t.x, y:t.y, andar:t.andar||0, tam:t.tam||1, caido:!!t.caido || (t.max>0 && t.pv<=0), cond:Array.isArray(t.cond)?t.cond:[], ex:+t.ex||0}; });
-  return {at:doc.at||0, mon, pj:clone(doc.pj||{}), ...(doc.mov ? {mov:clone(doc.mov)} : {}), ...(doc.areas && Object.keys(doc.areas).length ? {areas:clone(doc.areas)} : {}), ...(doc.dzJog === false ? {dzJog:false} : {})};
+  return {at:doc.at||0, mon, pj:clone(doc.pj||{}), ...(doc.mov ? {mov:clone(doc.mov)} : {}), ...(doc.areas && Object.keys(doc.areas).length ? {areas:clone(doc.areas)} : {}), ...(doc.dzJog === false ? {dzJog:false} : {}), ...(doc.clima ? {clima:clone(doc.clima)} : {})};
 }
 function docMest(id){ return clone(T.mest[id] || {at:0, mon:{}, pj:{}}); }
 function gravarMest(id, doc){
@@ -694,6 +702,7 @@ function desenhar(){
   if (!X.mestre()) pintarAlvos(x, c, toks);
   if (!T.drag) atualizarMov(d);
   if (DZ) DZ.pintar(); /* traços da caneta, no canvas de cima */
+  if (CLI) CLI.pintar(); /* clima, no canvas de baixo */
 }
 /* primeiro nome dos personagens acima do token, por cima de tudo (a luz é pintada antes dos tokens e não o esconde).
    Quadrado menor que ROT_MIN px: fica só a inicial no centro. Etiquetas que se cobririam sobem uma linha. */
@@ -1113,6 +1122,7 @@ function porEncontro(d, i, op){
 function acao(a, el, d){
   if (!d) return;
   if (DZ && DZ.acao(a, el)) return; /* caneta: ligar, cor, apagar */
+  if (CLI && CLI.acao(a, el, d)) return; /* clima */
   T.msg = '';
   if (a==='tok-sel-x'){ T.sel = null; T.cv = null; T.cvFim = null; X.render(); return; }
   /* criaturas do jogador (item 6) */
@@ -1285,6 +1295,7 @@ return {
   tamMapa: () => { const d = X.mapa(); return d && d.mapa ? {w:d.mapa.w, h:d.mapa.h} : null; }, /* usado nos testes */
   alvo: () => alvo(X.mapa()),
   engoliu: () => Date.now() < T.engolir || !!(DZ && DZ.on()), tocou, /* caneta ligada: o clique no mapa não abre sala nem escolhe token */
+  climaBarra: d => CLI ? CLI.barra(d) : '', climaPainel: d => CLI ? CLI.painel(d) : '', clima: CLI ? CLI.teste : null,
   dzBarra: d => DZ ? DZ.barra(d) : '', desenho: DZ ? DZ.teste : null,
   /* área de efeito no mapa (Fase 3 das áreas de magia): abrir(op) -> true se o mapa aberto é o da masmorra; fechar(mid); atual();
      conta() = quem está dentro agora; por(px, py) = como um toque nesse ponto do mapa (em quadrados; testes) */
