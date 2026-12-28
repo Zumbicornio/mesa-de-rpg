@@ -170,6 +170,8 @@ function estadoMov(d){
   };
   return {F, rod, andar, fora, faltam:todos ? fora : fora.filter(t=>nDe(t)!==topo), de};
 }
+const vaos = m => window.MESA_PONTES ? window.MESA_PONTES.bloq(m) : null;
+const chRota = m => (m.abertas||[]).join(',') + (window.MESA_PAREDES ? window.MESA_PAREDES.assin(m) : '') + (window.MESA_PONTES ? window.MESA_PONTES.assin(m) : '');
 /* tudo o que dá para alcançar a partir do token. Para o jogador, vis = só pelo que ele já vê; todo = também por trechos que ele não vê
    (sem porta secreta escondida): nesse caso a régua mostra a distância, mas não desenha por onde passa. */
 function rotas(d, t){
@@ -178,9 +180,10 @@ function rotas(d, t){
   (m.doors||[]).forEach(p=>{ const n = p.y*W+p.x; if (p.t==='janela' || (X.luz.ativa(d) ? !ab.has(n) : !!(oc && oc.has(n) && p.t==='secreta'))) fech.add(n); }); /* janela: ninguém passa */
   /* paredes finas (mesa-paredes.js): sempre barram; portas na linha, como as de quadrado (fechadas com a iluminação; sem ela, só a secreta escondida do jogador) */
   const PW = window.MESA_PAREDES, B = PW && PW.bloq(m, p => X.luz.ativa(d) ? !PW.aberta(m, p) : !X.mestre() && p.t==='secreta' && !PW.aberta(m, p));
-  const chao = (x, y) => m.grid[y*W+x]!=='0' && !fech.has(y*W+x) && !(B && B.diag.has(y*W+x)), liga = B ? (x, y, dx, dy) => PW.passo(B, x, y, dx, dy) : null;
+  const VB = vaos(m); /* vão sem ponte abaixada (mesa-pontes.js) */
+  const chao = (x, y) => m.grid[y*W+x]!=='0' && !(VB && VB.has(y*W+x)) && !fech.has(y*W+x) && !(B && B.diag.has(y*W+x)), liga = B ? (x, y, dx, dy) => PW.passo(B, x, y, dx, dy) : null;
   const todo = X.luz.inundar(W, m.h, chao, t.x, t.y, -1, liga);
-  return {ch:(m.abertas||[]).join(',') + (PW ? PW.assin(m) : ''), todo, vis:oc ? X.luz.inundar(W, m.h, (x, y)=>chao(x, y) && !oc.has(y*W+x), t.x, t.y, -1, liga) : todo};
+  return {ch:chRota(m), todo, vis:oc ? X.luz.inundar(W, m.h, (x, y)=>chao(x, y) && !oc.has(y*W+x), t.x, t.y, -1, liga) : todo};
 }
 /* passos e desenho do caminho até um quadrado; null = sem caminho */
 function rotaAte(R, x, y){ if (!R) return null; const v = R.vis.ate(x, y); if (v) return {n:v.length-1, cam:v}; const a = R.todo.ate(x, y); return a ? {n:a.length-1, cam:null} : null; }
@@ -206,7 +209,7 @@ function atualizarMov(d){
 /* jogador: por que não pode ir até ali ('' = pode); a mesma conta vale para arrastar e para as setas */
 function barrado(d, t, r, v){
   if (v && v.bloq) return v.bloq;
-  if (!r) return X.luz && !X.luz.passa(d, t.x, t.y, t.nx, t.ny) ? 'Aí não dá: uma porta fechada está no caminho. Peça ao mestre para abrir.' : 'Aí não dá: não há caminho até esse lugar.';
+  if (!r) return X.luz && !X.luz.passa(d, t.x, t.y, t.nx, t.ny) ? (vaos(d.mapa) ? 'Aí não dá: um vão ou uma porta fechada está no caminho.' : 'Aí não dá: uma porta fechada está no caminho. Peça ao mestre para abrir.') : 'Aí não dá: não há caminho até esse lugar.';
   if (v && r.n>v.resta) return v.resta ? `Longe demais: são ${metros(r.n)} e restam ${metros(v.resta)} de movimento.` : v.emC ? 'Você já usou todo o seu movimento neste turno.' : 'Você já usou todo o seu movimento. Espere os outros se moverem.';
   return '';
 }
@@ -251,9 +254,11 @@ function lista(d, todosAndares, semLuz){
   const res = todosAndares ? out : out.filter(t=>t.andar===(d.andar||0));
   return X.luz && !semLuz ? X.luz.filtrar(d, res) : res; /* iluminação: monstros no escuro somem para os jogadores */
 }
+/* algum quadrado do token fica num vão sem ponte? */
+function noVao(d, x0, y0, tam){ const V = vaos(d.mapa); if (!V) return false; for (let j=0;j<tam;j++) for (let i=0;i<tam;i++) if (V.has((y0+j)*d.mapa.w + x0+i)) return true; return false; }
 /* quadrado livre perto do dono para uma criatura sem posição guardada (anel de 1, depois de 2 quadrados) */
 function pertoDe(d, dono, tam, ja){
-  const livre = (x, y) => cabe(d, x, y, tam, true) && !ja.some(t=>(t.andar||0)===(dono.andar||0) && x < t.x+t.tam && t.x < x+tam && y < t.y+t.tam && t.y < y+tam);
+  const livre = (x, y) => cabe(d, x, y, tam, true) && !noVao(d, x, y, tam) && !ja.some(t=>(t.andar||0)===(dono.andar||0) && x < t.x+t.tam && t.x < x+tam && y < t.y+t.tam && t.y < y+tam);
   for (let r = 1; r <= 2; r++) for (const [dx, dy] of [[r,0],[0,r],[-tam,0],[0,-tam],[r,r],[-tam,r],[r,-tam],[-tam,-tam],[r,1],[1,r]]){ const x = dono.x+dx, y = dono.y+dy; if (livre(x, y)) return {x, y, andar:dono.andar||0}; }
   return {x:dono.x, y:dono.y, andar:dono.andar||0};
 }
@@ -323,6 +328,12 @@ function empurrarDe(tid, deTid){
   const c = (p, n) => p + (n-1)/2, sx = Math.sign(c(t.x, t.tam) - c(a.x, a.tam)), sy = Math.sign(c(t.y, t.tam) - c(a.y, a.tam));
   if (!sx && !sy) return {nao:'os tokens estão no mesmo lugar'};
   const nx = t.x + sx, ny = t.y + sy;
+  /* para dentro de um vão (rio, abismo, lava): vai e cai, se não há parede fina entre os dois quadrados; o aviso da queda sai do mover */
+  if (noVao(d, nx, ny, t.tam)){
+    const PW = window.MESA_PAREDES, B = X.luz && X.luz.bloq ? X.luz.bloq(d) : null;
+    if (!cabe(d, nx, ny, t.tam, true) || ocupado(d, t, nx, ny) || (B && !PW.passo(B, t.x, t.y, sx, sy))) return {nao:'o espaço atrás está ocupado ou é parede'};
+    mover(d, t, nx, ny); X.render(); return {ok:true, vao:true};
+  }
   if (!cabe(d, nx, ny, t.tam) || ocupado(d, t, nx, ny) || (X.luz && !X.luz.passa(d, t.x, t.y, nx, ny))) return {nao:'o espaço atrás está ocupado ou é parede'};
   mover(d, t, nx, ny); X.render(); return {ok:true};
 }
@@ -831,6 +842,8 @@ function mover(d, t, nx, ny){
     if (t.pj){ T.armAnt = T.armAnt || {}; T.armAnt[d.id+'|'+t.cid] = {x:nx, y:ny, andar}; }
     if (pis && X.armPisou) X.armPisou(d, t, pis.k);
     if (sai.length && M.reac) M.reac.movido(d, t, sai);
+    /* ficou em cima de um vão, vindo de chão firme: aviso de queda ao mestre */
+    if (X.caiu && window.MESA_PONTES){ const P = window.MESA_PONTES, q = P.queda(d.mapa, nx, ny, t.tam||1); if (q && !P.queda(d.mapa, t.x, t.y, t.tam||1)) X.caiu(d, t, q); }
   } else {
     const E = estadoMov(d), v = E && !t.conv && E.de(t), r = rotaAte(rotas(d, t), nx, ny), mv = v ? {k:v.k, n:v.n, g:v.gasto + (r ? r.n : Math.max(Math.abs(nx-t.x), Math.abs(ny-t.y)))} : null;
     /* saiu do alcance de monstros: vai junto na posição (pos.sai) e o QG do mestre avisa do ataque de oportunidade */
@@ -912,7 +925,7 @@ function arrastar(cx, cy){
   dr.obst = !cabe(G.d, dr.nx, dr.ny, dr.t.tam) && cabe(G.d, dr.nx, dr.ny, dr.t.tam, true);
   dr.ok = cabe(G.d, dr.nx, dr.ny, dr.t.tam) && !dr.ocupado;
   /* iluminação ligada: porta fechada no caminho barra o token */
-  if (!dr.rotas || dr.rotas.ch!==(G.m.abertas||[]).join(',') + (window.MESA_PAREDES ? window.MESA_PAREDES.assin(G.m) : '')) dr.rotas = rotas(G.d, dr.t);
+  if (!dr.rotas || dr.rotas.ch!==chRota(G.m)) dr.rotas = rotas(G.d, dr.t);
   dr.rota = rotaAte(dr.rotas, dr.nx, dr.ny); dr.porta = false; dr.nao = '';
   if (!X.mestre()){ if (dr.ok && dr.rotas){ dr.nao = barrado(G.d, {...dr.t, nx:dr.nx, ny:dr.ny}, dr.rota, dr.mv); if (dr.nao) dr.ok = false; } desenhar(); return; }
   if ((dr.ok || dr.ocupado) && X.luz && !X.luz.passa(G.d, dr.t.x, dr.t.y, dr.nx, dr.ny)){ dr.porta = true; dr.ok = false; dr.ocupado = false; }
@@ -935,7 +948,7 @@ function soltar(id, cancelou){
     if (dr.ok && dr.mv){ const E = estadoMov(G.d), v = E && (dr.t.conv ? movConv(G.d, dr.t) : E.de(dr.t)); if (v){ dr.nao = barrado(G.d, {...dr.t, nx:dr.nx, ny:dr.ny}, dr.rota, v); if (dr.nao) dr.ok = false; } }
     if (dr.ok && (dr.nx!==dr.t.x || dr.ny!==dr.t.y)) mover(G.d, dr.t, dr.nx, dr.ny);
     else if ((dr.ocupado || dr.obst || dr.porta) && X.mestre()){ T.pend = {tid:dr.t.tid, nx:dr.nx, ny:dr.ny, obj:!!dr.obst, porta:!!dr.porta}; T.sel = null; X.render(); }
-    else { if (!dr.ok) M.toast(dr.nao ? dr.nao : dr.porta ? 'Aí não dá: uma porta fechada está no caminho. Peça ao mestre para abrir.' : dr.ocupado ? 'Aí não dá: esse espaço já tem outro token.' : dr.obst ? 'Aí não dá: tem um objeto nesse espaço (móvel, pilar, rocha…).' : X.mestre() ? 'Aí não dá: o token precisa ficar no chão.' : 'Aí não dá: o token precisa ficar no chão que vocês já veem.'); desenhar(); }
+    else { if (!dr.ok) M.toast(dr.nao ? dr.nao : dr.porta ? 'Aí não dá: uma porta fechada está no caminho. Peça ao mestre para abrir.' : dr.ocupado ? 'Aí não dá: esse espaço já tem outro token.' : dr.obst && noVao(G.d, dr.nx, dr.ny, dr.t.tam) ? 'Aí não dá: é um vão. Atravesse por uma ponte; para nadar, pular ou voar, peça ao mestre.' : dr.obst ? 'Aí não dá: tem um objeto nesse espaço (móvel, pilar, rocha…).' : X.mestre() ? 'Aí não dá: o token precisa ficar no chão.' : 'Aí não dá: o token precisa ficar no chão que vocês já veem.'); desenhar(); }
     return;
   }
   if (M.alvoToque && M.alvoToque(dr.t.tid)) return; /* escolhendo o alvo de um ataque ou magia */
@@ -1029,7 +1042,7 @@ function painel(d, edit){
   const pt = T.pend && mestre ? toks.find(x=>x.tid===T.pend.tid) : null;
   if (T.pend && !pt) T.pend = null;
   if (areaAqui(d)) sel = areaHtml(d); /* área de efeito sendo posta ou marcada no mapa */
-  else if (pt) sel = `<div class="tok-sel" role="alert">${T.pend.porta ? '<b>⚠ Uma porta fechada está no caminho.</b> <span class="small muted">Toque na porta no mapa para abrir, ou ponha mesmo assim.</span>' : T.pend.obj ? '<b>⚠ Esse espaço tem um objeto (móvel, pilar, rocha…).</b> <span class="small muted">Dá para pôr mesmo assim, por exemplo se a criatura subiu na mesa.</span>' : '<b>⚠ Esse espaço já tem outro token.</b> <span class="small muted">Alguns monstros podem dividir o espaço (enxames, criaturas que engolem ou atravessam).</span>'}
+  else if (pt) sel = `<div class="tok-sel" role="alert">${T.pend.porta && vaos(d.mapa) ? '<b>⚠ Um vão ou uma porta fechada está no caminho.</b> <span class="small muted">Ponha mesmo assim se a criatura voa, pula ou dá a volta.</span>' : T.pend.obj && noVao(d, T.pend.nx, T.pend.ny, pt.tam) ? '<b>⚠ Aí é um vão.</b> <span class="small muted">Se a criatura voa ou nada, ponha mesmo assim. O QG pergunta se ela caiu.</span>' : T.pend.porta ? '<b>⚠ Uma porta fechada está no caminho.</b> <span class="small muted">Toque na porta no mapa para abrir, ou ponha mesmo assim.</span>' : T.pend.obj ? '<b>⚠ Esse espaço tem um objeto (móvel, pilar, rocha…).</b> <span class="small muted">Dá para pôr mesmo assim, por exemplo se a criatura subiu na mesa.</span>' : '<b>⚠ Esse espaço já tem outro token.</b> <span class="small muted">Alguns monstros podem dividir o espaço (enxames, criaturas que engolem ou atravessam).</span>'}
       <button class="btn sm pri" data-act="tok-pend-ok">Pôr ${h(pt.nome)} mesmo assim</button><button class="btn sm" data-act="tok-pend-x">Cancelar</button></div>`;
   else if (t && t.pj){
     const meu = t.dono && t.dono===M.myId(), E = estadoMov(d), mv = E && (mestre || meu) ? E.de(t) : null;

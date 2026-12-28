@@ -1305,7 +1305,7 @@ function corredoresDe(d){
     cells.forEach(c=>{ const x=c%W, y=(c-x)/W; let encosta=false;
       for (const [dx,dy] of V4){ const i=x+dx, j=y+dy; if (i<0||j<0||i>=W||j>=H) continue;
         if (G[j*W+i]==='1'){ encosta=true; const r=salaDe(i,j); if (r>=0) salas.add(r); } }
-      if (!encosta && !portas.has(c)) livres.push(c); });
+      if (!encosta && !portas.has(c) && !vaoTem(m, c)) livres.push(c); });
     return {salas:[...salas].sort((a,b)=>a-b), livres};
   }).filter(o=>o.salas.length);
   return info;
@@ -1494,6 +1494,9 @@ const MT_FERR = {sala:['▭','Sala','Arraste no mapa para desenhar uma sala (pel
   /* só nas masmorras que vieram da imagem (Parte 2, Etapa 1) */
   juntar:['🧩','Juntar','Toque em duas salas vizinhas para virarem uma só (a primeira fica com o número).'],
   separar:['🔀','Separar','Toque numa sala juntada para as partes voltarem a ser salas separadas.'],
+  /* vãos e pontes (mesa-pontes.js, pedido de 28/12) */
+  vao:['🌊','Vão','Arraste para pintar um rio, um abismo ou lava, dentro de uma sala, num corredor ou na rocha entre duas salas. Dá para ver, atirar e lançar magia por cima, mas não para andar.'],
+  ponte:['🌉','Ponte','Arraste de uma margem à outra, por cima de um vão, para pôr uma ponte (arraste um retângulo para uma ponte larga). Toque numa ponte para tirar. No jogo, o mestre toca nela para levantar, baixar ou quebrar.'],
   virar:['🏠','Virar sala','Toque num recanto (chão sem número, contornado de pontinhos) para ele virar sala.']};
 const MT_FERR_IMG = new Set(['juntar','separar','virar']);
 const mtDaImagem = d => !!(d && d.mapa && (d.mapa.daImagem || d.mapa.fundo));
@@ -1605,6 +1608,16 @@ function mtDesfazer(d){ const x = S.mt.hist.pop(); if (!x) return; const o = JSO
 const salaRets = r => r ? [r, ...(r.partes||[])] : [];
 const naSala = (r, x, y) => salaRets(r).some(q => x>=q.x && x<q.x+q.w && y>=q.y && y<q.y+q.h);
 const salaArea = r => salaRets(r).reduce((t, q)=>t + q.w*q.h, 0);
+const PT = () => window.MESA_PONTES || null;
+const vaoTem = (m, n) => !!(m.vaos && m.vaos[n]);
+/* o vão escolhido no editor: 'r', 'l' ou 'a<metros>' */
+const mtVaoV = () => (S.mt.vaoT||'r')==='a' ? 'a'+(S.mt.vaoA||9) : S.mt.vaoT||'r';
+/* pinta (v) ou apaga ('') um quadrado de vão; os objetos que estavam nele saem */
+function mtVao(d, i, j, v){
+  const m = d.mapa, P = PT(); if (!P || !P.pintar(m, i, j, v, (x, y)=>mtSalaEm(m, x, y)>=0)) return false;
+  if (v) d.salas.forEach(s=>{ if (s && Array.isArray(s.obj)) s.obj = s.obj.filter(o=>!(i>=o.x && i<o.x+o.w && j>=o.y && j<o.y+o.h)); });
+  return true;
+}
 const mtSalaEm = (m, i, j) => m.rooms.findIndex(r => naSala(r, i, j));
 function mtSet(m, G, i, j, v){ if (i<1 || j<1 || i>=m.w-1 || j>=m.h-1) return false; const n = j*m.w+i; if (G[n]===v) return false; G[n] = v; return true; }
 /* uma sala nova: retângulo de 2x2 ou mais, dentro do mapa, sem ficar por cima de outra sala. Só aqui no editor uma sala pode
@@ -1630,13 +1643,14 @@ function mtApagarSala(d, k){
   m.secretas = (m.secretas||[]).filter(s=>s.sala!==k).map(s=>({...s, sala:s.sala>k ? s.sala-1 : s.sala}));
   if (S.mt.ent===r.rid) S.mt.ent = m.rooms[0] ? m.rooms[0].rid : null;
   if (S.mt.chefe===r.rid) S.mt.chefe = null;
+  if (PT()) PT().limpar(m);
   mtMarcar(d);
 }
 /* pinta (corredor) ou apaga uma passagem; apagar uma sala inteira é com toque */
 function mtPintar(d, i, j, v){
   const m = d.mapa; if (mtSalaEm(m, i, j)>=0) return false;
   const G = m.grid.split(''); if (!mtSet(m, G, i, j, v)) return false;
-  m.grid = G.join(''); if (v==='0') m.doors = m.doors.filter(dr => !(dr.x===i && dr.y===j)); return true;
+  m.grid = G.join(''); if (v==='0'){ m.doors = m.doors.filter(dr => !(dr.x===i && dr.y===j)); if (PT()) PT().limpar(m); } return true;
 }
 function mtPorta(d, i, j){
   const m = d.mapa, at = (x,y) => x<0||y<0||x>=m.w||y>=m.h ? false : m.grid[y*m.w+x]!=='0';
@@ -1669,6 +1683,16 @@ function mtLigacoes(m, secretasAbertas){
   return viz;
 }
 const mtAlcance = (viz, de) => { const vis = new Set([de]), f = [de]; for (let q=0; q<f.length; q++) for (const v of viz[f[q]]) if (!vis.has(v)){ vis.add(v); f.push(v); } return vis; };
+/* salas a que ninguém chega andando desde a entrada, com todas as portas abertas e todas as pontes abaixadas (só por causa dos vãos) */
+function mtSemPonte(d){
+  const m = d.mapa, P = PT(); if (!P || !P.tem(m) || !LUZ) return [];
+  const W = m.w, r0 = m.rooms[0], V = P.bloq({...m, pontes:(m.pontes||[]).map(p=>({...p, e:''}))}), jan = new Set((m.doors||[]).filter(p=>p.t==='janela').map(p=>p.y*W+p.x)), PW = mtPW(), B = PW && PW.bloq(m, ()=>false);
+  const livre = (x, y) => m.grid[y*W+x]!=='0' && !V.has(y*W+x) && !jan.has(y*W+x) && !(B && B.diag.has(y*W+x));
+  const celulas = r => salaRets(r).flatMap(q=>Array.from({length:q.w*q.h}, (_, k)=>[q.x+k%q.w, q.y+Math.floor(k/q.w)])).filter(([x, y])=>livre(x, y));
+  const ini = r0 && celulas(r0)[0]; if (!ini) return [];
+  const R = LUZ.inundar(W, m.h, livre, ini[0], ini[1], -1, B ? (x, y, dx, dy)=>PW.passo(B, x, y, dx, dy) : null);
+  return m.rooms.map((r, k)=>k && !celulas(r).some(([x, y])=>R.dist[y*W+x]>=0) ? k+1 : 0).filter(Boolean);
+}
 /* "Pronto": numera, acha as salas secretas, sorteia o chefe e preenche as salas novas */
 function mtPronto(d, op){ op = op || {};
   const m = d.mapa, N = m.rooms.length, num = k => k+1;
@@ -1858,11 +1882,12 @@ function mtPrevia(d){
   S.mt.previa = {c, r:mtResumo(c)}; return '';
 }
 function mtPreviaHtml(){
-  const P = S.mt.previa, R = P.r, k = S.mt.inimigos||0, p = S.mt.d.params, jog = +p.jogadores||4;
+  const ilha = mtSemPonte(S.mt.previa.c), P = S.mt.previa, R = P.r, k = S.mt.inimigos||0, p = S.mt.d.params, jog = +p.jogadores||4;
   return `<div class="mt-previa" style="display:flex;flex-direction:column;gap:6px;margin-top:6px;border:1px solid var(--gold2);border-radius:8px;padding:8px">
     <b>✅ Confira antes de preencher</b>
     <span class="mt-previa-r"><b>${R.salas} ${R.salas===1?'sala':'salas'}</b> · ${R.combates} ${R.combates===1?'combate':'combates'} · cerca de ${R.monstros} ${R.monstros===1?'monstro':'monstros'} · ${fmt(R.xp)} XP${R.recantos ? ` · ${R.recantos} ${R.recantos===1?'recanto':'recantos'}` : ''}</span>
     <span class="muted small">${jog} personagens de nível ${p.nivel}: cerca de ${fmt(Math.round(R.xp/jog))} XP para cada um.${k ? ` Inimigos: ${k > 0 ? 'mais' : 'menos'} que o normal (${k > 0 ? '+' : ''}${k}).` : ''}</span>
+    ${ilha.length ? `<span class="small mt-ilha" style="color:var(--orange)">⚠ Sem ponte: ${ilha.length>1 ? 'as salas '+ilha.join(', ')+' só se alcançam' : 'a sala '+ilha[0]+' só se alcança'} nadando, pulando ou voando por cima do vão. Se não era a ideia, volte a editar e ponha uma ponte.</span>` : ''}
     <div class="row small" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="mt-previa-k" data-k="-1" ${k <= -2 ? 'disabled' : ''}>Menos inimigos</button><button class="btn sm" data-act="mt-previa-k" data-k="1" ${k >= 2 ? 'disabled' : ''}>Mais inimigos</button>
       <button class="btn sm" data-act="mt-previa-sortear">Sortear de novo</button><button class="btn sm pri" data-act="mt-pronto-ok">✔ Confirmar</button><button class="btn sm" data-act="mt-previa-x">Voltar a editar</button></div></div>`;
 }
@@ -2211,7 +2236,7 @@ function mtAlinConfirmar(d){
     return (planta ? `A grade vai mudar de tamanho e a planta desenhada (${m.rooms.length} ${m.rooms.length===1?'sala':'salas'} e corredores) será apagada. ` : '') + (nTok ? `Há ${nTok} ${nTok===1?'token':'tokens'} no mapa: eles não mudam de lugar, confira a posição depois. ` : '') + 'Toque em ✔ Confirmar de novo para seguir. ↶ Desfazer volta.'; }
   mtFoto(d);
   const ddx = dx - I.dx, ddy = dy - I.dy;
-  m.w = W; m.h = H; m.grid = '0'.repeat(W*H); m.rooms = []; m.doors = []; m.conex = []; m.secretas = []; delete m.luzes; delete m.abertas; delete m.paredes; delete m.portasL; delete m.janelas; delete m.finasVtt;
+  m.w = W; m.h = H; m.grid = '0'.repeat(W*H); m.rooms = []; m.doors = []; m.conex = []; m.secretas = []; delete m.luzes; delete m.abertas; delete m.paredes; delete m.portasL; delete m.janelas; delete m.finasVtt; delete m.vaos; delete m.pontes;
   d.salas = []; d.armCorr = []; S.mt.ent = null; S.mt.chefe = null;
   I.dx = dx; I.dy = dy; delete I.auto;
   if (m.fundo){ if (I.fundo) fundoSync(d); else { m.fundo.x = (+m.fundo.x||0) + ddx; m.fundo.y = (+m.fundo.y||0) + ddy; } }
@@ -2563,7 +2588,7 @@ function mtImgUsar(d){
   const m = d.mapa, W = m.w, H = m.h, P = S0.P;
   const vtt = mtFinasVtt(m), LN = vtt ? null : mtImgLinhas(d, P);
   mtFoto(d);
-  m.grid = '0'.repeat(W*H); m.rooms = []; m.doors = []; m.conex = []; m.secretas = []; d.salas = []; S.mt.ent = null; S.mt.chefe = null;
+  m.grid = '0'.repeat(W*H); m.rooms = []; m.doors = []; m.conex = []; m.secretas = []; d.salas = []; S.mt.ent = null; S.mt.chefe = null; delete m.vaos; delete m.pontes;
   /* paredes nas linhas (B2): a planta nova traz as dela (as finas de antes saem junto com a planta; Desfazer volta).
      Mapa VTT: as paredes, portas e janelas do arquivo ficam (e as portas abertas dele continuam abertas) */
   MAPA_CACHE = null;
@@ -2678,7 +2703,7 @@ function vttFinas(V, m){
   return out;
 }
 function mtGradeNova(d, W, H){
-  const m = d.mapa; m.w = W; m.h = H; m.grid = '0'.repeat(W*H); m.rooms = []; m.doors = []; m.conex = []; m.secretas = []; delete m.luzes; delete m.abertas; delete m.paredes; delete m.portasL; delete m.janelas; delete m.finasVtt;
+  const m = d.mapa; m.w = W; m.h = H; m.grid = '0'.repeat(W*H); delete m.vaos; delete m.pontes; m.rooms = []; m.doors = []; m.conex = []; m.secretas = []; delete m.luzes; delete m.abertas; delete m.paredes; delete m.portasL; delete m.janelas; delete m.finasVtt;
   d.salas = []; d.armCorr = []; S.mt.ent = null; S.mt.chefe = null; m.alinhada = true; S.mt.ultSug = null; S.dirty = true; MAPA_CACHE = null;
 }
 async function vttAplicar(d){
@@ -2809,7 +2834,16 @@ document.addEventListener('change', e=>{ const t = e.target; if (!t || !t.datase
 document.addEventListener('paste', e=>{ if (!S.mt || !S.cur || S.tab!=='gerar') return; const it = [...((e.clipboardData && e.clipboardData.items) || [])].find(x=>/^image\//.test(x.type)); if (!it) return;
   const f = it.getAsFile(); if (f){ e.preventDefault(); mtImgCarregar(f); } });
 /* ferramentas em grupos (pedido de 23/12) */
-const MT_GRUPOS = [['Desenhar', ['sala', 'corredor', 'apagar']], ['Portas e paredes', ['porta', 'janela', 'portaL', 'parede']], ['Marcar', ['entrada', 'chefe']], ['Salas da imagem', ['juntar', 'separar', 'virar']]];
+const MT_GRUPOS = [['Desenhar', ['sala', 'corredor', 'apagar']], ['Portas e paredes', ['porta', 'janela', 'portaL', 'parede']], ['Água e pontes', ['vao', 'ponte']], ['Marcar', ['entrada', 'chefe']], ['Salas da imagem', ['juntar', 'separar', 'virar']]];
+/* opções do Vão (rio, abismo com a altura, lava) e da Ponte (material) */
+function mtVaoHtml(d){
+  const F = S.mt.ferr, P = PT(); if (!P || (F!=='vao' && F!=='ponte')) return '';
+  const bt = (k, v, on, nm) => `<button class="btn sm${on?' pri':''}" data-act="mt-vao-op" data-k="${k}" data-v="${v}" aria-pressed="${on}">${nm}</button>`;
+  if (F==='ponte') return `<div class="row small" style="gap:6px;margin-top:6px;align-items:center;flex-wrap:wrap"><span>Ponte de</span>${Object.entries(P.MATS).map(([k, n])=>bt('ponteM', k, (S.mt.ponteM||'madeira')===k, n)).join('')}</div>`;
+  const t = S.mt.vaoT||'r';
+  return `<div class="row small" style="gap:6px;margin-top:6px;align-items:center;flex-wrap:wrap"><span>Pintar</span>${Object.entries(P.TIPOS).map(([k, n])=>bt('vaoT', k, t===k, n)).join('')}
+    ${t==='a' ? `<label class="row" style="gap:4px;align-items:center">Altura da queda <input type="number" id="mt-vao-alt" data-act-change="mt-vao-alt" min="3" max="300" step="3" value="${S.mt.vaoA||9}" style="width:76px"> m (${P.dados(S.mt.vaoA||9)}d6)</label>` : ''}<span class="muted">Para tirar, use 🧽 Apagar em cima do vão.</span></div>`;
+}
 function mtBarra(d){
   const F = S.mt.ferr, m = d.mapa, idx = rid => m.rooms.findIndex(r=>r.rid===rid);
   const e = idx(S.mt.ent), c = idx(S.mt.chefe);
@@ -2821,12 +2855,14 @@ function mtBarra(d){
     <span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="mt-desfazer" ${S.mt.hist.length?'':'disabled'}>↶ Desfazer</button>
     <button class="btn sm pri" data-act="mt-pronto">✅ Pronto: preencher as salas</button></span></div>
     <p class="small" style="margin:6px 0 0"><b>${MT_FERR[F][0]} ${h(MT_FERR[F][1])}:</b> <span class="muted">${h(MT_FERR[F][2])}</span> <span class="badge">${m.rooms.length} ${m.rooms.length===1?'sala':'salas'} · entrada: ${e>=0?'sala '+(e+1):'—'} · chefe: ${c>=0?'sala '+(c+1):'—'}</span></p>
+    ${mtVaoHtml(d)}
     ${S.mt.previa ? mtPreviaHtml() : S.mt.vtt ? vttHtml(d) : mtImgHtml(d)}
     ${S.mt.msg ? `<p class="small" style="margin:6px 0 0;color:var(--orange)" role="alert">${h(S.mt.msg)}</p>` : ''}</section>`;
 }
 function mtLado(d){
   return `<div class="panel"><h3>Como funciona</h3><ol class="small" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px">
     <li>Desenhe as salas e ligue com corredores. Tem o mapa de uma aventura? Use <b>🖼 Usar imagem de um mapa</b>: corte, gire e ajuste a imagem e desenhe por cima dela, ou toque em <b>✨ Sugerir planta</b>. Com <b>📌 Guardar como fundo</b> a imagem fica no mapa.</li><li>Ponha portas onde quiser (comum, trancada, emperrada ou secreta). Uma sala que só se alcança por porta secreta vira sala secreta.</li>
+    <li>Quer um rio ou um abismo? Pinte com <b>🌊 Vão</b> e ligue as margens com <b>🌉 Ponte</b>. Entre duas torres, pinte um abismo com a altura da queda.</li>
     <li>Marque a entrada 🏁 e o chefe 👑.</li><li>Em <b>Pronto</b>, o QG numera as salas a partir da entrada e sorteia o que tem em cada uma (combates, armadilhas, tesouros...) pelo tema e pelo nível. Depois dá para trocar o tipo de qualquer sala no painel dela, como nas masmorras geradas.</li>
     <li>Para mexer na planta depois, use "✏️ Editar planta": as salas que já têm conteúdo continuam iguais.</li></ol></div>`;
 }
@@ -2924,9 +2960,12 @@ document.addEventListener('pointerdown', e=>{
     if (F==='portaL' || F==='janela'){ mtFoto(d); const msg = F==='janela' ? mtJanela(d, p[0], p[1]) : mtPortaL(d, p[0], p[1]); S.mt.msg = msg; if (msg) S.mt.hist.pop(); else S.dirty = true; MAPA_CACHE = null; render(); return; }
     const a = mtCanto(d.mapa, p[0], p[1]); mtParArr = {a, b:a, f:p}; mtImgRedesenhar();
     try { e.target.setPointerCapture(e.pointerId); } catch {} return; }
-  if (F==='sala' || F==='corredor' || (F==='apagar' && mtSalaEm(d.mapa, cel[0], cel[1])<0)){
+  /* vão: pinta arrastando; 🧽 Apagar começando em cima de um vão só apaga vãos (a sala fica) */
+  const apVao = F==='apagar' && vaoTem(d.mapa, cel[1]*d.mapa.w+cel[0]);
+  if (F==='vao' || apVao){ mtFoto(d); mtArr = {ini:cel, fim:cel, vao:apVao ? '' : mtVaoV()}; mtArr.mudou = mtVao(d, cel[0], cel[1], mtArr.vao); mtRedesenhar(); try { e.target.setPointerCapture(e.pointerId); } catch {} return; }
+  if (F==='sala' || F==='ponte' || F==='corredor' || (F==='apagar' && mtSalaEm(d.mapa, cel[0], cel[1])<0)){
     mtFoto(d); mtArr = {ini:cel, fim:cel, mudou:false};
-    if (F!=='sala'){ mtArr.mudou = mtPintar(d, cel[0], cel[1], F==='corredor' ? '2' : '0'); mtRedesenhar(); } else mtCaixa(cel, cel, cel[2]);
+    if (F!=='sala' && F!=='ponte'){ mtArr.mudou = mtPintar(d, cel[0], cel[1], F==='corredor' ? '2' : '0'); mtRedesenhar(); } else mtCaixa(cel, cel, cel[2]);
     try { e.target.setPointerCapture(e.pointerId); } catch {}
   } else mtToque(d, cel);
 }, true);
@@ -2935,10 +2974,11 @@ document.addEventListener('pointermove', e=>{
   if (mtParArr && S.mt && S.cur){ e.preventDefault(); const p = mtPosF(e); if (!p) return; const b = mtCanto(S.cur.mapa, p[0], p[1]); if (b[0]!==mtParArr.b[0] || b[1]!==mtParArr.b[1]){ mtParArr.b = b; mtImgRedesenhar(); } return; }
   if (!mtArr || !S.mt || !S.cur) return; e.preventDefault();
   const cel = mtCelula(e); if (!cel) return; const d = S.cur, F = S.mt.ferr;
-  if (F==='sala'){ mtArr.fim = cel; mtCaixa(mtArr.ini, cel, cel[2]); return; }
+  if (F==='sala' || F==='ponte'){ mtArr.fim = cel; mtCaixa(mtArr.ini, cel, cel[2]); return; }
   /* corredor/apagar: pinta também os quadrados no meio (movimento rápido pula quadrados) */
   const [x0,y0] = mtArr.fim, n = Math.max(Math.abs(cel[0]-x0), Math.abs(cel[1]-y0));
   for (let s=1; s<=n; s++){ const i = Math.round(x0+(cel[0]-x0)*s/n), j = Math.round(y0+(cel[1]-y0)*s/n);
+    if (mtArr.vao!=null){ if (mtVao(d, i, j, mtArr.vao)) mtArr.mudou = true; continue; }
     if (mtPintar(d, i, j, F==='corredor' ? '2' : '0')) mtArr.mudou = true;
     /* em diagonal, o corredor ganha o quadrado do canto para não ficar só encostando pela ponta */
     if (F==='corredor' && s>1){ const pi = Math.round(x0+(cel[0]-x0)*(s-1)/n), pj = Math.round(y0+(cel[1]-y0)*(s-1)/n); if (pi!==i && pj!==j) mtPintar(d, i, pj, '2'); } }
@@ -2950,6 +2990,7 @@ function mtSoltar(e){
     mtFoto(d); const msg = mtParede(d, A.a, A.b, A.f); S.mt.msg = msg; if (msg) S.mt.hist.pop(); else S.dirty = true; MAPA_CACHE = null; render(); return; }
   if (!mtArr || !S.mt || !S.cur) return; const d = S.cur, F = S.mt.ferr, a = mtArr; mtArr = null; mtCaixa(null);
   if (F==='sala'){ const msg = mtSala(d, a.ini, a.fim); S.mt.msg = msg; if (msg) S.mt.hist.pop(); else S.dirty = true; }
+  else if (F==='ponte'){ const msg = PT() ? PT().por(d.mapa, a.ini, a.fim, S.mt.ponteM) : 'As pontes não carregaram. Recarregue a página.'; S.mt.msg = msg; if (msg) S.mt.hist.pop(); else S.dirty = true; }
   else { S.mt.msg = ''; if (!a.mudou) S.mt.hist.pop(); else S.dirty = true; }
   MAPA_CACHE = null; render();
 }
@@ -3317,7 +3358,7 @@ function objSala(d, i, rng, s){
   const cx = Math.floor(r.x+r.w/2), cy = Math.floor(r.y+r.h/2); if (peq) reserva(cx-1, cy, cx, cy); else reserva(cx-2, cy-1, cx+1, cy);
   if (i===0 || ehEscada(s,'descida') || ehEscada(s,'subida')) reserva(r.x, r.y, r.x+2, r.y+2);
   const bloq = new Set(), out = [];
-  const livre = (x, y, w, h) => { for (let yy=y; yy<y+h; yy++) for (let xx=x; xx<x+w; xx++){ if (!dentro(xx,yy) || res.has(cel(xx,yy)) || bloq.has(cel(xx,yy))) return false; } return true; };
+  const livre = (x, y, w, h) => { for (let yy=y; yy<y+h; yy++) for (let xx=x; xx<x+w; xx++){ if (!dentro(xx,yy) || vaoTem(m, cel(xx,yy)) || res.has(cel(xx,yy)) || bloq.has(cel(xx,yy))) return false; } return true; };
   const folga = (x, y, w, h) => { for (let yy=y-1; yy<=y+h; yy++) for (let xx=x-1; xx<=x+w; xx++) if (bloq.has(cel(xx,yy))) return false; return true; };
   /* todas as entradas continuam ligadas e quase toda a sala alcançável */
   const conectada = () => {
@@ -3379,6 +3420,7 @@ const temObjetos = d => (d.andares||[d]).some(A=>(A.salas||[]).some(s=>s && s.ob
 function obstaculos(d){
   const set = new Set(); if (!d || !d.mapa || !d.salas) return set; const W = d.mapa.w;
   d.salas.forEach(s=>(s && Array.isArray(s.obj) ? s.obj : []).forEach(o=>{ for (let y=o.y; y<o.y+o.h; y++) for (let x=o.x; x<o.x+o.w; x++) set.add(y*W+x); }));
+  const V = PT() && PT().bloq(d.mapa); if (V) V.forEach(n=>set.add(n)); /* vão sem ponte abaixada: ninguém para nele */
   return set;
 }
 const objNomes = l => { const n = {}; (l||[]).forEach(o=>{ const k = (OBJ[o.t]||{nome:o.t}).nome; n[k] = (n[k]||0)+1; }); return Object.entries(n).map(([k,v])=>v>1 ? v+'× '+k : k).join(', '); };
@@ -3454,7 +3496,7 @@ function objCabe(d, i, k, nx, ny, w, h){
   const ob = obstaculos(d), W = d.mapa.w;
   if (o) for (let y=o.y; y<o.y+o.h; y++) for (let x=o.x; x<o.x+o.w; x++) ob.delete(y*W+x);
   for (let y=ny; y<ny+h; y++) for (let x=nx; x<nx+w; x++){
-    if (x<r.x || y<r.y || x>=r.x+r.w || y>=r.y+r.h || d.mapa.grid[y*W+x]==='0' || ob.has(y*W+x)) return false; }
+    if (x<r.x || y<r.y || x>=r.x+r.w || y>=r.y+r.h || d.mapa.grid[y*W+x]==='0' || ob.has(y*W+x) || vaoTem(d.mapa, y*W+x)) return false; }
   return true;
 }
 function objMover(d, i, k, nx, ny){ const s = d.salas[i]; if (!s || !s.obj || !s.obj[k] || !objCabe(d, i, k, nx, ny)) return false; s.obj[k].x = nx; s.obj[k].y = ny; mudouVisao(); return true; }
@@ -3484,7 +3526,7 @@ function objPainel(d, i){
    se a chave não mudou, o mapa é só copiado. Qualquer mudança na masmorra, seleção, zoom, tamanho ou papel muda a chave. */
 let MAPA_CACHE = null, MAPA_USOS = 0;
 function chaveMapa(d, cssW, dpr){
-  try { return JSON.stringify([cssW, dpr, isMestre(), S.sel, S.objEdit, d.andar||0, d.params && d.params.tema, d.nevoa, !!(LUZ && LUZ.ativa(d)), d.mapa, d.salas, d.armCorr, d.perCorr, d.armAchCorr]); }
+  try { return JSON.stringify([cssW, dpr, isMestre(), S.sel, S.objEdit, S.pteSel||'', d.andar||0, d.params && d.params.tema, d.nevoa, !!(LUZ && LUZ.ativa(d)), d.mapa, d.salas, d.armCorr, d.perCorr, d.armAchCorr]); }
   catch { return null; }
 }
 function drawMap(d){
@@ -3586,6 +3628,8 @@ function drawMap(d){
   const esc = [m.rooms[0], ...m.rooms.filter((r,i)=>ehEscada(d.salas[i],'descida'))];
   esc.forEach(e=>{ if (!e) return; const sx=(e.x+1)*c, sy=(e.y+1)*c; x.strokeStyle=col('--ink'); x.lineWidth=Math.max(1,c*.08); x.beginPath(); for(let k=0;k<5;k++){ const yy=sy+k*c/5+c*.1; x.moveTo(sx+c*.1,yy); x.lineTo(sx+c*.9,yy); } x.stroke(); });
   }
+  /* rios, abismos, lava e pontes (mesa-pontes.js). Com a imagem de fundo, o jogador vê só as pontes (o rio já está na imagem) */
+  if (PT()) PT().desenhar(x, c, m, oculto, {sel:isMestre() ? S.pteSel : '', semVao:FI && !isMestre(), alfa:FI ? .45 : 1});
   desenhaFinas(x, c, d, m, oculto, FI, TX ? TX.parede || col('--wall') : col('--wall'), TX && TX.tons ? TX.tons[0] : col('--floor'), col);
   /* objetos das salas (os de salas escondidas não vêm na cópia dos jogadores) */
   if (!FI) d.salas.forEach(s=>{ if (s && Array.isArray(s.obj)) s.obj.forEach(o=>{ if (oculto && oculto.has(o.y*m.w+o.x)) return; desenhaObj(x, c, o); }); });
@@ -3686,6 +3730,9 @@ function mapClick(e, d){
   const cv = e.currentTarget, rc = cv.getBoundingClientRect(), m = d.mapa;
   const fx = (e.clientX-rc.left)/rc.width*m.w, fy = (e.clientY-rc.top)/rc.height*m.h, i = Math.floor(fx), j = Math.floor(fy);
   if (S.armMov && isMestre() && S.cur){ armPor(d, S.armMov, i, j); return; } /* armadilha: Mover no mapa */
+  /* ponte: o mestre toca nela e escolhe levantar, baixar ou quebrar */
+  { const pt = isMestre() && S.cur && PT() && i>=0 && j>=0 && i<m.w && j<m.h && !(LUZ && LUZ.porTochas()) ? PT().ponteEm(m, j*m.w+i) : null;
+    if (pt){ S.pteSel = S.pteSel===pt.i ? '' : pt.i; render(); return; } if (S.pteSel){ S.pteSel = ''; MAPA_CACHE = null; setTimeout(render); } }
   if (LUZ && LUZ.clique(d, i, j, fx, fy)) return; /* iluminação: mestre abre/fecha porta (também a porta na linha) ou põe tocha */
   const idx = m.rooms.findIndex(r => naSala(r, i, j));
   if (idx>=0 && salaVisivel(d,idx)){ if (!(isMestre() && S.cur)) return; S.sel = S.sel===idx ? null : idx; render(); const side=document.querySelector('.side'); if (side && window.innerWidth<=920) side.scrollIntoView({behavior:'smooth', block:'start'}); return; }
@@ -3793,11 +3840,12 @@ function legenda(d, edit){
 const ARM_FOSSO = /fosso|po[cç]o|al[cç]ap|buraco|abismo|desab|desmoron|piso falso|areia movedi|rede|jaula|esmag/i;
 const ARM_TAMS = [[1,1],[2,1],[1,2],[2,2],[3,1],[1,3],[3,3]];
 const armObj = (d, k) => { const n = +String(k).slice(1); return k[0]==='a' ? (d.salas[n]||{}).armadilha || null : k[0]==='c' ? (d.armCorr||[])[n] || null : null; };
-const armCelOk = (m, cel) => Array.isArray(cel) && cel.length>0 && cel.length<=16 && cel.every(p=>Array.isArray(p) && Number.isInteger(p[0]) && Number.isInteger(p[1]) && p[0]>=0 && p[1]>=0 && p[0]<m.w && p[1]<m.h && m.grid[p[1]*m.w+p[0]]!=='0');
+const armCelOk = (m, cel) => Array.isArray(cel) && cel.length>0 && cel.length<=16 && cel.every(p=>Array.isArray(p) && Number.isInteger(p[0]) && Number.isInteger(p[1]) && p[0]>=0 && p[1]>=0 && p[0]<m.w && p[1]<m.h && m.grid[p[1]*m.w+p[0]]!=='0' && !vaoTem(m, p[1]*m.w+p[0]));
 function armPadraoSala(d, i){
   const m = d.mapa, r = m.rooms[i], s = d.salas[i], o = s && s.armadilha; if (!r || !o) return [];
   const W = m.w, dentro = (x, y) => naSala(r, x, y), portas = new Set((m.doors||[]).map(p=>p.y*W+p.x)), objs = new Set();
   (s.obj||[]).forEach(b=>{ for (let j=0;j<(b.h||1);j++) for (let k=0;k<(b.w||1);k++) objs.add((b.y+j)*W+b.x+k); });
+  Object.keys(m.vaos||{}).forEach(n=>objs.add(+n));
   const livre = (x, y) => dentro(x, y) && m.grid[y*W+x]!=='0' && !portas.has(y*W+x) && !objs.has(y*W+x);
   if (/tesouro|ba[uú]|cofre/i.test(o.gatilho||'')){ const b = (s.obj||[]).find(b=>/ba[uú]|cofre|tesouro|chest/i.test(String(b.t||b.tipo||b.nome||''))); if (b) return [[b.x, b.y]]; }
   /* entradas: quadrados da sala encostados em chão de fora (porta ou corredor) */
@@ -3912,6 +3960,7 @@ function armAvisosHtml(){
 }
 /* devolve true se tratou; ir = levar o mestre à aba da masmorra */
 function armAcao(a, t){
+  if (a==='arm-av-queda' || a==='arm-av-voa'){ const q = (S.quedas||[]).find(x=>x.id===t.dataset.id); if (!q) return false; S.quedas = S.quedas.filter(x=>x!==q); if (a==='arm-av-queda') quedaRolar(q); render(); return 'ok'; }
   const L = S.armAv||[], av = L.find(x=>x.id===t.dataset.id); if (!av) return false;
   S.armAv = L.filter(x=>x!==av);
   if (a==='arm-av-ign'){ (S.armIgn = S.armIgn || new Set()).add(av.ch); render(); return 'ok'; }
@@ -3926,6 +3975,40 @@ function armAcao(a, t){
     o.achada = true; o.disparou = Date.now(); mudouVisao();
   } else render();
   return 'ir';
+}
+/* ===== pontes no jogo (mesa-pontes.js): painel do mestre e aviso de queda ===== */
+const pteDe = d => isMestre() && d && d.mapa && S.pteSel ? (d.mapa.pontes||[]).find(p=>p.i===S.pteSel) || null : null;
+function pteHtml(d){
+  const p = pteDe(d); if (!p) return '';
+  const bt = (e, n) => (p.e||'')===e ? '' : `<button class="btn sm" data-act="pte-estado" data-e="${e}">${n}</button>`;
+  return `<div class="tokbar"><div class="tok-sel"><b>🌉 Ponte de ${h(PT().MATS[p.m]||p.m)}</b><span class="small muted">${p.e || 'abaixada'}</span>${bt('', p.e==='quebrada' ? 'Consertar' : 'Baixar')}${p.e==='quebrada' ? '' : bt('levantada', 'Levantar')}${bt('quebrada', 'Quebrar')}
+    <button class="btn sm" data-act="pte-x" aria-label="Fechar">✕</button></div></div>`;
+}
+function pteAcao(a, t){
+  const d = S.cur, p = pteDe(d);
+  if (a==='pte-x' || !p){ S.pteSel = ''; render(); return; }
+  const e = t.dataset.e, P = PT(), L = TOK.lista ? TOK.lista() : [], antes = new Set(L.filter(k=>P.queda(d.mapa, k.x, k.y, k.tam||1)).map(k=>k.tid));
+  if (e) p.e = e; else delete p.e;
+  /* quem estava em cima e ficou sem chão */
+  L.forEach(k=>{ if (antes.has(k.tid) || (k.mon && k.caido)) return; const q = P.queda(d.mapa, k.x, k.y, k.tam||1); if (q) caiu(d, k, q, true); });
+  mudouVisao();
+}
+function caiu(d, t, q, quieto){
+  if (!isMestre() || !d || !d.id) return;
+  S.quedas = (S.quedas||[]).filter(x=>!(x.mid===d.id && x.tid===t.tid));
+  S.quedas.push({id:'q'+Date.now().toString(36)+Math.random().toString(36).slice(2, 5), mid:d.id, tid:t.tid, cid:t.pj || t.conv ? t.cid : '', cvid:t.cvid||'', mon:t.mon ? t.mid : '', vis:t.vis!==false, nome:t.nome, t:q.t, alt:q.alt});
+  S.quedas = S.quedas.slice(-8); if (!quieto) render();
+}
+function quedasHtml(){
+  if (!isMestre() || !(S.quedas||[]).length) return '';
+  return S.quedas.map(a=>{ const n = PT() ? PT().dados(a.alt) : 0, nm = h(a.nome), alt = String(a.alt).replace('.', ',');
+    const txt = a.t==='r' ? `<b>${nm} caiu na água.</b> Sem dano de queda. Nadar gasta 1,5 m a mais de movimento a cada 1,5 m.` : a.t==='l' ? `<b>${nm} caiu na lava.</b> O dano fica com o mestre: aplique no painel do token.` : `<b>${nm} está sem chão, a ${alt} m de altura.</b> ${n ? `Queda: ${n}d6 de dano Contundente, e fica Caído.` : 'Menos de 3 m não causa dano.'}`;
+    return `<div class="notice arm-aviso" role="alert">⚠ ${txt}<span class="row" style="gap:6px;margin-top:6px">${a.t==='a' && n ? `<button class="btn sm pri" data-act="arm-av-queda" data-id="${a.id}">Rolar a queda (${n}d6)</button><button class="btn sm" data-act="arm-av-voa" data-id="${a.id}" title="Voa, se segurou ou não chegou a cair">Não caiu</button>` : `<button class="btn sm pri" data-act="arm-av-voa" data-id="${a.id}">Entendi</button>`}</span></div>`; }).join('');
+}
+function quedaRolar(a){
+  const n = PT().dados(a.alt), r = M.rolarQueda({cid:a.mon ? '' : a.cid, nome:a.nome, expr:n+'d6', alt:a.alt, mid:a.mid, oculta:!!a.mon && !a.vis});
+  if (a.mon) TOK.danoMon(a.mid, a.mon, r.total); else if (a.cvid) M.convPv(a.cid, a.cvid, -r.total); else M.mudarPv(a.cid, 'dano', r.total);
+  M.toast(`${a.nome} caiu ${String(a.alt).replace('.', ',')} m: −${r.total} PV. Marque Caído; se houver resistência a dano Contundente, devolva metade.`);
 }
 /* armadilhas nos corredores/trilhas: todas (visão geral) ou só as que encostam na sala i */
 function armCorrHtml(d, i){
@@ -4542,7 +4625,7 @@ function viewMesa(d, edit){
   if (S.mt && S.mt.d!==d){ S.mt = null; mtImgTirar(); }
   const luzM = !S.mt && edit && isMestre() && LUZ ? LUZ.controles(d, true) : '';
   return `${toolbar}${S.mt && edit ? mtBarra(d) : ''}${!S.mt && edit && (S.rc || S.rcDesf) ? mtRecalcHtml(d) : ''}${luzM ? `<section class="panel luz-painel">${luzM}</section>` : ''}<div class="mesa${S.semLado?' sem-lado':''}">
-    <div class="mapbox">${andaresHtml(d)}${TOK.selecao(d, edit)}<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}${S.mt?' mt-on':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="clima" aria-hidden="true"></canvas><canvas id="tokens" aria-hidden="true"></canvas><canvas id="desenho" aria-hidden="true"></canvas></div>
+    <div class="mapbox">${andaresHtml(d)}${edit && !S.mt ? pteHtml(d) : ''}${TOK.selecao(d, edit)}<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}${S.mt?' mt-on':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="clima" aria-hidden="true"></canvas><canvas id="tokens" aria-hidden="true"></canvas><canvas id="desenho" aria-hidden="true"></canvas></div>
       <div class="legend"><span>${legenda(d, edit)}</span><span class="row" style="gap:6px;flex-wrap:wrap">${!(S.mt && edit) && TOK.dzBarra ? TOK.dzBarra(d) + TOK.climaBarra(d) : ''}${botoesZoom()}<button class="btn sm lado-b" data-act="lado" aria-pressed="${!!S.semLado}" title="Só no computador: o mapa ocupa a largura toda">${S.semLado?'◀ Mostrar painel':'Esconder painel ▶'}</button></span></div>${!(S.mt && edit) && TOK.climaPainel ? TOK.climaPainel(d) : ''}${TOK.controles(d, edit)}${LUZ && !(edit && isMestre()) ? LUZ.controles(d, edit) : ''}</div>
     <aside class="side">${S.mt && edit ? mtLado(d) : ladoMesa(d, edit)}</aside></div>`;
 }
@@ -4728,6 +4811,7 @@ document.addEventListener('click', e=>{
   if (a.startsWith('tok-')){ TOK.acao(a, t, mapaAtual()); return; }
   if (a==='arm-mover'){ S.armMov = S.armMov===t.dataset.k ? null : t.dataset.k; if (S.armMov) M.toast('Toque no mapa onde fica o canto de cima à esquerda da armadilha.'); render(); return; }
   if (a.startsWith('arm-av-')){ armAcao(a, t); return; }
+  if (a.startsWith('pte-')){ if (isMestre() && S.cur) pteAcao(a, t); return; }
   if (a.startsWith('luz-')){ if (LUZ) LUZ.acao(a, t, mapaAtual()); return; }
   if (a==='mon' || a==='item'){ S.pop = a==='item' ? 'item:'+t.dataset.it : t.dataset.en; S.popEdit = false; S.imgZoom = false; S.imgMsg = ''; render(); const c=document.getElementById('pop-close'); if (c) c.focus(); return; }
   if (a!=='img-del') S.imgDelArm = false;
@@ -4774,6 +4858,7 @@ document.addEventListener('click', e=>{
     S.mtArm = false; S.genArm = false; S.genAberto = false; S.mt = null; mtImgTirar(); S.cur = mtNova(S.params); S.dirty = true; mtAbrir(S.cur);
   }
   else if (a==='mt-abrir'){ if (S.cur) mtAbrir(S.cur); }
+  else if (a==='mt-vao-op'){ if (S.mt && ['vaoT','ponteM'].includes(t.dataset.k)){ S.mt[t.dataset.k] = t.dataset.v; render(); } }
   else if (a==='mt-ferr'){ if (S.mt){ S.mt.ferr = t.dataset.f; S.mt.imgModo = null; S.mt.juntarA = null; S.mt.msg = ''; render(); } }
   else if (a==='mt-desfazer'){ if (S.mt && S.cur) mtDesfazer(S.cur); }
   else if (a==='mt-img-modo'){ if (S.mt && MT_IMG){ S.mt.imgModo = S.mt.imgModo===t.dataset.m ? null : t.dataset.m; S.mt.msg = ''; render(); } }
@@ -4926,6 +5011,7 @@ document.addEventListener('change', e=>{
   if (t.dataset.tok){ TOK.mudou(t, mapaAtual()); return; }
   if (t.dataset.luz){ if (LUZ) LUZ.mudou(t, mapaAtual()); return; }
   if (t.dataset.actChange==='tst-alvo'){ const k = t.dataset.k; (S.tst[k] = S.tst[k] || {alvo:'cada'}).alvo = t.value; return; }
+  if (t.dataset.actChange==='mt-vao-alt' && S.mt){ S.mt.vaoA = Math.max(3, Math.min(300, Math.round(+String(t.value).replace(',', '.')||9))); render(); return; }
   if (t.dataset.actChange==='arm-tam' && S.cur){ armTamanho(S.cur, t.dataset.k, t.value); return; }
   if (t.dataset.actChange==='obj-add' && S.cur){ if (!t.value) return; if (!objPor(S.cur, +t.dataset.i, t.value)) M.toast('Não coube: a sala não tem espaço livre para esse objeto.'); return; }
   if (t.dataset.actChange==='cmb-um'){ S.cmbUm = t.checked; return; }
@@ -5157,7 +5243,7 @@ const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
   objEdit: () => S.tab==='gerar' && S.cur && isMestre() && S.objEdit!=null && S.objEdit===S.sel ? S.objEdit : null,
   objetos: (d, i) => (d.salas[i] && d.salas[i].obj) || [], objCabe: (d, i, k, nx, ny) => objCabe(d, i, k, nx, ny), objMover: (d, i, k, nx, ny) => objMover(d, i, k, nx, ny),
   /* armadilhas no mapa: quadrados escondidos e armados (só o mestre) e o aviso de que um personagem pisou */
-  armadilhas: (d, cid) => armOcultas(d, cid), armPisou: (d, t, k) => armPisou(d, t, k)
+  armadilhas: (d, cid) => armOcultas(d, cid), armPisou: (d, t, k) => armPisou(d, t, k), caiu: (d, t, q) => caiu(d, t, q)
 }) : {start(){}, papel(){}, desenhar(){}, ligar(){}, selecao:()=>'', controles:()=>'', botaoEnc:()=>'', acao(){}, mudou(){}, engoliu:()=>false, tocou:()=>false, limparSel:()=>false, alvo:()=>null};
 /* criar masmorra com ajuda (mesa-guia-mestre.js): mesmos parâmetros e botões do formulário */
 const GUIAZ = window.MESA_GUIA_MASMORRA ? window.MESA_GUIA_MASMORRA({params:() => S.params, temas:() => TEMAS, tamanhos:() => SIZES, itens:() => ITEM_QTD, andaresMax:MAX_ANDARES, difs:DIFS, cur:() => S.cur, armado:() => !!S.genArm, sujo:() => !!S.dirty,
@@ -5197,7 +5283,7 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam
     const L = (s.andar || 0) === (andar || 0) ? s.salas : (s.andares && s.andares[andar || 0] && s.andares[andar || 0].salas) || []; return (L && L[i] && L[i].tipo) || ''; },
   /* ficha do monstro aberta de fora (nome do monstro na fila do combate) */
   /* armadilhas no mapa: avisos "pisou" (aparecem em qualquer aba) e testes */
-  armAvisos: () => armAvisosHtml(), armAcao: (a, t) => armAcao(a, t), arm: {lista: d => armLista(d || S.cur).map(A=>({k:A.k, cel:A.cel, nome:A.o.nome, achada:!!A.o.achada, desarmada:!!A.o.desarmada})), avisos: () => S.armAv || [], mov: () => S.armMov || null, copia: () => playerCopy(S.cur)},
+  armAvisos: () => armAvisosHtml() + quedasHtml(), quedas: () => S.quedas || [], armAcao: (a, t) => armAcao(a, t), arm: {lista: d => armLista(d || S.cur).map(A=>({k:A.k, cel:A.cel, nome:A.o.nome, achada:!!A.o.achada, desarmada:!!A.o.desarmada})), avisos: () => S.armAv || [], mov: () => S.armMov || null, copia: () => playerCopy(S.cur)},
   /* Compêndio (mesa-compendio.js): todos os monstros, com o tipo do SRD ou do Homebrew */
   monLista: () => MON.map(m => { const o = SRD[m.en], hb = HB_MON[m.en]; return {pt:m.pt, en:m.en, cr:m.cr, hb:!!(m.hb || hb), tipo:String((o && o.tipo) || (hb && hb.ficha && hb.ficha.tipo) || '')}; }),
   verMon: en => { if (!en || !MON_BY_EN[en]) return false; S.pop = en; S.popEdit = false; S.imgZoom = false; S.imgMsg = ''; render(); const c = document.getElementById('pop-close'); if (c) c.focus(); return true; },

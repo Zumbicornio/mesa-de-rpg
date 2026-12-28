@@ -189,9 +189,11 @@ function inundar(W, H, anda, x0, y0, fimN, liga){
 }
 /* janelas de quadrado (m.doors com t 'janela'): ninguém passa por elas, abertas ou fechadas; f = fechada (tapa a visão) */
 const janQ = m => (m.doors||[]).filter(p=>p.t==='janela').map(p=>p.x+','+p.y+(p.f?'f':'')).join(';');
+/* vão sem ponte abaixada (mesa-pontes.js): ninguém passa; a visão e a luz passam */
+const vaosDe = m => window.MESA_PONTES ? window.MESA_PONTES.bloq(m) : null;
 function caminho(d, x0, y0, x1, y1){
   const m = d.mapa, W = m.w, H = m.h, ab = new Set(m.abertas||[]), portas = new Set((m.doors||[]).map(p=>p.y*W+p.x)), jan = new Set((m.doors||[]).filter(p=>p.t==='janela').map(p=>p.y*W+p.x));
-  const B = BQ(d), anda = (x, y) => x>=0 && y>=0 && x<W && y<H && m.grid[y*W+x]!=='0' && !jan.has(y*W+x) && !(portas.has(y*W+x) && !ab.has(y*W+x)) && !(B && B.diag.has(y*W+x));
+  const B = BQ(d), VB = vaosDe(m), anda = (x, y) => !(VB && VB.has(y*W+x)) && x>=0 && y>=0 && x<W && y<H && m.grid[y*W+x]!=='0' && !jan.has(y*W+x) && !(portas.has(y*W+x) && !ab.has(y*W+x)) && !(B && B.diag.has(y*W+x));
   const cam = inundar(W, H, anda, x0, y0, y1*W+x1, B ? (x, y, dx, dy) => PW.passo(B, x, y, dx, dy) : null).ate(x1, y1); if (cam) return cam;
   /* sem caminho pelo chão (o mestre pôs mesmo assim): linha reta */
   const out = [], n = Math.max(Math.abs(x1-x0), Math.abs(y1-y0)); for (let k=0;k<=n;k++) out.push([Math.round(x0+(x1-x0)*k/n), Math.round(y0+(y1-y0)*k/n)]); return out;
@@ -285,13 +287,14 @@ function filtrar(d, toks){
    passa(d, x0,y0, x1,y1): dá para ir de um quadrado ao outro andando pelo chão sem atravessar porta fechada */
 let walk = null;
 function passa(d, x0, y0, x1, y1){
-  const B = BQ(d), jq = janQ(d.mapa); if (!ativa(d) && !B && !jq) return true; /* paredes finas e janelas barram mesmo sem a iluminação */
-  const m = d.mapa, W = m.w, H = m.h, chave = (m.abertas||[]).join(',') + '|' + ativa(d) + '|' + (PW ? PW.assin(m) : '') + '|' + jq;
+  const B = BQ(d), jq = janQ(d.mapa), VB = vaosDe(d.mapa); if (!ativa(d) && !B && !jq && !VB) return true; /* paredes finas e janelas barram mesmo sem a iluminação */
+  const m = d.mapa, W = m.w, H = m.h, chave = (m.abertas||[]).join(',') + '|' + ativa(d) + '|' + (PW ? PW.assin(m) : '') + '|' + jq + '|' + (VB ? window.MESA_PONTES.assin(m) : '');
   if (!walk || walk.m!==m || walk.chave!==chave || walk.n!==(m.doors||[]).length){
     const ab = new Set(m.abertas||[]), bloq = new Uint8Array(W*H), comp = new Int32Array(W*H).fill(-1);
     for (let n=0;n<W*H;n++) if (m.grid[n]==='0') bloq[n] = 1;
     (m.doors||[]).forEach(p=>{ const n = p.y*W+p.x; if (p.t==='janela' || (ativa(d) && !ab.has(n))) bloq[n] = 1; });
     if (B) B.diag.forEach(n=>{ bloq[n] = 1; });
+    if (VB) VB.forEach(n=>{ bloq[n] = 1; });
     for (let n=0;n<W*H;n++){ if (bloq[n] || comp[n]>=0) continue; comp[n] = n; const f = [n];
       while (f.length){ const c = f.pop(), x = c%W, y = (c-x)/W;
         for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const i = x+dx, j = y+dy, k = j*W+i; if (i<0||j<0||i>=W||j>=H||bloq[k]||comp[k]>=0) continue; if (B && !PW.passo(B, x, y, dx, dy)) continue; comp[k] = n; f.push(k); } } }

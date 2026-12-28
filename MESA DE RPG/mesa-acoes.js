@@ -217,7 +217,7 @@ async function aprovar(p, c, alvos, E){
     if (r.ok) return fim([r], `${nome} passou na resistência: ${p.ref === 'agarrar' ? 'não foi agarrado' : 'não saiu do lugar'}.`);
     if (k){ cond(alvo, k); return fim([r], `${nome} falhou na resistência: está ${cnome}.`); }
     const e = M.tok() && M.tok().empurrar ? M.tok().empurrar(a.tid, 'pj:' + c.id) : {nao:'sem o mapa'};
-    return fim([r], e.ok ? `${nome} falhou na resistência e foi empurrado 1,5 m.` : `${nome} falhou na resistência e vai 1,5 m para trás (${e.nao}: o mestre move o token).`);
+    return fim([r], e.ok ? `${nome} falhou na resistência e foi empurrado 1,5 m${e.vao ? ', para dentro do vão' : ''}.` : `${nome} falhou na resistência e vai 1,5 m para trás (${e.nao}: o mestre move o token).`);
   }
   if (p.ref === 'surto'){ const r = M.recurso(c, 'surto'); if (!r || r.livres < 1) return {erro:`${c.nome} não tem mais usos de Surto de Ação (volta no descanso curto ou longo).`};
     await M.gastarRecurso(c, 'surto'); return fim([], `Surto de Ação: uma ação a mais neste turno (não pode ser a ação Magia). Restam ${r.livres - 1} de ${r.total} usos.`); }
