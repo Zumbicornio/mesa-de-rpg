@@ -212,7 +212,7 @@ button.cond-chip{cursor:pointer}button.cond-chip:hover{border-color:var(--red)}.
 #pop[hidden],#prob[hidden]{display:none}
 /* Compêndio (mesa-compendio.js): busca única por cima de qualquer aba */
 #comp{position:fixed;inset:0;z-index:8;display:flex;align-items:flex-start;justify-content:center;padding:max(20px,env(safe-area-inset-top,0px)) 16px 16px}
-#comp[hidden]{display:none}
+#comp[hidden],#msg[hidden]{display:none}
 /* Importar ficha pronta (mesa-importar.js): prévia e cartão da aprovação */
 .imp dl.kv,.imp-req dl.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:8px 0}.imp dl.kv dt,.imp-req dl.kv dt{color:var(--muted)}.imp dl.kv dd,.imp-req dl.kv dd{margin:0}
 .imp-atr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:8px 0}.imp-atr div{display:flex;flex-direction:column;align-items:center;border:1px solid var(--line);border-radius:8px;padding:4px 2px}.imp-atr b{font-size:.8em;color:var(--muted)}.imp-atr span{font-size:1.15em;font-weight:600}
@@ -798,6 +798,8 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && aberto){ aberto = false; caixa(); } });
 })();
 </script>
+<!-- combate de treino: antes de todos, porque troca o localStorage e esconde o banco quando a página abre no treino -->
+<script src="mesa-treino.js"></script>
 <script>window.IA_TAG = '<span class="ia-tag" title="Texto gerado por inteligência artificial (Claude, da Anthropic). Confira antes de usar.">✨ IA</span>';</script>
 <script src="dados-srd.js"></script>
 <script src="dados-regras.js"></script>
@@ -1917,15 +1919,16 @@ let store = null;
 
 /* ============ ARMAZENAMENTO ============ */
 /* demonstração (artifacts de teste, sem banco): duas fichas prontas do "Jogador (demo)", com atributos fixos (antes do antecedente) */
+const emTreino = () => !!(window.MESA_TREINO_CFG && window.MESA_TREINO_CFG.on); /* combate de treino (mesa-treino.js) */
 function demoFichas(){
-  const fichas = [
+  const fichas = emTreino() ? window.MESA_TREINO_FICHAS : [
     {nome:'Aldric (teste)', especie:'humano', talentoHumano:'Alerta', classe:'guerreiro', antecedente:'soldado', b2:'FOR', b1:'CON', classSkills:['acrobacia','percepcao'], extraSkill:'sobrevivencia', manual:{FOR:15, DES:13, CON:14, INT:8, SAB:12, CAR:10},
       estilo:'Defesa', armadura:'malha', escudo:true, arma1:'espada_longa', arma2:'besta_leve', ouro:10},
     {nome:'Lyra (teste)', especie:'elfo', linhagem:'silvestre', classe:'druida', ordem:'magico', antecedente:'sabio', b2:'SAB', b1:'CON', classSkills:['natureza','medicina'], extraSkill:'percepcao', manual:{FOR:8, DES:13, CON:14, INT:12, SAB:15, CAR:10},
       armadura:'couro', escudo:true, arma1:'bordao', arma2:'', ouro:10}
   ];
   const out = {};
-  fichas.forEach(f=>{ try { const d = Object.assign(newDraft(), f, {metodo:'manual'}); const c = buildCharacter(d, 'demo-jogador'); out[c.id] = c; } catch(e){ console.warn('ficha de teste', f.nome, e.message); } });
+  fichas.forEach(f=>{ try { const d = Object.assign(newDraft(), f, {metodo:'manual'}); const c = buildCharacter(d, 'demo-jogador'); if (f.idTreino) c.id = f.idTreino; out[c.id] = c; } catch(e){ console.warn('ficha de teste', f.nome, e.message); } });
   return out;
 }
 function makeLocalStore(){
@@ -2924,7 +2927,7 @@ function myRequests(){ return Object.values(S.reqDocs[S.myId]?.items||{}).sort((
 /* ============ NOMES ============ */
 function nameOf(id){
   if (!id) return '—';
-  if (S.mode==='local') return {'demo-mestre':'Mestre (demo)','demo-jogador':'Jogador (demo)'}[id]||'—';
+  if (S.mode==='local') return {'demo-mestre':'Mestre (demo)','demo-jogador':emTreino() ? 'Jogador de treino' : 'Jogador (demo)'}[id]||'—';
   if (id===S.myId) return 'Você';
   return S.names[id] || '…';
 }
@@ -3202,7 +3205,7 @@ function renderChrome(){
   if (podeMestrar() && S.mode!=='carregando'){
     b.push(`<span class="muted small hide-cel">Ver como:</span><button class="btn sm ${S.viewAs==='mestre'?'pri':''}" data-act="ver-como" data-v="mestre" aria-pressed="${S.viewAs==='mestre'}">Mestre</button><button class="btn sm ${S.viewAs==='jogador'?'pri':''}" data-act="ver-como" data-v="jogador" aria-pressed="${S.viewAs==='jogador'}">Jogador</button>`);
   } else if (S.mode!=='carregando') b.push('<span class="badge">Jogador</span>');
-  if (S.mode==='local') b.push('<span class="badge hide-cel">Demonstração: dados só nesta aba</span>');
+  if (S.mode==='local') b.push(emTreino() ? '<span class="badge gold hide-cel">⚔️ Treino</span>' : '<span class="badge hide-cel">Demonstração: dados só nesta aba</span>');
   else if (S.mode==='db') b.push(`<span class="badge hide-cel">${S.loaded?'Sincronizado':'Conectando…'}</span>`);
   b.push(`<span id="prob-b">${window.MESA_PROB ? window.MESA_PROB.botao() : ''}</span>`);
   /* só troca o que mudou: ler a rolagem da barra obriga o navegador a refazer o layout da página toda (era ~0,5 s ao abrir no celular) */
@@ -5703,7 +5706,7 @@ const BACKUP = window.MESA_BACKUP ? window.MESA_BACKUP({render:()=>render(true),
 const DIARIO = window.MESA_DIARIO ? window.MESA_DIARIO(MESA_API) : {view:()=>'<div class="empty">O diário não carregou.</div>', start(){}, papel(){}, publicar:()=>'', marcas:()=>[], esconder:async()=>{}};
 /* guia do mestre no Início (mesa-guia-mestre.js): os sinais que dão o ✓ sozinho em cada passo */
 const GUIAM = window.MESA_GUIA_MESTRE ? window.MESA_GUIA_MESTRE({render:()=>render(true), ir:(aba, tab)=>{ entrarAba(aba); if (tab) S.tab=tab; render(true); window.scrollTo(0,0); },
-  masmorra:()=>{ entrarAba('masmorras'); render(true); MAS.guiaAbrir(); },
+  masmorra:()=>{ entrarAba('masmorras'); render(true); MAS.guiaAbrir(); }, treino:()=>TREINO,
   sinais:()=>{ const deJog=elegiveis().filter(c=>!isMasterId(c.ownerId)), z=MAS.guiaSinais(), ses=DIARIO.sessoes(), at=DIARIO.sessaoAtiva(), ev=at ? DIARIO.eventosDe(at.id) : [], comDiario=new Set(DIARIO.diarios().map(d=>d.sid));
     return {convidar:deJog.length>0 || (S.pessoas||[]).some(id=>id && id!==S.myId && !isMasterId(id)), fichas:deJog.length>0 && !pendingList().some(i=>i.type==='criar'), aventura:(AV.prontas()||[]).length>0,
       masmorra:z.salvas>0, marcar:!!MAS.sessao(), sessao:ses.length>0, testes:ev.some(e=>e.tipo==='rolagem' || e.tipo==='teste_solicitado'), combate:ev.some(e=>e.tipo==='iniciativa') || Object.keys(CMB.docs).some(m=>cmbDoc(m)),
@@ -5911,7 +5914,7 @@ function resubRoles(){
 async function init(){
   S.draft=newDraft(); render();
   let db=null, user=null;
-  if (window.claude && typeof window.claude.use==='function'){
+  if (!emTreino() && window.claude && typeof window.claude.use==='function'){
     try {
       const timeout=new Promise(r=>setTimeout(()=>r([null,null]),10000));
       [db,user] = await Promise.race([Promise.all([window.claude.use('db'), window.claude.use('user')]), timeout]);
@@ -5929,7 +5932,7 @@ async function init(){
     store=makeDbStore(db);
   } else {
     S.mode='local'; S.myId='demo-mestre'; S.isMaster=true; S.isOwner=true; S.loaded=true;
-    S.notice='<b>Modo demonstração:</b> os dados ficam só nesta aba. '+ajudaHtml('O banco compartilhado não está disponível nesta visualização, então os dados ficam só nesta aba. Use "Ver como" para testar o fluxo de jogador e mestre.', 'Sobre o modo demonstração');
+    S.notice=emTreino() ? '<b>⚔️ Treino:</b> tudo aqui é de mentira. Nada vai para a sua mesa nem para os seus jogadores. <button type="button" class="btn sm" data-tr="sair">Voltar para a minha mesa</button>' : '<b>Modo demonstração:</b> os dados ficam só nesta aba. '+ajudaHtml('O banco compartilhado não está disponível nesta visualização, então os dados ficam só nesta aba. Use "Ver como" para testar o fluxo de jogador e mestre.', 'Sobre o modo demonstração');
     store=makeLocalStore();
   }
   rascCarregar();
@@ -5954,7 +5957,17 @@ async function init(){
 function musicaAuto(){ const s = MAS.musica ? MAS.musica() : null; if (!s) return null; const c = CMB.docs[s.mid];
   return {tema:s.tema, clima:s.chefe ? 'chefe' : c && c.ativo ? 'combate' : 'explorar'}; }
 window.MESA_EH_MESTRE = () => !!S.isMaster;
+/* combate de treino (mesa-treino.js): o convite no guia do mestre e, com a página aberta no treino, o cenário, os jogadores e o cartão */
+const TREINO = window.MESA_TREINO ? window.MESA_TREINO({h, toast:m=>toast(m), render:()=>render(true), falhou:(o, e)=>falhou(o, e), mestre:()=>S.isMaster, emSessao:()=>{ try { return !!DIARIO.sessaoAtiva(); } catch { return false; } },
+  carregou:()=>S.loaded && eraMestre!==null && S.chars.length>0, gerar:p=>MAS.av.gerar(p), guardar:d=>MAS.av.guardar(d),
+  abrir:mid=>{ entrarAba('masmorras'); if (!(MAS.mt.cur() && MAS.mt.cur().id===mid)) MAS.av.abrir(mid, true); render(true); window.scrollTo(0,0); },
+  naMasmorra:mid=>S.aba==='masmorras' && !!MAS.mt.cur() && MAS.mt.cur().id===mid, salaAberta:()=>MAS.selSala(), sala:(mid, i)=>{ const d=MAS.mt.cur(); return d && d.id===mid ? d.salas[i] : null; },
+  combate:mid=>cmbDoc(mid), fila:mid=>{ const d=cmbDoc(mid); return d ? cmbOrdem(d, mid) : {com:[], sem:[]}; }, mons:mid=>{ try { return MAS.tok.monstrosPv(mid)||[]; } catch { return []; } },
+  ficha:id=>S.chars.find(c=>c.id===id)||null, pv:c=>pvAtual(c, derive(efetiva(c))), feed:()=>rolFeed(), aplicado:id=>DANO.feito(id), pedidos:()=>JOGADA.teste.pendentes(),
+  temCondicao:mid=>S.chars.some(c=>EF.doAlvoTodos('pj', c.id).length) || (MAS.tok.monstrosPv(mid)||[]).some(t=>EF.doAlvoTodos('mon', t.id).length),
+  rolarIni:(id, mid)=>{ const c=S.chars.find(x=>x.id===id); return c && rolExec(c, {k:'ini'}, {mid}); }, pedirAtaque:id=>JOGADA.pedirSozinho(id)}) : null;
 init();
+if (TREINO) TREINO.comecar();
 </script>
 </body>
 </html>

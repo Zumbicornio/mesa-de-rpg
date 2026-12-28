@@ -359,6 +359,16 @@ async function enviar(sem){
   catch (e){ M.toast('Não foi possível enviar o pedido (' + (e && e.code || 'erro') + '). Tente de novo.'); }
   M.render();
 }
+/* combate de treino (mesa-treino.js): o personagem escolhe sozinho a arma e o goblin que alcança (de preferência sem lembrete de desvantagem
+   nem cobertura) e faz o pedido, como o jogador faria */
+async function pedirSozinho(id){
+  const c = ficha(id); if (!c) return false; let bom = null;
+  M.derive(M.efetiva(c)).ataques.filter(a => (c.armas || []).some(w => w.id === a.id)).forEach((a, i) => {
+    const P = plano({charId:id, tipo:'arma', ref:a.id, forma:'', sel:{}}); if (!P || (P.usaMun && !P.mun)) return; const C = cena(c);
+    C.L.filter(t => !t.pj && !t.caido).forEach(t => { const v = avalia(P, t, C.perto); if (v.nao) return; const pt = v.lem.length * 10 + i; if (!bom || pt < bom.pt) bom = {pt, ref:a.id, tid:t.tid}; }); });
+  if (!bom) return false;
+  const n = pendentes().length; J.q = {charId:id, tipo:'arma', ref:bom.ref, forma:'', sel:{[bom.tid]:1}, modo:''}; await enviar(false); J.q = null; return pendentes().length > n;
+}
 const emTxt = p => p.alvos && p.alvos.length ? (p.modo === 'cura' ? ' para ' : ' em ') + junta(p.alvos.map(a => a.nome + (a.n > 1 ? ' ×' + a.n : ''))) : '';
 
 function painel(){
@@ -576,7 +586,7 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && (J.q || 
   document.head.appendChild(c);
 })();
 
-return {chaveReac:c => chaveReac(c), start, usa, iniciar, painel, toque, menuAberto:() => !!J.menu, acoes:AC, marcas, alertas, doMestre, mostra, opcao, alcTxt, alcArma, alcMagia, alcItem, aprovar, recusar, ligada:() => J.ligada, escolhendo:() => !!J.q,
+return {chaveReac:c => chaveReac(c), pedirSozinho, start, usa, iniciar, painel, toque, menuAberto:() => !!J.menu, acoes:AC, marcas, alertas, doMestre, mostra, opcao, alcTxt, alcArma, alcMagia, alcItem, aprovar, recusar, ligada:() => J.ligada, escolhendo:() => !!J.q,
   modo:() => J.modo, autoLigado,
   teste:{J, plano, cena, avalia, pendentes, enviar, tocar, abrirMenu, escolher, minhaVez, vivo, autoOk, desfazer, desfazeis, podeDesfazer, meuAparelho, salvarCfg, cfgDe,
     ligar:v => { lerDemo(); mem.cfg = {...(mem.cfg || {}), aprovar:!!v, modo:v ? 'tudo' : 'nada'}; mem.ligada = !!v; guardarDemo(); }}};

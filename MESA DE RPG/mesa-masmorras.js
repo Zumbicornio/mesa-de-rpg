@@ -5185,6 +5185,8 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam
   guiaSinais: () => { const L = Object.values(S.lista); return {salvas:L.length, tesouro:L.some(d => (d.andares || [d]).some(A => (A.salas || []).some(s => s && s.tesouro && (s.tesouro.bau || s.verTes))))}; },
   /* limpeza de arquivos (mesa-arquivos.js): imagens dos monstros e masmorras, como texto, e se já chegaram */
   usosArq: () => ({pronto:!S.dbMode || (!!S.imgsLidas && !!S.listaLida), txt:JSON.stringify([S.imgs, S.lista, S.publicas, S.cur || null])}),
+  /* combate de treino (mesa-treino.js): sala aberta ao lado do mapa */
+  selSala: () => S.sel,
   sessao: () => { const s = sessaoAtual(); return s ? {id:s.id, nome:s.nome} : null; }, entrarSessao, pubLidas: () => !!S.pubLidas,
   /* música por ambiente (mesa-musica.js): tema da masmorra da sessão de hoje e se o grupo está na sala do chefe */
   musica: () => { const s = sessaoAtual(); if (!s) return null; const t = s.params && s.params.tema, g = s.grupoEm, an = g ? g.andar || 0 : 0;

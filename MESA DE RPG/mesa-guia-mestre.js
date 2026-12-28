@@ -58,7 +58,7 @@ const PASSOS = [
     txt:'O QG cuida da ordem dos turnos, do dano e das condições. Você decide o que os monstros fazem.',
     faca:['Na sala com monstros, abra a mini aba <b>Eventos</b> e toque em <b>⚔️ Rolar iniciativa</b>.', 'Quando todos tiverem rolado, comece a primeira rodada. A cada vez, diga de quem é o turno e toque em <b>Próximo turno</b> no fim.', 'Os ataques dos jogadores chegam para você aprovar, conforme a opção que o dono da mesa escolheu.', 'Quando acabar, toque em <b>Encerrar combate</b>. Os monstros também podem fugir ou se render.'],
     exp:[['Iniciativa', 'Um teste de Destreza que decide a ordem dos turnos no combate.'], ['O que cabe num turno', 'Mover-se e fazer uma ação, como atacar. Algumas habilidades também usam uma ação bônus.'], ['Condição', 'Um estado que atrapalha, como Caído ou Envenenado. O QG mostra na ficha e no mapa.'], ['Ficou difícil demais?', 'Pode ajustar no meio: um monstro foge, ou chega ajuda.']],
-    ir:[['Abrir a masmorra', 'masmorras']]},
+    ir:[['Abrir a masmorra', 'masmorras'], ['⚔️ Combate de treino', '@treino']]},
   {k:'tesouro', fase:'Na mesa', nome:'Entregar o tesouro',
     txt:'O tesouro de cada sala já vem pronto e fica escondido até você mostrar.',
     faca:['No quadro <b>Tesouro</b> da sala, use <b>Para o baú do grupo</b>.', 'Os jogadores pegam os itens pelo baú, e as moedas podem ser divididas entre todos.', 'Você também pode entregar um item direto a alguém pelo baú, em <b>Fichas</b>.'],
@@ -110,11 +110,12 @@ window.MESA_GUIA_MESTRE = function(M){
       ${FASES.map(([f, sub]) => `<h4 class="gm-fase">${f} <span class="muted small">· ${sub}</span></h4><ol class="gm-lista">${PASSOS.map((p, i) => p.fase === f ? passoHtml(p, i) : '').join('')}</ol>`).join('')}</section>`;
   }
   /* guia fechado: botão no fim do Início */
-  const botao = () => G.modo === 'sozinho' ? '<div><button type="button" class="btn sm" data-gm="modo" data-m="guiado">🧭 Abrir o guia do mestre</button></div>' : '';
+  const treino = () => { const T = M.treino && M.treino(); return T && !T.on ? T.botao() : ''; };
+  const botao = () => G.modo === 'sozinho' ? `<div class="row" style="gap:6px"><button type="button" class="btn sm" data-gm="modo" data-m="guiado">🧭 Abrir o guia do mestre</button>${treino()}</div>` : '';
   document.addEventListener('click', e => {
     const t = e.target.closest && e.target.closest('[data-gm]'); if (!t) return;
     const a = t.dataset.gm, k = t.dataset.k;
-    if (a === 'ir'){ if (t.dataset.aba === '@masmorra') M.masmorra(); else M.ir(t.dataset.aba, t.dataset.tab || ''); return; }
+    if (a === 'ir'){ if (t.dataset.aba === '@masmorra') M.masmorra(); else if (t.dataset.aba === '@treino'){ const T = M.treino && M.treino(); if (T) T.perguntar(); } else M.ir(t.dataset.aba, t.dataset.tab || ''); return; }
     if (a === 'modo'){ G.modo = t.dataset.m; if (aberto()){ vigia(); if (!G.passo || resolvido(G.passo)) G.passo = proximo(''); } }
     else if (a === 'passo') G.passo = G.passo === k ? '' : k;
     else if (a === 'feito' || a === 'pular'){ G.feitos[k] = a === 'feito' ? 'mao' : 'pulou'; G.passo = proximo(k); }

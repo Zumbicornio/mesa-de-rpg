@@ -8,6 +8,9 @@
    {nome do teste: 'OK · detalhe' | 'FALHA · detalhe' | 'INFO · detalhe'}. Antes de cada caso a página é aberta do zero,
    com os itens de exemplo do Homebrew (PREPARO abaixo).
    Caso com "tela: 390x844" no texto roda numa tela de celular desse tamanho, com toque.
+   Caso com "treino: sim" abre a página no combate de treino (mesa-treino.js). Linha "antes: <código>" roda antes dos scripts da página.
+   Uma linha só com um comentário "== recarrega ==" separa a segunda parte, que roda depois de recarregar a página; os resultados se juntam.
+   Com "== segue ==" quem recarrega é a própria página (um botão que chama location.reload): o caso só espera ela abrir.
    Variável FOTO=<arquivo.png>: guarda uma foto da tela no fim do caso (usar com um caso só). */
 'use strict';
 const {spawn} = require('child_process'), path = require('path'), fs = require('fs'), os = require('os');
@@ -56,6 +59,8 @@ return 'ok';`;
     await cmd('Runtime.enable');
     return {ch, ws, cmd, rodarNaPagina, erros};
   }
+  /* página lenta (vários Chromes ao mesmo tempo): além da espera fixa, espera até 15 s o QG terminar de abrir */
+  async function aberta(C){ await espera(3500); for (let i = 0; i < 75 && (await C.rodarNaPagina('return window.MESA_PRONTA === true;')) !== true; i++) await espera(200); }
   async function rodarCaso(C, f){
     const codigo = fs.readFileSync(path.join(CASOS, f), 'utf8'), tela = /tela: (\d+)x(\d+)/.exec(codigo);
     if (tela) await C.cmd('Emulation.setDeviceMetricsOverride', {width:+tela[1], height:+tela[2], deviceScaleFactor:2, mobile:true});
@@ -63,9 +68,15 @@ return 'ok';`;
     await C.cmd('Emulation.setTouchEmulationEnabled', {enabled:!!tela});
     await C.cmd('Page.navigate', {url}); await espera(3000);
     await C.rodarNaPagina(PREPARO);
-    await C.cmd('Page.navigate', {url}); await espera(3500);
+    if (/treino: sim/.test(codigo)) await C.rodarNaPagina("sessionStorage.setItem('mesa-treino-ir', String(Date.now()));");
+    const antes = /^\s*antes: (.+)$/m.exec(codigo); let idAntes = null;
+    if (antes){ await C.cmd('Page.enable'); const x = await C.cmd('Page.addScriptToEvaluateOnNewDocument', {source:antes[1].replace(/\*\/\s*$/, "")}); idAntes = x.result && x.result.identifier; }
+    await C.cmd('Page.navigate', {url}); await aberta(C);
     C.erros.length = 0;
-    const res = await C.rodarNaPagina(codigo) || {ERRO:'FALHA · o caso não devolveu resultado'};
+    const partes = codigo.split(/^\/\* == (recarrega|segue) == \*\/\s*$/m); /* [parte, separador, parte, ...] */
+    let res = await C.rodarNaPagina(partes[0]) || {ERRO:'FALHA · o caso não devolveu resultado'};
+    for (let i = 1; i < partes.length; i += 2){ const p = partes[i + 1]; if (partes[i] === 'recarrega') await C.cmd('Page.navigate', {url}); await aberta(C); res = {...res, ...(await C.rodarNaPagina(p) || {['ERRO depois de recarregar']:'FALHA · sem resultado'})}; }
+    if (idAntes) await C.cmd('Page.removeScriptToEvaluateOnNewDocument', {identifier:idAntes});
     if (process.env.FOTO){ const p = await C.cmd('Page.captureScreenshot', {format:'png'}); if (p.result) fs.writeFileSync(process.env.FOTO, Buffer.from(p.result.data, 'base64')); }
     C.erros.forEach((e, i) => { res['erro na página ' + (i + 1)] = 'FALHA · ' + e; });
     /* erros que a Mesa registrou em Problemas recentes (falhou): aparecem como INFO para ninguém deixar passar */
