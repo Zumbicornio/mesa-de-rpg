@@ -1378,12 +1378,12 @@ function tiposAndar(rng, mapa, primeiro, ultimo){
 function irAndar(d, k){
   if (!d || !d.andares || !d.andares.length) return;
   k = Math.max(0, Math.min(d.andares.length-1, +k||0)); const A = d.andares[k];
-  d.andar = k; d.mapa = A.mapa; d.salas = A.salas; d.armCorr = A.armCorr; d.perCorr = A.perCorr; d.armAchCorr = A.armAchCorr;
+  d.andar = k; d.mapa = A.mapa; d.salas = A.salas; d.armCorr = A.armCorr; d.perCorr = A.perCorr; d.armAchCorr = A.armAchCorr; d.perAchCorr = A.perAchCorr;
   if (d.id) S.andarDe[d.id] = k;
 }
 function prepar(d){ if (d && !d.luz) d.luz = {on:true, pj:{}}; /* masmorras antigas, sem configuração de luz: iluminação ligada (o mestre pode desligar) */
   if (d && d.andares) irAndar(d, d.id && S.andarDe[d.id]!=null ? S.andarDe[d.id] : d.grupoEm ? d.grupoEm.andar : (d.andar||0)); return d; }
-function paraSalvar(d){ const c = clone(d); if (c.andares){ delete c.mapa; delete c.salas; delete c.armCorr; delete c.perCorr; delete c.armAchCorr; delete c.andar; } return c; }
+function paraSalvar(d){ const c = clone(d); if (c.andares){ delete c.mapa; delete c.salas; delete c.armCorr; delete c.perCorr; delete c.armAchCorr; delete c.perAchCorr; delete c.andar; } return c; }
 const nAndares = d => d.andares ? d.andares.length : 1;
 /* andares mais fundos são mais difíceis: cada andar abaixo do primeiro conta como 1 nível a mais
    para encontros, CDs de armadilhas e portas e tesouro. O nível do grupo (d.params.nivel) não muda. */
@@ -3025,11 +3025,15 @@ function playerCopy(d){
     const ctxSalas = a.salas.slice();
     /* armadilhas de corredor encontradas: só nome, gatilho, quadrados e se foi desarmada */
     a.armAchCorr = (a.armCorr||[]).map((x, n)=>x && x.achada ? {nome:x.nome, gatilho:x.gatilho, desarmada:!!x.desarmada, cel:armCel({mapa:a.mapa, salas:ctxSalas, armCorr:a.armCorr}, 'c'+n)} : null).filter(Boolean);
+    /* perigos encontrados (28/12): nome, aparência, quadrados e se já foi resolvido; o efeito fica com o mestre */
+    const ctxPer = {mapa:a.mapa, salas:ctxSalas, armCorr:a.armCorr, perCorr:a.perCorr}, perPub = (p, k) => ({nome:p.nome, desc:p.desc||'', resolvido:!!p.desarmada, cel:armCel(ctxPer, k)});
+    a.perAchCorr = (a.perCorr||[]).map((x, n)=>x && x.achada ? perPub(x, 'q'+n) : null).filter(Boolean);
     a.salas = a.salas.map((s,i)=>{
       const sec = (a.mapa.secretas||[]).some(x=>x.sala===i);
       /* sala ainda não revelada: vai vazia. Com a iluminação ligada, os objetos vão junto (o escuro esconde o que o grupo não viu) */
       if ((fog || sec) && s.revelada!==true) return {tipo:'', nome:'', desc:'', sentido:'', revelada:false, ...(luzObj && !sec && Array.isArray(s.obj) ? {obj:s.obj} : {})};
       if (s.armadilha && s.armadilha.achada) s.armAchada = {nome:s.armadilha.nome, gatilho:s.armadilha.gatilho, desarmada:!!s.armadilha.desarmada, cel:armCel({mapa:a.mapa, salas:ctxSalas, armCorr:a.armCorr}, 'a'+i)};
+      if (s.perigo && s.perigo.achada) s.perAchado = perPub(s.perigo, 'p'+i);
       delete s.notas; delete s.armadilha; delete s.perigo; delete s.misterio; delete s.pista;
       if (s.tipo==='descida' || s.tipo==='subida') s.escada = s.tipo; /* a escada continua desenhada e com os botões de andar */
       if (s.tipo!=='entrada') s.tipo=''; /* o tipo da sala só aparece na Entrada */
@@ -3526,7 +3530,7 @@ function objPainel(d, i){
    se a chave não mudou, o mapa é só copiado. Qualquer mudança na masmorra, seleção, zoom, tamanho ou papel muda a chave. */
 let MAPA_CACHE = null, MAPA_USOS = 0;
 function chaveMapa(d, cssW, dpr){
-  try { return JSON.stringify([cssW, dpr, isMestre(), S.sel, S.objEdit, S.pteSel||'', d.andar||0, d.params && d.params.tema, d.nevoa, !!(LUZ && LUZ.ativa(d)), d.mapa, d.salas, d.armCorr, d.perCorr, d.armAchCorr]); }
+  try { return JSON.stringify([cssW, dpr, isMestre(), S.sel, S.objEdit, S.pteSel||'', d.andar||0, d.params && d.params.tema, d.nevoa, !!(LUZ && LUZ.ativa(d)), d.mapa, d.salas, d.armCorr, d.perCorr, d.armAchCorr, d.perAchCorr]); }
   catch { return null; }
 }
 function drawMap(d){
@@ -3643,16 +3647,11 @@ function drawMap(d){
   if (!isMestre()){
     d.salas.forEach(s=>{ if (s && s.armAchada && armCelOk(m, s.armAchada.cel)) armBloco(x, c, s.armAchada.cel, s.armAchada.desarmada ? 'des' : 'ach'); });
     (d.armAchCorr||[]).forEach(a=>{ if (!a || !armCelOk(m, a.cel) || (oculto && a.cel.some(([i, j])=>oculto.has(j*m.w+i)))) return; armBloco(x, c, a.cel, a.desarmada ? 'des' : 'ach'); });
+    [...d.salas.map(s=>s && s.perAchado), ...(d.perAchCorr||[])].forEach(p=>{ if (!p || !armCelOk(m, p.cel) || (oculto && p.cel.some(([i, j])=>oculto.has(j*m.w+i)))) return; armBloco(x, c, p.cel, p.resolvido ? 'des' : 'ach', true); });
   }
   if (isMestre()){
     void tri;
-    armLista(d).forEach(A=>{ if (A.k[0]==='a' && !salaVisivel(d, A.sala)) return; armBloco(x, c, A.cel, A.o.desarmada ? 'des' : A.o.achada ? 'ach' : 'esc'); });
-    /* perigos: ◆ verde no corredor/trilha e no canto esquerdo da sala */
-    const dia = (gx, gy) => { const cx=(gx+.5)*c, cy=(gy+.5)*c, r=Math.max(5, c*.55);
-      x.fillStyle = '#3f8f4a'; x.beginPath(); x.moveTo(cx, cy-r); x.lineTo(cx+r*.8, cy); x.lineTo(cx, cy+r); x.lineTo(cx-r*.8, cy); x.closePath(); x.fill();
-      x.strokeStyle = '#fff4dc'; x.lineWidth = Math.max(1, c*.08); x.stroke(); };
-    (d.perCorr||[]).forEach(p=>dia(p.x, p.y));
-    m.rooms.forEach((r,i)=>{ if (d.salas[i] && d.salas[i].perigo && salaVisivel(d,i)) dia(r.x, r.y); });
+    armLista(d).forEach(A=>{ if ('ap'.includes(A.k[0]) && !salaVisivel(d, A.sala)) return; armBloco(x, c, A.cel, A.o.desarmada ? 'des' : A.o.achada ? 'ach' : 'esc', armPer(A.k)); });
   }
   /* névoa: para o mestre, as salas que os jogadores ainda não veem ficam escurecidas */
   if (isMestre() && d.nevoa===true) m.rooms.forEach((r,i)=>{ if (!reveladaJog(d,i)){ x.fillStyle = 'rgba(12,10,8,.5)'; x.fillRect(r.x*c, r.y*c, r.w*c, r.h*c); } });
@@ -3825,7 +3824,7 @@ function temaOpts(cur){
 }
 function legenda(d, edit){
   const W_ = palavras(d), arm = (edit && ((d.armCorr||[]).length || d.salas.some(s=>s.armadilha)) ? ' · ▲ = armadilha (tracejada = escondida; os jogadores só veem as encontradas)' : '')
-    + (edit && ((d.perCorr||[]).length || d.salas.some(s=>s.perigo)) ? ' · ◆ = perigo (só você vê)' : '')
+    + (edit && ((d.perCorr||[]).length || d.salas.some(s=>s.perigo)) ? ' · ◆ verde = área de perigo (tracejada = escondida; os jogadores só veem as encontradas)' : '')
     + (edit && d.nevoa===true ? ` · ${W_.s} escurecida = os jogadores ainda não veem` : '');
   return TEMAS[d.params.tema] && TEMAS[d.params.tema].aberto
     ? `1 quadrado = 1,5 m · toque numa ${W_.s} para ver os detalhes${arm}`
@@ -3838,8 +3837,11 @@ function legenda(d, edit){
    Mestre vê todas (tracejada = escondida, laranja = encontrada, cinza = desarmada); jogador vê só as encontradas (cópia: armAchada.cel, armAchCorr).
    Token de personagem que passa por uma escondida e armada para nela e o mestre recebe o aviso, com o botão de rolar (decisão de 23/12). */
 const ARM_FOSSO = /fosso|po[cç]o|al[cç]ap|buraco|abismo|desab|desmoron|piso falso|areia movedi|rede|jaula|esmag/i;
-const ARM_TAMS = [[1,1],[2,1],[1,2],[2,2],[3,1],[1,3],[3,3]];
-const armObj = (d, k) => { const n = +String(k).slice(1); return k[0]==='a' ? (d.salas[n]||{}).armadilha || null : k[0]==='c' ? (d.armCorr||[])[n] || null : null; };
+const ARM_TAMS = [[1,1],[2,1],[1,2],[2,2],[3,1],[1,3],[3,3],[3,2],[2,3],[4,2],[2,4],[4,3],[3,4],[4,4]];
+/* perigos (pedido de 28/12) funcionam como as armadilhas, com as chaves p<sala> e q<n>. Diferenças: o padrão é uma área (2×2, ou 3×3 em sala grande),
+   e o perigo encontrado continua valendo: avisa quem entra (sem parar o token) e quem começa o turno nele, até o mestre marcar como resolvido. */
+const armPer = k => k[0]==='p' || k[0]==='q';
+const armObj = (d, k) => { const n = +String(k).slice(1); return k[0]==='a' ? (d.salas[n]||{}).armadilha || null : k[0]==='c' ? (d.armCorr||[])[n] || null : k[0]==='p' ? (d.salas[n]||{}).perigo || null : k[0]==='q' ? (d.perCorr||[])[n] || null : null; };
 const armCelOk = (m, cel) => Array.isArray(cel) && cel.length>0 && cel.length<=16 && cel.every(p=>Array.isArray(p) && Number.isInteger(p[0]) && Number.isInteger(p[1]) && p[0]>=0 && p[1]>=0 && p[0]<m.w && p[1]<m.h && m.grid[p[1]*m.w+p[0]]!=='0' && !vaoTem(m, p[1]*m.w+p[0]));
 function armPadraoSala(d, i){
   const m = d.mapa, r = m.rooms[i], s = d.salas[i], o = s && s.armadilha; if (!r || !o) return [];
@@ -3877,13 +3879,35 @@ function armPadraoCorr(d, o){
     for (const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1]]){ const a = o.x+dx, b = o.y+dy; if (a>=0 && b>=0 && a<W && b<m.h && m.grid[b*W+a]==='2' && !ps.has(b*W+a)){ cel.push([a, b]); break; } } }
   return cel;
 }
+/* área padrão do perigo: a maior que couber, o mais perto possível do meio da sala, sem porta, objeto, vão nem quadrado da armadilha da sala */
+function perPadraoSala(d, i){
+  const m = d.mapa, r = m.rooms[i], s = d.salas[i], W = m.w; if (!r || !s) return [];
+  const nao = new Set((m.doors||[]).map(p=>p.y*W+p.x)); Object.keys(m.vaos||{}).forEach(n=>nao.add(+n));
+  (s.obj||[]).forEach(b=>{ for (let j=0;j<(b.h||1);j++) for (let k=0;k<(b.w||1);k++) nao.add((b.y+j)*W+b.x+k); });
+  if (s.armadilha) armCel(d, 'a'+i).forEach(([x, y])=>nao.add(y*W+x));
+  const livre = (x, y) => naSala(r, x, y) && m.grid[y*W+x]!=='0' && !nao.has(y*W+x);
+  for (const n of r.w*r.h>=30 ? [3, 2, 1] : [2, 1]){ let bom = null;
+    for (let y=r.y;y+n<=r.y+r.h;y++) for (let x=r.x;x+n<=r.x+r.w;x++){
+      const dd = Math.abs(x+n/2-r.x-r.w/2)+Math.abs(y+n/2-r.y-r.h/2); if (bom && dd>=bom.dd) continue;
+      const cel = []; for (let b=0;b<n;b++) for (let a=0;a<n;a++) if (livre(x+a, y+b)) cel.push([x+a, y+b]);
+      if (cel.length===n*n) bom = {dd, cel}; }
+    if (bom) return bom.cel; }
+  return [];
+}
+/* corredor: o quadrado sorteado e o vizinho do corredor */
+function perPadraoCorr(d, o){
+  const m = d.mapa, W = m.w; if (!Number.isInteger(o.x) || !Number.isInteger(o.y)) return [];
+  const nao = new Set((m.doors||[]).map(p=>p.y*W+p.x)), cel = [[o.x, o.y]]; (d.armCorr||[]).forEach((a, n)=>{ if (a) armCel(d, 'c'+n).forEach(([x, y])=>nao.add(y*W+x)); });
+  for (const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1]]){ const a = o.x+dx, b = o.y+dy; if (a>=0 && b>=0 && a<W && b<m.h && m.grid[b*W+a]==='2' && !nao.has(b*W+a) && !vaoTem(m, b*W+a)){ cel.push([a, b]); break; } }
+  return cel;
+}
 const ARM_CACHE = new WeakMap();
 function armCel(d, k){
   const o = armObj(d, k); if (!o || !d.mapa) return [];
   if (armCelOk(d.mapa, o.cel)) return o.cel;
-  const s = k[0]==='a' ? d.salas[+k.slice(1)] : null, ch = k+'|'+(o.nome||'')+'|'+(o.gatilho||'')+'|'+(s ? JSON.stringify(s.obj||[]) : o.x+','+o.y)+'|'+(d.mapa.doors||[]).length+'|'+(d.mapa.rooms||[]).length;
+  const s = 'ap'.includes(k[0]) ? d.salas[+k.slice(1)] : null, ch = (armPer(k) ? JSON.stringify(s ? s.armadilha ? armCel(d, 'a'+k.slice(1)) : 0 : (d.armCorr||[]).map((a, n)=>a ? armCel(d, 'c'+n) : 0))+JSON.stringify(d.mapa.vaos||0) : '')+ k+'|'+(o.nome||'')+'|'+(o.gatilho||'')+'|'+(s ? JSON.stringify(s.obj||[]) : o.x+','+o.y)+'|'+(d.mapa.doors||[]).length+'|'+(d.mapa.rooms||[]).length;
   let C = ARM_CACHE.get(d.mapa); if (!C){ C = new Map(); ARM_CACHE.set(d.mapa, C); }
-  if (!C.has(ch)) C.set(ch, k[0]==='a' ? armPadraoSala(d, +k.slice(1)) : armPadraoCorr(d, o));
+  if (!C.has(ch)) C.set(ch, k[0]==='p' ? perPadraoSala(d, +k.slice(1)) : k[0]==='q' ? perPadraoCorr(d, o) : k[0]==='a' ? armPadraoSala(d, +k.slice(1)) : armPadraoCorr(d, o));
   return C.get(ch);
 }
 function armLista(d){
@@ -3891,6 +3915,8 @@ function armLista(d){
   const out = [];
   (d.salas||[]).forEach((s, i)=>{ if (s && s.armadilha && d.mapa.rooms[i]) out.push({k:'a'+i, o:s.armadilha, cel:armCel(d, 'a'+i), sala:i}); });
   (d.armCorr||[]).forEach((a, n)=>{ if (a) out.push({k:'c'+n, o:a, cel:armCel(d, 'c'+n), sala:(a.salas||[])[0] ? a.salas[0]-1 : null}); });
+  (d.salas||[]).forEach((s, i)=>{ if (s && s.perigo && d.mapa.rooms[i]) out.push({k:'p'+i, o:s.perigo, cel:armCel(d, 'p'+i), sala:i}); });
+  (d.perCorr||[]).forEach((a, n)=>{ if (a) out.push({k:'q'+n, o:a, cel:armCel(d, 'q'+n), sala:(a.salas||[])[0] ? a.salas[0]-1 : null}); });
   return out;
 }
 /* quadrados das armadilhas escondidas e armadas do andar aberto (para o módulo dos tokens, só no QG do mestre): índice → chave */
@@ -3898,12 +3924,24 @@ function armOcultas(d, cid){
   const M_ = new Map(); if (!isMestre() || !d || !d.mapa) return M_;
   /* cid: sem as que o mestre marcou "Não disparou" para esse personagem nem as que já têm aviso dele esperando */
   const fora = k => cid && ((S.armIgn||new Set()).has(d.id+'|'+(d.andar||0)+'|'+k+'|'+cid) || (S.armAv||[]).some(a=>a.mid===d.id && a.k===k && a.cid===cid));
-  armLista(d).forEach(A=>{ if (A.o.achada || A.o.desarmada || (A.sala!=null && A.k[0]==='a' && !salaVisivel(d, A.sala)) || fora(A.k)) return; A.cel.forEach(([x, y])=>{ if (!M_.has(y*d.mapa.w+x)) M_.set(y*d.mapa.w+x, A.k); }); });
+  armLista(d).forEach(A=>{ if (A.o.achada || A.o.desarmada || (A.sala!=null && 'ap'.includes(A.k[0]) && !salaVisivel(d, A.sala)) || fora(A.k)) return; A.cel.forEach(([x, y])=>{ if (!M_.has(y*d.mapa.w+x)) M_.set(y*d.mapa.w+x, A.k); }); });
   return M_;
 }
-function armBloco(x, c, cel, est){
+/* perigos encontrados e ainda valendo do andar aberto: índice → chave (o módulo dos tokens avisa quem entra) */
+function perVistos(d){
+  const M_ = new Map(); if (!isMestre() || !d || !d.mapa) return M_;
+  armLista(d).forEach(A=>{ if (armPer(A.k) && A.o.achada && !A.o.desarmada) A.cel.forEach(([x, y])=>M_.set(y*d.mapa.w+x, A.k)); });
+  return M_;
+}
+/* o turno do personagem começou em cima de um perigo cujo efeito vale para quem "começa o turno" ali */
+function perTurno(mid, cid){
+  const d = S.cur; if (!isMestre() || !d || d.id!==mid || !d.mapa) return;
+  const t = TOK.lista().find(x=>x.pj && x.cid===cid), k = t && perVistos(d).get(t.y*d.mapa.w+t.x), o = k && armObj(d, k);
+  if (o && /come[cç]ar? (o|seu) turno/i.test(o.efeito||'')) armPisou(d, t, k, true);
+}
+function armBloco(x, c, cel, est, per){
   if (!cel || !cel.length) return;
-  const cor = est==='esc' ? ['rgba(190,50,40,.22)', '#d0483a'] : est==='ach' ? ['rgba(230,140,40,.34)', '#e8902e'] : ['rgba(140,140,140,.28)', '#9a9a9a'];
+  const cor = est==='des' ? ['rgba(140,140,140,.28)', '#9a9a9a'] : per ? est==='esc' ? ['rgba(63,143,74,.24)', '#3f8f4a'] : ['rgba(120,200,70,.38)', '#7fc84a'] : est==='esc' ? ['rgba(190,50,40,.22)', '#d0483a'] : est==='ach' ? ['rgba(230,140,40,.34)', '#e8902e'] : ['rgba(140,140,140,.28)', '#9a9a9a'];
   x.save(); x.fillStyle = cor[0]; x.strokeStyle = cor[1]; x.lineWidth = Math.max(1, c*.09);
   const S_ = new Set(cel.map(([i, j])=>i+','+j));
   cel.forEach(([i, j])=>x.fillRect(i*c, j*c, c, c));
@@ -3915,6 +3953,7 @@ function armBloco(x, c, cel, est){
   /* ícone no canto do primeiro quadrado (o meio da sala costuma ter o número da sala) */
   const [i0, j0] = cel[0], r = Math.max(3.5, c*.22), cx = i0*c + r*1.15 + 1, cy = j0*c + r*1.1 + 1;
   if (est==='des'){ x.strokeStyle = '#e4e4e4'; x.lineWidth = Math.max(1.5, c*.1); x.beginPath(); x.moveTo(cx-r*.7, cy); x.lineTo(cx-r*.15, cy+r*.55); x.lineTo(cx+r*.75, cy-r*.6); x.stroke(); }
+  else if (per){ x.fillStyle = cor[1]; x.beginPath(); x.moveTo(cx, cy-r); x.lineTo(cx+r*.85, cy); x.lineTo(cx, cy+r); x.lineTo(cx-r*.85, cy); x.closePath(); x.fill(); x.strokeStyle = '#fff4dc'; x.lineWidth = Math.max(1, c*.06); x.stroke(); }
   else { x.fillStyle = cor[1]; x.beginPath(); x.moveTo(cx, cy-r); x.lineTo(cx+r*.9, cy+r*.7); x.lineTo(cx-r*.9, cy+r*.7); x.closePath(); x.fill(); x.strokeStyle = '#fff4dc'; x.lineWidth = Math.max(1, c*.06); x.stroke(); }
   x.restore();
 }
@@ -3924,14 +3963,14 @@ function armPor(d, k, i, j){
   const cel0 = armCel(d, k), xs = cel0.map(p=>p[0]), ys = cel0.map(p=>p[1]);
   const w = cel0.length ? Math.max(...xs)-Math.min(...xs)+1 : 1, hh = cel0.length ? Math.max(...ys)-Math.min(...ys)+1 : 1, cel = [];
   for (let b=0;b<hh;b++) for (let a=0;a<w;a++) cel.push([i+a, j+b]);
-  if (!armCelOk(d.mapa, cel)){ M.toast('A armadilha não cabe aí: todos os quadrados precisam ser chão.'); render(); return; }
-  o.cel = cel; if (k[0]==='c'){ o.x = cel[0][0]; o.y = cel[0][1]; } mudouVisao();
+  if (!armCelOk(d.mapa, cel)){ M.toast((armPer(k) ? 'O perigo' : 'A armadilha')+' não cabe aí: todos os quadrados precisam ser chão.'); render(); return; }
+  o.cel = cel; if (k[0]==='c' || k[0]==='q'){ o.x = cel[0][0]; o.y = cel[0][1]; } mudouVisao();
 }
 function armTamanho(d, k, v){
   const o = armObj(d, k), t = ARM_TAMS[+v]; if (!o || !t) return;
   const cel0 = armCel(d, k), x0 = cel0.length ? Math.min(...cel0.map(p=>p[0])) : 0, y0 = cel0.length ? Math.min(...cel0.map(p=>p[1])) : 0, cel = [];
   for (let b=0;b<t[1];b++) for (let a=0;a<t[0];a++) cel.push([x0+a, y0+b]);
-  if (!armCelOk(d.mapa, cel)){ M.toast('Desse tamanho não cabe aqui. Mova a armadilha para um lugar com mais chão e tente de novo.'); render(); return; }
+  if (!armCelOk(d.mapa, cel)){ M.toast(`Desse tamanho não cabe aqui. Mova ${armPer(k) ? 'o perigo' : 'a armadilha'} para um lugar com mais chão e tente de novo.`); render(); return; }
   o.cel = cel; mudouVisao();
 }
 function armCtlHtml(d, k){
@@ -3939,35 +3978,35 @@ function armCtlHtml(d, k){
   const xs = cel.map(p=>p[0]), ys = cel.map(p=>p[1]), w = Math.max(...xs)-Math.min(...xs)+1, hh = Math.max(...ys)-Math.min(...ys)+1, ti = ARM_TAMS.findIndex(t=>t[0]===w && t[1]===hh);
   return `<div class="arm-ctl row small" style="margin-top:8px;gap:6px;align-items:center"><span>No mapa: ${cel.length} ${cel.length>1?'quadrados':'quadrado'}</span>
     <button class="btn sm${S.armMov===k?' pri':''}" data-act="arm-mover" data-k="${k}">${S.armMov===k ? 'Toque no mapa (canto de cima à esquerda)…' : 'Mover no mapa'}</button>
-    <select class="btn sm" data-act-change="arm-tam" data-k="${k}" aria-label="Tamanho da armadilha no mapa">${ARM_TAMS.map((t, n)=>`<option value="${n}"${n===ti?' selected':''}>${t[0]} × ${t[1]}</option>`).join('')}${ti<0?'<option selected disabled>outro</option>':''}</select></div>`;
+    <select class="btn sm" data-act-change="arm-tam" data-k="${k}" aria-label="Tamanho ${armPer(k) ? 'do perigo' : 'da armadilha'} no mapa">${ARM_TAMS.map((t, n)=>`<option value="${n}"${n===ti?' selected':''}>${t[0]} × ${t[1]}</option>`).join('')}${ti<0?'<option selected disabled>outro</option>':''}</select>${armPer(k) ? (o=>`${o.achada ? '' : `<button class="btn sm" data-act="tst-achar" data-k="${k}" title="Os jogadores passam a ver a área no mapa">Marcar como encontrado</button>`}<button class="btn sm" data-act="per-resolver" data-k="${k}" title="Resolvido: para de avisar quando alguém entra">${o.desarmada ? 'Voltar a valer' : 'Perigo resolvido'}</button>`)(armObj(d, k)) : ''}</div>`;
 }
 /* ===== "pisou na armadilha": aviso ao mestre (S.armAv), com rolar a resistência pela ficha do personagem ===== */
-function armPisou(d, t, k){
+function armPisou(d, t, k, turno){
   if (!isMestre() || !d || !d.id || !t || !t.pj) return;
-  const o = armObj(d, k); if (!o || o.achada || o.desarmada) return;
+  const o = armObj(d, k), per = armPer(k); if (!o || o.desarmada || (o.achada && !per)) return;
   const ch = d.id+'|'+(d.andar||0)+'|'+k+'|'+t.cid;
-  if ((S.armIgn||new Set()).has(ch) || (S.armAv||[]).some(a=>a.ch===ch)) return;
+  if ((!o.achada && (S.armIgn||new Set()).has(ch)) || (S.armAv||[]).some(a=>a.ch===ch)) return;
   const e = elem(d, k);
-  (S.armAv = S.armAv || []).push({id:'ap'+Date.now().toString(36)+Math.random().toString(36).slice(2, 5), ch, mid:d.id, andar:d.andar||0, k, cid:t.cid, pj:t.nome, arm:o.nome, lugar:e ? e.lugar : '', sv:e && e.sv ? e.sv.nome+' CD '+e.sv.cd : '', at:Date.now()});
+  (S.armAv = S.armAv || []).push({id:'ap'+Date.now().toString(36)+Math.random().toString(36).slice(2, 5), ch, mid:d.id, andar:d.andar||0, k, cid:t.cid, pj:t.nome, arm:o.nome, ...(per ? {per:true, visto:!!o.achada, turno:!!turno, ef:String(o.efeito||'')} : {}), lugar:e ? e.lugar : '', sv:e && e.sv ? e.sv.nome+' CD '+e.sv.cd : '', at:Date.now()});
   S.armAv = S.armAv.slice(-6);
-  M.toast('⚠ '+t.nome+' pisou numa armadilha escondida: '+o.nome+'.'); render();
+  M.toast('⚠ '+t.nome+(per ? turno ? ' começou o turno num perigo: ' : ' entrou num perigo'+(o.achada ? '' : ' escondido')+': ' : ' pisou numa armadilha escondida: ')+o.nome+'.'); render();
 }
 function armAvisosHtml(){
   if (!isMestre() || !(S.armAv||[]).length) return '';
-  return S.armAv.map(a=>`<div class="notice arm-aviso" role="alert">⚠ <b>${h(a.pj)} pisou numa armadilha escondida</b>: ${h(a.arm)}${a.lugar ? ' <span class="muted">('+h(a.lugar)+')</span>' : ''}. O token parou nela. Os jogadores ainda não sabem.
-    <span class="row" style="gap:6px;margin-top:6px">${a.sv ? `<button class="btn sm pri" data-act="arm-av-rolar" data-id="${a.id}">Rolar a resistência de ${h(a.pj)} (${h(a.sv)})</button>` : `<button class="btn sm pri" data-act="arm-av-rolar" data-id="${a.id}">Marcar como disparada</button>`}
-    <button class="btn sm" data-act="arm-av-ver" data-id="${a.id}">Ver a armadilha</button><button class="btn sm" data-act="arm-av-ign" data-id="${a.id}" title="Não disparou (por exemplo, o gatilho é outro). Não avisa de novo para este personagem.">Não disparou</button></span></div>`).join('');
+  return S.armAv.map(a=>`<div class="notice arm-aviso" role="alert">⚠ <b>${h(a.pj)} ${a.per ? a.turno ? 'começou o turno num perigo' : 'entrou num perigo'+(a.visto ? '' : ' escondido') : 'pisou numa armadilha escondida'}</b>: ${h(a.arm)}${a.lugar ? ' <span class="muted">('+h(a.lugar)+')</span>' : ''}. ${a.visto ? '' : `O token parou ${a.per ? 'nele' : 'nela'}. Os jogadores ainda não sabem.`}${a.ef ? `<div class="small" style="margin-top:4px">${h(a.ef)}</div>` : ''}
+    <span class="row" style="gap:6px;margin-top:6px">${a.sv ? `<button class="btn sm pri" data-act="arm-av-rolar" data-id="${a.id}">Rolar a resistência de ${h(a.pj)} (${h(a.sv)})</button>` : `<button class="btn sm pri" data-act="arm-av-rolar" data-id="${a.id}">${a.per ? a.visto ? 'Entendi' : 'Marcar como encontrado' : 'Marcar como disparada'}</button>`}
+    <button class="btn sm" data-act="arm-av-ver" data-id="${a.id}">Ver ${a.per ? 'o perigo' : 'a armadilha'}</button><button class="btn sm" data-act="arm-av-ign" data-id="${a.id}" title="${a.visto ? 'Fecha este aviso.' : 'Não disparou (por exemplo, o gatilho é outro). Não avisa de novo para este personagem.'}">${a.per ? 'Não afetou' : 'Não disparou'}</button></span></div>`).join('');
 }
 /* devolve true se tratou; ir = levar o mestre à aba da masmorra */
 function armAcao(a, t){
   if (a==='arm-av-queda' || a==='arm-av-voa'){ const q = (S.quedas||[]).find(x=>x.id===t.dataset.id); if (!q) return false; S.quedas = S.quedas.filter(x=>x!==q); if (a==='arm-av-queda') quedaRolar(q); render(); return 'ok'; }
   const L = S.armAv||[], av = L.find(x=>x.id===t.dataset.id); if (!av) return false;
   S.armAv = L.filter(x=>x!==av);
-  if (a==='arm-av-ign'){ (S.armIgn = S.armIgn || new Set()).add(av.ch); render(); return 'ok'; }
+  if (a==='arm-av-ign'){ if (!av.visto) (S.armIgn = S.armIgn || new Set()).add(av.ch); render(); return 'ok'; }
   const d = S.cur; if (!d || d.id!==av.mid){ M.toast('Abra a masmorra para ver a armadilha.'); render(); return 'ok'; }
   if (d.andares && (d.andar||0)!==av.andar) irAndar(d, av.andar);
   const o = armObj(d, av.k); if (!o){ render(); return 'ok'; }
-  const sala = av.k[0]==='a' ? +av.k.slice(1) : ((o.salas||[])[0] ? o.salas[0]-1 : null);
+  const sala = 'ap'.includes(av.k[0]) ? +av.k.slice(1) : ((o.salas||[])[0] ? o.salas[0]-1 : null);
   if (sala!=null && d.salas[sala]){ S.sel = sala; S.miniM = 'eventos'; }
   if (a==='arm-av-rolar'){
     const e = elem(d, av.k);
@@ -4030,8 +4069,8 @@ function perCorrHtml(d, i){
   const lig = s => s.length===1 ? `saindo da ${W_.s} ${s[0]}` : `entre as ${W_.p} ${s.slice(0,-1).join(', ')} e ${s[s.length-1]}`;
   const tit = lista.length>1 ? (ab ? 'Perigos nas trilhas' : 'Perigos nos corredores') : (ab ? 'Perigo na trilha' : 'Perigo no corredor');
   return `<div class="panel"><h3>${tit}</h3>
-    ${lista.map(a=>`<div style="margin-top:8px"><b>${h(a.nome)}</b> <span class="muted small">· ${W_.c} ${lig(a.salas)}</span>${perDl(a)}${testeCtl(d, 'q'+a.ix)}</div>`).join('')}
-    <p class="muted small" style="margin:8px 0 0">Os jogadores não veem este quadro nem o ◆ no mapa.</p></div>`;
+    ${lista.map(a=>`<div style="margin-top:8px"><b>${h(a.nome)}</b> <span class="muted small">· ${W_.c} ${lig(a.salas)}</span>${perDl(a)}${testeCtl(d, 'q'+a.ix)}${armCtlHtml(d, 'q'+a.ix)}</div>`).join('')}
+    <p class="muted small" style="margin:8px 0 0">Os jogadores não veem este quadro. A área do perigo só aparece para eles depois de encontrado.</p></div>`;
 }
 /* campo aberto: vegetação ou rochas em volta, clareiras e trilhas, sem paredes nem portas */
 function desenhaAberto(x, c, cssW, cssH, m, at, cor, TX){
@@ -4161,7 +4200,8 @@ function testeCtl(d, k){
   const passiva = achada ? '' : pass.length
     ? '<div class="tst-pass">👁 <b>'+pass.map(x=>h(x.c.nome)+' ('+x.p+')').join(', ')+'</b> '+(pass.length>1?'notam':'nota')+' algo pela Percepção passiva (CD '+e.det+'). Só você vê este aviso.</div>'
     : '<div class="small muted">Ninguém do grupo nota pela Percepção passiva (CD '+e.det+').</div>';
-  const st = desarm ? '<span class="badge">Desarmada</span>' : achada ? '<span class="badge gold">Encontrada</span>' : '<span class="badge">Escondida</span>';
+  const st = armPer(k) ? desarm ? '<span class="badge">Resolvido</span>' : achada ? '<span class="badge gold">Encontrado</span>' : '<span class="badge">Escondido</span>'
+    : desarm ? '<span class="badge">Desarmada</span>' : achada ? '<span class="badge gold">Encontrada</span>' : '<span class="badge">Escondida</span>';
   const alvo = '<select class="btn sm" data-act-change="tst-alvo" data-k="'+k+'" aria-label="Quem rola">'
     + [['cada','Todos (cada um por si)'],['grupo','Teste em grupo (metade passa)'], ...g.map(c=>[c.id, c.nome])].map(([v,l])=>'<option value="'+h(v)+'"'+(T.alvo===v?' selected':'')+'>'+h(l)+'</option>').join('') + '</select>';
   const bts = [];
@@ -4231,7 +4271,8 @@ function roomView(d, i, edit, parte){
     ${soEv ? '' : grupoHtml(d, edit)}
     ${!semEv && s.armadilha?`<div class="panel"><h3>Armadilha · ${h(s.armadilha.nome)}</h3><dl class="kv"><dt>Gatilho</dt><dd>${h(s.armadilha.gatilho)}</dd><dt>Perceber</dt><dd>Sabedoria (Percepção) CD ${s.armadilha.det}</dd><dt>Desarmar</dt><dd>${s.armadilha.desarmar ? h(s.armadilha.desarmar)+' (CD '+s.armadilha.det+')' : 'Destreza (Prestidigitação) com Ferramentas de Ladrão CD '+s.armadilha.det}</dd></dl><p style="margin:8px 0 0">${h(s.armadilha.efeito)}</p>${edit ? testeCtl(d, 'a'+i) + armCtlHtml(d, 'a'+i) : ''}</div>`:''}
     ${!edit && !soEv && s.armAchada ? `<div class="panel"><h3>Armadilha encontrada · ${h(s.armAchada.nome)}</h3><p style="margin:0">Gatilho: ${h(s.armAchada.gatilho)}</p><p class="small ${s.armAchada.desarmada?'':'muted'}" style="margin:6px 0 0">${s.armAchada.desarmada ? 'Desarmada.' : 'Ainda armada.'}</p></div>` : ''}
-    ${!semEv && s.perigo && edit ? `<div class="panel"><h3>Perigo · ${h(s.perigo.nome)}</h3>${perDl(s.perigo)}${testeCtl(d, 'p'+i)}<p class="muted small" style="margin:8px 0 0">Os jogadores não veem este quadro.</p></div>` : ''}
+    ${!semEv && s.perigo && edit ? `<div class="panel"><h3>Perigo · ${h(s.perigo.nome)}</h3>${perDl(s.perigo)}${testeCtl(d, 'p'+i)}${armCtlHtml(d, 'p'+i)}<p class="muted small" style="margin:8px 0 0">Os jogadores não veem este quadro. A área do perigo só aparece para eles depois de encontrado.</p></div>` : ''}
+    ${!edit && !soEv && s.perAchado ? `<div class="panel"><h3>Perigo encontrado · ${h(s.perAchado.nome)}</h3>${s.perAchado.desc ? `<p style="margin:0">${h(s.perAchado.desc)}</p>` : ''}<p class="small ${s.perAchado.resolvido?'':'muted'}" style="margin:6px 0 0">${s.perAchado.resolvido ? 'Resolvido.' : 'Ainda perigoso: evite a área verde no mapa.'}</p></div>` : ''}
     ${!soEv && s.misterio?`<div class="panel"><h3>Mistério</h3><p class="prose" style="margin:0">${h(s.misterio)}</p></div>`:''}
     ${!soEv && s.descanso?`<div class="panel"><h3>Lugar seguro</h3><p style="margin:0">${h(s.descanso)}</p></div>`:''}
     ${!soEv && s.pista?`<div class="panel"><h3>Pista</h3><p style="margin:0">${h(s.pista)}</p></div>`:''}
@@ -4809,7 +4850,7 @@ document.addEventListener('click', e=>{
   if (a!=='mon-reset') S.popResetArm = false;
   if (a==='noop') return;
   if (a.startsWith('tok-')){ TOK.acao(a, t, mapaAtual()); return; }
-  if (a==='arm-mover'){ S.armMov = S.armMov===t.dataset.k ? null : t.dataset.k; if (S.armMov) M.toast('Toque no mapa onde fica o canto de cima à esquerda da armadilha.'); render(); return; }
+  if (a==='arm-mover'){ S.armMov = S.armMov===t.dataset.k ? null : t.dataset.k; if (S.armMov) M.toast(`Toque no mapa onde fica o canto de cima à esquerda ${armPer(S.armMov) ? 'do perigo' : 'da armadilha'}.`); render(); return; }
   if (a.startsWith('arm-av-')){ armAcao(a, t); return; }
   if (a.startsWith('pte-')){ if (isMestre() && S.cur) pteAcao(a, t); return; }
   if (a.startsWith('luz-')){ if (LUZ) LUZ.acao(a, t, mapaAtual()); return; }
@@ -4926,6 +4967,7 @@ document.addEventListener('click', e=>{
   else if (a==='tst'){ if (S.cur) testar(S.cur, t.dataset.k, t.dataset.t); }
   else if (a==='tst-dano'){ danoTeste(t.dataset.k, t.dataset.id); }
   else if (a==='tst-pedir'){ if (S.cur) pedir(S.cur, t.dataset.k); }
+  else if (a==='per-resolver'){ const o = S.cur && armPer(t.dataset.k||'') ? armObj(S.cur, t.dataset.k) : null; if (o){ if (o.desarmada) delete o.desarmada; else { o.desarmada = true; o.achada = true; } mudouVisao(); } }
   else if (a==='tst-achar'){ const e = S.cur && elem(S.cur, t.dataset.k); if (e){ e.o[e.flag] = true; mudouVisao(); } }
   else if (a==='cmb-come'){ const d = S.cur, i = +t.dataset.i, sl = d && d.salas[i]; if (!d || !d.id || !sl) return;
     const pjs = grupoTst(d).map(c=>({charId:c.id, nome:c.nome})), toks = TOK.naSala ? TOK.naSala(d, i) : [];
@@ -5243,7 +5285,7 @@ const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
   objEdit: () => S.tab==='gerar' && S.cur && isMestre() && S.objEdit!=null && S.objEdit===S.sel ? S.objEdit : null,
   objetos: (d, i) => (d.salas[i] && d.salas[i].obj) || [], objCabe: (d, i, k, nx, ny) => objCabe(d, i, k, nx, ny), objMover: (d, i, k, nx, ny) => objMover(d, i, k, nx, ny),
   /* armadilhas no mapa: quadrados escondidos e armados (só o mestre) e o aviso de que um personagem pisou */
-  armadilhas: (d, cid) => armOcultas(d, cid), armPisou: (d, t, k) => armPisou(d, t, k), caiu: (d, t, q) => caiu(d, t, q)
+  armadilhas: (d, cid) => armOcultas(d, cid), armPisou: (d, t, k) => armPisou(d, t, k), perigos: d => perVistos(d), caiu: (d, t, q) => caiu(d, t, q)
 }) : {start(){}, papel(){}, desenhar(){}, ligar(){}, selecao:()=>'', controles:()=>'', botaoEnc:()=>'', acao(){}, mudou(){}, engoliu:()=>false, tocou:()=>false, limparSel:()=>false, alvo:()=>null};
 /* criar masmorra com ajuda (mesa-guia-mestre.js): mesmos parâmetros e botões do formulário */
 const GUIAZ = window.MESA_GUIA_MASMORRA ? window.MESA_GUIA_MASMORRA({params:() => S.params, temas:() => TEMAS, tamanhos:() => SIZES, itens:() => ITEM_QTD, andaresMax:MAX_ANDARES, difs:DIFS, cur:() => S.cur, armado:() => !!S.genArm, sujo:() => !!S.dirty,
@@ -5283,6 +5325,7 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam
     const L = (s.andar || 0) === (andar || 0) ? s.salas : (s.andares && s.andares[andar || 0] && s.andares[andar || 0].salas) || []; return (L && L[i] && L[i].tipo) || ''; },
   /* ficha do monstro aberta de fora (nome do monstro na fila do combate) */
   /* armadilhas no mapa: avisos "pisou" (aparecem em qualquer aba) e testes */
+  perTurno: (mid, cid) => perTurno(mid, cid),
   armAvisos: () => armAvisosHtml() + quedasHtml(), quedas: () => S.quedas || [], armAcao: (a, t) => armAcao(a, t), arm: {lista: d => armLista(d || S.cur).map(A=>({k:A.k, cel:A.cel, nome:A.o.nome, achada:!!A.o.achada, desarmada:!!A.o.desarmada})), avisos: () => S.armAv || [], mov: () => S.armMov || null, copia: () => playerCopy(S.cur)},
   /* Compêndio (mesa-compendio.js): todos os monstros, com o tipo do SRD ou do Homebrew */
   monLista: () => MON.map(m => { const o = SRD[m.en], hb = HB_MON[m.en]; return {pt:m.pt, en:m.en, cr:m.cr, hb:!!(m.hb || hb), tipo:String((o && o.tipo) || (hb && hb.ficha && hb.ficha.tipo) || '')}; }),

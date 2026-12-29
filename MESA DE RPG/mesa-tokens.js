@@ -810,6 +810,15 @@ function armNoCaminho(d, t, cam, nx, ny){
   for (let i = 1; i < passos.length; i++){ const [x, y] = passos[i], k = A.get(y*W+x); if (k) return {x, y, k}; }
   return null;
 }
+/* perigos já encontrados (28/12): quem entra na área vindo de fora gera aviso ao mestre, sem parar o token. Vale até o quadrado final (fx, fy) */
+function perEntrou(d, t, cam, fx, fy){
+  if (!X.perigos || !X.armPisou || !X.mestre() || !t || !t.pj) return;
+  const A = X.perigos(d); if (!A.size) return;
+  const W = d.mapa.w, passos = cam && cam.length > 1 ? cam : linhaCel(t.x, t.y, fx, fy), ja = new Set();
+  for (let i = 1; i < passos.length; i++){ const [x, y] = passos[i], k = A.get(y*W+x), a = A.get(passos[i-1][1]*W+passos[i-1][0]);
+    if (k && k!==a && !ja.has(k)){ ja.add(k); X.armPisou(d, t, k); }
+    if (x===fx && y===fy) return; }
+}
 /* QG do mestre: chegou a posição nova de um jogador. Se o caminho desde a posição anterior passa por uma armadilha escondida, o token para nela
    (o mestre grava a posição, mais nova que a do jogador) e o mestre recebe o aviso. soRegistrar: só guarda as posições (snapshot do mestre). */
 function armChegou(soRegistrar){
@@ -819,8 +828,9 @@ function armChegou(soRegistrar){
   const A = soRegistrar ? null : X.armadilhas(d);
   lista(d).filter(t=>t.pj).forEach(t=>{
     const k = d.id+'|'+t.cid, ant = T.armAnt[k], an = t.andar||0; T.armAnt[k] = {x:t.x, y:t.y, andar:an};
-    if (!A || !A.size || !ant || ant.andar!==an || (ant.x===t.x && ant.y===t.y)) return;
+    if (!A || !ant || ant.andar!==an || (ant.x===t.x && ant.y===t.y) || !(A.size || (X.perigos && X.perigos(d).size))) return;
     const de = {...t, x:ant.x, y:ant.y}, r = rotaAte(rotas(d, de), t.x, t.y), pis = armNoCaminho(d, de, r && r.cam, t.x, t.y);
+    perEntrou(d, de, r && r.cam, pis ? pis.x : t.x, pis ? pis.y : t.y);
     if (!pis) return;
     if (pis.x!==t.x || pis.y!==t.y){ const doc = docMest(d.id); doc.pj[t.cid] = {x:pis.x, y:pis.y, andar:an, at:Date.now()}; gravarMest(d.id, doc); T.armAnt[k] = {x:pis.x, y:pis.y, andar:an}; }
     if (X.armPisou) X.armPisou(d, t, pis.k);
@@ -840,6 +850,7 @@ function mover(d, t, nx, ny){
     else if (doc.mon[t.mid]){ doc.mon[t.mid].x = nx; doc.mon[t.mid].y = ny; doc.mon[t.mid].andar = andar; }
     gravarMest(d.id, doc);
     if (t.pj){ T.armAnt = T.armAnt || {}; T.armAnt[d.id+'|'+t.cid] = {x:nx, y:ny, andar}; }
+    perEntrou(d, t, r0 && r0.cam, nx, ny);
     if (pis && X.armPisou) X.armPisou(d, t, pis.k);
     if (sai.length && M.reac) M.reac.movido(d, t, sai);
     /* ficou em cima de um vão, vindo de chão firme: aviso de queda ao mestre */

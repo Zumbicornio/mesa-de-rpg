@@ -18,13 +18,13 @@ window.MESA_DANO = function(M){
 const h = M.h;
 const SS = 'mesa-dano-feito';
 const lerFeito = () => { try { return JSON.parse(sessionStorage.getItem(SS) || '{}') || {}; } catch { return {}; } };
-const D = {aberto:'', val:{}, feito:lerFeito(), area:{}, ultMon:{}, mk:{}};
+const D = {aberto:'', val:{}, feito:lerFeito(), area:{}, ultMon:{}, mk:{}, partes:{}}; /* partes = dados de dano de cada ataque de monstro rolado aqui */
 const guardarFeito = () => { try { sessionStorage.setItem(SS, JSON.stringify(D.feito)); } catch {} };
 const AB = ['FOR','DES','CON','INT','SAB','CAR'];
 
 /* ---------- tipos de dano e defesas ---------- */
 const sem = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
-const SIN = {contundente:'concussao', venenoso:'veneno', energetico:'energia'};
+const SIN = {contundente:'concussao', venenoso:'veneno', energetico:'energia', igneo:'fogo', gelido:'frio'};
 const TIPOS_N = M.DANO_TIPOS.map(sem);
 const tipoN = t => { const s = sem(t); return SIN[s] || (TIPOS_N.includes(s) ? s : ''); };
 const nomeTipo = n => M.DANO_TIPOS[TIPOS_N.indexOf(n)] || n;
@@ -163,9 +163,23 @@ function painelMon(r, mid, base, tipo){
     return `<div class="dn-alvo${c.pv <= 0 ? ' caido' : ''}${acerta ? '' : ' erra'}">
       <span class="dn-nome"><b>${h(c.nome)}</b> <span class="muted small">· CA ${c.ca} · PV ${c.pv}/${c.max}${c.pv <= 0 ? ' · caído' : ''}</span></span>
       <span class="small">${acerta ? '<span class="n20">acerta</span>' : '<span class="n1">erra</span>'}${cr ? ` · <span class="n1" title="${h(r.nat === 20 ? 'Acerto crítico a 0 PV: duas falhas nos testes contra a morte' : 'Inconsciente: ataque corpo a corpo a 1,5 m que acerta é crítico (duas falhas)')}">💀 crítico: 2 falhas</span>` : ''}${dc.notas.length ? ` · <span style="color:var(--orange)">${h(dc.notas.join('; '))}</span>` : ''}</span>
-      <button class="btn sm${acerta ? ' pri' : ''}" data-dn="aplicar" data-id="${h(r.id)}" data-t="${h(c.id)}" data-mid="${h(mid)}" data-tipo="${h(tipo)}" data-def="${defAttr(def)}">Aplicar −${dc.n}</button>${M.escudoLinha ? M.escudoLinha(r, c, mid, dc.n) : ''}</div>`;
+      <button class="btn sm${acerta ? ' pri' : ''}" data-dn="aplicar" data-id="${h(r.id)}" data-t="${h(c.id)}" data-mid="${h(mid)}" data-tipo="${h(tipo)}" data-def="${defAttr(def)}">Aplicar −${dc.n}</button>${c.imprud && podeVant(r) ? `<div class="small dn-imp">💢 ${h(c.nome)} usou Ataque Imprudente: este ataque tem vantagem${r.modo === 'desv' ? ', que anula a desvantagem' : ''}. <button type="button" class="btn sm" data-dn="vant" data-id="${h(r.id)}">${r.modo === 'desv' ? 'Usar o primeiro d20' : 'Rolar o segundo d20'}</button></div>` : ''}${M.escudoLinha ? M.escudoLinha(r, c, mid, dc.n) : ''}</div>`;
   }).join('');
   return `<div class="dn-painel">${topo}${linhas}</div>`;
+}
+/* ataque contra quem usou Ataque Imprudente (mesa-furia.js): rola o segundo d20 e fica com o maior (com desvantagem, as duas se anulam: vale o primeiro).
+   Virou 20 natural: rola de novo os dados de dano e soma (o crítico dobra os dados). Uma vez por ataque, antes de aplicar */
+const podeVant = r => !!r.mon && !r.semAtaque && r.nat != null && r.modo !== 'vant' && !r.vantImp && !D.feito[r.id];
+function comVantagem(rid){
+  const r = M.rolagem(rid); if (!r || !podeVant(r)) return;
+  const anula = r.modo === 'desv', d2 = anula ? null : M.d20({nome:r.nome}).nat, dados = anula ? [r.dados[0]] : [r.dados[0], d2], nat = Math.max(...dados), eraCrit = r.nat === 20;
+  const p = {dados, nat, total:nat + (r.bonus || 0), modo:anula ? '' : 'vant', vantImp:true};
+  if (nat === 20 && !eraCrit && D.partes[rid]){
+    const mais = D.partes[rid].map(x => x.dado ? M.rollExpr(x.dado) : {total:0, dados:[]});
+    p.danoPartes = r.danoPartes.map((x, i) => ({...x, n:x.n + mais[i].total})); p.danoN = p.danoPartes.reduce((s, x) => s + x.n, 0);
+    p.extra = r.extra + ' + crítico ' + mais.map((x, i) => D.partes[rid][i].dado ? `${D.partes[rid][i].dado} [${x.dados.join(', ')}] = ${x.total} ${D.partes[rid][i].tipo}` : '').filter(Boolean).join(' + ') + ` (total ${p.danoN})`; D.val[rid] = undefined;
+  }
+  M.marcar(rid, p); const novo = M.rolagem(rid); if (novo) M.animar(novo); M.render();
 }
 /* acerto crítico no personagem (regras de 2024): 20 natural, ou alvo Inconsciente (a 0 PV) e ataque corpo a corpo de 1,5 m (r.cac15, lido do ataque).
    A 0 PV, crítico conta duas falhas nos testes contra a morte */
@@ -196,6 +210,7 @@ function aplicarAtaque(rid, tid, mid, forca, nForca){
     M.mudarPv(c.id, n, {crit:critEm(r, c)}); (D.feito[rid] ||= []).push({nome:c.nome, n}); guardarFeito(); D.aberto = '';
     M.evento({texto:`${r.nome || 'Um monstro'} acertou ${c.nome}: ${n} de dano${r.danoTipo ? ' ' + r.danoTipo : ''}`, charId:c.id, charNome:c.nome, dados:{mid, de:r.nome || '', n, tipo:r.danoTipo || ''}});
     if (!jaTocou(r)) M.som(mid, true, !r.oculta);
+    if (r.nat !== 20 && M.animarDano) M.animarDano(r, c.nome, mid, !r.oculta); /* dados do dano em 3D: só agora se sabe que acertou */
     /* reação do personagem a dano (Repreensão Infernal, mesa-reacoes.js) */
     if (M.reacDano) try { M.reacDano({mid, charId:c.id, n, de:r.nome || '', en:r.mon, pvDepois:(+c.pv || 0) - n}); } catch (e){ console.warn('reação a dano', e); }
     M.toast(`${c.nome}: −${n} PV.`); M.render(); return; }
@@ -212,18 +227,19 @@ function aplicarAtaque(rid, tid, mid, forca, nForca){
 /* ---------- 3. ataque dos monstros (ficha do monstro) ---------- */
 /* "Espada Curta. Jogada de Ataque Corpo a Corpo: +5, alcance 1,5 m. Acerto: 6 (1d6 + 3) de dano Perfurante [mais 7 (2d6) de dano Venenoso]."
    e o formato curto do mestre "Mordida. Corpo a corpo +5 (1,5 m). Acerto: 8 (1d10+3) Perfurante." → {nome, bonus, partes:[{fixo, dado, mod, tipo}]} */
-const TIPO_RE = /^(cortante|perfurante|contundente|concuss|ácido|acido|elétrico|eletrico|fogo|frio|necrótico|necrotico|psíquico|psiquico|radiante|trovejante|venenoso|veneno|energ|força)/i;
+const TIPO_RE = /^(cortante|perfurante|contundente|concuss|ácido|acido|elétrico|eletrico|fogo|ígneo|igneo|frio|gélido|gelido|necrótico|necrotico|psíquico|psiquico|radiante|trovejante|venenoso|veneno|energ|força)/i;
 function lerAtaque(linha){
   const l = String(linha || '').replace(/−/g, '-');
   const i = l.indexOf('. '), nome = i > 0 && i < 70 ? l.slice(0, i) : 'Ataque';
-  const b = /(?:Jogada de Ataque[^:]*:|corpo a corpo|à distância)\s*([+-]\s*\d+)/i.exec(l); if (!b) return null;
+  /* "Jogada de Ataque Corpo a Corpo: +5", "Corpo a corpo +5" e os do Homebrew: "Ataque Corpo a Corpo com Arma: +4 para atingir", "Ataque Mágico à Distância: +9" (28/12) */
+  const b = /(?:Jogada de Ataque[^:]*:|\bAtaque (?:de |com )?(?:Arma |Magia |M[áa]gico |Corpo[ -]a[ -]Corpo|à Dist[âa]ncia)[^:.+]{0,50}:|corpo a corpo|à distância)\s*([+-]\s*\d+)/i.exec(l); if (!b) return null;
   const ac = l.search(/Acerto:/i); if (ac < 0) return null;
   const resto = l.slice(ac + 7), partes = [];
   const re = /(\d+)\s*(?:\(\s*(\d+d\d+)\s*(?:([+-])\s*(\d+))?\s*\))?\s*(?:de dano\s+)?(?:de\s+)?([A-Za-zÀ-ú]+)/g;
   let m; while ((m = re.exec(resto))){ if (!TIPO_RE.test(m[5])) continue;
     partes.push({fixo:+m[1], dado:m[2] || '', mod:m[3] ? (m[3] === '-' ? -1 : 1) * +m[4] : 0, tipo:m[5].toLowerCase()}); }
   /* corpo a corpo com alcance de 1,5 m (sem "à distância"): contra alvo Inconsciente, o acerto é crítico */
-  const cab = l.slice(0, ac), cac15 = /corpo a corpo/i.test(cab) && /\b1,5 m\b/.test(cab) && !/à distância/i.test(cab);
+  const cab = l.slice(0, ac), cac15 = /corpo a corpo/i.test(cab) && /\b1,5\s*m\b/.test(cab) && !/à distância/i.test(cab);
   return partes.length ? {nome, bonus:parseInt(b[1].replace(/\s/g, ''), 10), partes, cac15} : null;
 }
 function rolarAtaqueMon(en, nomeMon, linha){
@@ -237,7 +253,7 @@ function rolarAtaqueMon(en, nomeMon, linha){
   r.danoPartes = ps.map(p => ({n:p.n, tipo:p.tipo})); r.danoN = ps.reduce((s, p) => s + p.n, 0); r.danoTipo = ps[0].tipo; r.mon = en; if (a.cac15) r.cac15 = 1;
   r.extra = 'dano ' + ps.map(p => p.txt + ' ' + p.tipo).join(' + ') + (ps.length > 1 ? ' (total ' + r.danoN + ')' : '');
   if (mid) r.mid = mid;
-  M.registrar(r); D.ultMon[en] = r.id; D.aberto = r.id; D.val[r.id] = undefined; M.render();
+  M.registrar(r); D.partes[r.id] = a.partes; D.ultMon[en] = r.id; D.aberto = r.id; D.val[r.id] = undefined; M.render();
   return r;
 }
 /* na ficha do monstro: o último ataque rolado dele, com a lista de alvos */
@@ -464,6 +480,7 @@ document.addEventListener('click', e => {
   const a = t.dataset.dn, mid = t.dataset.mid;
   if (a === 'abrir'){ D.aberto = D.aberto === t.dataset.id ? '' : t.dataset.id; M.render(); }
   else if (a === 'errou') errou(t.dataset.id);
+  else if (a === 'vant') comVantagem(t.dataset.id);
   else if (a === 'fechar'){ D.aberto = ''; M.render(); }
   else if (a === 'aplicar') aplicarAtaque(t.dataset.id, t.dataset.t, mid, t.dataset.forca === '1');
   else if (a === 'area-rolar') rolarArea(mid);

@@ -56,6 +56,8 @@ const ARDIL = ['disparada', 'desengajar', 'esconder'];
 const nAtaques = c => { const f = M.feats(c), F = M.derive(M.efetiva(c)).forma; if (F) return Math.max(F.multi || 1, f.includes('Ataque Extra') ? 2 : 1); return f.includes('Três Ataques Extras') ? 4 : f.includes('Dois Ataques Extras') ? 3 : f.includes('Ataque Extra') ? 2 : 1; };
 const atqDe = (c, ref) => (M.derive(M.efetiva(c)).ataques || []).find(x => x.id === ref) || null;
 const leve = (c, ref) => { const a = atqDe(c, ref); return !!a && !a.dist && (a.props || []).includes('leve'); };
+/* a arma do ataque extra (ação bônus): outra Leve ou, com o talento Combatente com Duas Armas, uma corpo a corpo sem Duas Mãos */
+const segunda = (c, ref) => { if (leve(c, ref)) return true; const a = atqDe(c, ref); return !!a && ref !== '_desarmado' && !a.dist && !(a.props || []).includes('duas mãos') && !!M.talento && M.talento(c, 'Combatente com Duas Armas'); };
 /* propriedade Recarga (regras de 2024): a arma só dispara uma munição por ação, ação bônus ou reação, mesmo com Ataque Extra.
    Especialista em Besta ignora a Recarga das bestas. Devolve o id do ataque (a arma) ou '' */
 const recarga = (c, ref) => { const a = atqDe(c, ref); if (!a || !(a.props || []).includes('recarga')) return '';
@@ -63,7 +65,7 @@ const recarga = (c, ref) => { const a = atqDe(c, ref); if (!a || !(a.props || []
 /* custo sem olhar o turno: {k:'atq'|'acao'|'bonus'|'reacao'|'', mag, circ, leve, rec, ardil, surto} */
 function custoBase(q, c){
   if (q.reacao) return {k:'reacao'}; /* ataque de oportunidade e magia por gatilho (mesa-reacoes.js) */
-  if (q.tipo === 'arma') return {k:'atq', leve:leve(c, q.ref), rec:recarga(c, q.ref)};
+  if (q.tipo === 'arma') return {k:'atq', leve:leve(c, q.ref), segunda:segunda(c, q.ref), rec:recarga(c, q.ref)};
   if (q.tipo === 'item') return {k:'acao', mag:1};
   if (q.tipo === 'acao') return q.ref === 'surto' ? {k:'', surto:1} : q.ref === 'agarrar' || q.ref === 'empurrar' ? {k:'atq'}
     : {k:'acao', ardil:ARDIL.includes(q.ref), ...(q.ref === 'acaoMagia' ? {mag:1} : {})};
@@ -80,8 +82,9 @@ function decide(S, b, c){
     if (S.atq > 0){ if (b.rec && S.recs.includes(b.rec)) return {...g, rot:`ataque ${S.n - S.atq + 1} de ${S.n} da ação de Ataque`, nao:'Recarga: esta arma só dispara uma vez por ação (os outros ataques precisam ser com outra arma)'};
       return {...g, rot:`ataque ${S.n - S.atq + 1} de ${S.n} da ação de Ataque`}; }
     if (livreA) return {...g, nova:1, rot:S.n > 1 ? `a ação de Ataque (${S.n} ataques)` : 'a ação de Ataque', ...(b.rec && S.n > 1 ? {lem:'Recarga: só um disparo desta arma nesta ação; os outros ataques, com outra arma'} : {})};
-    if (b.leve && S.leve && livreB && !S.mao) return {...g, k:'bonus', mao:1, rot:'a ação bônus (outra arma Leve)', lem:'Ataque extra com outra arma Leve: sem o modificador de atributo no dano (a não ser que seja negativo)'};
-    return {...g, rot:'a ação', nao:'ação já usada neste turno'};
+    if (b.segunda && S.leve && livreB && !S.mao) return {...g, k:'bonus', mao:1, rot:'a ação bônus (outra arma Leve)', lem:'Ataque extra com outra arma Leve: sem o modificador de atributo no dano (a não ser que seja negativo)'};
+    /* tentou a segunda arma, mas uma das duas não é Leve: diz por quê (caso real de 28/12: espada longa e espada curta) */
+    return {...g, rot:'a ação', nao:'ação já usada neste turno' + (S.mao || !(b.leve || S.leve) ? '' : S.leve && b.segunda ? '. O ataque extra com a outra arma usa a ação bônus, que também já foi gasta' : '. O ataque extra com a ação bônus só vale quando as duas armas são Leves, e ' + (b.leve ? 'a do primeiro ataque não é' : 'esta não é'))};
   }
   if (b.k === 'acao'){
     if (livreA && b.mag && S.acao >= 1) return {...g, rot:'a ação', nao:'a ação do Surto de Ação não pode ser a ação Magia'};
@@ -123,6 +126,8 @@ function reacao(c, antes){
   const por = [...L.map(p => p.rot || ''), ...extra];
   return {ch, n:por.length, usada:por.length >= 1, por};
 }
+/* já pediu ou fez um ataque com arma nesta vez? (o Ataque Imprudente se escolhe antes do primeiro) */
+function jaAtacou(c){ const ch = J.chave(c); return !!ch && J.todos().some(p => p.charId === c.id && p.tipo === 'arma' && p.turno === ch && !p.fora && (J.vivo(p) || p.status === 'feito' || p.status === 'visto')); }
 /* ação bônus fora dos pedidos: {ok, ch} (ch = '' fora da vez dele: não conta) e marca(e, ch, o), que grava no estado dentro do mudar */
 function bonusLivre(c){ const ch = J.chave(c); if (!ch) return {ok:true, ch:''}; const S = turno(c); return {ok:!S || S.bonus < 1, ch}; }
 function marca(e, ch, o){ if (!ch) return; const t = e.turnoBonus && e.turnoBonus.ch === ch ? e.turnoBonus : {ch, n:0, o:''}; e.turnoBonus = {ch, n:(+t.n || 0) + 1, o:[t.o, o].filter(Boolean).join(', ')}; }
@@ -298,6 +303,8 @@ function opcoes(c, t, perto){
   /* Ajudar num teste só aparece num aliado (e vem primeiro); as outras ações no alvo, como antes */
   (t.pj ? ['ajudaTeste', ...ALVO.filter(k => k !== 'ajudaTeste')] : ALVO.filter(k => AC[k].alvo !== 'pj'))
     .forEach(k => { const x = ver({tipo:'acao', ref:k}, AC[k].ico + ' ' + AC[k].rot, AC[k].desc); if (x) G.acao.push(x); });
+  /* Fúria e Ataque Imprudente (mesa-furia.js): em você, sem pedido ao mestre; o painel continua aberto para atacar em seguida */
+  (M.doBarbaro ? M.doBarbaro(c) : []).forEach(o => G.acao.push({...o, direto:true, propria:true, charId:c.id, lem:[]}));
   proprias(c).forEach(k => { const r = k === 'surto' ? M.recurso(c, 'surto') : null;
     G.acao.push(eco({tipo:'acao', ref:k, nome:AC[k].ico + ' ' + AC[k].rot, info:AC[k].desc, nao:r && r.livres < 1 ? 'sem usos (volta no descanso curto ou longo)' : '', lem:[], propria:true})); });
   return {G, S};
@@ -328,6 +335,7 @@ document.addEventListener('click', ev => {
   if (a === 'aba'){ J.abaMenu(b.dataset.k); return; }
   if (a === 'op'){ const o = (J.ops || [])[+b.dataset.i]; if (!o) return; if (o.nao){ M.toast(o.nome + ': ' + o.nao + '.'); return; }
     if (o.beber){ const c = M.chars().find(x => x.id === o.charId); J.fecharMenu(); if (c && M.beber) M.beber(c, o.ref); return; }
+    if (o.direto){ const c = M.chars().find(x => x.id === o.charId); if (c) o.fazer(c); return; }
     const {nome, info, nao, lem, propria, ...q} = o; J.escolher(q); return; }
   if (a === 'opc' && J.q()){ J.q().opc = b.dataset.k; M.render(); }
 });
@@ -348,5 +356,5 @@ document.addEventListener('input', ev => { const d = ev.target.dataset || {};
   document.head.appendChild(c);
 })();
 
-return {reacao, AC, plano, avalia, ajuda, gastarAjuda, campos, extras, valida, rola, aprovar, desfazer, cartaoCampo, menu, opcoes, turno, custo, gastoDe, resumo, custoBase, nAtaques, bonusLivre, marca};
+return {jaAtacou, reacao, AC, plano, avalia, ajuda, gastarAjuda, campos, extras, valida, rola, aprovar, desfazer, cartaoCampo, menu, opcoes, turno, custo, gastoDe, resumo, custoBase, nAtaques, bonusLivre, marca};
 };

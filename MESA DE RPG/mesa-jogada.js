@@ -255,7 +255,8 @@ function avalia(P, t, perto){
 }
 function gerais(P){
   if (!P.atk) return {lem:[], ms:[]};
-  const r = M.lembretes(P.c); return {lem:[...r.textos], ms:r.sug ? [r.sug] : []};
+  const r = M.lembretes(P.c), imp = P.A && P.A.imp; /* Ataque Imprudente (mesa-furia.js): vantagem nos ataques com Força */
+  return {lem:[...r.textos, ...(imp ? ['💢 Ataque Imprudente: vantagem'] : [])], ms:[...(r.sug ? [r.sug] : []), ...(imp ? ['vant'] : [])]};
 }
 
 /* ---------- escolha do alvo (jogador) ---------- */

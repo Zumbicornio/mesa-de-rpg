@@ -10,6 +10,9 @@
      furia {on, at, cmb (combate em que entrou), ok (última rodada já respondida), ext (turno em que usou o dano extra), caiu, fim (motivo)}
      furiaImp  quantas vezes usou a Fúria Implacável desde o último descanso (a CD sobe 5 por vez)
    O update do banco mescla os campos: desligar grava on:false, nunca apaga.
+     imprud {ch (janela: do turno em que usou até o começo do próximo turno dele, como a da reação), on}
+   ATAQUE IMPRUDENTE (nível 2, SRD 5.2.1, pedido de 28/12): escolhido antes do primeiro ataque do turno, sem gastar ação. Até o início do próximo
+     turno, vantagem nos ataques com Força (rolAlvo no mesa.html; pedido em mesa-jogada.js) e os ataques contra ele têm vantagem (aviso e botão em mesa-dano.js).
    Para os chips (ficha, token, fila, Início) vira um efeito "virtual" (id furia:<ficha>), que não existe em efeitos/.
    "A Fúria continua?" sai dos dados da fila (vez e rodada), sem depender da tela do mestre. */
 window.MESA_FURIA = function(M){
@@ -113,6 +116,48 @@ async function implacavel(c){
   M.toast(`😡 Fúria Implacável: ${c.nome} fica de pé com ${pv} PV.`); M.render(); return r;
 }
 
+/* ---------- Ataque Imprudente ---------- */
+function imprudente(c){ const x = c && M.bruto(c).imprud; if (!x || !x.on || !x.ch || c.classe !== 'barbaro') return false; return x.ch === M.janela(c); }
+/* {ok, motivo}: na vez dele, antes do primeiro ataque */
+function podeImprud(c){
+  if (c.classe !== 'barbaro' || c.nivel < 2) return {ok:false, motivo:'só o Bárbaro de nível 2 ou mais'};
+  const t = turno(c); if (!t || !t.minha) return {ok:false, motivo:'só na sua vez, em combate'};
+  if (M.jaAtacou(c)) return {ok:false, motivo:'você já atacou neste turno: a escolha é antes do primeiro ataque'};
+  const x = M.incapaz(c.id, false); return x ? {ok:false, motivo:'não dá para agir: está ' + x} : {ok:true, motivo:''};
+}
+function eventoImp(tipo, c, texto){ M.evento(tipo, {charId:c.id, charNome:c.nome, segredo:M.oculta(c), texto, dados:{efeito:'imprud:' + c.id, tipo:'efeito', k:'', nome:'Ataque Imprudente', alvo:{tipo:'pj', id:c.id, nome:c.nome}, visivel:!M.oculta(c)}}); }
+async function usarImprud(c){
+  if (!c || !M.isMine(c) || imprudente(c)) return false;
+  const p = podeImprud(c); if (!p.ok){ M.toast('Ataque Imprudente: ' + p.motivo + '.'); return false; }
+  await M.mudar(c, e => { e.imprud = {ch:M.janela(c), on:true}; });
+  eventoImp('condicao_aplicada', c, c.nome + ' ataca com imprudência');
+  M.toast('💢 ' + c.nome + ': vantagem nos ataques com Força até o início do próximo turno. Ataques contra você também têm vantagem.'); M.render(); return true;
+}
+/* o jogador só desiste antes de atacar; o mestre tira quando quiser */
+async function tirarImprud(c){
+  if (!c || !M.isMine(c) || !imprudente(c)) return false;
+  if (!M.mestre() && !podeImprud(c).ok){ M.toast('Depois do primeiro ataque não dá para desistir: vale até o início do seu próximo turno.'); return false; }
+  await M.mudar(c, e => { e.imprud = {...e.imprud, on:false}; });
+  eventoImp('condicao_removida', c, 'Ataque Imprudente saiu de ' + c.nome); M.render(); return true;
+}
+const IMP_TXT = 'Vantagem nos seus ataques com Força até o início do seu próximo turno; até lá, os ataques contra você também têm vantagem.';
+/* no quadro Ataques da ficha */
+function imprudHtml(c){
+  if (c.classe !== 'barbaro' || c.nivel < 2 || !turno(c)) return '';
+  const on = imprudente(c), p = podeImprud(c);
+  return `<div class="li" style="align-items:center"><span><b>💢 Ataque Imprudente</b>${on ? ' <span class="badge gold">valendo</span>' : ''}<br><span class="small muted">${h(IMP_TXT)}${on || p.ok ? '' : ' <b>Agora não: ' + h(p.motivo) + '.</b>'}</span></span>
+    ${M.isMine(c) ? `<button type="button" class="btn sm" data-act="furia-imprud${on ? '-x' : ''}" data-id="${h(c.id)}"${on ? (p.ok || M.mestre() ? '' : ' disabled') : p.ok ? '' : ' disabled'}>${on ? 'Desistir' : 'Usar'}</button>` : ''}</div>`;
+}
+/* opções do painel do alvo (mesa-acoes.js) */
+function opcoes(c){
+  if (c.classe !== 'barbaro') return [];
+  const out = [], L = s => String(s || '').replace(/\.$/, '').replace(/^./, x => x.toLowerCase()), u = M.usos(c), p = podeEntrar(c);
+  out.push({ref:'furia', nome:'😡 ' + (bruta(c) ? 'Fúria (valendo)' : 'Entrar em Fúria'), info:`+${bonus(c.nivel)} no dano com Força, vantagem em testes de Força e metade do dano de concussão, perfurante e cortante. Gasta a ação bônus · ${u.livres} de ${u.total} usos`, nao:p.ok ? '' : L(p.motivo), fazer:entrar});
+  if (c.nivel >= 2){ const on = imprudente(c), q = podeImprud(c);
+    out.push({ref:'imprud', nome:'💢 Ataque Imprudente' + (on ? ' (valendo)' : ''), info:IMP_TXT + (on ? q.ok ? ' Toque para desistir.' : '' : ' Não gasta ação: escolha antes do primeiro ataque.'), nao:q.ok ? '' : on ? 'já está valendo até o início do seu próximo turno' : q.motivo, fazer:on ? tirarImprud : usarImprud}); }
+  return out;
+}
+
 /* ---------- dano extra da subclasse, uma vez por turno ---------- */
 /* o último ataque dele (até 5 minutos): dá o tipo de dano do Frenesi e diz se foi crítico */
 const ultimo = (c, sohForca) => M.feed().find(r => r.charId === c.id && r.tipo === 'ataque' && r.danoTipo && !r.magia && !r.furiaExtra && Date.now() - (r.at || 0) < 3e5 && (!sohForca || r.furiaD)) || null;
@@ -137,7 +182,7 @@ async function rolarExtra(c, tipo){
 }
 function extraHtml(c, d){
   const x = extra(c, d); if (!x) return '';
-  return `<div class="li" style="align-items:center"><span><b>😡 ${h(x.nome)}</b><br><span class="small muted">${h(x.txt)}${x.usado ? ' <b>Já usado neste turno.</b>' : x.crit ? ' <b>O último ataque foi crítico: rola o dobro de dados.</b>' : ''}</span></span>
+  return `<div class="li" style="align-items:center"><span><b>😡 ${h(x.nome)}</b><br><span class="small muted">${h(x.txt)}${x.nome === 'Frenesi' && turno(c) && !imprudente(c) ? ' <b>Você não está com Ataque Imprudente.</b>' : ''}${x.usado ? ' <b>Já usado neste turno.</b>' : x.crit ? ' <b>O último ataque foi crítico: rola o dobro de dados.</b>' : ''}</span></span>
     <span class="row" style="gap:6px"><span class="small">${h(x.f)}</span>${M.isMine(c) ? x.tipos.map(t => `<button class="btn sm" data-act="furia-extra" data-id="${h(c.id)}" data-t="${h(t)}"${x.usado ? ' disabled' : ''}>${x.tipos.length > 1 ? h(t[0].toUpperCase() + t.slice(1)) : 'Rolar ' + h(t)}</button>`).join('') : ''}</span></div>`;
 }
 
@@ -152,7 +197,11 @@ function descricao(c){
   return L.join(' ');
 }
 function virtuais(){
-  const out = []; M.chars().forEach(c => { if (!ativa(c)) return;
+  const out = []; M.chars().forEach(c => {
+    /* sem lembrete: com ele, toda rolagem abriria a janela de escolha */
+    if (imprudente(c)) out.push({id:'imprud:' + c.id, virtual:'imprud', sessao:'', alvo:{tipo:'pj', id:c.id, nome:c.nome, mid:''}, tipo:'efeito', k:'', nome:'Ataque Imprudente', ico:'💢', desc:IMP_TXT, lembrete:'', origem:null, conc:null, grupo:'',
+      visivel:!M.oculta(c), criadoEm:2, fimEm:null, fimMotivo:'', dur:{tipo:'indefinida', txt:'Até o início do próximo turno de ' + c.nome}});
+    if (!ativa(c)) return;
     out.push({id:'furia:' + c.id, virtual:'furia', sessao:'', alvo:{tipo:'pj', id:c.id, nome:c.nome, mid:''}, tipo:'efeito', k:'', nome:'Fúria', ico:'😡', desc:descricao(c), lembrete:'', origem:null, conc:null, grupo:'',
       visivel:!M.oculta(c), criadoEm:bruta(c).at || 1, fimEm:null, fimMotivo:'', dur:{tipo:'indefinida', txt:c.nivel >= 15 ? 'Até 10 minutos' : 'Até o fim do próximo turno, se não estender'}}); });
   return out;
@@ -185,7 +234,8 @@ document.addEventListener('click', ev => {
   const t = ev.target.closest && ev.target.closest('[data-act^="furia-"]'); if (!t || t.disabled) return;
   const c = ficha(t.dataset.id), a = t.dataset.act; if (!c) return;
   if (a === 'furia-entrar') entrar(c); else if (a === 'furia-fim') encerrar(c, M.mestre() && !M.dono(c) ? 'o mestre encerrou' : '');
+  else if (a === 'furia-imprud') usarImprud(c); else if (a === 'furia-imprud-x') tirarImprud(c);
   else if (a === 'furia-sim') continuar(c); else if (a === 'furia-imp') implacavel(c); else if (a === 'furia-extra') rolarExtra(c, t.dataset.t);
 });
-return {TIPOS, ativa, entrar, encerrar, podeEntrar, continuar, descanso, fimCombate, tempo, vigia, virtuais, linha, agora, alertas, fila, extraHtml, rolarExtra, implacavel, pergunta, turno, emFuria:c => !!bruta(c)};
+return {imprudente, podeImprud, usarImprud, tirarImprud, imprudHtml, opcoes, TIPOS, ativa, entrar, encerrar, podeEntrar, continuar, descanso, fimCombate, tempo, vigia, virtuais, linha, agora, alertas, fila, extraHtml, rolarExtra, implacavel, pergunta, turno, emFuria:c => !!bruta(c)};
 };
