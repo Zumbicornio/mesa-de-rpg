@@ -3,7 +3,8 @@
    O mestre monta o mapa como um tabuleiro: pinta o terreno em hexágonos, põe peças (ícones desenhados aqui ou imagens
    que ele mesmo envia), desenha rios, estradas e fronteiras e escreve nomes. Pode mostrar o mapa aos jogadores, com névoa.
    Dados: coleção "mundos" (só mestres; doc "bib" = imagens enviadas) e "mundosPub" (cópia dos jogadores, sem o que
-   está escondido). Pontos das linhas vão achatados no banco (pts: [x0,y0,x1,y1...]): o banco não guarda lista de listas. */
+   está escondido). Imagem de fundo (29/12): m.fundo = {src, x, y, w, h} em unidades do mapa, por cima do terreno pintado, que continua
+   valendo para a viagem; com a ferramenta Terreno ela fica meio transparente. Tirar a imagem ou apagar o mapa apaga o arquivo do servidor. Pontos das linhas vão achatados no banco (pts: [x0,y0,x1,y1...]): o banco não guarda lista de listas. */
 window.MESA_MUNDO = function(M){
 'use strict';
 const $ = s => document.querySelector(s);
@@ -280,7 +281,7 @@ const CATS = [
 .mm-board{position:relative;height:calc(100vh - 250px);min-height:440px;background:#0d0b09;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .mm-board svg.mm-svg{width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
 .mm-svg.f-sel{cursor:grab} .mm-svg.f-sel .mm-obj{cursor:move}
-.mm-svg.f-carimbo,.mm-svg.f-linha,.mm-svg.f-texto{cursor:crosshair} .mm-svg.f-pincel,.mm-svg.f-nevoa{cursor:cell}
+.mm-svg.f-carimbo,.mm-svg.f-linha,.mm-svg.f-texto{cursor:crosshair} .mm-svg.f-fundo{cursor:move} .mm-svg.f-pincel,.mm-svg.f-nevoa{cursor:cell}
 .mm-svg:not(.f-sel) .mm-obj{pointer-events:none}
 .mm-svg.ro .mm-obj{pointer-events:auto;cursor:pointer}
 .mm-obj.oc{opacity:.45}
@@ -327,16 +328,17 @@ const VIA = window.MESA_VIAGEM ? window.MESA_VIAGEM({S, M, h, geo, hexEm, centro
 
 /* ---------- banco ---------- */
 function paraDoc(m){
-  return {nome:m.nome || 'Mapa', tam:m.tam || 'm', C:m.C, L:m.L, ter:m.ter, rev:m.rev || '', nevoa:!!m.nevoa, pub:!!m.pub, at:m.at || Date.now(), autor:m.autor || '',
+  return {nome:m.nome || 'Mapa', tam:m.tam || 'm', C:m.C, L:m.L, ter:m.ter, rev:m.rev || '', nevoa:!!m.nevoa, pub:!!m.pub, at:m.at || Date.now(), autor:m.autor || '', ...(m.fundo ? {fundo:{...m.fundo}} : {}),
     pecas:arr(m.pecas).map(p => { const o = {id:p.id, t:p.t, x:p.x, y:p.y, s:p.s || 1, n:p.n || '', oc:!!p.oc, no:p.no || ''}; if (p.src) o.src = p.src; return o; }),
     linhas:arr(m.linhas).map(l => ({id:l.id, t:l.t, w:l.w || 1, oc:!!l.oc, pts:arr(l.p).flat()})),
     textos:arr(m.textos).map(t => ({id:t.id, x:t.x, y:t.y, tx:t.tx || '', e:t.e || 'cidade', s:t.s || 1, oc:!!t.oc})), ...(VIA && m.viag ? {viag:VIA.paraDoc(m)} : {})};
 }
+function lerFundo(f){ return f && f.src && +f.w > 0 && +f.h > 0 ? {src:String(f.src), x:+f.x || 0, y:+f.y || 0, w:+f.w, h:+f.h} : null; }
 function deDoc(id, v){
   const C = +v.C || 56, L = +v.L || 38, n = C * L;
   let ter = String(v.ter || ''); if (ter.length !== n) ter = (ter + 'p'.repeat(n)).slice(0, n);
   let rev = String(v.rev || ''); if (rev.length !== n) rev = (rev + '0'.repeat(n)).slice(0, n);
-  return {id, nome:v.nome || 'Mapa', tam:v.tam || 'm', C, L, ter, rev, nevoa:!!v.nevoa, pub:!!v.pub, at:v.at || 0, autor:v.autor || '',
+  return {id, nome:v.nome || 'Mapa', tam:v.tam || 'm', C, L, ter, rev, nevoa:!!v.nevoa, pub:!!v.pub, at:v.at || 0, autor:v.autor || '', fundo:lerFundo(v.fundo),
     pecas:arr(v.pecas).filter(p => p && p.id).map(p => ({...p, s:+p.s || 1})),
     linhas:arr(v.linhas).filter(l => l && l.id).map(l => { const q = arr(l.pts), p = []; for (let i = 0; i + 1 < q.length; i += 2) p.push([+q[i], +q[i + 1]]); return {id:l.id, t:l.t, w:+l.w || 1, oc:!!l.oc, p}; }),
     textos:arr(v.textos).filter(t => t && t.id).map(t => ({...t, s:+t.s || 1})), viag:VIA ? VIA.deDoc(v.viag) : null};
@@ -374,6 +376,56 @@ async function salvar(){
   } catch (err){ S.sujo = true; S.erro = 'Não consegui salvar (' + ((err && err.code) || 'erro') + '). Tento de novo na próxima mudança.'; }
   S.salvando = false; mostrarStatus();
 }
+/* ---------- imagem de fundo ---------- */
+/* posição da imagem: inteira dentro do mapa, cobrindo o mapa todo ou esticada até as bordas (r = largura / altura da imagem) */
+function fundoPos(m, r, modo){
+  const d = dims(m); if (modo === 'esticar') return {x:0, y:0, w:n1(d.w), h:n1(d.h)};
+  const w = (modo === 'cobrir') === (r > d.w / d.h) ? d.h * r : d.w, h2 = w / r;
+  return {x:n1((d.w - w) / 2), y:n1((d.h - h2) / 2), w:n1(w), h:n1(h2)};
+}
+/* apaga do servidor o arquivo que saiu do mapa, só se nada mais no QG usa (e só depois que o mapa sem ele foi gravado) */
+async function fundoApagarArq(src){
+  const id = (/^\/_blob\/(.+)$/.exec(src || '') || [])[1]; if (!id || !S.assets) return;
+  const o = M.usosMas ? M.usosMas() : {pronto:false}; if (!o.pronto || (o.txt + usos().txt).includes(id)) return; /* na dúvida fica: a limpeza de arquivos sem uso acha depois */
+  try { await S.assets.delete(id); } catch (e){ falhou('apagar imagem de fundo do mapa', e); }
+}
+async function gravarMapa(m){
+  if (S.m === m || S.ed === m){ S.ed = m; S.sujo = true; m.at = Date.now(); await salvar(); return !S.sujo; }
+  m.at = Date.now();
+  try { if (S.db){ await S.db.collection('mundos').doc(m.id).set(paraDoc(m)); if (m.pub) await S.db.collection('mundosPub').doc(m.id).set(copiaJog(m)); } else gravarDemo(); return true; }
+  catch (e){ falhou('gravar mapa do mundo', e); return false; }
+}
+async function fundoEnviar(file){
+  const m = S.m; if (!m || S.ro || S.fundoBusy) return;
+  if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)){ M.toast('Formato não aceito. Use PNG, JPG ou WebP.'); return; }
+  S.fundoBusy = true; render();
+  try {
+    const blob = await reduzir(file, S.db ? 2600 : 1200, .85), bmp = await createImageBitmap(blob), r = bmp.width / bmp.height; if (bmp.close) bmp.close();
+    let src;
+    if (S.db){ if (!S.assets) throw new Error('sem permissão'); src = '/_blob/' + (await S.assets.upload(blob, {type:blob.type})).id; }
+    else src = await lerDataUrl(blob);
+    if (S.lista[m.id] !== m){ await fundoApagarArq(src); throw new Error('o mapa foi fechado ou apagado'); }
+    const velho = m.fundo; m.fundo = {src, ...fundoPos(m, r, 'inteira')};
+    if (S.m === m) desenhar();
+    const gravou = await gravarMapa(m); if (gravou && velho && velho.src !== src) await fundoApagarArq(velho.src);
+    M.toast(gravou ? 'Imagem de fundo no mapa. Arraste no mapa para ajustar a posição.' : 'A imagem está no mapa, mas ainda não consegui salvar.');
+  } catch (err){ M.toast('Não consegui usar essa imagem (' + ((err && (err.code || err.message)) || 'erro') + ').'); }
+  S.fundoBusy = false; render();
+}
+async function fundoTirar(){
+  const m = S.m; if (!m || S.ro || !m.fundo) return; const src = m.fundo.src;
+  m.fundo = null; S.fundoTirar = false; desenhar(); render();
+  if (await gravarMapa(m)){ await fundoApagarArq(src); M.toast('Imagem de fundo tirada. O terreno pintado voltou a aparecer.'); }
+}
+function fundoLarg(w){ const f = S.m.fundo, d = dims(S.m), r = f.w / f.h, cx = f.x + f.w / 2, cy = f.y + f.h / 2; w = Math.max(d.w * .1, Math.min(d.w * 4, w)); f.w = n1(w); f.h = n1(w / r); f.x = n1(cx - f.w / 2); f.y = n1(cy - f.h / 2); }
+/* a imagem no tabuleiro: muda os atributos no lugar (sem piscar ao arrastar) */
+function pintarFundo(){
+  const el = B && B.querySelector('#mm-fun'); if (!el) return; const f = S.m && S.m.fundo; let im = el.querySelector('image');
+  if (!f){ el.innerHTML = ''; return; }
+  if (!im || im.getAttribute('href') !== f.src){ el.innerHTML = `<image href="${h(f.src)}" preserveAspectRatio="none"/>`; im = el.querySelector('image'); }
+  ['x', 'y', 'w', 'h'].forEach(k => im.setAttribute({w:'width', h:'height'}[k] || k, n1(f[k])));
+  el.setAttribute('opacity', !S.ro && S.ferr === 'pincel' ? '.4' : '1');
+}
 async function publicar(m, v){
   m.pub = !!v; S.lista[m.id] = m;
   try {
@@ -391,6 +443,7 @@ async function apagarMapa(id){
   try {
     if (S.db){ await S.db.collection('mundos').doc(id).delete(); if (m.pub) await S.db.collection('mundosPub').doc(id).delete(); }
     else gravarDemo();
+    if (m.fundo) await fundoApagarArq(m.fundo.src);
     M.toast('Mapa apagado.');
   } catch (err){ M.toast('Não consegui apagar (' + ((err && err.code) || 'erro') + ').'); }
 }
@@ -400,11 +453,13 @@ async function salvarBib(){
 }
 
 /* ---------- desfazer ---------- */
-const foto = m => JSON.stringify({ter:m.ter, rev:m.rev, pecas:m.pecas, linhas:m.linhas, textos:m.textos});
+const foto = m => JSON.stringify({ter:m.ter, rev:m.rev, pecas:m.pecas, linhas:m.linhas, textos:m.textos, fundo:m.fundo || null});
 function undoPush(){ if (!S.m) return; S.undo.push(foto(S.m)); if (S.undo.length > 40) S.undo.shift(); S.redo = []; }
 function voltarFoto(de, para){
   if (!S.m || !de.length) return;
-  para.push(foto(S.m)); Object.assign(S.m, JSON.parse(de.pop()));
+  para.push(foto(S.m)); const fu = S.m.fundo || null, o = JSON.parse(de.pop());
+  if (!(fu && o.fundo && fu.src === o.fundo.src)) o.fundo = fu; /* só a posição volta: o arquivo de uma imagem tirada já foi apagado */
+  Object.assign(S.m, o);
   if (S.sel && !selObj()) S.sel = null;
   desenhar(); marcar(); render();
 }
@@ -467,9 +522,12 @@ function svgTexto(t){
   const E = TXE[t.e] || TXE.cidade, fs = E.fs * (t.s || 1), tx = E.up ? String(t.tx || '').toUpperCase() : String(t.tx || '');
   return g`<text class="mm-obj${t.oc ? ' oc' : ''}" data-tid="${h(t.id)}" x="${t.x}" y="${t.y}" text-anchor="middle" dominant-baseline="middle" font-family="${E.ff}" font-size="${fs}" font-weight="${E.fw || 400}" ${E.it ? 'font-style="italic"' : ''} letter-spacing="${(E.ls || 0) * (t.s || 1)}" fill="${E.cor}" stroke="${E.halo}" stroke-width="${Math.max(3, fs * .16)}" paint-order="stroke" stroke-linejoin="round">${h(tx)}</text>`;
 }
+/* com imagem de fundo, a névoa é o mapa inteiro com furos nos hexágonos revelados: nada da imagem aparece nas beiradas, entre os hexágonos */
+function nevoaCheia(m){ const d = dims(m), G = geo(m); let s = `M-8 -8H${n1(d.w + 8)}V${n1(d.h + 8)}H-8Z`; for (let i = 0; i < m.rev.length; i++) if (m.rev[i] === '1') s += G.hp[i]; return s; }
 function svgNevoa(m){
   if (!m.nevoa) return '';
   const G = geo(m); let d = '';
+  if (m.fundo) return S.ro ? `<path d="${nevoaCheia(m)}" fill-rule="evenodd" fill="#17130f"/><path d="${nevoaCheia(m)}" fill-rule="evenodd" fill="url(#mm-p-nv)"/>` : `<path d="${nevoaCheia(m)}" fill-rule="evenodd" fill="rgba(16,12,26,.52)"/>`;
   for (let i = 0; i < m.rev.length; i++) if (m.rev[i] !== '1') d += G.hp[i];
   if (!d) return '';
   return S.ro ? `<path d="${d}" fill="#17130f" stroke="#17130f" stroke-width="1.5"/><path d="${d}" fill="url(#mm-p-nv)"/>`
@@ -501,6 +559,7 @@ function desenhar(...q){
   if (!B || !S.m) return;
   const m = S.m, todas = !q.length, tem = k => todas || q.includes(k);
   if (tem('ter')){ camada('mm-ter', svgTerreno(m)); camada('mm-tmp', ''); }
+  if (tem('fun') || tem('ter')) pintarFundo();
   if (tem('grade')) camada('mm-grade', S.grade ? `<path d="${geo(m).grade}" fill="none" stroke="rgba(30,20,10,.16)" stroke-width=".8"/>` : '');
   if (tem('lin')) camada('mm-lin', m.linhas.map(svgLinha).join(''));
   if (tem('pec')) camada('mm-pec', [...m.pecas].sort((a, b) => a.y - b.y).map(svgPeca).join(''));
@@ -534,6 +593,7 @@ const DICAS = {
   linha:'Toque ponto por ponto. Dê dois cliques, aperte Enter ou toque em Terminar para fechar a linha.',
   texto:'Toque no mapa onde o nome vai ficar.',
   nevoa:'Arraste para revelar ou esconder hexágonos dos jogadores.',
+  fundo:'Arraste para mover a imagem de fundo. Para andar pelo mapa, use dois dedos ou o botão do meio do mouse.',
   viagem:'Toque na origem e no destino da viagem. Arraste o fundo para andar pelo mapa.'
 };
 function criarBoard(){
@@ -542,7 +602,8 @@ function criarBoard(){
   B.innerHTML = `<svg class="mm-svg" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" viewBox="0 0 ${n1(d.w)} ${n1(d.h)}" role="img" aria-label="Mapa do mundo">
     <rect x="-4000" y="-4000" width="${n1(d.w + 8000)}" height="${n1(d.h + 8000)}" fill="#0d0b09"/>
     <rect x="-6" y="-6" width="${n1(d.w + 12)}" height="${n1(d.h + 12)}" fill="#3a2e22" rx="4"/>
-    <g id="mm-ter"></g><g id="mm-tmp"></g><g id="mm-grade" style="pointer-events:none"></g><g id="mm-lin"></g><g id="mm-pec"></g><g id="mm-txt"></g>
+    <clipPath id="mm-fclip"><rect width="${n1(d.w)}" height="${n1(d.h)}"/></clipPath>
+    <g id="mm-ter"></g><g clip-path="url(#mm-fclip)" style="pointer-events:none"><g id="mm-fun"></g></g><g id="mm-tmp"></g><g id="mm-grade" style="pointer-events:none"></g><g id="mm-lin"></g><g id="mm-pec"></g><g id="mm-txt"></g>
     <g id="mm-nev" style="pointer-events:none"></g><g id="mm-via" style="pointer-events:none"></g><g id="mm-ui"></g></svg>
     <div class="mm-zoom"><button data-mm="zoom" data-v="in" title="Aproximar" aria-label="Aproximar">+</button><button data-mm="zoom" data-v="out" title="Afastar" aria-label="Afastar">−</button><button data-mm="zoom" data-v="fit" title="Mapa inteiro" aria-label="Mapa inteiro">⤢</button>${S.ro ? '' : `<button data-mm="grade" class="${S.grade ? 'on' : ''}" title="Mostrar ou esconder os hexágonos" aria-label="Hexágonos">⬡</button>`}</div>
     <div class="mm-dica"></div>`;
@@ -577,7 +638,7 @@ function onDown(e){
   toques.set(e.pointerId, {x:e.clientX, y:e.clientY});
   if (toques.size === 2){
     if (P && P.tipo === 'pinta') fimPintura(P);
-    if (P && (P.tipo === 'mover' || P.tipo === 'vert') && P.moveu) marcar();
+    if (P && (P.tipo === 'mover' || P.tipo === 'vert' || P.tipo === 'fundo') && P.moveu) marcar(); else if (P && P.tipo === 'fundo') S.undo.pop();
     const [a, b] = [...toques.values()];
     P = {tipo:'pinca', d0:Math.hypot(a.x - b.x, a.y - b.y), vb0:{...S.vb}, k:escala(), c0:{x:(a.x + b.x) / 2, y:(a.y + b.y) / 2}};
     return;
@@ -599,6 +660,7 @@ function onDown(e){
   if ((S.ferr === 'pincel' && !S.balde) || S.ferr === 'nevoa'){
     undoPush(); P = {...base, tipo:'pinta', feitos:new Set(), mudou:false}; pintar(P, w); return;
   }
+  if (S.ferr === 'fundo' && S.m.fundo){ undoPush(); P = {...base, tipo:'fundo', ox:S.m.fundo.x, oy:S.m.fundo.y}; return; }
   P = {...base, tipo:'toque'};
 }
 function onMove(e){
@@ -629,6 +691,10 @@ function onMove(e){
   if (P.tipo === 'vert' && P.moveu){
     const w = ponto(e); P.o.p[P.i] = prender(S.m, P.ox + w.x - P.w0.x, P.oy + w.y - P.w0.y); desenhar('lin'); return;
   }
+  if (P.tipo === 'fundo'){
+    const f = S.m.fundo, d = dims(S.m); if (!f || !P.moveu) return; /* sempre sobra um pedaço da imagem dentro do mapa */
+    f.x = n1(Math.max(40 - f.w, Math.min(d.w - 40, P.ox + dx / P.k))); f.y = n1(Math.max(40 - f.h, Math.min(d.h - 40, P.oy + dy / P.k))); pintarFundo(); return;
+  }
   if (P.tipo === 'pinta') pintar(P, ponto(e));
 }
 function onUp(e){
@@ -643,7 +709,7 @@ function onUp(e){
     return;
   }
   if (p.tipo === 'nada'){ render(); return; }
-  if (p.tipo === 'mover' || p.tipo === 'vert'){
+  if (p.tipo === 'mover' || p.tipo === 'vert' || p.tipo === 'fundo'){
     if (p.moveu) marcar(); else S.undo.pop();
     render(); return;
   }
@@ -714,11 +780,12 @@ function fimLinha(){
 }
 
 /* ================= telas ================= */
-function miniatura(m){
+function miniatura(m, jog){
+  const f = m.fundo, fun = f ? `<image href="${h(f.src)}" x="${n1(f.x)}" y="${n1(f.y)}" width="${n1(f.w)}" height="${n1(f.h)}" preserveAspectRatio="none"/>${jog && m.nevoa ? `<path d="${nevoaCheia(m)}" fill-rule="evenodd" fill="#17130f"/>` : ''}` : '';
   const d = dims(m), G = geo(m), por = {};
   for (let i = 0; i < m.ter.length; i++){ const t = m.ter[i]; if (t === '?') continue; (por[t] ||= []).push(G.hp[i]); }
   const ter = Object.entries(por).map(([t, L]) => `<path d="${L.join('')}" fill="${(TERR[t] || TERR.x).cor}"/>`).join('');
-  return `<svg class="mm-mini" viewBox="0 0 ${n1(d.w)} ${n1(d.h)}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${ter}</svg>`;
+  return `<svg class="mm-mini" viewBox="0 0 ${n1(d.w)} ${n1(d.h)}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${ter}${fun}</svg>`;
 }
 function viewLista(){
   const L = Object.values(S.lista).sort((a, b) => (b.at || 0) - (a.at || 0)), nv = S.novo;
@@ -734,7 +801,7 @@ function viewLista(){
       <div class="row" style="align-items:end">
         <label class="f" style="flex:2 1 200px">Nome<input data-mmf="novo-nome" value="${h(nv.nome)}" placeholder="Ex.: Reinos do Norte" maxlength="60"></label>
         <label class="f" style="flex:1 1 130px">Tamanho<select data-mmf="novo-tam">${Object.entries(TAM).map(([k, t]) => `<option value="${k}" ${nv.tam === k ? 'selected' : ''}>${t.nome} (${t.c}×${t.l})</option>`).join('')}</select></label>
-        <label class="f" style="flex:1 1 130px">Começar com<select data-mmf="novo-base">${[['p', 'Planície'], ['m', 'Mar'], ['x', 'Pergaminho em branco']].map(([k, n]) => `<option value="${k}" ${nv.base === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label class="f" style="flex:1 1 130px">Começar com<select data-mmf="novo-base">${[['p', 'Planície'], ['m', 'Mar'], ['x', 'Pergaminho em branco'], ['i', 'Uma imagem minha']].map(([k, n]) => `<option value="${k}" ${nv.base === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <button class="btn pri" data-mm="novo">Criar mapa</button>
       </div></div>
     ${VIA ? VIA.calHtml() : ''}
@@ -742,6 +809,17 @@ function viewLista(){
   </div>`;
 }
 function ferrBtn(k, nome){ return `<button class="${S.ferr === k ? 'on' : ''}" data-mm="ferr" data-v="${k}" aria-pressed="${S.ferr === k}">${nome}</button>`; }
+function painelFundo(){
+  const m = S.m, f = m.fundo, d = dims(m), pode = (!S.db || S.assets) && !S.fundoBusy;
+  const env = `<label class="btn sm ${f ? '' : 'pri'}" style="${pode ? '' : 'opacity:.5'}">${S.fundoBusy ? 'Enviando…' : f ? 'Trocar imagem' : 'Escolher imagem'}<input type="file" hidden accept="image/png,image/webp,image/jpeg,image/gif" data-mm-fundo ${pode ? '' : 'disabled'}></label>`;
+  const sem = S.db && !S.assets ? '<p class="small muted" style="margin:8px 0 0">Enviar imagens não está liberado nesta visualização.</p>' : '';
+  if (!f) return `<div class="panel"><h3>Imagem de fundo</h3><p class="small muted" style="margin:0 0 10px">Use um mapa pronto como fundo e ponha peças, nomes, estradas e névoa por cima. Também dá para colar (Ctrl+V).</p>${env}${sem}</div>`;
+  return `<div class="panel"><h3>Imagem de fundo</h3><div style="display:flex;flex-direction:column;gap:10px">
+    <div class="row"><button class="btn sm" data-mm="fundo-pos" data-v="inteira">Caber inteira</button><button class="btn sm" data-mm="fundo-pos" data-v="cobrir">Cobrir o mapa</button><button class="btn sm" data-mm="fundo-pos" data-v="esticar" title="Vai até as bordas, mas pode deformar a imagem">Esticar</button></div>
+    <label class="f">Tamanho<input type="range" min="10" max="400" step="1" data-mmf="fundo-w" value="${Math.round(f.w / d.w * 100)}"></label>
+    <p class="small muted" style="margin:0">Arraste no mapa para mudar a posição. O terreno pintado fica escondido debaixo da imagem, mas ainda conta para a 🧭 Viagem: na ferramenta Terreno a imagem fica meio transparente para você pintar por baixo.</p>
+    <div class="row">${env}${S.fundoTirar ? '<button class="btn sm perigo" data-mm="fundo-tirar-ok">Tirar e apagar o arquivo</button><button class="btn sm" data-mm="fundo-tirar-nao">Cancelar</button>' : `<button class="btn sm perigo" data-mm="fundo-tirar" ${S.fundoBusy ? 'disabled' : ''}>Tirar imagem</button>`}</div></div>${sem}</div>`;
+}
 function painel(){
   const m = S.m;
   if (S.ferr === 'carimbo'){
@@ -779,6 +857,7 @@ function painel(){
       <p class="small muted" style="margin:8px 0 0">${n} de ${m.rev.length} hexágonos revelados. A parte escura é o que os jogadores não veem (peças e nomes debaixo dela também não aparecem para eles).</p>` : '<p class="small muted" style="margin:8px 0 0">Sem névoa, os jogadores veem o mapa inteiro (menos o que você marcar como escondido).</p>'}</div>`;
   }
   if (S.ferr === 'viagem') return VIA.painel();
+  if (S.ferr === 'fundo') return painelFundo();
   /* Mover: propriedades do que está escolhido */
   const o = selObj();
   if (!o) return `<div class="panel"><h3>Mover</h3><p class="small muted" style="margin:0">Toque numa peça, nome ou linha para mudar o tamanho, escrever o nome, esconder dos jogadores ou apagar.</p>
@@ -816,7 +895,7 @@ function viewEditor(){
       <button class="btn sm" data-mm="redo" ${S.redo.length ? '' : 'disabled'} title="Refazer (Ctrl+Y)">↷</button>
       <button class="btn sm ${m.pub ? 'on' : ''}" data-mm="pub" aria-pressed="${m.pub}">${m.pub ? '👁 Jogadores veem' : 'Mostrar aos jogadores'}</button>
     </div>
-    <div class="mm-ferr" role="group" aria-label="Ferramentas">${ferrBtn('sel', 'Mover')}${ferrBtn('carimbo', 'Peças')}${ferrBtn('pincel', 'Terreno')}${ferrBtn('linha', 'Rios e estradas')}${ferrBtn('texto', 'Nomes')}${ferrBtn('nevoa', 'Névoa')}${VIA ? ferrBtn('viagem', '🧭 Viagem') : ''}</div>
+    <div class="mm-ferr" role="group" aria-label="Ferramentas">${ferrBtn('sel', 'Mover')}${ferrBtn('carimbo', 'Peças')}${ferrBtn('pincel', 'Terreno')}${ferrBtn('fundo', '🖼 Fundo')}${ferrBtn('linha', 'Rios e estradas')}${ferrBtn('texto', 'Nomes')}${ferrBtn('nevoa', 'Névoa')}${VIA ? ferrBtn('viagem', '🧭 Viagem') : ''}</div>
     <div class="mm-ed"><div id="mm-slot"></div><aside class="mm-side">${painel()}</aside></div>
   </div>`;
 }
@@ -834,7 +913,7 @@ function viewJog(){
     return `<div class="mm"><div class="mm-top">${ids.length > 1 ? '<button class="btn sm" data-mm="voltar">← Mapas</button>' : ''}<h2 style="font-size:19px;color:var(--gold2);margin:0">${h(S.m.nome)}</h2></div>${VIA ? VIA.jogHtml(S.m) : ''}<div id="mm-slot"></div></div>`;
   }
   if (!ids.length) return `<div class="mm">${VIA ? VIA.jogHtml(null) : ''}<div class="empty">O mestre ainda não mostrou nenhum mapa.</div></div>`;
-  return `<div class="mm">${VIA ? VIA.jogHtml(null) : ''}<div class="mm-cards">${ids.map(id => { const m = deDoc(id, P[id]); return `<div class="panel mm-card"><h3>${h(m.nome)}</h3>${miniatura(m)}<button class="btn pri sm" data-mm="abrir" data-v="${h(id)}">Abrir</button></div>`; }).join('')}</div></div>`;
+  return `<div class="mm">${VIA ? VIA.jogHtml(null) : ''}<div class="mm-cards">${ids.map(id => { const m = deDoc(id, P[id]); return `<div class="panel mm-card"><h3>${h(m.nome)}</h3>${miniatura(m, true)}<button class="btn pri sm" data-mm="abrir" data-v="${h(id)}">Abrir</button></div>`; }).join('')}</div></div>`;
 }
 function view(){
   if (!M.isMestre()) return viewJog();
@@ -853,11 +932,11 @@ function abrir(id){
 }
 function fechar(){ if (S.sujo) salvar(); S.id = null; S.m = null; S.tela = 'lista'; S.sel = null; S.lin = null; B = null; }
 function criar(){
-  const t = TAM[S.novo.tam] || TAM.m, n = t.c * t.l;
-  const m = {id:novoId('w'), nome:S.novo.nome.trim() || 'Mapa sem nome', tam:S.novo.tam, C:t.c, L:t.l, ter:S.novo.base.repeat(n), rev:'0'.repeat(n),
+  const t = TAM[S.novo.tam] || TAM.m, n = t.c * t.l, im = S.novo.base === 'i';
+  const m = {id:novoId('w'), nome:S.novo.nome.trim() || 'Mapa sem nome', tam:S.novo.tam, C:t.c, L:t.l, ter:(im ? 'x' : S.novo.base).repeat(n), rev:'0'.repeat(n),
     nevoa:false, pub:false, pecas:[], linhas:[], textos:[], at:Date.now(), autor:M.myId() || ''};
   S.lista[m.id] = m; S.novo = {nome:'', tam:S.novo.tam, base:S.novo.base};
-  abrir(m.id); S.ferr = 'pincel'; S.sujo = true; salvar(); render();
+  abrir(m.id); S.ferr = im ? 'fundo' : 'pincel'; S.sujo = true; salvar(); render();
 }
 document.addEventListener('click', e => {
   if (!M.abaMundo()) return;
@@ -880,7 +959,7 @@ document.addEventListener('click', e => {
       if (S.lin && v !== 'linha') fimLinha();
       S.ferr = v; if (v !== 'sel') S.sel = null;
       if (v === 'nevoa' && S.m && !S.m.nevoa){ S.m.nevoa = true; desenhar('nev'); marcar(); }
-      classeSvg(); desenhar('via'); if (v === 'viagem') dica(DICAS.viagem); render(); return;
+      S.fundoTirar = false; pintarFundo(); dica(DICAS[v]); classeSvg(); desenhar('via'); if (v === 'viagem') dica(DICAS.viagem); render(); return;
     case 'cat': S.cat = v; render(); return;
     case 'peca': S.peca = v; render(); return;
     case 'terr': S.terr = v; render(); return;
@@ -889,6 +968,11 @@ document.addEventListener('click', e => {
     case 'linT': S.linT = v; if (S.lin){ S.lin.t = v; camada('mm-ui', svgUi()); } render(); return;
     case 'txtE': S.txtE = v; render(); return;
     case 'nvRev': S.nvRev = v === '1'; render(); return;
+    case 'fundo-pos': { const f = S.m && S.m.fundo, im = B && B.querySelector('#mm-fun image'); if (!f || !im) return;
+      const i = new Image(); i.onload = () => { if (!S.m || S.m.fundo !== f) return; undoPush(); Object.assign(f, fundoPos(S.m, i.naturalWidth / i.naturalHeight, v)); pintarFundo(); marcar(); render(); }; i.src = f.src; return; }
+    case 'fundo-tirar': S.fundoTirar = true; render(); return;
+    case 'fundo-tirar-nao': S.fundoTirar = false; render(); return;
+    case 'fundo-tirar-ok': fundoTirar(); return;
     case 'nv-tudo': undoPush(); S.m.rev = (v === '1' ? '1' : '0').repeat(S.m.C * S.m.L); desenhar('nev'); marcar(); render(); return;
     case 'fim-lin': fimLinha(); return;
     case 'cancel-lin': S.lin = null; S.hover = null; camada('mm-ui', svgUi()); render(); return;
@@ -925,6 +1009,7 @@ function campo(e, fim){
   if (!S.m) return;
   if (k === 'nome'){ S.m.nome = v.slice(0, 60); marcar(); return; }
   if (k === 'nevoa'){ if (!fim) return; S.m.nevoa = !!v; desenhar('nev'); marcar(); render(); return; }
+  if (k === 'fundo-w'){ if (S.m.fundo){ fundoLarg(dims(S.m).w * v / 100); pintarFundo(); marcar(); } return; }
   const o = selObj(); if (!o) return;
   if (k === 'n'){ o.n = v.slice(0, 40); desenhar('pec'); }
   else if (k === 's'){ o.s = +v; desenhar('pec'); }
@@ -942,6 +1027,7 @@ document.addEventListener('input', e => campo(e, false));
 document.addEventListener('change', e => {
   campo(e, true);
   if (M.abaMundo() && e.target.matches && e.target.matches('[data-mm-img]')){ const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) enviarImg(f); }
+  if (M.abaMundo() && e.target.matches && e.target.matches('[data-mm-fundo]')){ const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) fundoEnviar(f); }
 });
 document.addEventListener('keydown', e => {
   if (!M.abaMundo() || !S.m || S.ro) return;
@@ -954,19 +1040,19 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape'){ if (S.lin){ S.lin = null; S.hover = null; camada('mm-ui', svgUi()); render(); } else if (S.sel){ S.sel = null; camada('mm-ui', svgUi()); render(); } }
 });
 document.addEventListener('paste', e => {
-  if (!M.abaMundo() || !S.m || S.ro || S.ferr !== 'carimbo') return;
+  if (!M.abaMundo() || !S.m || S.ro || (S.ferr !== 'carimbo' && S.ferr !== 'fundo')) return;
   const it = [...((e.clipboardData && e.clipboardData.items) || [])].find(i => i.type && i.type.startsWith('image/'));
-  if (!it) return; e.preventDefault(); const f = it.getAsFile(); if (f) enviarImg(f);
+  if (!it) return; e.preventDefault(); const f = it.getAsFile(); if (f) (S.ferr === 'fundo' ? fundoEnviar : enviarImg)(f);
 });
 window.addEventListener('beforeunload', () => { if (S.sujo) salvar(); });
 
 /* ---------- imagens do mestre ---------- */
-async function reduzir(file, max){
+async function reduzir(file, max, q){
   const bmp = await createImageBitmap(file);
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); if (bmp.close) bmp.close();
-  let blob = await new Promise(r => c.toBlob(r, 'image/webp', .9));
+  let blob = await new Promise(r => c.toBlob(r, 'image/webp', q || .9));
   if (!blob || blob.type !== 'image/webp') blob = await new Promise(r => c.toBlob(r, 'image/png'));
   return blob;
 }
@@ -1022,5 +1108,5 @@ function start(db){
 const temPub = () => Object.keys(pubsVisiveis()).length > 0 || !!(VIA && VIA.calVisto()); /* só a data também abre a aba dos jogadores */
 /* limpeza de arquivos (mesa-arquivos.js): tudo o que os mapas do mundo guardam, como texto (as imagens são /_blob/<id> dentro dele) */
 const usos = () => ({pronto:!S.db || (!!S.carregou && !S.aviso), txt:JSON.stringify([S.lista, S.bib, S.m || null])});
-return {climaViagem:() => VIA && M.podeMestrar() ? VIA.climaHoje(Object.values(S.lista).map(m => S.m && !S.ro && S.m.id === m.id ? S.m : m)) : null, view, depois, start, papel, temPub, usos, viagem:VIA, teste:{S, tocar:w => tocar(w), copiaJog, deDoc, paraDoc, salvar}};
+return {climaViagem:() => VIA && M.podeMestrar() ? VIA.climaHoje(Object.values(S.lista).map(m => S.m && !S.ro && S.m.id === m.id ? S.m : m)) : null, view, depois, start, papel, temPub, usos, viagem:VIA, teste:{S, tocar:w => tocar(w), copiaJog, deDoc, paraDoc, salvar, fundoEnviar}};
 };

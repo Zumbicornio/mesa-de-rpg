@@ -5762,6 +5762,7 @@ const IMP = window.MESA_IMPORTAR({h, toast:m=>toast(m), render:()=>render(true),
 const ARQ = window.MESA_ARQUIVOS ? window.MESA_ARQUIVOS({h, toast:m=>toast(m), render:()=>render(true), dono:()=>S.isMaster && (S.mode!=='db' || S.isOwner),
   usos:()=>{ const a = MAS.usosArq ? MAS.usosArq() : {pronto:false, txt:''}, b = MUNDO.usos ? MUNDO.usos() : {pronto:false, txt:''};
     return {pronto:a.pronto && b.pronto, txt:a.txt + b.txt, falta:!a.pronto ? 'as masmorras e as imagens dos monstros' : 'os mapas do mundo'}; }}) : {view:()=>''};
+MESA_API.usosMas = () => MAS.usosArq ? MAS.usosArq() : {pronto:false, txt:''}; /* o mapa do mundo confere antes de apagar uma imagem */
 const MUNDO = window.MESA_MUNDO ? window.MESA_MUNDO(MESA_API) : {view:()=>'<div class="empty">O mapa do mundo não carregou.</div>', depois(){}, start(){}, papel(){}, temPub:()=>false};
 /* lojas da cidade: módulo no arquivo mesa-loja.js */
 const LOJA = window.MESA_LOJA ? window.MESA_LOJA(MESA_API) : {view:()=>'<div class="empty">As lojas não carregaram.</div>', start(){}, papel(){}, temPub:()=>false};
