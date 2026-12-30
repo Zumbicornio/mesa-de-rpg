@@ -14,7 +14,8 @@ let aberto = '';
 const vistas = () => { try { const v = JSON.parse(localStorage.getItem(CH) || '[]'); return Array.isArray(v) ? v : []; } catch (e){ return []; } };
 const juntar = L => L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' e ' + L[L.length - 1];
 
-function itens(c){
+/* sem = sem os alertas (na masmorra do celular eles já estão no topo da tela) */
+function itens(c, sem){
   const vez = [], prox = [], fim = [];
   Object.entries(M.combates()).forEach(([mid, doc])=>{
     if (!doc || !doc.ativo || !doc.vez) return;
@@ -23,13 +24,13 @@ function itens(c){
     if (eu === k) vez.push({k:'vez', urg:true, ic:'⚔️', txt:`<b>É a sua vez!</b> <span class="muted small">Rodada ${h(doc.rodada || 1)}</span>`});
     else if ((k + 1) % com.length === eu) prox.push({k:'proximo', ic:'⏭️', txt:`<b>Você é o próximo.</b> <span class="muted small">Agora é a vez de ${h(com[k].nome)}.</span>`});
   });
-  const alertas = M.alertas(c).map(a=>({k:a.k, urg:true, ic:a.ic, txt:`<b>${a.txt}</b>`, btn:a.btn}));
+  const alertas = (sem ? [] : M.alertas(c)).map(a=>({k:a.k, urg:true, ic:a.ic, txt:`<b>${a.txt}</b>`, btn:a.btn}));
   const fu = M.furia && M.furia(c); if (fu) prox.push(fu);
   const fs = M.forma && M.forma(c); if (fs) prox.push(fs); /* Forma Selvagem (mesa-forma.js) */
   const lf = M.chama && M.chama(c); if (lf) prox.push(lf); /* acender a Língua Flamejante (mesa-chama.js) */
   const pl = M.lamina && M.lamina(c); if (pl) prox.push(pl); /* criar a arma do pacto (mesa-pacto.js) */
   const semCura = M.semCura(c);
-  if (semCura) alertas.push({k:'semcura', urg:true, ic:'🩸', txt:'<b>O mestre marcou Sem cura.</b> Você não recupera pontos de vida até o mestre tirar a condição.', btn:`<button class="btn sm" data-act="semcura-ok" data-id="${h(c.id)}">Entendi</button>`});
+  if (semCura && !sem) alertas.push({k:'semcura', urg:true, ic:'🩸', txt:'<b>O mestre marcou Sem cura.</b> Você não recupera pontos de vida até o mestre tirar a condição.', btn:`<button class="btn sm" data-act="semcura-ok" data-id="${h(c.id)}">Entendi</button>`});
 
   const P = M.pedidos(c), v = vistas(), lim = Date.now() - DIAS * 864e5;
   P.filter(i=>i.status === 'rejeitado' && !v.includes(i.id) && (Date.parse(i.resolvedAt || i.at) || 0) > lim).forEach(i=>
@@ -111,8 +112,9 @@ function completar(c, onde){
     ${E.length ? `<li data-k="espera"><span class="ini-ic" aria-hidden="true">⏳</span><span class="ini-txt"><b>Esperando o mestre:</b> ${juntar(E.map(x=>h(x.nome)))}</span></li>` : ''}
     ${O.length && onde !== 'mestre' ? `<li data-k="opcional" class="small muted"><span class="ini-ic" aria-hidden="true">·</span><span class="ini-txt">Opcional</span><span class="row" style="gap:6px">${O.map(x=>x.btn).join('')}</span></li>` : ''}</ul></details>`;
 }
-function view(c){
-  const L = itens(c), mais = aberto === c.id, resto = L.length - MAX_CEL, comp = completar(c, 'dono');
+/* o = {semAlertas, onde} (folha da ficha no celular, mesa-celular.js) */
+function view(c, o = {}){
+  const L = itens(c, o.semAlertas), mais = aberto === c.id, resto = L.length - MAX_CEL, comp = completar(c, o.onde || 'dono');
   if (!L.length) return comp || '<div class="agora vazio small muted">✓ Nada pendente para você agora.</div>';
   return `<section class="panel agora${L[0].urg ? ' urg' : ''}${mais ? ' mais' : ''}" aria-label="O que fazer agora"><h3>O que fazer agora</h3>
     <ul class="ini-pend">${L.map(x=>`<li data-k="${x.k}"${x.urg ? ' class="urg"' : ''}><span class="ini-ic" aria-hidden="true">${x.ic}</span><span class="ini-txt">${x.txt}</span>${x.btn || ''}</li>`).join('')}</ul>

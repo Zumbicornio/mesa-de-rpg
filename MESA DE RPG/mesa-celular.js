@@ -1,0 +1,174 @@
+/* ================= TELA DO JOGADOR NO CELULAR (masmorra) =================
+   Só em tela de até 720 px e só para o jogador; o mestre e o computador continuam com a tela de sempre.
+   O mapa ocupa a tela e não sai dela. Embaixo fica a barra do personagem (PV, CA, movimento e os botões), e cada botão abre uma folha
+   que sobe por cima do mapa. Com a folha aberta o mapa encolhe e continua mostrando o mesmo ponto.
+   1. tela(d, P): o desenho inteiro (mesa-masmorras.js chama no lugar da tela comum). P = pedaços que só as masmorras têm.
+   2. medir(altMapa): dá ao mapa a altura que sobra entre o topo e o que estiver embaixo (barra, folha, pedido de jogada, painel do alvo).
+   3. As folhas usam os mesmos quadros da ficha completa (M.folha), então os botões e as regras são os mesmos.
+   Nada é gravado no banco: a folha aberta e a rolagem ficam só na memória da página.
+   M = {h, mestre(), render(), chars() (os do jogador), derive(c), est(c), pv(c, d), cor(r), conds(c), avisos(c), mov(cid), combate(mid), ordem(doc, mid),
+        turno(c), quadro() (o quadro Conjurar aberto, de onde quer que tenha sido aberto), ocupado() (escolhendo alvo ou com o painel do alvo aberto), naMasmorra(), folha:{ficha, atacar, magias, testes, itens, talentos, comp, combate, rolagens, notas}} */
+window.MESA_CEL = function(M){
+'use strict';
+const h = M.h, mq = window.matchMedia('(max-width:720px)'), MIN = 150;
+const C = {folha:'', alta:false, abre:false, rol:{}, ultVez:'', mid:''};
+const TIT = {ficha:'Ficha', atacar:'Atacar', magias:'Magias', testes:'Testes', itens:'Itens', mais:'Mais', combate:'Combate', rolagens:'Rolagens da mesa', talentos:'Traços e talentos', comp:'Companheiro', notas:'Anotações', ajuda:'Ajuda do mapa'};
+const DO_MAIS = ['combate', 'rolagens', 'talentos', 'comp', 'notas', 'ajuda'], SEM_FICHA = ['mais', 'combate', 'rolagens', 'notas', 'ajuda'];
+const on = () => mq.matches && !M.mestre();
+const ativo = () => on() && M.naMasmorra();
+const abrir = k => { C.abre = !C.folha && !!k; C.folha = k; if (!k) C.alta = false; };
+
+/* ---------- topo: nome da masmorra ou, em combate, de quem é a vez ---------- */
+function topo(d, P, c){
+  const doc = d.id ? M.combate(d.id) : null;
+  if (!doc) return `<div class="cel-topo"><h2>${h(d.nome)}</h2>${P.outras ? '<button type="button" class="btn sm" data-act="voltar">Outras</button>' : ''}</div>`;
+  const com = M.ordem(doc, d.id).com, k = com.findIndex(x => x.id === doc.vez), eu = c ? com.findIndex(x => x.id === 'pj:' + c.id) : -1, rod = `Rodada ${h(doc.rodada || 1)}`;
+  const minha = k >= 0 && k === eu, prox = !minha && k >= 0 && eu >= 0 && (k + 1) % com.length === eu;
+  const txt = k < 0 ? '<b>⚔️ Combate começando</b>' : minha ? `<b>⚔️ É a sua vez${P.varios ? ', ' + h(nome1(c)) : ''}!</b> <span>${rod}</span>` : prox ? `<b>⏭️ Você é o próximo</b> <span>Agora: ${h(com[k].nome)}</span>` : `<b>Vez de ${h(com[k].nome)}</b> <span>${rod}</span>`;
+  const t = minha ? M.turno(c) : '';
+  return `<button type="button" class="cel-topo cel-vez${minha ? ' minha' : ''}" data-cel="combate" aria-expanded="${C.folha === 'combate'}" title="Ver a fila do combate"><span class="cel-vl" role="status">${txt}</span>${t ? `<span class="cel-eco">${h(t)}</span>` : ''}</button>`;
+}
+const nome1 = c => String(c.nome || '').trim().split(/\s+/)[0];
+
+/* ---------- ícones em cima do mapa ---------- */
+function icones(P){
+  if (/dz-barra/.test(P.desenhar)) return `<div class="cel-des">${P.desenhar}</div>`; /* caneta ligada: as cores tomam o lugar dos ícones */
+  const b = (attr, ic, rot) => `<button type="button" class="cel-i" ${attr} aria-label="${rot}" title="${rot}">${ic}</button>`;
+  if (C.folha) return P.foco ? `<div class="cel-ic">${b('data-act="foco-centrar"', '🎯', 'Centralizar no meu personagem')}</div>` : ''; /* folha aberta: o mapa está baixo, e a fila inteira taparia os tokens */
+  return `<div class="cel-ic" role="group" aria-label="Mapa">
+    ${P.clima ? b('data-cel="ajuda"', P.climaIco || '🌦️', 'Clima no mapa: ver o efeito') : ''}
+    ${P.desenhar ? b('data-act="tok-dz"', '✏️', 'Desenhar no mapa') : ''}
+    ${P.foco ? b('data-act="foco-centrar"', '🎯', 'Centralizar no meu personagem') + b('data-act="foco-nivel"', P.foco === 2 ? '➕' : '➖', P.foco === 2 ? 'Mais perto' : 'Menos perto') + b('data-act="foco-sair"', '🗺️', 'Ver o mapa inteiro')
+      : P.podeFocar ? b('data-act="foco"', '🎯', 'Focar no meu personagem') : ''}
+    ${b('data-cel="ajuda"', '?', 'Ajuda do mapa')}</div>`;
+}
+
+/* ---------- barra do personagem ---------- */
+function movTxt(id){
+  const v = M.mov(id); if (!v) return '';
+  return `<span class="${v.bloq ? 'muted' : ''}" title="${h(v.bloq || `Restam ${v.resta} de ${v.lim}`)}">🏃 ${h(v.bloq ? v.lim : v.resta)}</span>`;
+}
+function barra(d, P, c){
+  if (!c) return '<div class="cel-barra"><p class="small muted" style="margin:0">Quando o mestre aprovar seu personagem, ele aparece aqui.</p></div>';
+  const D = M.derive(c), pv = M.pv(c, D), r = Math.max(0, Math.min(1, pv / D.max)), temp = +M.est(c).temp || 0, cd = M.conds(c), av = M.avisos(c);
+  const bt = (k, ic, on) => `<button type="button" class="cel-b${on ? ' on' : ''}" data-cel="${k}" aria-expanded="${!!on}"><span aria-hidden="true">${ic}</span>${TIT[k]}</button>`;
+  const f = C.folha, naMais = f === 'mais' || DO_MAIS.includes(f);
+  return `<div class="cel-barra">
+    <div class="cel-l1">${P.varios ? `<button type="button" class="cel-nome" data-act="mini-ficha" data-id="${h(P.prox)}" title="Trocar de personagem">${h(nome1(c))} <span aria-hidden="true">⇄</span></button>` : ''}
+      <button type="button" class="cel-info${f === 'ficha' ? ' on' : ''}" data-cel="ficha" aria-expanded="${f === 'ficha'}" aria-label="Ficha de ${h(c.nome)}: ${pv} de ${D.max} pontos de vida, CA ${D.ac}">
+        <span class="cel-pv"><span>❤️ <b class="num">${pv}</b>/${D.max}${temp ? ` <span class="cel-tmp">+${temp}</span>` : ''}</span><span class="cel-pvb" aria-hidden="true"><i style="width:${r * 100}%;background:${M.cor(r)}"></i></span></span>
+        <span class="num">🛡️ ${D.ac}</span><span class="num" id="cel-mov" data-id="${h(c.id)}">${movTxt(c.id)}</span>
+        ${cd.length ? `<span class="cel-cd" title="${h(cd.map(x => x.nome).join(', '))}">${cd.slice(0, 3).map(x => h(x.ico)).join('')}${cd.length > 3 ? '+' + (cd.length - 3) : ''}</span>` : ''}
+        ${av ? `<span class="count" title="Avisos na ficha">${av}</span>` : ''}<span class="cel-seta" aria-hidden="true">Ficha ▴</span></button></div>
+    <div class="cel-bts" role="group" aria-label="O que você quer fazer">${bt('atacar', '⚔️', f === 'atacar')}${D.magia || M.temMagia(c) ? bt('magias', '✨', f === 'magias') : ''}${bt('testes', '🎲', f === 'testes')}${bt('itens', '🎒', f === 'itens')}${bt('mais', '☰', naMais)}</div></div>`;
+}
+
+/* ---------- folhas ---------- */
+function mais(d, P, c){
+  const b = (attr, ic, rot) => `<button type="button" class="cel-m" ${attr}><span aria-hidden="true">${ic}</span>${rot}</button>`;
+  return `<div class="cel-menu">${d.id && M.combate(d.id) ? b('data-cel="combate"', '⚔️', 'Fila do combate') : ''}${b('data-cel="rolagens"', '🎲', TIT.rolagens)}${c ? b('data-cel="talentos"', '📜', TIT.talentos) : ''}${c && M.temComp(c) ? b('data-cel="comp"', '🐾', TIT.comp) : ''}
+    ${b('data-cel="notas"', '📝', TIT.notas)}${b('data-cel="ajuda"', '❔', TIT.ajuda)}${P.outras ? b('data-act="voltar"', '🏰', 'Outras masmorras') : ''}</div>${c ? `<div class="mas-ficha" data-ficha="${h(c.id)}">${b(`data-act="mini-abrir" data-id="${h(c.id)}"`, '📄', 'Ficha completa (sai da masmorra)')}</div>` : ''}`;
+}
+function ajuda(P){
+  return `<div class="cel-aj">${P.clima || ''}${P.controles || ''}
+    <p class="small muted">1 quadrado = 1,5 m. Com o 🎯 ligado, arraste o chão para ver outras partes do mapa. Na sua vez, toque num inimigo para ver o que dá para fazer contra ele.</p>
+    <p class="small muted">${P.desenhar ? '✏️ desenha no mapa para todos. ' : ''}🎯 volta para o seu personagem. ➕ e ➖ aproximam e afastam. 🗺️ mostra o mapa inteiro.</p>${P.luz || ''}</div>`;
+}
+function folha(d, P, c){
+  if (M.ocupado()){ C.folha = ''; C.alta = false; return ''; } /* escolhendo o alvo: a tela é do mapa */
+  let k = C.folha; if (!k) return '';
+  if ((k === 'combate' && !(d.id && M.combate(d.id))) || (!c && !SEM_FICHA.includes(k))){ C.folha = ''; return ''; }
+  const corpo = k === 'mais' ? mais(d, P, c) : k === 'ajuda' ? ajuda(P) : SEM_FICHA.includes(k) ? M.folha[k](d) : `<div class="mas-ficha" data-ficha="${h(c.id)}">${M.folha[k](c, M.derive(c)) || '<p class="small muted">Nada aqui ainda.</p>'}</div>`;
+  const abre = C.abre; C.abre = false;
+  return `<section class="cel-folha${C.alta ? ' alta' : ''}${abre ? ' abre' : ''}" role="region" aria-label="${TIT[k]}"><div class="cel-cab">${DO_MAIS.includes(k) && k !== 'ajuda' ? '<button type="button" class="btn sm" data-cel="mais" data-fica="1" aria-label="Voltar para Mais">‹</button>' : ''}<b>${TIT[k]}</b>
+    <button type="button" class="btn sm" data-cel="altura" aria-pressed="${C.alta}" aria-label="${C.alta ? 'Diminuir' : 'Aumentar'} a folha">${C.alta ? '▾ Menor' : '▴ Maior'}</button><button type="button" class="btn sm" data-cel="fechar" aria-label="Fechar">✕</button></div>
+    <div class="cel-corpo" data-k="${k}">${corpo}</div></section>`;
+}
+
+/* ---------- a tela ---------- */
+function tela(d, P){
+  if (C.mid !== d.id){ C.mid = d.id; C.ultVez = ''; }
+  const L = M.chars();
+  /* começou o turno de outro personagem do mesmo jogador: a barra passa para ele (uma vez por turno; depois ele troca à vontade) */
+  const doc = d.id ? M.combate(d.id) : null, vez = doc ? (doc.inicio || 0) + '|' + (doc.rodada || 1) + '|' + (doc.vez || '') : '';
+  if (vez !== C.ultVez){ C.ultVez = vez; const x = doc && L.find(y => 'pj:' + y.id === doc.vez); if (x) P.escolher(x.id); }
+  const sel = P.sel(), i = Math.max(0, L.findIndex(x => x.id === sel)), c = L[i] || null; P.varios = L.length > 1; P.prox = P.varios ? L[(i + 1) % L.length].id : '';
+  const F = folha(d, P, c), area = /tok-area/.test(P.selecao || ''); /* a faixa da área de magia é fixa embaixo, por cima da barra */
+  return `<div class="mesa cel">${topo(d, P, c)}${P.andares}<div class="cel-mapa">${P.mapa}${P.selecao && !area ? `<div class="cel-sel">${P.selecao}</div>` : ''}${icones(P)}</div>
+    <div class="cel-pe">${F}${barra(d, P, c)}</div>${area ? P.selecao : ''}${M.quadro()}</div>`;
+}
+/* largura do mapa no foco: 2x ou 3x a tela, ou mais se for preciso para encher a altura; limite de área porque são quatro telas de desenho desse tamanho */
+function largura(base, m, foco){
+  const alvo = Math.max(base * foco, (window.innerHeight - 230) * m.w / m.h * foco / 2), dpr = window.devicePixelRatio || 1;
+  return Math.max(base * foco, Math.min(alvo, base * foco * 1.6, Math.sqrt(8e6 * m.w / m.h) / dpr));
+}
+/* offsetTop em vez de getBoundingClientRect: não muda no meio da animação de subida */
+const COBRE = '.cel-pe,.jog-p,.aco-p,.mas .tok-sel.tok-area';
+function medir(altMapa){
+  const q = document.querySelector('.cel-mapa'), w = q && q.querySelector('.mapwrap'), pe = document.querySelector('.cel-pe'), nav = document.getElementById('nav'); if (!w || !pe) return;
+  if (altMapa) C.altMapa = altMapa;
+  pe.style.bottom = (nav ? nav.offsetHeight : 0) + 'px';
+  const pai = q.parentElement, cima = pai.getBoundingClientRect().top + window.scrollY + [...pai.children].slice(0, [...pai.children].indexOf(q)).reduce((s, e) => s + e.offsetHeight + 6, 0);
+  /* celular pequeno: a folha não passa por cima do mapa; ela fica mais baixa e rola por dentro (a folha aumentada pode cobrir) */
+  const f = pe.querySelector('.cel-folha'), pn = pe.querySelector('.cel-barra');
+  if (f){ f.style.maxHeight = ''; if (!C.alta){ const cabe = Math.max(170, window.innerHeight - (nav ? nav.offsetHeight : 0) - pn.offsetHeight - cima - MIN - 6); if (f.offsetHeight > cabe) f.style.maxHeight = cabe + 'px'; } }
+  const baixo = Math.min(...[...document.querySelectorAll(COBRE)].filter(e => e.offsetHeight).map(e => e.offsetTop));
+  const H = Math.max(MIN, Math.round(baixo - cima - 6));
+  q.style.height = H + 'px'; w.style.height = Math.min(H, Math.round(C.altMapa || H)) + 'px';
+  pai.style.paddingBottom = Math.max(0, Math.min(window.innerHeight - baixo, window.innerHeight - cima - H)) + 'px';
+}
+/* depois de cada desenho da página: a folha volta para onde estava rolada */
+function depois(){
+  const b = document.querySelector('.cel-corpo'); if (!b) return;
+  b.scrollTop = C.rol[b.dataset.k] || 0; b.addEventListener('scroll', () => { C.rol[b.dataset.k] = b.scrollTop; }, {passive:true});
+}
+/* o token andou: só o número do movimento muda, sem redesenhar a página */
+function mov(){ const e = document.getElementById('cel-mov'); if (e){ const n = movTxt(e.dataset.id); if (e._t !== n){ e._t = n; e.innerHTML = n; } } }
+
+document.addEventListener('click', ev => {
+  const t = ev.target.closest && ev.target.closest('[data-cel]'); if (!t) return;
+  const k = t.dataset.cel;
+  if (k === 'fechar') abrir(''); else if (k === 'altura') C.alta = !C.alta;
+  else { const mesma = C.folha === k || (k === 'mais' && !t.dataset.fica && DO_MAIS.includes(C.folha)); if (!mesma) C.rol[k] = 0; abrir(mesma ? '' : k); }
+  M.render();
+});
+/* token do próprio jogador: "Abrir ficha" abre a folha, sem sair da masmorra (captura: antes de quem abriria a ficha completa) */
+document.addEventListener('click', ev => {
+  const t = ev.target.closest && ev.target.closest('.mesa.cel [data-act="abrir-ficha"]'); if (!t || !M.chars().some(c => c.id === t.dataset.id)) return;
+  ev.stopImmediatePropagation(); M.trocar(t.dataset.id); abrir('ficha'); M.render();
+}, true);
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && C.folha && ativo() && !M.ocupado()){ abrir(''); M.render(); } });
+mq.addEventListener('change', () => { if (M.naMasmorra()) M.render(); }); /* girou o aparelho */
+window.addEventListener('resize', () => { if (ativo()) medir(); });
+
+(function(){
+  const s = document.createElement('style');
+  s.textContent = `.mas .mesa.cel{display:flex;flex-direction:column;align-items:stretch;gap:6px}
+.cel-topo{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px}
+.cel-topo h2{font-size:15px;color:var(--gold2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cel-vez{flex-wrap:wrap;gap:0 10px;width:100%;min-height:40px;padding:5px 12px;font:inherit;text-align:left;color:inherit;background:var(--panel);border:1px solid var(--line2);border-radius:8px;cursor:pointer}
+.cel-vez .cel-vl{flex:1;display:flex;justify-content:space-between;gap:8px;min-width:0}.cel-vez .cel-vl b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cel-vez .cel-vl span{color:var(--muted);white-space:nowrap}
+.cel-vez.minha{border-color:var(--gold);background:rgba(209,168,78,.18)}.cel-vez.minha b{color:var(--gold2)}.cel-eco{flex-basis:100%;font-size:12px}
+.mas .cel-mapa{position:sticky;top:env(safe-area-inset-top,0px);z-index:6;display:flex;align-items:center;justify-content:center;background:#050403;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.mas .cel-mapa .mapwrap{position:relative;top:auto;z-index:auto;flex:1;min-width:0;max-height:none;border:0;border-radius:0;box-shadow:none;background:none;scrollbar-width:none}.mas .cel-mapa .mapwrap::-webkit-scrollbar{display:none}
+.cel-ic{position:absolute;right:6px;bottom:6px;display:flex;gap:6px}.cel-i{width:44px;height:44px;padding:0;font:inherit;font-size:18px;color:var(--gold2);background:rgba(20,16,12,.82);border:1px solid var(--line2);border-radius:10px;cursor:pointer}
+.cel-des{position:absolute;left:6px;right:6px;bottom:6px;padding:6px 8px;background:rgba(20,16,12,.92);border:1px solid var(--line2);border-radius:10px}.cel-des .dz-dica{display:none}
+.cel-sel{position:absolute;left:6px;right:6px;top:6px;max-height:70%;overflow:auto;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.6)}
+.cel-pe{position:fixed;left:0;right:0;bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:6;display:flex;flex-direction:column}
+.cel-barra{display:flex;flex-direction:column;gap:6px;padding:7px 8px 6px;background:var(--panel);border-top:1px solid var(--gold)}
+.cel-l1{display:flex;gap:6px}.cel-nome{max-width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cel-nome,.cel-info{min-height:40px;padding:3px 10px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line2);border-radius:8px;cursor:pointer}.cel-nome{color:var(--gold2)}
+.cel-info{flex:1;min-width:0;display:flex;align-items:center;gap:10px;white-space:nowrap;overflow:hidden}.cel-info.on{border-color:var(--gold)}.cel-pv{display:flex;flex-direction:column;gap:3px;min-width:64px}.cel-pvb{height:4px;border-radius:9px;overflow:hidden;background:#2c241d}.cel-pvb i{display:block;height:100%}.cel-tmp{color:var(--blue)}
+.cel-seta{margin-left:auto;font-size:12px;color:var(--muted)}.cel-info .count{background:var(--red);color:#fff;border-radius:99px;padding:0 6px;font-size:11px}
+.cel-bts{display:flex;gap:5px}.cel-b{flex:1 1 0;min-width:0;min-height:46px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 0;font:inherit;font-size:12.5px;color:inherit;background:var(--bg);border:1px solid var(--line2);border-radius:8px;cursor:pointer}.cel-b.on{background:var(--gold);border-color:var(--gold);color:#1a140c;font-weight:600}
+.cel-folha{display:flex;flex-direction:column;max-height:max(200px,calc((100vh - 215px)*.62));max-height:max(200px,calc((100dvh - 215px)*.62));background:var(--panel);border-top:1px solid var(--gold);border-radius:14px 14px 0 0;box-shadow:0 -8px 22px rgba(0,0,0,.6)}
+.cel-folha.alta{height:calc(100vh - 215px);height:calc(100dvh - 215px);max-height:none}.cel-cab{display:flex;align-items:center;gap:6px;padding:7px 8px 7px 12px;border-bottom:1px solid var(--line)}.cel-cab b{flex:1;color:var(--gold2);font-family:var(--display)}.cel-cab .btn{min-height:36px;min-width:40px}
+.cel-corpo{overflow:auto;overscroll-behavior:contain;padding:8px;min-height:0}.cel-corpo .panel{padding:10px}
+.cel-menu,.cel-aj{display:flex;flex-direction:column;gap:6px}.cel-aj p{margin:0}.cel-m{width:100%;min-height:46px;display:flex;align-items:center;gap:12px;padding:8px 12px;font:inherit;text-align:left;color:inherit;background:var(--bg);border:1px solid var(--line2);border-radius:8px;cursor:pointer}.cel-menu+.mas-ficha{margin-top:6px}
+.cel-topo:focus-visible,.cel-i:focus-visible,.cel-nome:focus-visible,.cel-info:focus-visible,.cel-b:focus-visible,.cel-m:focus-visible{outline:2px solid var(--gold2);outline-offset:1px}
+@media (max-width:720px){body:has(.mesa.cel) main{padding:6px 8px 0}body:has(.mesa.cel) .rodape,body:has(.mesa.cel) #app>.notice.demo{display:none}body:has(.mesa.cel) #app .cmb-alerta{padding:7px 10px;margin-bottom:6px;gap:6px 10px;font-size:15px}body:has(.mesa.cel) #toast{bottom:calc(180px + env(safe-area-inset-bottom,0px));box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px)}}
+@media (prefers-reduced-motion:no-preference){.cel-folha.abre{animation:cel-sobe .18s ease-out}}@keyframes cel-sobe{from{transform:translateY(40%);opacity:.3}to{transform:none;opacity:1}}`;
+  document.head.appendChild(s);
+})();
+
+return {on, ativo, tela, largura, medir, depois, mov, zerar:() => { abrir(''); C.rol = {}; C.ultVez = ''; }, teste:{C, abrir}};
+};

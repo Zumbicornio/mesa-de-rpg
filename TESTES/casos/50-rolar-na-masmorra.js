@@ -13,7 +13,7 @@ const c = S.chars.find(x => x.ownerId === 'demo-jogador');
 MESA_CJ.teste.aplicarConc({charId:c.id, nome:c.nome}, {magia:'Aprimorar Atributo', dur:'Concentração, até 1 hora'}, 'teste'); await w(300);
 await verComo('Jogador'); entrarAba('masmorra'); render(true); await w(500);
 const ver = $('[data-act="ver"]'); if (ver){ ver.click(); await w(800); }
-[...document.querySelectorAll('button')].find(x => /^\W*Ataques/.test(x.textContent.trim())).click(); await w(400);
+$('.cel-barra [data-cel="atacar"]').click(); await w(400); /* tela do jogador no celular (mesa-celular.js) */
 const abrir = async () => { $('.mas-ficha [data-act="atk"]').click(); await w(300); };
 const toca = async s => { const el = $(s), r = el.getBoundingClientRect(), alvo = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); if (alvo) alvo.click(); await w(400); return !!alvo && el.contains(alvo); };
 await abrir();

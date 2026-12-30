@@ -3547,9 +3547,10 @@ function drawMap(d){
   const cv = document.getElementById('mapa'); if (!cv || !d) return;
   const wrap = cv.parentElement, m = d.mapa;
   /* foco: o quadro fica do tamanho normal e o mapa dentro dele 2x ou 3x maior */
-  const base = wrap.clientWidth; wrap.style.height = S.foco && base ? Math.round(Math.min(base*m.h/m.w, innerHeight*(matchMedia('(max-width:720px)').matches ? .42 : .8)))+'px' : '';
-  const cssW = S.foco ? base*S.foco : S.zoom ? m.w*(m.w>70?12:18) : base; if (!cssW) return; /* mapas antigos (grade menor) continuam com 18 px por quadrado */
-  const c = cssW/m.w, cssH = c*m.h, dpr = window.devicePixelRatio||1;
+  const cel = wrap.closest('.cel-mapa') ? celular() : null;
+  const base = wrap.clientWidth; if (!cel) wrap.style.height = S.foco && base ? Math.round(Math.min(base*m.h/m.w, innerHeight*(matchMedia('(max-width:720px)').matches ? .42 : .8)))+'px' : '';
+  const cssW = S.foco ? (cel ? cel.largura(base, m, S.foco) : base*S.foco) : S.zoom ? m.w*(m.w>70?12:18) : base; if (!cssW) return; /* mapas antigos (grade menor) continuam com 18 px por quadrado */
+  const c = cssW/m.w, cssH = c*m.h, dpr = window.devicePixelRatio||1; if (cel) cel.medir(cssH);
   cv.width = Math.round(cssW*dpr); cv.height = Math.round(cssH*dpr); cv.style.width = cssW+'px'; cv.style.height = cssH+'px';
   const FI = m.fundo && !(S.mt && S.mt.d===d) ? fundoImg(m.fundo) : null; /* fora do editor, a imagem de fundo toma o lugar do desenho */
   let chave = chaveMapa(d, cssW, dpr); if (chave!==null && FI) chave += '|fundo';
@@ -4786,9 +4787,18 @@ function ladoMesa(d, edit){
   else corpo = M.fichaMini(am, d, S.miniFicha);
   return M.cmbBarra(d, edit ? grupoTst(d) : []) + bar + corpo;
 }
+/* jogador no celular: tela própria (mesa-celular.js), com o mapa sempre à vista */
+const celular = () => { const c = !isMestre() && M.celular ? M.celular() : null; return c && c.on() ? c : null; };
+function viewMesaCel(d, cel){
+  S.zoom = false;
+  return cel.tela(d, {andares:andaresHtml(d), selecao:TOK.selecao(d, false), desenhar:TOK.dzBarra ? TOK.dzBarra(d) : '', clima:TOK.climaPainel ? TOK.climaPainel(d) : '', controles:TOK.controles(d, false), luz:LUZ ? LUZ.controles(d, false) : '',
+    foco:S.foco, podeFocar:!!TOK.alvo(), outras:!d.sessao || Object.keys(pubVisiveis()).length>1, sel:()=>S.miniFicha, escolher:id=>{ S.miniFicha = id; },
+    mapa:`<div class="mapwrap ${S.foco?'foco':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="clima" aria-hidden="true"></canvas><canvas id="tokens" aria-hidden="true"></canvas><canvas id="desenho" aria-hidden="true"></canvas></div>`});
+}
 function viewMesa(d, edit){
   if (S.semLado == null){ try { S.semLado = localStorage.getItem('mesa-sem-lado')==='1'; } catch { S.semLado = false; } } /* painel da direita escondido (escolha guardada neste aparelho) */
   focoInicial(d);
+  { const cel = !edit && celular(); if (cel) return viewMesaCel(d, cel); }
   const toolbar = edit ? `<div class="toolbar">
       <input class="nm" id="nome-masmorra" data-nome value="${h(d.nome)}" aria-label="Nome da masmorra">
       <div class="row">
@@ -4910,14 +4920,14 @@ function seguirToken(t){
   const wrap = cv.parentElement, c = parseFloat(cv.style.width)/d.mapa.w;
   const l = Math.max(0, Math.min(wrap.scrollWidth - wrap.clientWidth, (t.x + t.tam/2)*c - wrap.clientWidth/2));
   const tp = Math.max(0, Math.min(wrap.scrollHeight - wrap.clientHeight, (t.y + t.tam/2)*c - wrap.clientHeight/2));
-  S.mapRol = {k:chaveRol(d), l, t:tp}; S.focoAnim = Date.now() + 800; /* se a tela for redesenhada no meio do deslize, volta já no destino */
+  S.mapRol = {k:chaveRol(d), l, t:tp, h:wrap.clientHeight}; S.focoAnim = Date.now() + 800; /* se a tela for redesenhada no meio do deslize, volta já no destino */
   if (wrap.scrollTo) wrap.scrollTo({left:l, top:tp, behavior:'smooth'}); else { wrap.scrollLeft = l; wrap.scrollTop = tp; }
 }
 function centrarFoco(wrap, cv, d){
   const a = TOK.alvo(); if (!a || !d.mapa) return;
   const c = parseFloat(cv.style.width)/d.mapa.w, t = a.t;
   wrap.scrollLeft = (t.x + t.tam/2)*c - wrap.clientWidth/2; wrap.scrollTop = (t.y + t.tam/2)*c - wrap.clientHeight/2;
-  S.mapRol = {k:chaveRol(d), l:wrap.scrollLeft, t:wrap.scrollTop};
+  S.mapRol = {k:chaveRol(d), l:wrap.scrollLeft, t:wrap.scrollTop, h:wrap.clientHeight};
 }
 const chaveRol = d => (d.id||'') + '|' + (d.andar||0) + '|' + (S.foco ? 'f'+S.foco : S.zoom?1:0);
 const mapaAtual = () => S.tab==='gerar' ? S.cur : (S.tab==='jogador' && S.openPub ? S.publicas[S.openPub] : null);
@@ -4926,8 +4936,10 @@ function depois(){ const d = mapaAtual(), cv = document.getElementById('mapa'); 
   /* mapa ampliado: mantém a rolagem entre um redesenho e outro (tocar num token redesenha a página) */
   const wrap = cv.parentElement, k = chaveRol(d);
   if (S.foco && (S.focoCentrar || !S.mapRol || S.mapRol.k!==k)){ S.focoCentrar = false; centrarFoco(wrap, cv, d); }
-  else if (S.mapRol && S.mapRol.k===k){ wrap.scrollLeft = S.mapRol.l; wrap.scrollTop = S.mapRol.t; }
-  wrap.addEventListener('scroll', ()=>{ if (S.focoAnim && Date.now() < S.focoAnim) return; S.mapRol = {k, l:wrap.scrollLeft, t:wrap.scrollTop}; }, {passive:true});
+  /* celular: a folha abriu ou fechou e o mapa mudou de altura: o meio do mapa à vista continua no meio */
+  else if (S.mapRol && S.mapRol.k===k){ wrap.scrollLeft = S.mapRol.l; wrap.scrollTop = S.mapRol.t + (celular() && S.mapRol.h ? (S.mapRol.h - wrap.clientHeight)/2 : 0); }
+  { const cel = celular(); if (cel) cel.depois(); }
+  wrap.addEventListener('scroll', ()=>{ if (S.focoAnim && Date.now() < S.focoAnim) return; S.mapRol = {k, l:wrap.scrollLeft, t:wrap.scrollTop, h:wrap.clientHeight}; }, {passive:true});
   cv.addEventListener('click', e=>{ if (TOK.engoliu()) return; if (TOK.tocou(e)) return; /* token tem prioridade sobre a sala */ const tinha = TOK.limparSel(); mapClick(e,d); if (tinha) render(); }); } }
 /* diário: sala revelada pela primeira vez (pelo mestre, à mão ou pela luz) vira evento sala_visitada.
    Ao abrir a masmorra, as já reveladas viram a base (não geram evento). */
@@ -5474,5 +5486,6 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam
   /* Compêndio (mesa-compendio.js): todos os monstros, com o tipo do SRD ou do Homebrew */
   monLista: () => MON.map(m => { const o = SRD[m.en], hb = HB_MON[m.en]; return {pt:m.pt, en:m.en, cr:m.cr, hb:!!(m.hb || hb), tipo:String((o && o.tipo) || (hb && hb.ficha && hb.ficha.tipo) || '')}; }),
   verMon: en => { if (!en || !MON_BY_EN[en]) return false; S.pop = en; S.popEdit = false; S.imgZoom = false; S.imgMsg = ''; render(); const c = document.getElementById('pop-close'); if (c) c.focus(); return true; },
+  fichaDe: id => { S.miniFicha = id; }, /* personagem mostrado ao lado do mapa (e na barra do celular) */
   naSessao: () => { const s = sessaoAtual(), d = M.ativo() && mapaAtual(); return !!(s && d && d.id===s.id); }, pop: () => S.pop ? '<div class="mas">'+popView()+'</div>' : ''};
 };

@@ -39,7 +39,7 @@ document.querySelector('[data-act="sessao"]').click(); await w(800);
 const meu = S.chars.find(x => x.ownerId === 'demo-jogador'); meu.classe = 'druida'; meu.magias = c.magias;
 await verComo('Jogador'); entrarAba('masmorra'); render(true); await w(500);
 const ver = $('[data-act="ver"]'); if (ver){ ver.click(); await w(800); }
-const aba = [...document.querySelectorAll('button')].find(x => /^\W*Ataques/.test(x.textContent.trim())); if (aba){ aba.click(); await w(400); }
+const aba = $('.cel-barra [data-cel="magias"]'); /* tela do jogador no celular (mesa-celular.js) */ if (aba){ aba.click(); await w(400); }
 ok('11. a ficha da masmorra tem o botão da magia', !!bt() && !!bt().closest('.mas-ficha') && !!$('.mapwrap'));
 if (bt()){
   await w(3000); await abrir(); const y3 = scrollY;

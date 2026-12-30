@@ -197,9 +197,15 @@ function movHtml(d){
   if (!out.length) return '';
   return `<span>🏃 ${out.join(' · ')}</span>${mestre ? ` <button class="btn sm" data-act="tok-mov-zerar" title="Zera o movimento de todos os jogadores">Nova rodada de movimento</button>` : ''}`;
 }
+/* barra do personagem no celular (mesa-celular.js): quanto ele ainda anda, já escrito em metros */
+function movDe(d, cid){
+  const E = estadoMov(d), t = E && lista(d).find(x=>x.pj && x.cid===cid); if (!t) return null;
+  const v = E.de(t); return {resta:metros(v.resta), lim:metros(v.lim), bloq:v.bloq};
+}
 /* a linha do movimento muda sem redesenhar a página; avisa quando começa outra rodada fora de combate */
 function atualizarMov(d){
   const el = document.getElementById('tok-mov'); if (el){ const n = movHtml(d); if (n!==el._mov){ el.innerHTML = n; el._mov = n; } }
+  { const cel = M.celular && M.celular(); if (cel) cel.mov(); }
   const E = estadoMov(d); if (!E) return;
   { const es = document.getElementById('tok-mov-sel'), t = es && lista(d).find(x=>x.tid===T.sel && x.pj); if (t){ const v = E.de(t); es.textContent = `🏃 andou ${metros(v.gasto)} de ${metros(v.lim)}`; } }
   const k = d.id+'|'+E.andar;
@@ -1326,7 +1332,7 @@ return {
   monstros: id => Object.entries(((X.mestre() ? T.mest[id] : T.pub[id]) || {}).mon || {}).map(([k, m])=>({id:k, nome:m.nome||'', vis:!!m.vis, andar:m.andar||0, sala:m.sala})),
   naSala, daSala, trocarSala,
   tamMapa: () => { const d = X.mapa(); return d && d.mapa ? {w:d.mapa.w, h:d.mapa.h} : null; }, /* usado nos testes */
-  alvo: () => alvo(X.mapa()),
+  alvo: () => alvo(X.mapa()), movDe: cid => movDe(X.mapa(), cid),
   engoliu: () => Date.now() < T.engolir || !!(DZ && DZ.on()), tocou, /* caneta ligada: o clique no mapa não abre sala nem escolhe token */
   climaBarra: d => CLI ? CLI.barra(d) : '', climaPainel: d => CLI ? CLI.painel(d) : '', clima: CLI ? CLI.teste : null,
   dzBarra: d => DZ ? DZ.barra(d) : '', desenho: DZ ? DZ.teste : null,

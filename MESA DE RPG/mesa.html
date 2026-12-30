@@ -833,6 +833,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-mensagens.js"></script>
 <script src="mesa-saque.js"></script>
 <script src="mesa-agora.js"></script>
+<script src="mesa-celular.js"></script>
 <script src="mesa-dano.js"></script>
 <script src="mesa-som.js"></script>
 <script src="mesa-musica.js"></script>
@@ -3347,6 +3348,16 @@ function entrarAba(k){
   if (GRUPO_MESTRE.includes(k)){ S.ultMestre=k; lsSet('mesa-ultmestre',k); }
   if (k==='minha'){ const mine=S.chars.filter(c=>c.ownerId===S.myId); if (mine.length===1){ S.charId=mine[0].id; S.tab='ficha'; } }
 }
+/* jogador no celular: voltar a uma aba mostra o que estava aberto nela, no mesmo ponto; tocar na aba já aberta volta ao começo dela.
+   Troca de aba e devolve a rolagem que a página deve ter. */
+const ABA_ROL = {};
+function abaVolta(k){
+  if (!(CEL && CEL.on())){ entrarAba(k); return 0; }
+  const v = k!==S.aba ? ABA_ROL[k] : null; ABA_ROL[S.aba] = {y:window.scrollY, tab:S.tab, id:S.charId};
+  entrarAba(k); if (!v) return 0;
+  if (SUBS[k] && (v.tab!=='ficha' || S.chars.some(c=>c.id===v.id))){ S.tab = v.tab; S.charId = v.id; }
+  return v.y;
+}
 function subnav(){
   let t;
   if (S.aba==='fichas'){ const p=pendingList().length; t=[['personagens','Personagens'],['criar','Criar personagem'],['aprovacoes',(emLote()?'Revisão da sessão':'Aprovações')+(p?`<span class="count">${p}</span>`:'')]]; }
@@ -3413,8 +3424,8 @@ function render0(force){
   const focusId = a && a.id && a.closest && a.closest('#app') ? a.id : null;
   const selStart = focusId && 'selectionStart' in a ? a.selectionStart : null;
   renderChrome();
-  let html = S.notice ? `<div class="notice">${S.notice}</div>` : '';
-  if (S.mode!=='carregando') html += JOGADA.doMestre() + (MESA_API.reac ? MESA_API.reac.doMestre() : '') + (S.isMaster && MAS.tok && MAS.tok.area ? MAS.tok.area.avisosHtml() : '') + (S.isMaster && MAS.armAvisos ? MAS.armAvisos() : '') + cmbAlerta() + concAlerta() + alertaHtml([...FURIA.alertas(), ...JOGADA.alertas()]) + tempoBarra() + semCuraAlerta() + (S.aba==='inicio' ? '' : sessaoAlerta() + (S.isMaster && GRUPO_MESTRE.includes(S.aba) && !(S.aba==='mestres' && S.mcfg==='backup') ? BACKUP.alerta() : '')) /* aviso de backup: no Início (em "Precisa de você") e na aba Mestre (pedido de 23/12) */ + EF.modal() + rolEscolhaHtml() + JOGADA.painel();
+  let html = S.notice ? `<div class="notice${S.mode==='local' && !emTreino() ? ' demo' : ''}">${S.notice}</div>` : '';
+  if (S.mode!=='carregando') html += JOGADA.doMestre() + (MESA_API.reac ? MESA_API.reac.doMestre() : '') + (S.isMaster && MAS.tok && MAS.tok.area ? MAS.tok.area.avisosHtml() : '') + (S.isMaster && MAS.armAvisos ? MAS.armAvisos() : '') + cmbAlerta() + concAlerta() + alertaHtml([...FURIA.alertas(), ...JOGADA.alertas().filter(x=>x.k!=='jogada-turno' || !(CEL && CEL.ativo())) /* no celular a faixa da vez já diz */]) + tempoBarra() + semCuraAlerta() + (S.aba==='inicio' ? '' : sessaoAlerta() + (S.isMaster && GRUPO_MESTRE.includes(S.aba) && !(S.aba==='mestres' && S.mcfg==='backup') ? BACKUP.alerta() : '')) /* aviso de backup: no Início (em "Precisa de você") e na aba Mestre (pedido de 23/12) */ + EF.modal() + rolEscolhaHtml() + JOGADA.painel();
   html += S.mode==='carregando' ? `<div class="empty">Carregando…</div>` : viewAba();
   const sc = window.scrollY;
   $('#app').innerHTML = html;
@@ -3915,7 +3926,7 @@ function spellPanel(c,d){
     ${d.magia?`<div class="small muted" style="margin-bottom:8px">${AB_NOME[d.magia.ab]} · CD ${d.magia.cd} · ataque ${sg(d.magia.atk)} · até ${d.magia.maxCirc}º círculo<br>Truques ${tr}/${d.magia.truques} · Preparadas ${pr}/${d.magia.preparadas}</div>
       ${warns.map(w=>`<div class="err">${h(w)}</div>`).join('')}
       <div class="small muted" style="margin:8px 0 4px">Espaços de magia${pode?' (clique para gastar ou recuperar)':''}</div><div class="list" style="margin-bottom:10px">${slots}</div>`:''}
-    ${window.MESA_CJ ? MESA_CJ.painel(c, d) : ''}
+    ${window.MESA_CJ && !(CEL && CEL.ativo()) /* no celular o quadro fica fora da folha (CEL) */ ? MESA_CJ.painel(c, d) : ''}
     ${ms.length?grupos.map(g=>`<div class="small" style="margin-top:6px;color:var(--gold)">${g===0?'Truques':g+'º círculo'}</div>${ms.filter(s=>+s.circ===g).map(s=>`<div class="li small"><span>${g>0?`<span class="dot ${s.prep?'on':''}" title="${s.prep?'Preparada':'Não preparada'}"></span>`:''}${ruleLink(s.nome,'magia')}${s.auto?` <span class="muted">(${s.livre?'sem gastar espaço':'sempre preparada'}: ${h(s.auto)})</span>`:s.extra?' <span class="muted">(fora do limite)</span>':''}${(m=>m?` <span class="muted">· ${h(m.alc)}</span>`:'')(SPELLS[ruleKey(s.nome)])}${s.obs?` <span class="muted">· ${h(s.obs)}</span>`:''}</span>${window.MESA_CJ ? MESA_CJ.botao(c, s) : ''}</div>`).join('')}`).join('')
       :'<div class="muted small">Nenhuma magia registrada. Use "Aprender magia" ao lado.</div>'}
   </div>`;
@@ -4665,9 +4676,11 @@ function rolLinha0(r, hist){
   const cd = r.cd!=null ? ` vs CD ${r.cd} ${r.ok?'<span class="n20">✅ sucesso</span>':'<span class="n1">❌ falha</span>'}` : '';
   return `<div>${r.oculta?'🔒 ':''}${quem}<b>${h(r.rot)}</b> <span class="muted">· d20${r.modo?` (${r.modo==='vant'?'vantagem':'desvantagem'})`:''} [${ds}]${r.piso?` → ${r.piso}`:''} ${sg(r.bonus)} =</span> <span class="t">${r.total}</span>${cd}${al}${tag}${r.piso?` <span class="muted small">· Talento Confiável: conta como ${r.piso}</span>`:''}${r.auto?` · <span class="n1">falha automática (${h(r.auto)})</span>`:''}${r.cond?` <span class="muted small">· ${h(r.cond.join(', '))}</span>`:''}${r.lem?` <span class="muted small rol-lemh">· ${r.escolha!==r.sug?`escolheu ${r.escolha==='vant'?'vantagem':r.escolha==='desv'?'desvantagem':'normal'} (sugerida: ${r.sug==='vant'?'vantagem':r.sug==='desv'?'desvantagem':'normal'}) · `:''}lembretes: ${h(r.lem.join('; '))}${r.avisoFalha?' · ⚠ '+h(r.avisoFalha):''}</span>`:''}${r.extra?` <span class="muted">→</span> ${h(r.extra)}`:''}${r.furia?` <span class="muted small">· 😡 Fúria: ${h(r.furia)}</span>`:''}${r.aura?` <span class="muted small">· 🛡️ ${h(r.aura)}</span>`:''}${r.imprud?' <span class="muted small">· 💢 Ataque Imprudente</span>':''}${r.mun?` <span class="muted small rol-mun">· 🏹 ${h(r.mun.txt)}${r.mun.mata && r.acertou!==false ? ' · '+h(r.mun.mata) : ''}</span>`:''}${r.local?` <span class="muted small">· ${h(r.local)}</span>`:''}${hora}${DANO.botao(r)}</div>${DANO.painel(r)}`;
 }
+/* Normal, Vantagem ou Desvantagem na próxima rolagem (quadro Rolagens e folhas do celular) */
+function rolModoHtml(){ const m = S.rolModo||''; return `<div class="rol-modo" role="group" aria-label="Próxima rolagem"><span class="lbl">Próxima rolagem:</span>${[['','Normal'],['vant','Vantagem'],['desv','Desvantagem']].map(([k,l])=>`<button class="btn sm${m===k?' pri':''}" data-act="rol-modo" data-m="${k}" aria-pressed="${m===k}">${l}</button>`).join('')}</div>`; }
 function rolBox(c){
-  const rs = rolFeed().filter(r=>r.charId===c.id && !rolEscondida(r)).slice(0,5), m = S.rolModo||'';
-  return `<div class="panel"><h3>Rolagens</h3><div class="rol-modo" role="group" aria-label="Próxima rolagem"><span class="lbl">Próxima rolagem:</span>${[['','Normal'],['vant','Vantagem'],['desv','Desvantagem']].map(([k,l])=>`<button class="btn sm${m===k?' pri':''}" data-act="rol-modo" data-m="${k}" aria-pressed="${m===k}">${l}</button>`).join('')}</div>
+  const rs = rolFeed().filter(r=>r.charId===c.id && !rolEscondida(r)).slice(0,5);
+  return `<div class="panel"><h3>Rolagens</h3>${rolModoHtml()}
     ${rs.length ? `<div class="rol-lista" aria-live="polite">${rs.map(rolLinha).join('')}</div>` : `<div class="small muted">Toque no bônus sublinhado de uma perícia, atributo, resistência ou da iniciativa, ou em Rolar nos ataques.</div>`}
     <div class="small muted" style="margin-top:6px">Vantagem e desvantagem valem só para a próxima rolagem (as da própria ficha entram sozinhas; com condições ou efeitos, o QG pergunta como rolar). ${ROL.db ? 'Toda a mesa vê as rolagens no histórico da masmorra.' : 'Na demonstração as rolagens ficam só nesta aba.'}</div></div>`;
 }
@@ -5053,13 +5066,18 @@ function fichaMini(aba, d, sel){
   const escolha = minhas.length>1 ? `<div class="row" style="gap:6px;margin-bottom:10px">${minhas.map(x=>`<button class="btn sm${x.id===c.id?' pri':''}" data-act="mini-ficha" data-id="${h(x.id)}" aria-pressed="${x.id===c.id}">${h(x.nome)}</button>`).join('')}</div>` : '';
   let corpo;
   if (aba==='ficha') corpo = `<div class="panel"><div class="row" style="justify-content:space-between;gap:8px"><div><b style="color:var(--gold2)">${h(c.nome)}</b><div class="muted small">${h(dd.sp.nome)} · ${h(dd.cls.nome)}${c.subclasse?` (${h(c.subclasse)})`:''} · nível ${c.nivel}</div></div><button class="btn sm" data-act="mini-abrir" data-id="${h(c.id)}">Ficha completa</button></div>
-      <div class="stats" style="margin:10px 0 0"><div class="stat"><div class="v">${dd.ac}</div><div class="l">CA</div></div><div class="stat"><div class="v"><button class="rbtn" data-act="rol" data-k="ini" title="Rolar iniciativa">${sg(dd.init)}</button></div><div class="l">Iniciativa${dd.initVant?' <span style="color:var(--green)">vant.</span>':''}</div></div><div class="stat"><div class="v">${pesM(dd.desl)}</div><div class="l">Desloc. (m)</div></div><div class="stat"><div class="v">+${dd.P}</div><div class="l">Proficiência</div></div><div class="stat"><div class="v">${dd.passiva}</div><div class="l">Perc. passiva</div></div></div></div>
+      ${statsLinha(dd)}</div>
     ${ro?'':AGORA.completar(c,'mini')}${hpPanel(c,dd)}${condBox(c)}<div class="panel"><h3>Atributos e resistências</h3>${abilPanel(c,dd)}</div>${resPanel(c)}${FORMA.painel(c)}`;
   else if (aba==='ataques') corpo = attackPanel(c,dd) + spellPanel(c,dd) + magicPanel(c) + ammoPanel(c);
   else corpo = periciasPanel(c,dd) + tracosPanel(c,dd,ro);
   return escolha + `<div class="mas-ficha" data-ficha="${h(c.id)}">${rolBox(c)}${corpo}</div>`;
 }
-/* partes da ficha usadas também nas mini abas da masmorra */
+/* partes da ficha usadas também nas mini abas da masmorra e na tela do celular */
+function equipPanel(c){ return `<div class="panel"><h3>Equipamento</h3><div class="small">${ARMORS[c.armadura]?ruleLink(ARMORS[c.armadura].nome,'armadura',` data-arm="${h(c.armadura)}"`):''}${c.escudo?` · ${ruleLink('Escudo','armadura')}`:''}${+c.caBonus?` · bônus ${sg(+c.caBonus)} CA`:''}${(c.talentos||[]).some(t=>/^ *(?:defesa|defense) *$/i.test(t))?` · ${ruleLink('Defesa','talento')} ${c.armadura!=='nenhuma'?'+1 CA':'(sem armadura, não soma)'}`:''}</div></div>`; }
+function statsLinha(dd){ return `<div class="stats" style="margin:10px 0 0"><div class="stat"><div class="v">${dd.ac}</div><div class="l">CA</div></div><div class="stat"><div class="v"><button class="rbtn" data-act="rol" data-k="ini" title="Rolar iniciativa">${sg(dd.init)}</button></div><div class="l">Iniciativa${dd.initVant?' <span style="color:var(--green)">vant.</span>':''}</div></div><div class="stat"><div class="v">${pesM(dd.desl)}</div><div class="l">Desloc. (m)</div></div><div class="stat"><div class="v">+${dd.P}</div><div class="l">Proficiência</div></div><div class="stat"><div class="v">${dd.passiva}</div><div class="l">Perc. passiva</div></div></div>`; }
+function statsPanel(c, dd){ return `<div class="panel">${statsLinha(dd)}</div>`; }
+function moedasPanel(c){ return `<div class="panel"><h3>Moedas</h3><div class="row" style="gap:14px">${COINS.map(([k,ab])=>`<span><b>${c.moedas[k]||0}</b> <span class="muted small">${ab}</span></span>`).join('')}</div></div>`; }
+function invPanel(c){ return `<div class="panel"><h3>Inventário</h3>${c.inventario.length?`<div class="list">${c.inventario.map(i=>`<div class="li small"><span>${i.magico?'✨ ':''}${ruleLink(hbAtual(i)||i.nome,'item')}${i.obs?` <span class="muted">· ${h(i.obs)}</span>`:''}</span><b>${isAmmo(i)?`${ammoLeft(i,est(c))} de ${i.qtd}`:`×${i.qtd}`}</b></div>`).join('')}</div>`:'<div class="muted small">Vazio.</div>'}</div>`; }
 function abilPanel(c,d){ return `<div class="abil">${AB.map(a=>{ const s=d.saves.find(x=>x.a===a); return `<div class="ab"><div><div class="n">${AB_NOME[a]}</div><div class="s">valor ${d.atr[a]}${d.atr[a]!==c.atributos[a]?(d.forma?' (forma)':' (item)'):''} · <span class="dot ${s.prof?'on':''}"></span>resist. <button class="rbtn" data-act="rol" data-k="res:${a}" title="Rolar resistência de ${AB_NOME[a]}${s.nota?' · '+h(s.nota):''}">${sg(s.v)}</button></div></div><div class="m"><button class="rbtn" data-act="rol" data-k="atr:${a}" title="Rolar teste de ${AB_NOME[a]}">${sg(d.m[a])}</button></div></div>`; }).join('')}</div>${auraLinha(c,d)}`; }
 /* aviso embaixo das resistências: na aura de um Paladino, ou o que a própria aura faz */
 function auraLinha(c, d){ let au = null; try { au = auraPara(c, d); } catch(e){ console.warn('aura', e); }
@@ -5131,11 +5149,11 @@ function viewSheet(){
             ${tracosPanel(c,d,ro)}
           </div>
           <div class="stack">
-            <div class="panel"><h3>Equipamento</h3><div class="small">${ARMORS[c.armadura]?ruleLink(ARMORS[c.armadura].nome,'armadura',` data-arm="${h(c.armadura)}"`):''}${c.escudo?` · ${ruleLink('Escudo','armadura')}`:''}${+c.caBonus?` · bônus ${sg(+c.caBonus)} CA`:''}${(c.talentos||[]).some(t=>/^ *(?:defesa|defense) *$/i.test(t))?` · ${ruleLink('Defesa','talento')} ${c.armadura!=='nenhuma'?'+1 CA':'(sem armadura, não soma)'}`:''}</div></div>
-            <div class="panel"><h3>Moedas</h3><div class="row" style="gap:14px">${COINS.map(([k,ab])=>`<span><b>${c.moedas[k]||0}</b> <span class="muted small">${ab}</span></span>`).join('')}</div></div>
+            ${equipPanel(c)}
+            ${moedasPanel(c)}
             ${magicPanel(c)}
             ${ammoPanel(c)}
-            <div class="panel"><h3>Inventário</h3>${c.inventario.length?`<div class="list">${c.inventario.map(i=>`<div class="li small"><span>${i.magico?'✨ ':''}${ruleLink(hbAtual(i)||i.nome,'item')}${i.obs?` <span class="muted">· ${h(i.obs)}</span>`:''}</span><b>${isAmmo(i)?`${ammoLeft(i,est(c))} de ${i.qtd}`:`×${i.qtd}`}</b></div>`).join('')}</div>`:'<div class="muted small">Vazio.</div>'}</div>
+            ${invPanel(c)}
           </div>
         </div>
       </div>
@@ -5580,11 +5598,12 @@ document.addEventListener('click', async e=>{
     S.delArm=null; try{ await store.deleteRegra(r.slug); S.pop.edit=false; renderPop(true); toast('Texto excluído.'); }catch(err){ toast('Não foi possível excluir ('+(err.code||'erro')+').'); } return; }
   if (a==='tab'){ S.tab=t.dataset.tab; S.delArm=null; S.cloneArm=null; if(S.tab==='criar'&&!S.draft) S.draft=newDraft(); render(true); }
   else if (a==='open'){ S.charId=t.dataset.id; S.tab='ficha'; S.delArm=null; S.cloneArm=null; render(true); window.scrollTo(0,0); }
-  else if (a==='aba'){ entrarAba(t.dataset.aba); if (t.dataset.cfg) S.mcfg=t.dataset.cfg; render(true); window.scrollTo(0,0); }
+  else if (a==='aba'){ const y = abaVolta(t.dataset.aba); if (t.dataset.cfg) S.mcfg=t.dataset.cfg; render(true); window.scrollTo(0,y); }
   else if (a==='ver-como'){ if(!podeMestrar()) return; S.viewAs=t.dataset.v;
     /* na demonstração, "Jogador" vira outra pessoa (demo-jogador), como no app de fichas */
     if (S.mode==='local') S.myId = S.viewAs==='mestre' ? 'demo-mestre' : 'demo-jogador';
     const m = S.viewAs==='mestre'; if (m!==S.isMaster){ S.isMaster=m; if (S.mode==='db') resubRoles(); if (S.charsRaw) recalcChars(); }
+    if (CEL) CEL.zerar(); Object.keys(ABA_ROL).forEach(k=>delete ABA_ROL[k]);
     MAS.reset(); entrarAba(abas()[0][0]); render(true); }
   else if (a==='pb'){ const ab=t.dataset.ab; S.draft.compra[ab]=Math.max(8,Math.min(15,S.draft.compra[ab]+(+t.dataset.d))); (S.draft.tocou ||= {}).compra=true; rascSalvar(); render(true); }
   else if (a==='reset-draft'){ novoRascunho(); render(true); }
@@ -5935,6 +5954,7 @@ const MESA_API = {
   passiva: id => { const c=S.chars.find(x=>x.id===id); return c ? derive(efetiva(c)).passiva : null; },
   mudarPv: (id, modo, n) => { const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, modo, n); },
   abrirFicha: id => abrirFicha(id), toast: m => toast(m), fichas: () => S.chars, visaoEscuro: id => visaoEscuro(id),
+  celular: () => { try { return CEL; } catch { return null; } }, /* mesa-celular.js; null enquanto a página abre */
   fichaMini: (aba, d, sel) => fichaMini(aba, d, sel), condLista: () => CONDICOES, exaustTxt: EXAUST_TXT, rolHist: d => rolHist(d),
   cmbIniciar: (mid, pjs, mons, op) => cmbIniciar(mid, pjs, mons, op||{}), cmbAtivo: mid => !!cmbDoc(mid), cmbEncerrar: mid => cmbEncerrar(mid), cmbLimpar: () => cmbLimpar(), cmbBarra: (d, g) => cmbBarra(d, g),
   cmbPedir: (mid, p) => cmbPedir(mid, p), cmbPedido: mid => (CMB.docs[mid]||{}).pedido || null, cmbRespostas: (mid, id) => cmbRespostas(mid, id),
@@ -6114,6 +6134,19 @@ const AGORA = window.MESA_AGORA ? window.MESA_AGORA({h, render:()=>render(true),
   derive:c=>derive(c), mae:c=>({total:maeQtd(c), falta:maeFalta(c)}), esp:c=>({total:espQtd(c), falta:espFalta(c)}), magiasDe:c=>magiasDe(c), esc:c=>ESC_K.map(k=>({k, nome:ESC[k].nome, curto:ESC[k].curto, total:escQtd(c,k), falta:escFalta(c,k)})), municoes:c=>semMunicao(c), comPedidos:c=>comPedidos(c), ir:(id, t, f)=>pendIr(id, t, f),
   falta:c=>{ const L=LINHAGENS[c.especie], o=ordemDe(c), tr=treinoArmadura(c); return {subclasse:faltaSub(c), linhagem:L && !L.ops[c.linhagem] ? L.rot : '', ordem:o && !o.op ? o.O.rot : '', estilo:faltaEstilo(c), terreno:temTerreno(c) && !TERRENOS[c.terreno],
     armadura:c.armadura==='nenhuma' && !(CLASSES[c.classe]||{}).sem && !!tr && tr!=='Nenhuma'}; }}) : {view:c=>avisoLote(c), completar:()=>''};
+/* tela do jogador no celular, na masmorra: mapa sempre à vista, barra do personagem e folhas. Módulo no arquivo mesa-celular.js */
+const CEL = window.MESA_CEL ? window.MESA_CEL({h, mestre:()=>S.isMaster, render:()=>render(true), chars:()=>S.chars.filter(c=>c.ownerId===S.myId), derive:c=>derive(c), est:c=>est(c), pv:(c, d)=>pvAtual(c, d), cor:r=>hpColor(r),
+  conds:c=>{ const r=condDe(c); return [...r.efs.map(e=>({ico:e.ico||'✨', nome:EF.nomeEf(e)})), ...r.velhas.map(k=>({ico:COND[k].ico, nome:COND[k].nome}))]; }, avisos:c=>AGORA.itens ? AGORA.itens(c, true).filter(x=>x.k==='recusado').length : 0,
+  mov:id=>MAS.tok.movDe ? MAS.tok.movDe(id) : null, combate:mid=>cmbDoc(mid), ordem:(doc, mid)=>cmbOrdem(doc, mid), turno:c=>{ const A=JOGADA.acoes, s=A && A.turno(c); return s ? A.resumo(s) : ''; },
+  ocupado:()=>!!((JOGADA.escolhendo && JOGADA.escolhendo()) || (JOGADA.menuAberto && JOGADA.menuAberto()) || (MAS.tok.area && MAS.tok.area.atual())), naMasmorra:()=>S.aba==='masmorra' && !!MAS.ctx(), trocar:id=>MAS.fichaDe(id),
+  quadro:()=>{ const c=S.conj && window.MESA_CJ ? S.chars.find(x=>x.id===S.conj.charId && x.ownerId===S.myId) : null, t=c ? MESA_CJ.painel(c, derive(c)) : ''; return t ? `<div class="mas-ficha" data-ficha="${h(c.id)}">${t}</div>` : ''; },
+  temMagia:c=>magiasDe(c).length>0, temComp:c=>temCompanheiro(c),
+  folha:{ficha:(c, d)=>hpPanel(c,d)+AGORA.view(c, {semAlertas:true, onde:'mini'})+condBox(c)+statsPanel(c,d)+resPanel(c)+FORMA.painel(c),
+    atacar:(c, d)=>(JOGADA.usa(c) ? '' : modoPanel())+attackPanel(c,d)+ammoPanel(c), magias:(c, d)=>spellPanel(c,d),
+    testes:(c, d)=>modoPanel()+`<div class="panel"><h3>Atributos e resistências</h3>${abilPanel(c,d)}</div>`+periciasPanel(c,d),
+    itens:c=>magicPanel(c)+invPanel(c)+equipPanel(c)+moedasPanel(c), talentos:(c, d)=>tracosPanel(c,d,false), comp:(c, d)=>compPanel(c,d,false),
+    combate:d=>cmbBarra(d, []), rolagens:d=>rolHist(d), notas:d=>MESA_API.notasMas(d) || '<p class="small muted">As anotações ficam na ficha: quando o mestre aprovar seu personagem, elas aparecem aqui.</p>'}}) : null;
+const modoPanel = () => '<div class="panel">'+rolModoHtml()+'</div>';
 /* ficha com os pedidos que esperam o mestre já somados (só para saber o que deixa de faltar quando ele aprovar) */
 function comPedidos(c){
   if (c._efetiva) return c;

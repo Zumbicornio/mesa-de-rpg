@@ -8,8 +8,8 @@ const papel = async q => { $$('button').find(b => b.textContent.trim() === q).cl
 const toast_ = () => ($('#toast') || {}).textContent || '';
 const jogador = async () => { await papel('Jogador'); entrarAba('masmorra'); MAS.entrarSessao(); render(true); await w(350); };
 const mestre = async () => { await papel('Mestre'); entrarAba('masmorras'); MAS.entrarSessao(); render(true); await w(350); };
-/* mini aba Ataques (onde ficam as magias) com a ficha do conjurador */
-const magias = async id => { const a = $$('button').find(x => /^\W*Ataques/.test(x.textContent.trim())); if (a){ a.click(); await w(300); } const b = $(`[data-act="mini-ficha"][data-id="${id}"]`); if (b && !b.classList.contains('pri')){ b.click(); await w(300); } S.charId = id; };
+/* folha Magias do celular (mesa-celular.js) com a ficha do conjurador */
+const magias = async id => { const b = $(`.cel-nome[data-id="${id}"]`); if (b){ b.click(); await w(300); } const a = $('.cel-barra [data-cel="magias"]'); if (a){ a.click(); await w(300); } S.charId = id; };
 const clica = async (s, ms = 300) => { const b = $(s); if (b) b.click(); await w(ms); return !!b; };
 const barra = () => ($('.tok-area') || {}).textContent ? $('.tok-area').textContent.replace(/\s+/g, ' ').trim() : '';
 const P = o => JSON.parse(JSON.stringify(o));
