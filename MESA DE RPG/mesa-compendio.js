@@ -38,11 +38,16 @@ function indice(){
     `<p class="comp-ico" aria-hidden="true">${h(c.ico || '')}</p>${para(c.txt)}${c.contra ? `<p><b>Ataques contra quem está assim:</b> ${h(c.contra)}</p>` : ''}`
     + lista('Traz junto', (c.inclui || []).map(k => { const o = (D.cond || []).find(x => x.k === k); return o ? link('c:' + k, o.nome) : ''; }).filter(Boolean))));
   /* magias */
+  const LV = window.MESA_MAGIAS_LIVRO || {}, nomeQG = new Map((D.spells || []).map(s => [norm(s[0]), s[1]])), donoLv = new Map(Object.entries(LV).map(([en, n]) => [norm(n), en])), ptDe = new Map((D.spells || []).map(s => [s[1], s[0]]));
+  /* o mesmo nome em duas magias (Metamorfose): avisa nas duas qual é a outra */
+  const avisoLv = (nome, en) => { const lv = LV[en]; if (!lv) return '';
+    const o1 = nomeQG.get(norm(lv)), o2 = donoLv.get(norm(nome));
+    return `<p class="small comp-livro">No livro de 2024: <b>${h(lv)}</b>.${o1 && o1 !== en ? ` Cuidado: aqui no QG, ${link('m:' + ptDe.get(o1), ptDe.get(o1))} é outra magia.` : ''}${o2 && o2 !== en && ptDe.get(o2) ? ` Cuidado: a magia que o livro chama de ${h(nome)} é outra; no QG ela se chama ${link('m:' + ptDe.get(o2), ptDe.get(o2))}.` : ''}</p>`; };
   (D.spells || []).forEach(([nome, en, circ, escola, , , , dur, txt, alias]) => {
     const ks = String((D.magiaCls || {})[en] || '').split(',').filter(Boolean), cls = ks.map(k => D.CLASSES[k] ? D.CLASSES[k].nome : k);
-    add('m:' + nome, 'magia', nome, (+circ === 0 ? 'Truque' : circ + 'º círculo') + ' · ' + escola, [en, ...(alias || [])].join(' '), txt,
-      () => M.magiaHtml(nome) + (cls.length ? `<p class="small muted">Lista de: ${h(cls.join(', '))}.</p>` : ''),
-      {circ:+circ, ks, esc:String(escola).replace(/\s*·\s*ritual/i, '').trim(), rit:/ritual/i.test(escola), conc:/concentra/i.test(dur || '')});
+    add('m:' + nome, 'magia', nome, (+circ === 0 ? 'Truque' : circ + 'º círculo') + ' · ' + escola, [en, ...(alias || []), LV[en] || ''].join(' '), txt,
+      () => avisoLv(nome, en) + M.magiaHtml(nome) + (cls.length ? `<p class="small muted">Lista de: ${h(cls.join(', '))}.</p>` : ''),
+      {livro:LV[en] || '', nl:norm(LV[en] || ''), circ:+circ, ks, esc:String(escola).replace(/\s*·\s*ritual/i, '').trim(), rit:/ritual/i.test(escola), conc:/concentra/i.test(dur || '')});
   });
   /* itens mágicos, armas, armaduras, escudo e itens do Homebrew */
   (D.itens || []).forEach(([nome, sint, txt]) => { const s = String(sint || '').trim(), comS = !!s && !/n[aã]o exige/i.test(s);
@@ -119,7 +124,7 @@ function buscar(q, cat){
       if (!v){ ok = false; break; } s += v;
     }
     if (!ok) continue;
-    if (e.n === tudo) s += 300; else if (e.n.startsWith(tudo)) s += 120; else if (e.a.split(' ').join(' ').includes(tudo)) s += 40;
+    if (e.n === tudo || e.nl === tudo) s += 300; else if (e.n.startsWith(tudo)) s += 120; else if (e.a.split(' ').join(' ').includes(tudo)) s += 40;
     out.push([s, e]);
   }
   out.sort((a, b) => b[0] - a[0] || ORD[a[1].cat] - ORD[b[1].cat] || a[1].nome.localeCompare(b[1].nome));
@@ -149,7 +154,7 @@ function addHtml(e){
     <button type="button" class="btn sm pri" data-act="comp-add" data-id="${h(e.id)}">Adicionar à ficha de ${h(fc.nome)}</button>
     ${fora ? `<span class="small muted">Esta magia não é da lista de ${h(fc.classeNome || fc.classe)}: no pedido, marque que não conta no limite (vem de talento ou item).</span>` : ''}</div>`;
 }
-const itemHtml = e => `<button type="button" class="comp-it" data-act="comp-ver" data-id="${h(e.id)}"><span class="comp-n">${h(e.nome)}</span><span class="comp-t">${h(e.tipo)}</span>${e.x ? `<span class="comp-x">${h(e.x)}${e.x.length >= 120 ? '…' : ''}</span>` : ''}</button>`;
+const itemHtml = e => `<button type="button" class="comp-it" data-act="comp-ver" data-id="${h(e.id)}"><span class="comp-n">${h(e.nome)}</span><span class="comp-t">${h(e.tipo)}</span>${e.livro && norm(C.q) ? `<span class="comp-x">No livro de 2024: ${h(e.livro)}</span>` : ''}${e.x ? `<span class="comp-x">${h(e.x)}${e.x.length >= 120 ? '…' : ''}</span>` : ''}</button>`;
 function resultadosHtml(){
   const cats = CATS.filter(([k]) => k !== 'mon' || M.mestre());
   const r = buscar(C.q, C.cat), q = norm(C.q);
