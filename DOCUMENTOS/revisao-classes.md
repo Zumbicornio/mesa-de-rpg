@@ -86,7 +86,7 @@ Clérigo 10 (Intervenção Divina), Bruxo 9 e 11+ (Contatar Patrono, Arcano Mís
 - Ataque Furtivo: botão no quadro Ataques, rolado depois do acerto (uma vez por turno em combate).
 - Aura de Proteção: só no próprio Paladino; a dos aliados perto dele continua por conta da mesa.
 - 12 magias do livro fora do SRD em dados-magias-livro.js (arquivo separado, para decidir na hora do app).
-- Convocar Fera: a tabela de atributos da tradução não bate com o texto; usados os do original em inglês, de memória. Conferir.
+- Convocar Fera: a tabela de atributos da tradução não bate com o texto; usados os do original em inglês, conferidos em 30/12 (FOR 18, DES 11, CON 16, INT 4, SAB 14, CAR 5).
 - Testes 151 e 152.
 
 ## Notas da etapa 3 (30/12)
