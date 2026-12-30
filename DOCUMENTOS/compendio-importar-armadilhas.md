@@ -60,6 +60,17 @@ Feito no ramo `compendio`, testado no artifact de testes antes de ir ao QG.
     - "Não disparou": aquele personagem passa livre dali em diante.
 - Teste 102.
 
+### Pôr, trocar e tirar (pedido de 30/12)
+
+- Vale para armadilhas e perigos, em masmorras já criadas. Numa sala cabe uma armadilha e um perigo; nos corredores, quantos o mestre quiser.
+- Na sala: "＋ Armadilha" e "＋ Perigo" (somem quando ela já tem). Na visão geral: escolher e tocar no mapa, numa sala ou num corredor.
+- A escolha é por sorteio (do tema; perigo também do nível) ou pelo nome, com o texto já no nível do andar. Perigos só existem no Homebrew.
+- Entram escondidos dos jogadores. "Trocar" mantém o lugar; "Tirar" pede confirmação.
+- O que o mestre pôs à mão (`mao`) fica ao gerar a sala de novo, mudar o tipo dela, editar a planta ou recalcular os encontros.
+- Pôr armadilha numa sala Vazia muda o tipo para Armadilha; ao tirar, o tipo volta para o que sobrou (Combate, Tesouro ou Vazia).
+- Tirar uma de corredor renumera as seguintes: testes, avisos e pedidos abertos acompanham (`arnChaves`).
+- Teste 159.
+
 ## Ideias para depois (só se o usuário pedir)
 
 - Compêndio: favoritos e regras da casa como entradas próprias.
