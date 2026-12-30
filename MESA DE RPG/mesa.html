@@ -3348,11 +3348,11 @@ function entrarAba(k){
   if (GRUPO_MESTRE.includes(k)){ S.ultMestre=k; lsSet('mesa-ultmestre',k); }
   if (k==='minha'){ const mine=S.chars.filter(c=>c.ownerId===S.myId); if (mine.length===1){ S.charId=mine[0].id; S.tab='ficha'; } }
 }
-/* jogador no celular: voltar a uma aba mostra o que estava aberto nela, no mesmo ponto; tocar na aba já aberta volta ao começo dela.
+/* celular: voltar a uma aba mostra o que estava aberto nela, no mesmo ponto; tocar na aba já aberta volta ao começo dela.
    Troca de aba e devolve a rolagem que a página deve ter. */
 const ABA_ROL = {};
 function abaVolta(k){
-  if (!(CEL && CEL.on())){ entrarAba(k); return 0; }
+  if (!(CEL && (CEL.on() || CEL.onM()))){ entrarAba(k); return 0; }
   const v = k!==S.aba ? ABA_ROL[k] : null; ABA_ROL[S.aba] = {y:window.scrollY, tab:S.tab, id:S.charId};
   entrarAba(k); if (!v) return 0;
   if (SUBS[k] && (v.tab!=='ficha' || S.chars.some(c=>c.id===v.id))){ S.tab = v.tab; S.charId = v.id; }
@@ -3425,7 +3425,8 @@ function render0(force){
   const selStart = focusId && 'selectionStart' in a ? a.selectionStart : null;
   renderChrome();
   let html = S.notice ? `<div class="notice${S.mode==='local' && !emTreino() ? ' demo' : ''}">${S.notice}</div>` : '';
-  if (S.mode!=='carregando') html += JOGADA.doMestre() + (MESA_API.reac ? MESA_API.reac.doMestre() : '') + (S.isMaster && MAS.tok && MAS.tok.area ? MAS.tok.area.avisosHtml() : '') + (S.isMaster && MAS.armAvisos ? MAS.armAvisos() : '') + cmbAlerta() + concAlerta() + alertaHtml([...FURIA.alertas(), ...JOGADA.alertas().filter(x=>x.k!=='jogada-turno' || !(CEL && CEL.ativo())) /* no celular a faixa da vez já diz */]) + tempoBarra() + semCuraAlerta() + (S.aba==='inicio' ? '' : sessaoAlerta() + (S.isMaster && GRUPO_MESTRE.includes(S.aba) && !(S.aba==='mestres' && S.mcfg==='backup') ? BACKUP.alerta() : '')) /* aviso de backup: no Início (em "Precisa de você") e na aba Mestre (pedido de 23/12) */ + EF.modal() + rolEscolhaHtml() + JOGADA.painel();
+  const celM = !!(CEL && S.mode!=='carregando' && CEL.ativoM()); if (celM) html += '<div class="cel-avisos">'; /* mestre no celular: os avisos rolam num quadro baixo, para o mapa não sair da tela */
+  if (S.mode!=='carregando') html += JOGADA.doMestre() + (MESA_API.reac ? MESA_API.reac.doMestre() : '') + (S.isMaster && MAS.tok && MAS.tok.area ? MAS.tok.area.avisosHtml() : '') + (S.isMaster && MAS.armAvisos ? MAS.armAvisos() : '') + cmbAlerta() + concAlerta() + alertaHtml([...FURIA.alertas(), ...JOGADA.alertas().filter(x=>x.k!=='jogada-turno' || !(CEL && CEL.ativo())) /* no celular a faixa da vez já diz */]) + tempoBarra() + semCuraAlerta() + (S.aba==='inicio' ? '' : sessaoAlerta() + (S.isMaster && GRUPO_MESTRE.includes(S.aba) && !(S.aba==='mestres' && S.mcfg==='backup') ? BACKUP.alerta() : '')) /* aviso de backup: no Início (em "Precisa de você") e na aba Mestre (pedido de 23/12) */ + (celM ? '</div>' : '') + EF.modal() + rolEscolhaHtml() + JOGADA.painel();
   html += S.mode==='carregando' ? `<div class="empty">Carregando…</div>` : viewAba();
   const sc = window.scrollY;
   $('#app').innerHTML = html;
@@ -4373,6 +4374,7 @@ function iniPj(doc, mid, charId){
 }
 /* o personagem está num combate em que o grupo foi surpreendido e ainda não rolou a iniciativa? */
 const cmbSurpreso = charId => Object.entries(CMB.docs||{}).some(([mid, d])=>d && d.ativo && d.surpresa==='pjs' && rolArr(d.pjs).some(p=>p.charId===charId) && !iniPj(d, mid, charId));
+const cmbAtqs = (doc, mid) => rolFeed().filter(r=>r.mid===mid && r.danoN>0 && !r.area && (r.at||0)>=(doc.inicio||0) && !DANO.feito(r.id) && !JOGADA.mostra(r.id));
 function cmbOrdem(doc, mid){
   const L = [...rolArr(doc.pjs).map(p=>{ const i=iniPj(doc, mid, p.charId); return {id:'pj:'+p.charId, pj:true, charId:p.charId, nome:p.nome, total:i?i.total:null, nat:i?i.nat:null, bonus:i?i.bonus:(p.bonus||0)}; }),
     ...rolArr(doc.mons).filter(m=>!m.fora && (m.qtd==null || m.qtd>0)).map(m=>({id:m.id, mon:true, nome:m.nome, qtd:m.qtd||1, total:m.total, nat:m.nat, bonus:m.bonus||0, tok:m.tok||'', de:m.de||'', en:m.en||'',
@@ -4591,7 +4593,7 @@ function cmbBarra(d, grupo){
   const fora = new Set(rolArr(doc.pjs).map(p=>p.charId)), add = (grupo||[]).filter(c=>!fora.has(c.id));
   const res = M_ ? EF.resistPend(mid) : [];
   /* ataques deste combate com dano ainda não aplicado (dos jogadores e dos monstros): aparecem aqui, sem ir à aba Rolagens */
-  const atqs = !M_ ? [] : rolFeed().filter(r=>r.mid===mid && r.danoN>0 && !r.area && (r.at||0)>=(doc.inicio||0) && !DANO.feito(r.id) && !JOGADA.mostra(r.id)).slice(0, 3);
+  const atqs = !M_ ? [] : cmbAtqs(doc, mid).slice(0, 3);
   const ctl = !M_ ? '' : `
     ${res.map(ef=>{ const r = efResRolou(ef); return `<div class="cmb-emp cmb-res">🎲 <b>${h(ef.alvo.nome)}</b>: resistência de ${h(ef.dur.atr)} CD ${h(ef.dur.cd)} contra ${h(ef.ico||'')} ${h(EF.nomeEf(ef))}${r ? ` · rolou <b>${r.total}</b> ${r.total>=ef.dur.cd?'✅':'❌'}` : ef.alvo.tipo==='pj' ? ' · esperando o jogador' : ''} ${EF.resBotoes(ef)}${ef.alvo.tipo==='mon' && MESA_API.lend ? MESA_API.lend.botaoRes(mid, ef.alvo.id, 'ef', ef.id) : ''}</div>`; }).join('')}
     ${MESA_API.lend ? MESA_API.lend.janela(mid) : ''}
@@ -6138,7 +6140,8 @@ const AGORA = window.MESA_AGORA ? window.MESA_AGORA({h, render:()=>render(true),
 const CEL = window.MESA_CEL ? window.MESA_CEL({h, mestre:()=>S.isMaster, render:()=>render(true), chars:()=>S.chars.filter(c=>c.ownerId===S.myId), derive:c=>derive(c), est:c=>est(c), pv:(c, d)=>pvAtual(c, d), cor:r=>hpColor(r),
   conds:c=>{ const r=condDe(c); return [...r.efs.map(e=>({ico:e.ico||'✨', nome:EF.nomeEf(e)})), ...r.velhas.map(k=>({ico:COND[k].ico, nome:COND[k].nome}))]; }, avisos:c=>AGORA.itens ? AGORA.itens(c, true).filter(x=>x.k==='recusado').length : 0,
   mov:id=>MAS.tok.movDe ? MAS.tok.movDe(id) : null, combate:mid=>cmbDoc(mid), ordem:(doc, mid)=>cmbOrdem(doc, mid), turno:c=>{ const A=JOGADA.acoes, s=A && A.turno(c); return s ? A.resumo(s) : ''; },
-  ocupado:()=>!!((JOGADA.escolhendo && JOGADA.escolhendo()) || (JOGADA.menuAberto && JOGADA.menuAberto()) || (MAS.tok.area && MAS.tok.area.atual())), naMasmorra:()=>S.aba==='masmorra' && !!MAS.ctx(), trocar:id=>MAS.fichaDe(id),
+  ocupado:()=>!!((JOGADA.escolhendo && JOGADA.escolhendo()) || (JOGADA.menuAberto && JOGADA.menuAberto()) || (MAS.tok.area && MAS.tok.area.atual())), naMasmorra:()=>S.aba==='masmorra' && !!MAS.ctx(),
+  naMasmorraM:()=>S.aba==='masmorras' && MAS.celMestre(), soltar:()=>MAS.soltar(), pendCombate:mid=>{ const doc=cmbDoc(mid); return doc ? cmbAtqs(doc, mid).length + EF.resistPend(mid).length + cmbOrdem(doc, mid).emp.length : 0; }, tokDaVez:(x, mid)=>{ const L=cmbToksDe(x, MAS.tok.monstrosPv(mid)), t=L.find(k=>k.pv==null || k.pv>0) || L[0]; return t ? 'mon:'+t.id : ''; }, mapaDoMestre:()=>!!((JOGADA.escolhendo && JOGADA.escolhendo()) || (a=>a && !a.conf)(MAS.tok.area && MAS.tok.area.atual())), trocar:id=>MAS.fichaDe(id),
   quadro:()=>{ const c=S.conj && window.MESA_CJ ? S.chars.find(x=>x.id===S.conj.charId && x.ownerId===S.myId) : null, t=c ? MESA_CJ.painel(c, derive(c)) : ''; return t ? `<div class="mas-ficha" data-ficha="${h(c.id)}">${t}</div>` : ''; },
   temMagia:c=>magiasDe(c).length>0, temComp:c=>temCompanheiro(c),
   folha:{ficha:(c, d)=>hpPanel(c,d)+AGORA.view(c, {semAlertas:true, onde:'mini'})+condBox(c)+statsPanel(c,d)+resPanel(c)+FORMA.painel(c),

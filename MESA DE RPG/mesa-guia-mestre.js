@@ -41,7 +41,7 @@ const PASSOS = [
     ir:[['🧭 Criar masmorra com ajuda', '@masmorra'], ['Ir ao Gerador', 'masmorras']]},
   {k:'marcar', fase:'Preparar', nome:'Marcar a masmorra de hoje',
     txt:'Os jogadores só veem a aba Masmorra quando uma delas está marcada para a sessão.',
-    faca:['Abra a masmorra salva e toque em <b>🎲 Usar na sessão de hoje</b>.', 'Confira o quadro <b>O que os jogadores veem</b>: com a névoa de guerra ligada, eles só enxergam as salas que você revelar.', 'Faça isto perto da hora do jogo, porque a aba aparece para eles na hora.'],
+    faca:['Abra a masmorra salva e toque em <b>🎲 Usar na sessão de hoje</b> (no celular, o botão fica dentro do <b>⚙</b>, no alto).', 'Confira o quadro <b>O que os jogadores veem</b>: com a névoa de guerra ligada, eles só enxergam as salas que você revelar.', 'Faça isto perto da hora do jogo, porque a aba aparece para eles na hora.'],
     exp:[['Névoa de guerra', 'A parte do mapa que os personagens ainda não viram fica escondida dos jogadores.'], ['Ver como', 'O botão <b>Jogador</b>, no topo, mostra o QG do jeito que eles veem. Toque em <b>Mestre</b> para voltar.']],
     ir:[['Abrir Masmorras', 'masmorras']]},
   {k:'sessao', fase:'Na mesa', nome:'Começar a sessão',

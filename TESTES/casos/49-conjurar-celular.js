@@ -35,7 +35,7 @@ ok('10. Conjurar registra, gasta o espaço e fecha', rolFeed().length > n0 && !$
 const verComo = async q => { [...document.querySelectorAll('button')].find(x => x.textContent.trim() === q).click(); await w(500); };
 entrarAba('masmorras'); render(true); await w(500);
 [...document.querySelectorAll('button')].find(x => /^Salvar/.test(x.textContent.trim())).click(); await w(800);
-document.querySelector('[data-act="sessao"]').click(); await w(800);
+{ const b = document.querySelector('.mesa.cel [data-cel="opcoes"][aria-expanded="false"]'); if (b){ b.click(); await w(250); } } document.querySelector('[data-act="sessao"]').click(); await w(800);
 const meu = S.chars.find(x => x.ownerId === 'demo-jogador'); meu.classe = 'druida'; meu.magias = c.magias;
 await verComo('Jogador'); entrarAba('masmorra'); render(true); await w(500);
 const ver = $('[data-act="ver"]'); if (ver){ ver.click(); await w(800); }

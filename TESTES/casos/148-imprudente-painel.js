@@ -20,10 +20,10 @@ entrarAba('masmorras'); render(true); await w(500);
   d.salas = d.salas.slice(0, 2); d.salas.forEach(s => { s.encontro = null; s.obj = []; s.revelada = true; }); d.salas[1].encontro = {grupos:[{pt:'Esqueleto', en:'Skeleton', qtd:3}]}; d.grupoEm = {andar:0, sala:0}; d.nevoa = false; d.errantes = []; delete d.andares; if (d.luz) d.luz.on = false; }
 render(true); await w(300);
 $$('button').find(x => /^Salvar/.test(x.textContent.trim())).click(); await w(800);
-$('[data-act="sessao"]').click(); await w(800);
-{ abreGen(); const b = $('[data-act="luz-off"]'); if (b){ b.click(); await w(400); } }
+{ const b = document.querySelector('.mesa.cel [data-cel="opcoes"][aria-expanded="false"]'); if (b){ b.click(); await w(250); } } $('[data-act="sessao"]').click(); await w(800);
+{ const b = document.querySelector('.mesa.cel [data-cel="mapa"][aria-expanded="false"]'); if (b){ b.click(); await w(250); } } { abreGen(); const b = $('[data-act="luz-off"]'); if (b){ b.click(); await w(400); } }
 const mid = MAS.ctx().mid; idA = S.chars.find(c => !isMasterId(c.ownerId) && c.classe !== 'druida').id; const A = () => S.chars.find(c => c.id === idA);
-if (!TK.monstrosPv(mid).length){ $('[data-act="sel"][data-i="1"]').click(); await w(250); $('[data-act="tok-enc"]').click(); await w(500); }
+if (!TK.monstrosPv(mid).length){ { const b = document.querySelector('.mesa.cel [data-cel="sala"][aria-expanded="false"]'); if (b){ b.click(); await w(250); } } $('[data-act="sel"][data-i="1"]').click(); await w(250); $('[data-act="tok-enc"]').click(); await w(500); }
 const E = TK.monstrosPv(mid).sort((a, b) => a.nome.localeCompare(b.nome)), e1 = 'mon:' + E[0].id;
 const poe = async (k, x, y) => { const s = JSON.parse(localStorage.getItem('mesa-tokens-demo')); ['mest', 'pub'].forEach(d => { const D = s[d][mid]; if (k.startsWith('pj:')) (D.pj ||= {})[k.slice(3)] = {x, y, andar:0, at:Date.now()}; else if (D.mon[k.slice(4)]) Object.assign(D.mon[k.slice(4)], {x, y, vis:true}); else if (d === 'pub') D.mon[k.slice(4)] = {...P(s.mest[mid].mon[k.slice(4)]), x, y, vis:true, pv:undefined, max:undefined}; D.at = Date.now(); });
   localStorage.setItem('mesa-tokens-demo', JSON.stringify(s)); window.dispatchEvent(new StorageEvent('storage', {key:'mesa-tokens-demo'})); await w(120); };

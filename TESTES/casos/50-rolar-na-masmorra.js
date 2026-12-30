@@ -8,7 +8,7 @@ JOGADA.teste.ligar(false); /* com a aprovação ligada o ataque vira pedido (cas
 await verComo('Mestre');
 entrarAba('masmorras'); render(true); await w(500);
 [...document.querySelectorAll('button')].find(x => /^Salvar/.test(x.textContent.trim())).click(); await w(800);
-$('[data-act="sessao"]').click(); await w(800);
+{ const b = document.querySelector('.mesa.cel [data-cel="opcoes"][aria-expanded="false"]'); if (b){ b.click(); await w(250); } } $('[data-act="sessao"]').click(); await w(800);
 const c = S.chars.find(x => x.ownerId === 'demo-jogador');
 MESA_CJ.teste.aplicarConc({charId:c.id, nome:c.nome}, {magia:'Aprimorar Atributo', dur:'Concentração, até 1 hora'}, 'teste'); await w(300);
 await verComo('Jogador'); entrarAba('masmorra'); render(true); await w(500);

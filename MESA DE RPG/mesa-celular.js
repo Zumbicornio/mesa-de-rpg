@@ -1,5 +1,5 @@
-/* ================= TELA DO JOGADOR NO CELULAR (masmorra) =================
-   Só em tela de até 720 px e só para o jogador; o mestre e o computador continuam com a tela de sempre.
+/* ================= TELAS DO CELULAR (masmorra): jogador e mestre =================
+   Só em tela de até 720 px; o computador continua com a tela de sempre. A do jogador vem primeiro; a do mestre está em "tela do mestre", mais embaixo.
    O mapa ocupa a tela e não sai dela. Embaixo fica a barra do personagem (PV, CA, movimento e os botões), e cada botão abre uma folha
    que sobe por cima do mapa. Com a folha aberta o mapa encolhe e continua mostrando o mesmo ponto.
    1. tela(d, P): o desenho inteiro (mesa-masmorras.js chama no lugar da tela comum). P = pedaços que só as masmorras têm.
@@ -7,15 +7,16 @@
    3. As folhas usam os mesmos quadros da ficha completa (M.folha), então os botões e as regras são os mesmos.
    Nada é gravado no banco: a folha aberta e a rolagem ficam só na memória da página.
    M = {h, mestre(), render(), chars() (os do jogador), derive(c), est(c), pv(c, d), cor(r), conds(c), avisos(c), mov(cid), combate(mid), ordem(doc, mid),
-        turno(c), quadro() (o quadro Conjurar aberto, de onde quer que tenha sido aberto), ocupado() (escolhendo alvo ou com o painel do alvo aberto), naMasmorra(), folha:{ficha, atacar, magias, testes, itens, talentos, comp, combate, rolagens, notas}} */
+        turno(c), quadro() (o quadro Conjurar aberto, de onde quer que tenha sido aberto), ocupado() (escolhendo alvo ou com o painel do alvo aberto), naMasmorra(), do mestre: naMasmorraM(), soltar() (token ou ponte escolhidos),
+        pendCombate(mid) (dano para aplicar, resistências e empates), tokDaVez(x, mid) (token do monstro que está na vez), mapaDoMestre() (escolhendo alvo ou pondo uma área: a tela é do mapa), folha:{ficha, atacar, magias, testes, itens, talentos, comp, combate, rolagens, notas}} */
 window.MESA_CEL = function(M){
 'use strict';
 const h = M.h, mq = window.matchMedia('(max-width:720px)'), MIN = 150;
-const C = {folha:'', alta:false, abre:false, rol:{}, ultVez:'', mid:''};
-const TIT = {ficha:'Ficha', atacar:'Atacar', magias:'Magias', testes:'Testes', itens:'Itens', mais:'Mais', combate:'Combate', rolagens:'Rolagens da mesa', talentos:'Traços e talentos', comp:'Companheiro', notas:'Anotações', ajuda:'Ajuda do mapa'};
+const C = {folha:'', alta:false, abre:false, rol:{}, ultVez:'', mid:'', comb:null, sala:null};
+const TIT = {ficha:'Ficha', atacar:'Atacar', magias:'Magias', testes:'Testes', itens:'Itens', mais:'Mais', combate:'Combate', rolagens:'Rolagens da mesa', talentos:'Traços e talentos', comp:'Companheiro', notas:'Anotações', ajuda:'Ajuda do mapa', sala:'Salas', mapa:'Mapa', grupo:'Grupo', opcoes:'Masmorra'};
 const DO_MAIS = ['combate', 'rolagens', 'talentos', 'comp', 'notas', 'ajuda'], SEM_FICHA = ['mais', 'combate', 'rolagens', 'notas', 'ajuda'];
-const on = () => mq.matches && !M.mestre();
-const ativo = () => on() && M.naMasmorra();
+const on = () => mq.matches && !M.mestre(), onM = () => mq.matches && M.mestre();
+const ativo = () => on() && M.naMasmorra(), ativoM = () => onM() && M.naMasmorraM();
 const abrir = k => { C.abre = !C.folha && !!k; C.folha = k; if (!k) C.alta = false; };
 
 /* ---------- topo: nome da masmorra ou, em combate, de quem é a vez ---------- */
@@ -97,21 +98,87 @@ function tela(d, P){
   return `<div class="mesa cel">${topo(d, P, c)}${P.andares}<div class="cel-mapa">${P.mapa}${P.selecao && !area ? `<div class="cel-sel">${P.selecao}</div>` : ''}${icones(P)}</div>
     <div class="cel-pe">${F}${barra(d, P, c)}</div>${area ? P.selecao : ''}${M.quadro()}</div>`;
 }
+
+/* ================= tela do mestre =================
+   P (de viewMesaCelM, mesa-masmorras.js) = {W (palavras: sala/área), sala (nº da sala aberta ou null), selecao (token ou ponte), grupo, sujo, salvando, ver(o que pôr no meio do mapa), folha:{sala, combate, grupo, mapa, rolagens, opcoes}…} */
+const MAIS_M = ['grupo', 'opcoes'];
+const titM = (k, P) => k === 'sala' ? (P.sala == null ? 'Visão geral' : P.W.S + ' ' + (P.sala + 1)) : TIT[k];
+function topoM(d, P, doc){
+  const f = C.folha, eng = `<button type="button" class="btn sm cel-eng${f === 'opcoes' ? ' pri' : ''}" data-cel="opcoes" aria-expanded="${f === 'opcoes'}" aria-label="Masmorra: salvar, mostrar aos jogadores e sessão" title="Salvar, mostrar aos jogadores e sessão">⚙</button>`;
+  const salvar = P.sujo ? `<button type="button" class="btn sm pri" data-act="salvar"${P.salvando ? ' disabled' : ''}>${P.salvando ? 'Salvando…' : 'Salvar'}</button>` : '';
+  if (!doc) return `<div class="cel-topo"><h2>${d.sessao ? '<span title="Sessão de hoje">🎲</span> ' : ''}${h(d.nome)}</h2>${salvar}${eng}</div>`;
+  const {com, sem} = M.ordem(doc, d.id), v = com.find(x => x.id === doc.vez);
+  const txt = v ? `<b>Vez de ${h(v.nome)}</b> <span>Rodada ${h(doc.rodada || 1)}</span>` : sem.length ? `<b>⏳ Falta: ${h(sem.map(nome1).join(', '))}</b> <span>iniciativa</span>` : '<b>Todos rolaram</b>';
+  return `<div class="cel-topo"><button type="button" class="cel-vez${v && v.pj ? '' : ' minha'}" data-cel="combate" aria-expanded="${f === 'combate'}" title="Ver a fila do combate"><span class="cel-vl" role="status">${txt}</span></button>
+    <span class="mas-ficha" data-ficha=""><button type="button" class="btn sm pri cel-prox" data-act="cmb-prox" data-mid="${h(d.id)}"${com.length ? '' : ' disabled'} aria-label="${doc.vez ? 'Próximo turno' : 'Começar a 1ª rodada'}">${doc.vez ? 'Próximo' : 'Começar'}</button></span>${salvar}${eng}</div>`;
+}
+function iconesM(P){
+  if (/dz-barra/.test(P.desenhar)) return `<div class="cel-des">${P.desenhar}</div>`;
+  const b = (attr, ic, rot) => `<button type="button" class="cel-i" ${attr} aria-label="${rot}" title="${rot}">${ic}</button>`;
+  const zoom = P.foco ? b('data-act="foco-centrar"', '🎯', 'Centralizar') + b('data-act="foco-sair"', '🗺️', 'Ver o mapa inteiro') : (P.podeFocar ? b('data-act="foco"', '🎯', 'Focar no token ou no grupo') : '') + b('data-act="zoom"', P.zoom ? '🗺️' : '➕', P.zoom ? 'Ver o mapa inteiro' : 'Ampliar o mapa');
+  if (C.folha || P.tok) return `<div class="cel-ic">${zoom}</div>`;
+  return `<div class="cel-ic" role="group" aria-label="Mapa">${document.getElementById('dr-fab') ? b('data-dra="abrir"', '🖋️', 'Anotar no diário da sessão') : ''}${P.desenhar ? b('data-act="tok-dz"', '✏️', 'Desenhar no mapa') : ''}${zoom}</div>`;
+}
+function barraM(d, P){
+  const f = P.tok ? '' : C.folha, G = P.grupo, um = c => c.segredo ? `<span class="cel-g1">${h(nome1(c))}</span>` : (r => `<span class="cel-g1"><span>${h(nome1(c))} <b class="num">${c.pv}</b>/${c.max}</span><span class="cel-pvb" aria-hidden="true"><i style="width:${r * 100}%;background:${c.cor}"></i></span></span>`)(c.max ? Math.max(0, Math.min(1, c.pv / c.max)) : 0);
+  const pend = M.pendCombate(d.id), bt = (k, ic, rot, on, n) => `<button type="button" class="cel-b${on ? ' on' : ''}" data-cel="${k}" aria-expanded="${!!on}"><span aria-hidden="true">${ic}</span>${h(rot)}${n ? `<span class="count cel-cont" title="Esperando você no combate">${n}</span>` : ''}</button>`;
+  return `<div class="cel-barra"><button type="button" class="cel-info cel-gr${f === 'grupo' ? ' on' : ''}" data-cel="grupo" aria-expanded="${f === 'grupo'}" aria-label="Grupo: pontos de vida">${G.length ? G.slice(0, 4).map(um).join('') + (G.length > 4 ? `<span class="muted">+${G.length - 4}</span>` : '') : '<span class="muted small">Ninguém no grupo ainda</span>'}<span class="cel-seta" aria-hidden="true">▴</span></button>
+    <div class="cel-bts" role="group" aria-label="Painéis do mestre">${bt('sala', '🚪', P.sala == null ? P.W.P : P.W.S + ' ' + (P.sala + 1), f === 'sala')}${bt('combate', '⚔️', 'Combate', f === 'combate', pend)}${bt('mapa', '💡', 'Mapa', f === 'mapa')}${bt('rolagens', '🎲', 'Rolagens', f === 'rolagens')}${bt('mais', '☰', 'Mais', f === 'mais' || MAIS_M.includes(f))}</div></div>`;
+}
+function maisM(P){
+  const b = (attr, ic, rot) => `<button type="button" class="cel-m" ${attr}><span aria-hidden="true">${ic}</span>${rot}</button>`;
+  return `<div class="cel-menu">${b('data-cel="grupo"', '👥', 'Grupo: pontos de vida e quem participa')}${b('data-cel="opcoes"', '⚙', 'Masmorra: salvar, mostrar aos jogadores e sessão')}${document.getElementById('dr-fab') ? b('data-dra="abrir"', '🖋️', 'Anotar no diário da sessão') : ''}
+    ${b('data-act="tab" data-tab="salvas"', '🏰', 'Masmorras salvas' + (P.salvas ? ` (${P.salvas})` : ''))}</div>`;
+}
+function folhaM(P){
+  if (M.mapaDoMestre()) return ''; /* a folha volta sozinha quando o mestre terminar no mapa */
+  if (P.tok) return `<section class="cel-folha cel-tok" role="region" aria-label="Escolhido no mapa"><div class="cel-corpo" data-k="tok">${P.selecao}</div></section>`;
+  const k = C.folha; if (!k) return ''; if (k !== 'mais' && !P.folha[k]){ C.folha = ''; return ''; }
+  const abre = C.abre; C.abre = false;
+  return `<section class="cel-folha${C.alta ? ' alta' : ''}${abre ? ' abre' : ''}" role="region" aria-label="${h(titM(k, P))}"><div class="cel-cab">${MAIS_M.includes(k) ? '<button type="button" class="btn sm" data-cel="mais" data-fica="1" aria-label="Voltar para Mais">‹</button>' : ''}<b>${h(titM(k, P))}</b>
+    <button type="button" class="btn sm" data-cel="altura" aria-pressed="${C.alta}" aria-label="${C.alta ? 'Diminuir' : 'Aumentar'} a folha">${C.alta ? '▾ Menor' : '▴ Maior'}</button><button type="button" class="btn sm" data-cel="fechar" aria-label="Fechar">✕</button></div>
+    <div class="cel-corpo" data-k="${k}">${k === 'mais' ? maisM(P) : P.folha[k]()}</div></section>`;
+}
+function telaM(d, P){
+  if (C.mid !== 'm|' + d.id){ C.mid = 'm|' + d.id; abrir(M.combate(d.id) ? 'combate' : ''); C.comb = null; C.sala = null; C.ultVez = ''; } /* com combate em andamento, já abre na fila */
+  const doc = M.combate(d.id), ini = doc ? String(doc.inicio || 1) : '';
+  /* o combate começou: a fila abre sozinha; acabou: ela fecha */
+  if (C.comb !== null && ini !== C.comb){ if (ini) abrir('combate'); else if (C.folha === 'combate') abrir(''); }
+  C.comb = ini;
+  /* o que fica no meio do mapa: a sala aberta ou quem está na vez (só quando muda, ou ao abrir a fila) */
+  const s = (C.folha === 'sala' || (C.folha === 'combate' && !doc)) && P.sala != null ? (d.andar || 0) + '|' + P.sala : null; if (s !== C.sala){ C.sala = s; if (s) P.ver({sala:P.sala}); C.rol.sala = 0; }
+  const vez = doc && doc.vez && (!C.folha || C.folha === 'combate') ? (doc.rodada || 1) + '|' + doc.vez + '|' + C.folha : ''; if (vez !== C.ultVez){ C.ultVez = vez; const x = vez && M.ordem(doc, d.id).com.find(y => y.id === doc.vez); if (x) P.ver({tid:x.pj ? x.id : M.tokDaVez(x, d.id)}); }
+  const area = /tok-area/.test(P.selecao) && !/tok-area-mover/.test(P.selecao), marcada = /tok-area-mover/.test(P.selecao); /* sendo posta: faixa fixa embaixo; já marcada: por cima do mapa, e as folhas voltam */
+  P.tok = !!P.selecao && !area && !marcada;
+  const F = folhaM(P);
+  return `<div class="mesa cel cel-mestre">${topoM(d, P, doc)}${P.andares}<div class="cel-mapa">${P.mapa}${marcada ? `<div class="cel-sel">${P.selecao}</div>` : ''}${iconesM(P)}</div>
+    <div class="cel-pe">${F}${barraM(d, P)}</div>${area ? P.selecao : ''}</div>`;
+}
+/* o mestre tocou numa sala do mapa. Com a fila do combate aberta o mapa é dos tokens: um toque fora deles não troca a folha */
+function salaTocada(mesma){
+  if (C.folha === 'combate') return '';
+  if (mesma && C.folha === 'sala'){ abrir(''); return 'fecha'; }
+  abrir('sala'); return 'abre';
+}
+
 /* largura do mapa no foco: 2x ou 3x a tela, ou mais se for preciso para encher a altura; limite de área porque são quatro telas de desenho desse tamanho */
 function largura(base, m, foco){
   const alvo = Math.max(base * foco, (window.innerHeight - 230) * m.w / m.h * foco / 2), dpr = window.devicePixelRatio || 1;
   return Math.max(base * foco, Math.min(alvo, base * foco * 1.6, Math.sqrt(8e6 * m.w / m.h) / dpr));
 }
 /* offsetTop em vez de getBoundingClientRect: não muda no meio da animação de subida */
-const COBRE = '.cel-pe,.jog-p,.aco-p,.mas .tok-sel.tok-area';
+const COBRE = '.cel-pe,.jog-p,.aco-p,.mesa.cel>.tokbar .tok-area';
+let vigiaTr = null; /* cartão do combate de treino: fica embaixo, e a barra sobe para cima dele */
 function medir(altMapa){
   const q = document.querySelector('.cel-mapa'), w = q && q.querySelector('.mapwrap'), pe = document.querySelector('.cel-pe'), nav = document.getElementById('nav'); if (!w || !pe) return;
   if (altMapa) C.altMapa = altMapa;
-  pe.style.bottom = (nav ? nav.offsetHeight : 0) + 'px';
+  const tr = document.getElementById('treino'), base = (nav ? nav.offsetHeight : 0) + (tr ? tr.offsetHeight : 0);
+  if (tr && window.ResizeObserver && (!vigiaTr || vigiaTr.de !== tr)){ vigiaTr = new ResizeObserver(() => { if (ativo() || ativoM()) medir(); }); vigiaTr.de = tr; vigiaTr.observe(tr); }
+  pe.style.bottom = base + 'px';
   const pai = q.parentElement, cima = pai.getBoundingClientRect().top + window.scrollY + [...pai.children].slice(0, [...pai.children].indexOf(q)).reduce((s, e) => s + e.offsetHeight + 6, 0);
   /* celular pequeno: a folha não passa por cima do mapa; ela fica mais baixa e rola por dentro (a folha aumentada pode cobrir) */
   const f = pe.querySelector('.cel-folha'), pn = pe.querySelector('.cel-barra');
-  if (f){ f.style.maxHeight = ''; if (!C.alta){ const cabe = Math.max(170, window.innerHeight - (nav ? nav.offsetHeight : 0) - pn.offsetHeight - cima - MIN - 6); if (f.offsetHeight > cabe) f.style.maxHeight = cabe + 'px'; } }
+  if (f){ f.style.maxHeight = ''; if (!C.alta){ const cabe = Math.max(170, window.innerHeight - base - pn.offsetHeight - cima - MIN - 6); if (f.offsetHeight > cabe) f.style.maxHeight = cabe + 'px'; } }
   const baixo = Math.min(...[...document.querySelectorAll(COBRE)].filter(e => e.offsetHeight).map(e => e.offsetTop));
   const H = Math.max(MIN, Math.round(baixo - cima - 6));
   q.style.height = H + 'px'; w.style.height = Math.min(H, Math.round(C.altMapa || H)) + 'px';
@@ -119,6 +186,7 @@ function medir(altMapa){
 }
 /* depois de cada desenho da página: a folha volta para onde estava rolada */
 function depois(){
+  { const n = document.querySelector('.cel-nums'), p = n && n.querySelector('.pri'); if (p) n.scrollLeft = p.offsetLeft - n.offsetLeft - (n.clientWidth - p.offsetWidth) / 2; }
   const b = document.querySelector('.cel-corpo'); if (!b) return;
   b.scrollTop = C.rol[b.dataset.k] || 0; b.addEventListener('scroll', () => { C.rol[b.dataset.k] = b.scrollTop; }, {passive:true});
 }
@@ -127,19 +195,19 @@ function mov(){ const e = document.getElementById('cel-mov'); if (e){ const n = 
 
 document.addEventListener('click', ev => {
   const t = ev.target.closest && ev.target.closest('[data-cel]'); if (!t) return;
-  const k = t.dataset.cel;
+  const k = t.dataset.cel, tok = M.mestre() && !!document.querySelector('.cel-tok'); if (M.mestre()) M.soltar(); /* o quadro do token sai, e a folha pedida entra */
   if (k === 'fechar') abrir(''); else if (k === 'altura') C.alta = !C.alta;
-  else { const mesma = C.folha === k || (k === 'mais' && !t.dataset.fica && DO_MAIS.includes(C.folha)); if (!mesma) C.rol[k] = 0; abrir(mesma ? '' : k); }
+  else { const mesma = !tok && (C.folha === k || (k === 'mais' && !t.dataset.fica && (M.mestre() ? MAIS_M : DO_MAIS).includes(C.folha))); if (!mesma) C.rol[k] = 0; abrir(mesma ? '' : k); }
   M.render();
 });
 /* token do próprio jogador: "Abrir ficha" abre a folha, sem sair da masmorra (captura: antes de quem abriria a ficha completa) */
 document.addEventListener('click', ev => {
-  const t = ev.target.closest && ev.target.closest('.mesa.cel [data-act="abrir-ficha"]'); if (!t || !M.chars().some(c => c.id === t.dataset.id)) return;
+  const t = ev.target.closest && ev.target.closest('.mesa.cel [data-act="abrir-ficha"]'); if (!t || M.mestre() || !M.chars().some(c => c.id === t.dataset.id)) return;
   ev.stopImmediatePropagation(); M.trocar(t.dataset.id); abrir('ficha'); M.render();
 }, true);
-document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && C.folha && ativo() && !M.ocupado()){ abrir(''); M.render(); } });
-mq.addEventListener('change', () => { if (M.naMasmorra()) M.render(); }); /* girou o aparelho */
-window.addEventListener('resize', () => { if (ativo()) medir(); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && C.folha && (ativo() ? !M.ocupado() : ativoM() && !document.querySelector('.cel-tok') && !M.mapaDoMestre())){ abrir(''); M.render(); } });
+mq.addEventListener('change', () => { if (M.mestre() ? M.naMasmorraM() : M.naMasmorra()) M.render(); }); /* girou o aparelho */
+window.addEventListener('resize', () => { if (ativo() || ativoM()) medir(); });
 
 (function(){
   const s = document.createElement('style');
@@ -164,11 +232,15 @@ window.addEventListener('resize', () => { if (ativo()) medir(); });
 .cel-folha.alta{height:calc(100vh - 215px);height:calc(100dvh - 215px);max-height:none}.cel-cab{display:flex;align-items:center;gap:6px;padding:7px 8px 7px 12px;border-bottom:1px solid var(--line)}.cel-cab b{flex:1;color:var(--gold2);font-family:var(--display)}.cel-cab .btn{min-height:36px;min-width:40px}
 .cel-corpo{overflow:auto;overscroll-behavior:contain;padding:8px;min-height:0}.cel-corpo .panel{padding:10px}
 .cel-menu,.cel-aj{display:flex;flex-direction:column;gap:6px}.cel-aj p{margin:0}.cel-m{width:100%;min-height:46px;display:flex;align-items:center;gap:12px;padding:8px 12px;font:inherit;text-align:left;color:inherit;background:var(--bg);border:1px solid var(--line2);border-radius:8px;cursor:pointer}.cel-menu+.mas-ficha{margin-top:6px}
-.cel-topo:focus-visible,.cel-i:focus-visible,.cel-nome:focus-visible,.cel-info:focus-visible,.cel-b:focus-visible,.cel-m:focus-visible{outline:2px solid var(--gold2);outline-offset:1px}
-@media (max-width:720px){body:has(.mesa.cel) main{padding:6px 8px 0}body:has(.mesa.cel) .rodape,body:has(.mesa.cel) #app>.notice.demo{display:none}body:has(.mesa.cel) #app .cmb-alerta{padding:7px 10px;margin-bottom:6px;gap:6px 10px;font-size:15px}body:has(.mesa.cel) #toast{bottom:calc(180px + env(safe-area-inset-bottom,0px));box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px)}}
+.cel-mestre>.cel-topo>h2{flex:1}.cel-topo>.cel-vez{flex:1;width:auto;min-width:0}.cel-topo .btn{min-height:40px}.cel-topo .cel-eng{min-width:44px;font-size:20px}.cel-nums{display:flex;gap:6px;overflow-x:auto;overscroll-behavior:contain;padding:2px 2px 8px;scrollbar-width:none}.cel-nums .btn{flex:none;min-width:44px;min-height:40px;padding:4px 8px}.cel-nums~* .sala-ir{display:none!important}.cel-ini{gap:8px;padding:6px 0 10px}.cel-corpo>.tokbar{margin:0 0 8px}.cel-gr{width:100%;gap:14px}.cel-g1{display:flex;flex-direction:column;gap:3px;min-width:0;overflow:hidden}.cel-g1>span:first-child{overflow:hidden;text-overflow:ellipsis}
+.cel-bts .cel-b{position:relative}.cel-b .cel-cont{position:absolute;top:3px;right:4px;margin:0;min-width:18px;box-sizing:border-box;padding:0 5px;border-radius:9px;background:var(--red);color:#fff;font-size:12px;font-weight:700;line-height:18px;text-align:center}
+.cel-tok{box-shadow:0 -8px 22px rgba(0,0,0,.6)}.cel-tok .tokbar{margin:0}.mas .cel-sel .tok-sel.tok-area{position:static;box-shadow:none}.cel-corpo .toolbar{flex-direction:column;align-items:stretch;margin:0 0 8px}.cel-corpo .toolbar .nm{width:100%;box-sizing:border-box}.cel-corpo .roomlink.on{border-color:var(--gold)}.cel-corpo .mini-abas{margin-bottom:8px}
+.cel-avisos{max-height:34vh;overflow:auto;overscroll-behavior:contain}body:has(#treino) .cel-avisos{max-height:20vh}
+.cel-topo:focus-visible,.cel-vez:focus-visible,.cel-i:focus-visible,.cel-nome:focus-visible,.cel-info:focus-visible,.cel-b:focus-visible,.cel-m:focus-visible{outline:2px solid var(--gold2);outline-offset:1px}
+@media (max-width:720px){body:has(.mesa.cel) main{padding:6px 8px 0}body:has(.mesa.cel) .rodape,body:has(.mesa.cel) #app>.notice.demo{display:none}body:has(.mesa.cel) #app .cmb-alerta{padding:7px 10px;margin-bottom:6px;gap:6px 10px;font-size:15px}body:has(.mesa.cel) .dr-fab,.mas:has(.mesa.cel)>.subnav,body:has(#treino):has(.mesa.cel) #app>.notice{display:none}body:has(.mesa.cel) #dr-lembra .dr-lembra-card{bottom:190px}body:has(.mesa.cel) #toast{bottom:calc(180px + env(safe-area-inset-bottom,0px));box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px)}}
 @media (prefers-reduced-motion:no-preference){.cel-folha.abre{animation:cel-sobe .18s ease-out}}@keyframes cel-sobe{from{transform:translateY(40%);opacity:.3}to{transform:none;opacity:1}}`;
   document.head.appendChild(s);
 })();
 
-return {on, ativo, tela, largura, medir, depois, mov, zerar:() => { abrir(''); C.rol = {}; C.ultVez = ''; }, teste:{C, abrir}};
+return {on, onM, ativo, ativoM, tela, telaM, salaTocada, largura, medir, depois, mov, zerar:() => { abrir(''); C.rol = {}; C.ultVez = ''; C.mid = ''; }, teste:{C, abrir, folha:k => { abrir(k); M.render(); }}};
 };

@@ -3746,7 +3746,9 @@ function mapClick(e, d){
     if (pt){ S.pteSel = S.pteSel===pt.i ? '' : pt.i; render(); return; } if (S.pteSel){ S.pteSel = ''; MAPA_CACHE = null; setTimeout(render); } }
   if (LUZ && LUZ.clique(d, i, j, fx, fy)) return; /* iluminação: mestre abre/fecha porta (também a porta na linha) ou põe tocha */
   const idx = m.rooms.findIndex(r => naSala(r, i, j));
-  if (idx>=0 && salaVisivel(d,idx)){ if (!(isMestre() && S.cur)) return; S.sel = S.sel===idx ? null : idx; render(); const side=document.querySelector('.side'); if (side && window.innerWidth<=920) side.scrollIntoView({behavior:'smooth', block:'start'}); return; }
+  if (idx>=0 && salaVisivel(d,idx)){ if (!(isMestre() && S.cur)) return;
+    { const cel = celular(); if (cel){ const r = cel.salaTocada(S.sel===idx); if (r) S.sel = r==='abre' ? idx : null; render(); return; } }
+    S.sel = S.sel===idx ? null : idx; render(); const side=document.querySelector('.side'); if (side && window.innerWidth<=920) side.scrollIntoView({behavior:'smooth', block:'start'}); return; }
   /* planta compacta com névoa: o mestre toca num corredor para revelar ou esconder dos jogadores */
   if (idx<0 && m.planta && isMestre() && d.nevoa===true && i>=0 && j>=0 && i<m.w && j<m.h){
     const id = corredoresPlanta(m).comp[j*m.w+i]; if (id<0) return;
@@ -4390,7 +4392,7 @@ function roomView(d, i, edit, parte){
   }).filter(Boolean);
   const soEv = parte==='eventos', semEv = parte==='sala';
   const cab = `<div class="panel" style="display:flex;flex-direction:column;gap:10px">
-      <div class="row" style="justify-content:space-between"><button class="btn sm" data-act="sel" data-i="">← Visão geral</button>
+      <div class="row sala-ir" style="justify-content:space-between"><button class="btn sm" data-act="sel" data-i="">← Visão geral</button>
         <span class="row"><button class="btn sm" data-act="sel" data-i="${ant}" aria-label="${W_.S} anterior">‹</button><button class="btn sm" data-act="sel" data-i="${prox}" aria-label="Próxima ${W_.s}">›</button></span></div>
       <div class="row">${s.tipo?`<span class="chip t-${h(s.tipo)}">${h(TIPOS[s.tipo]||s.tipo)}</span>`:''}${grupoAqui(d,i)?'<span class="badge gold">O grupo está aqui</span>':''}${d.andares?`<span class="badge">Andar ${d.andar+1}</span>`:''}<span class="muted small num">${fmt(r.w*1.5)} × ${fmt(r.h*1.5)} m</span></div>
       <h2>${i+1}. ${h(s.nome)}</h2>
@@ -4787,19 +4789,8 @@ function ladoMesa(d, edit){
   else corpo = M.fichaMini(am, d, S.miniFicha);
   return M.cmbBarra(d, edit ? grupoTst(d) : []) + bar + corpo;
 }
-/* jogador no celular: tela própria (mesa-celular.js), com o mapa sempre à vista */
-const celular = () => { const c = !isMestre() && M.celular ? M.celular() : null; return c && c.on() ? c : null; };
-function viewMesaCel(d, cel){
-  S.zoom = false;
-  return cel.tela(d, {andares:andaresHtml(d), selecao:TOK.selecao(d, false), desenhar:TOK.dzBarra ? TOK.dzBarra(d) : '', clima:TOK.climaPainel ? TOK.climaPainel(d) : '', controles:TOK.controles(d, false), luz:LUZ ? LUZ.controles(d, false) : '',
-    foco:S.foco, podeFocar:!!TOK.alvo(), outras:!d.sessao || Object.keys(pubVisiveis()).length>1, sel:()=>S.miniFicha, escolher:id=>{ S.miniFicha = id; },
-    mapa:`<div class="mapwrap ${S.foco?'foco':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="clima" aria-hidden="true"></canvas><canvas id="tokens" aria-hidden="true"></canvas><canvas id="desenho" aria-hidden="true"></canvas></div>`});
-}
-function viewMesa(d, edit){
-  if (S.semLado == null){ try { S.semLado = localStorage.getItem('mesa-sem-lado')==='1'; } catch { S.semLado = false; } } /* painel da direita escondido (escolha guardada neste aparelho) */
-  focoInicial(d);
-  { const cel = !edit && celular(); if (cel) return viewMesaCel(d, cel); }
-  const toolbar = edit ? `<div class="toolbar">
+/* nome, salvar, planta, mostrar aos jogadores e sessão: em cima do mapa no computador, na folha ⚙ no celular */
+const barraMestre = d => `<div class="toolbar">
       <input class="nm" id="nome-masmorra" data-nome value="${h(d.nome)}" aria-label="Nome da masmorra">
       <div class="row">
         <span class="muted small">Semente <b class="num">${h(d.semente)}</b></span>
@@ -4812,7 +4803,46 @@ function viewMesa(d, edit){
         ${d.publicada?(sessaoAtual()?'<span class="badge gold">Visível aos jogadores</span>':'<span class="badge" title="A aba Masmorra só aparece para os jogadores quando uma masmorra está marcada como sessão de hoje">Jogadores verão quando houver sessão</span>'):'<span class="badge">Só o mestre vê</span>'}
         <button class="btn${d.sessao?'':' pri'}" data-act="sessao" ${S.saving?'disabled':''}>${d.sessao?'Encerrar sessão':'🎲 Usar na sessão de hoje'}</button>
         ${d.sessao?'<span class="badge gold">🎲 Sessão de hoje</span>':''}
-      </div></div>`
+      </div></div>`;
+/* celular: telas próprias (mesa-celular.js), com o mapa sempre à vista. A do mestre vale para a masmorra já salva: gerando, montando a planta
+   ou no "criar com ajuda" continua a tela de sempre. */
+const celMestre = () => !!(isMestre() && S.tab!=='salvas' && S.cur && S.cur.id && S.cur.mapa && !S.mt && !(GUIAZ && GUIAZ.ativo()));
+const celular = () => { const c = M.celular ? M.celular() : null; return c && (isMestre() ? c.onM() && celMestre() : c.on()) ? c : null; };
+const MAPA_CEL = d => `<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="clima" aria-hidden="true"></canvas><canvas id="tokens" aria-hidden="true"></canvas><canvas id="desenho" aria-hidden="true"></canvas></div>`;
+function viewMesaCelM(d, cel){
+  const W_ = palavras(d), naSala = S.sel!=null && salaVisivel(d, S.sel), ev = naSala && temEventos(d, S.sel), par = d.params || {}, nl = Object.keys(S.lista).length;
+  const sala = () => { const k = ev && S.miniM==='eventos' ? 'eventos' : 'sala';
+    /* fila de números: vai de uma sala à outra sem precisar acertar o mapa cheio de tokens */
+    return `<div class="cel-nums" role="group" aria-label="Ir para"><button class="btn sm${naSala?'':' pri'}" data-act="sel" data-i="" aria-pressed="${!naSala}">Geral</button>${d.salas.map((s, i)=>`<button class="btn sm${naSala && i===S.sel?' pri':''}" data-act="sel" data-i="${i}" aria-pressed="${!!naSala && i===S.sel}" aria-label="${W_.S} ${i+1}: ${h(s.nome)}${grupoAqui(d, i)?' (o grupo está aqui)':''}">${grupoAqui(d, i)?'👥 ':''}${i+1}</button>`).join('')}</div>`
+      + (ev ? `<div class="mini-abas" role="tablist" aria-label="Partes da ${W_.s}">${[['sala', W_.S+' '+(S.sel+1)], ['eventos', 'Eventos']].map(([x, l])=>`<button class="btn sm${x===k?' pri':''}" role="tab" aria-selected="${x===k}" data-act="mini-aba" data-k="${x}">${h(l)}</button>`).join('')}</div>` : '')
+      + (naSala ? roomView(d, S.sel, true, ev ? k : undefined) : overview(d, true)); };
+  /* sem combate: escolhe onde estão os monstros e rola a iniciativa dali mesmo */
+  const comecar = () => { const L = d.salas.map((s, i)=>i).filter(i=>d.salas[i].encontro || (TOK.naSala && TOK.naSala(d, i).length));
+    return `<div class="panel"><h3>Começar um combate</h3>${L.length ? `<p class="small muted" style="margin:0 0 8px">Escolha onde estão os monstros:</p><div class="rooms">${L.map(i=>`<button class="roomlink cel-sl${i===S.sel?' on':''}" data-act="sel" data-i="${i}" aria-pressed="${i===S.sel}"><span class="n">${i+1}</span><span>${h(d.salas[i].nome)}${grupoAqui(d, i)?' <span class="muted small">(o grupo está aqui)</span>':''}</span></button>${i===S.sel ? `<div class="row cel-ini">${cmbBtn(d, i)}</div>` : ''}`).join('')}</div>`
+      : `<p class="small muted" style="margin:0">Nenhuma ${W_.s} deste mapa tem monstros.</p>`}</div>`; };
+  return cel.telaM(d, {W:W_, sala:naSala ? S.sel : null, andares:andaresHtml(d), selecao:pteHtml(d) + TOK.selecao(d, true), desenhar:TOK.dzBarra ? TOK.dzBarra(d) : '', foco:S.foco, zoom:S.zoom, podeFocar:!!TOK.alvo(),
+    sujo:S.dirty || !!S.saving, salvando:!!S.saving, salvas:nl, grupo:M.grupo(par.campanha||'', par.extras||[], par.fora||[]), ver:v=>{ S.celVer = v; }, mapa:MAPA_CEL(d),
+    folha:{sala, grupo:()=>grupoHtml(d, true), rolagens:()=>M.rolHist(d), combate:()=>M.cmbAtivo(d.id) ? M.cmbBarra(d, grupoTst(d)) : comecar(),
+      mapa:()=>`${LUZ ? LUZ.controles(d, true) : ''}${TOK.climaBarra ? '<div class="tokbar"><div class="row">'+TOK.climaBarra(d)+'</div></div>'+TOK.climaPainel(d) : ''}${TOK.controles(d, true)}${nevoaHtml(d)}<p class="small muted" style="margin:0">${legenda(d, true)}</p>`,
+      opcoes:()=>(S.rc || S.rcDesf ? mtRecalcHtml(d) : '') + barraMestre(d) + `<div class="row"><button class="btn" data-act="tab" data-tab="salvas">🏰 Masmorras salvas${nl?` (${nl})`:''}</button></div>` + viewForm()}});
+}
+/* celular do mestre: põe no meio do mapa a sala aberta ou o token de quem está na vez */
+function celCentrar(wrap, cv, d){
+  const v = S.celVer; S.celVer = null; if (!v) return;
+  const r = v.sala!=null ? d.mapa.rooms[v.sala] : (t=>t && {x:t.x, y:t.y, w:t.tam||1, h:t.tam||1})(TOK.lista().find(t=>t.tid===v.tid)); if (!r) return;
+  const c = parseFloat(cv.style.width)/d.mapa.w; wrap.scrollLeft = (r.x + r.w/2)*c - wrap.clientWidth/2; wrap.scrollTop = (r.y + r.h/2)*c - wrap.clientHeight/2;
+}
+function viewMesaCel(d, cel){
+  S.zoom = false;
+  return cel.tela(d, {andares:andaresHtml(d), selecao:TOK.selecao(d, false), desenhar:TOK.dzBarra ? TOK.dzBarra(d) : '', clima:TOK.climaPainel ? TOK.climaPainel(d) : '', controles:TOK.controles(d, false), luz:LUZ ? LUZ.controles(d, false) : '',
+    foco:S.foco, podeFocar:!!TOK.alvo(), outras:!d.sessao || Object.keys(pubVisiveis()).length>1, sel:()=>S.miniFicha, escolher:id=>{ S.miniFicha = id; },
+    mapa:MAPA_CEL(d)});
+}
+function viewMesa(d, edit){
+  if (S.semLado == null){ try { S.semLado = localStorage.getItem('mesa-sem-lado')==='1'; } catch { S.semLado = false; } } /* painel da direita escondido (escolha guardada neste aparelho) */
+  focoInicial(d);
+  { const cel = celular(); if (cel && edit===isMestre()) return edit ? viewMesaCelM(d, cel) : viewMesaCel(d, cel); }
+  const toolbar = edit ? barraMestre(d)
     : `<div class="toolbar"><h2 style="color:var(--gold2);font-size:20px">${h(d.nome)}${d.sessao?' <span class="badge gold" style="vertical-align:middle">🎲 Sessão de hoje</span>':''}</h2>${!d.sessao || Object.keys(pubVisiveis()).length>1 ? `<button class="btn" data-act="voltar">${d.sessao?'Outras masmorras':'← Todas as masmorras'}</button>` : ''}</div>`;
   if (S.mt && S.mt.d!==d){ S.mt = null; mtImgTirar(); }
   const luzM = !S.mt && edit && isMestre() && LUZ ? LUZ.controles(d, true) : '';
@@ -4889,7 +4919,8 @@ function view(){
   if (S.cur) notarVisitas(S.cur, true);
   if (!mestre) S.tab = 'jogador'; else if (S.tab!=='gerar' && S.tab!=='salvas') S.tab = 'gerar';
   let body;
-  if (S.tab==='gerar' && GUIAZ && !S.mt && GUIAZ.ativo()) body = GUIAZ.view() + (GUIAZ.comMapa() ? viewMesa(S.cur, true) : ''); /* masmorra com ajuda (mesa-guia-mestre.js) */
+  if (mestre && celular()) body = viewMesa(S.cur, true); /* mestre no celular: o gerador fica na folha ⚙ */
+  else if (S.tab==='gerar' && GUIAZ && !S.mt && GUIAZ.ativo()) body = GUIAZ.view() + (GUIAZ.comMapa() ? viewMesa(S.cur, true) : ''); /* masmorra com ajuda (mesa-guia-mestre.js) */
   else if (S.tab==='gerar') body = (GUIAZ && !S.mt && !(S.cur && S.cur.id) ? GUIAZ.convite() : '') /* masmorra salva aberta: nada empurra o mapa, e o botão fica em ＋ Nova masmorra */ + viewForm() + (S.cur ? viewMesa(S.cur, true) : '');
   else if (S.tab==='salvas') body = viewSalvas();
   else body = viewJogador();
@@ -4938,7 +4969,7 @@ function depois(){ const d = mapaAtual(), cv = document.getElementById('mapa'); 
   if (S.foco && (S.focoCentrar || !S.mapRol || S.mapRol.k!==k)){ S.focoCentrar = false; centrarFoco(wrap, cv, d); }
   /* celular: a folha abriu ou fechou e o mapa mudou de altura: o meio do mapa à vista continua no meio */
   else if (S.mapRol && S.mapRol.k===k){ wrap.scrollLeft = S.mapRol.l; wrap.scrollTop = S.mapRol.t + (celular() && S.mapRol.h ? (S.mapRol.h - wrap.clientHeight)/2 : 0); }
-  { const cel = celular(); if (cel) cel.depois(); }
+  { const cel = celular(); if (cel){ if (isMestre()){ celCentrar(wrap, cv, d); S.mapRol = {k, l:wrap.scrollLeft, t:wrap.scrollTop, h:wrap.clientHeight}; } cel.depois(); } }
   wrap.addEventListener('scroll', ()=>{ if (S.focoAnim && Date.now() < S.focoAnim) return; S.mapRol = {k, l:wrap.scrollLeft, t:wrap.scrollTop, h:wrap.clientHeight}; }, {passive:true});
   cv.addEventListener('click', e=>{ if (TOK.engoliu()) return; if (TOK.tocou(e)) return; /* token tem prioridade sobre a sala */ const tinha = TOK.limparSel(); mapClick(e,d); if (tinha) render(); }); } }
 /* diário: sala revelada pela primeira vez (pelo mestre, à mão ou pela luz) vira evento sala_visitada.
@@ -5486,6 +5517,7 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam
   /* Compêndio (mesa-compendio.js): todos os monstros, com o tipo do SRD ou do Homebrew */
   monLista: () => MON.map(m => { const o = SRD[m.en], hb = HB_MON[m.en]; return {pt:m.pt, en:m.en, cr:m.cr, hb:!!(m.hb || hb), tipo:String((o && o.tipo) || (hb && hb.ficha && hb.ficha.tipo) || '')}; }),
   verMon: en => { if (!en || !MON_BY_EN[en]) return false; S.pop = en; S.popEdit = false; S.imgZoom = false; S.imgMsg = ''; render(); const c = document.getElementById('pop-close'); if (c) c.focus(); return true; },
+  celMestre, soltar: () => { TOK.limparSel(); S.pteSel = ''; }, /* tela do mestre no celular (mesa-celular.js) */
   fichaDe: id => { S.miniFicha = id; }, /* personagem mostrado ao lado do mapa (e na barra do celular) */
   naSessao: () => { const s = sessaoAtual(), d = M.ativo() && mapaAtual(); return !!(s && d && d.id===s.id); }, pop: () => S.pop ? '<div class="mas">'+popView()+'</div>' : ''};
 };

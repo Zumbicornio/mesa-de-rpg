@@ -192,6 +192,9 @@ function achar(sels){
   if (p) return acha(p) || [...p.querySelectorAll('[data-act="pop-close"]')].find(aVista) || null;
   return acha(document);
 }
+/* celular (mesa-celular.js): se o lugar do toque está numa folha fechada, a borda vai para o botão que abre a folha */
+const CEL_DE = {iniciativa:'sala', tesouro:'sala', rolarpor:'combate', comecar:'combate', dano:'combate', monstro:'combate', defesa:'combate', turno:'combate', encerrar:'combate', caidos:'combate'};
+const celAlvo = P => CEL_DE[P.k] ? [`.cel-bts [data-cel="${CEL_DE[P.k]}"][aria-expanded="false"]`] : [];
 function brilhar(sels){
   const e = achar(sels), v = document.querySelector('.tr-alvo'); if (v === e) return e;
   if (v) v.classList.remove('tr-alvo'); if (e) e.classList.add('tr-alvo'); return e;
@@ -217,7 +220,7 @@ function tique(){
     const D = X.pronto ? doc() : null, F = D ? M.fila(X.mid) : {com:[], sem:[]};
     if (X.pronto) olhar(D, F);
     if (D && M.mestre()) jogadores(D, F);
-    const P = agora(D, F), alvo = brilhar(P.alvo || []), html = cartao(P, alvo);
+    const P = agora(D, F), alvo = brilhar([...(P.alvo || []), ...celAlvo(P)]), html = cartao(P, alvo);
     let el = document.getElementById('treino'); if (!el){ el = document.createElement('section'); el.id = 'treino'; el.setAttribute('aria-label', 'Guia do combate de treino'); document.body.appendChild(el); }
     el.className = 'tr-cartao' + (X.rec ? ' rec' : ''); X.k = P.k;
     if (html !== X.html){ const a = document.activeElement, k = a && el.contains(a) ? a.dataset.tr : ''; el.innerHTML = html; X.html = html; if (k){ const b = el.querySelector(`[data-tr="${k}"]`); if (b) b.focus(); } }

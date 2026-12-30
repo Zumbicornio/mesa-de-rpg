@@ -22,7 +22,7 @@ entrarAba('masmorras'); render(true); await w(500);
   d.armCorr = []; d.perCorr = []; d.grupoEm = {andar:0, sala:0}; d.nevoa = false; d.errantes = []; d.luz = {on:false, pj:{}}; delete d.andares; }
 render(true); await w(300);
 $$('button').find(x => /^Salvar/.test(x.textContent.trim())).click(); await w(800);
-await clica('[data-act="sessao"]', 800);
+{ const b = document.querySelector('.mesa.cel [data-cel="opcoes"][aria-expanded="false"]'); if (b){ b.click(); await w(250); } } await clica('[data-act="sessao"]', 800);
 DZ.limpar();
 
 /* jogador no celular: o mapa abre no foco, perto do token */

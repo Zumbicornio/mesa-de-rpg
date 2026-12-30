@@ -43,10 +43,10 @@ entrarAba('masmorras'); render(true); await w(500);
   d.salas = d.salas.slice(0, 2); d.salas.forEach(s => { s.encontro = null; s.obj = []; s.revelada = true; }); d.salas[1].encontro = {grupos:[{pt:'Esqueleto', en:'Skeleton', qtd:3}]}; d.grupoEm = {andar:0, sala:0}; d.nevoa = false; d.errantes = []; delete d.andares; if (d.luz) d.luz.on = false; }
 render(true); await w(300);
 $$('button').find(x => /^Salvar/.test(x.textContent.trim())).click(); await w(800);
-await clica('[data-act="sessao"]', 800);
-{ const b = (abreGen(), $('[data-act="luz-off"]')); if (b){ b.click(); await w(400); } }
+{ const b = document.querySelector('.mesa.cel [data-cel="opcoes"][aria-expanded="false"]'); if (b){ b.click(); await w(250); } } await clica('[data-act="sessao"]', 800);
+{ const b = document.querySelector('.mesa.cel [data-cel="mapa"][aria-expanded="false"]'); if (b){ b.click(); await w(250); } } { const b = (abreGen(), $('[data-act="luz-off"]')); if (b){ b.click(); await w(400); } }
 const mid = MAS.ctx().mid, js = S.chars.filter(c => !isMasterId(c.ownerId)), idA = js[0].id, idB = js[1].id, A = () => S.chars.find(c => c.id === idA);
-if (!TK.monstrosPv(mid).length){ await clica('[data-act="sel"][data-i="1"]'); await clica('[data-act="tok-enc"]', 500); }
+if (!TK.monstrosPv(mid).length){ { const b = document.querySelector('.mesa.cel [data-cel="sala"][aria-expanded="false"]'); if (b){ b.click(); await w(250); } } await clica('[data-act="sel"][data-i="1"]'); await clica('[data-act="tok-enc"]', 500); }
 const E = TK.monstrosPv(mid).sort((a, b) => a.nome.localeCompare(b.nome));
 ok('2. três esqueletos no mapa', E.length === 3, E.map(x => x.nome).join());
 if (E.length < 3) return R;
