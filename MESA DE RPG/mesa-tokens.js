@@ -1293,6 +1293,15 @@ return {
   /* distância em quadrados entre dois tokens do andar aberto (borda a borda, diagonal = 1), ou null fora do mapa (Interceptação, mesa-reacoes.js) */
   dist: (ta, tb) => { const L = lista(X.mapa()), a = L.find(t=>t.tid===ta), b = L.find(t=>t.tid===tb); if (!a || !b) return null;
     const eixo = (p, tp, q, tq) => Math.max(0, q-(p+tp-1), p-(q+tq-1)); return Math.max(eixo(a.x, a.tam||1, b.x, b.tam||1), eixo(a.y, a.tam||1, b.y, b.tam||1)); },
+  /* distância entre dois personagens numa masmorra salva, em qualquer andar e sem ela estar aberta na tela (Aura de Proteção).
+     null = as posições ainda não chegaram, um deles não está no grupo ou estão em andares diferentes */
+  distPj: (mid, ia, ib) => {
+    const doc = mid && (X.mestre() ? T.mest[mid] : T.pub[mid]), d = doc && X.masmorra(mid, 0); if (!d) return null;
+    const g = grupoDe(d), pad = posPadrao(d, g.length), um = cid => { const k = g.findIndex(x=>x.id===cid); if (k < 0) return null;
+      let p = doc.pj && doc.pj[cid] || null; { const q = posJog(mid, cid); if (q && (!p || (q.at||0) > (p.at||0))) p = q; }
+      const pos = p || pad[k], F = M.formaPj ? M.formaPj(cid) : null; return pos ? {x:pos.x, y:pos.y, andar:pos.andar||0, tam:F ? F.tam||1 : 1} : null; };
+    const a = um(ia), b = um(ib); if (!a || !b || a.andar !== b.andar) return null;
+    const eixo = (p, tp, q, tq) => Math.max(0, q-(p+tp-1), p-(q+tq-1)); return Math.max(eixo(a.x, a.tam, b.x, b.tam), eixo(a.y, a.tam, b.y, b.tam)); },
   /* testes: mover um token como se tivesse sido arrastado (mesmo caminho do soltar) */
   armChegouTeste: soReg => armChegou(soReg),
   moverTeste: (tid, x, y) => { const d = X.mapa(), t = lista(d).find(q=>q.tid===tid); if (!t) return false; mover(d, t, x, y); return true; },

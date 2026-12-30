@@ -27,6 +27,7 @@ function itens(c){
   const fu = M.furia && M.furia(c); if (fu) prox.push(fu);
   const fs = M.forma && M.forma(c); if (fs) prox.push(fs); /* Forma Selvagem (mesa-forma.js) */
   const lf = M.chama && M.chama(c); if (lf) prox.push(lf); /* acender a Língua Flamejante (mesa-chama.js) */
+  const pl = M.lamina && M.lamina(c); if (pl) prox.push(pl); /* criar a arma do pacto (mesa-pacto.js) */
   const semCura = M.semCura(c);
   if (semCura) alertas.push({k:'semcura', urg:true, ic:'🩸', txt:'<b>O mestre marcou Sem cura.</b> Você não recupera pontos de vida até o mestre tirar a condição.', btn:`<button class="btn sm" data-act="semcura-ok" data-id="${h(c.id)}">Entendi</button>`});
 

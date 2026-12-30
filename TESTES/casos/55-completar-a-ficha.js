@@ -24,6 +24,8 @@ bot('preparadas', 'Aprender').click(); await w(700);
 let f = $('form[data-form="acao"]'), sel = f.elements.nome, ops = () => [...$('form[data-form="acao"]').elements.nome.options].slice(1).map(o => SPELLS[ruleKey(o.value)]);
 ok('6. abre "Aprender magia" só com 1º a 3º círculo do Mago', f.dataset.type === 'magia_nova' && sel.tagName === 'SELECT' && ops().length > 5 && ops().every(s => s.circ >= 1 && s.circ <= 3 && (MESA_MAGIAS_CLASSES[s.en] || '').includes('mago')), ops().length + ' magias');
 ok('7. sem as que já estão na ficha', !ops().some(s => S.chars.find(x => x.id === A.id).magias.some(m => m.nome === s.nome)));
+/* a tela desliza até o formulário com animação: espera terminar (até 4 s), porque com o computador carregado ela demora mais */
+for (let i = 0; i < 40 && f.getBoundingClientRect().top >= innerHeight; i++) await w(100);
 { const r = f.getBoundingClientRect(); ok('8. o formulário aparece na tela', r.top < innerHeight && r.bottom > 0, Math.round(r.top) + ' px'); }
 const m3 = ops().find(s => s.circ === 3); sel.value = m3.nome; sel.dispatchEvent(new Event('change', {bubbles:true})); await w(100);
 ok('9. escolher a magia acerta o círculo', f.elements.circ.value === '3');

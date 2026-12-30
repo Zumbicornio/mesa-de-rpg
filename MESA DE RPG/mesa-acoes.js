@@ -55,6 +55,8 @@ const ARDIL = ['disparada', 'desengajar', 'esconder'];
 /* na Forma Selvagem vale o Ataque Múltiplo da fera (mesa-forma.js) */
 const nAtaques = c => { const f = M.feats(c), F = M.derive(M.efetiva(c)).forma; if (F) return Math.max(F.multi || 1, f.includes('Ataque Extra') ? 2 : 1); return f.includes('Três Ataques Extras') ? 4 : f.includes('Dois Ataques Extras') ? 3 : f.includes('Ataque Extra') ? 2 : 1; };
 const atqDe = (c, ref) => (M.derive(M.efetiva(c)).ataques || []).find(x => x.id === ref) || null;
+/* arma do pacto do Bruxo (mesa-pacto.js): com a Lâmina Sedenta, 2 ou 3 ataques por ação, só com ela; 0 = não é a arma do pacto */
+const lamN = (c, ref) => { const a = M.lamina ? M.lamina(c) : null; return a && a.ref === ref ? a.n : 0; };
 const leve = (c, ref) => { const a = atqDe(c, ref); return !!a && !a.dist && (a.props || []).includes('leve'); };
 /* a arma do ataque extra (ação bônus): outra Leve ou, com o talento Combatente com Duas Armas, uma corpo a corpo sem Duas Mãos */
 const segunda = (c, ref) => { if (leve(c, ref)) return true; const a = atqDe(c, ref); return !!a && ref !== '_desarmado' && !a.dist && !(a.props || []).includes('duas mãos') && !!M.talento && M.talento(c, 'Combatente com Duas Armas'); };
@@ -65,7 +67,7 @@ const recarga = (c, ref) => { const a = atqDe(c, ref); if (!a || !(a.props || []
 /* custo sem olhar o turno: {k:'atq'|'acao'|'bonus'|'reacao'|'', mag, circ, leve, rec, ardil, surto} */
 function custoBase(q, c){
   if (q.reacao) return {k:'reacao'}; /* ataque de oportunidade e magia por gatilho (mesa-reacoes.js) */
-  if (q.tipo === 'arma') return {k:'atq', leve:leve(c, q.ref), segunda:segunda(c, q.ref), rec:recarga(c, q.ref)};
+  if (q.tipo === 'arma') return {k:'atq', leve:leve(c, q.ref), segunda:segunda(c, q.ref), rec:recarga(c, q.ref), lam:lamN(c, q.ref)};
   if (q.tipo === 'item') return {k:'acao', mag:1};
   if (q.tipo === 'acao') return q.ref === 'surto' ? {k:'', surto:1} : q.ref === 'agarrar' || q.ref === 'empurrar' ? {k:'atq'}
     : {k:'acao', ardil:ARDIL.includes(q.ref), ...(q.ref === 'acaoMagia' ? {mag:1} : {})};
@@ -79,10 +81,12 @@ function decide(S, b, c){
   if (b.circ && S.magC) return {...g, rot:'espaço de magia', nao:'já gastou um espaço de magia neste turno (só truque)'};
   if (b.surto) return S.surto ? {...g, rot:'', nao:'Surto de Ação: só um por turno'} : {...g, rot:'nada (dá uma ação a mais)'};
   if (b.k === 'atq'){
-    if (S.atq > 0){ if (b.rec && S.recs.includes(b.rec)) return {...g, rot:`ataque ${S.n - S.atq + 1} de ${S.n} da ação de Ataque`, nao:'Recarga: esta arma só dispara uma vez por ação (os outros ataques precisam ser com outra arma)'};
-      return {...g, rot:`ataque ${S.n - S.atq + 1} de ${S.n} da ação de Ataque`}; }
-    if (livreA) return {...g, nova:1, rot:S.n > 1 ? `a ação de Ataque (${S.n} ataques)` : 'a ação de Ataque', ...(b.rec && S.n > 1 ? {lem:'Recarga: só um disparo desta arma nesta ação; os outros ataques, com outra arma'} : {})};
+    const tn = S.tn || S.n, na = b.lam > S.n ? b.lam : S.n; /* tn = ataques da ação em curso; na = da ação nova com esta arma */
+    if (S.atq > 0 && (!S.soLam || b.lam)){ if (b.rec && S.recs.includes(b.rec)) return {...g, rot:`ataque ${tn - S.atq + 1} de ${tn} da ação de Ataque`, nao:'Recarga: esta arma só dispara uma vez por ação (os outros ataques precisam ser com outra arma)'};
+      return {...g, rot:`ataque ${tn - S.atq + 1} de ${tn} da ação de Ataque`}; }
+    if (livreA) return {...g, nova:1, ...(na > S.n ? {n:na, soLam:1} : {}), rot:na > 1 ? `a ação de Ataque (${na} ataques${na > S.n ? ' com a arma do pacto' : ''})` : 'a ação de Ataque', ...(b.rec && na > 1 ? {lem:'Recarga: só um disparo desta arma nesta ação; os outros ataques, com outra arma'} : {})};
     if (b.segunda && S.leve && livreB && !S.mao) return {...g, k:'bonus', mao:1, rot:'a ação bônus (outra arma Leve)', lem:'Ataque extra com outra arma Leve: sem o modificador de atributo no dano (a não ser que seja negativo)'};
+    if (S.atq > 0) return {...g, rot:'a ação', nao:'os outros ataques desta ação são só com a arma do pacto (Lâmina Sedenta)'};
     /* tentou a segunda arma, mas uma das duas não é Leve: diz por quê (caso real de 28/12: espada longa e espada curta) */
     return {...g, rot:'a ação', nao:'ação já usada neste turno' + (S.mao || !(b.leve || S.leve) ? '' : S.leve && b.segunda ? '. O ataque extra com a outra arma usa a ação bônus, que também já foi gasta' : '. O ataque extra com a ação bônus só vale quando as duas armas são Leves, e ' + (b.leve ? 'a do primeiro ataque não é' : 'esta não é'))};
   }
@@ -99,7 +103,7 @@ function decide(S, b, c){
 }
 function gasta(S, g){
   if (!g) return;
-  if (g.k === 'atq'){ if (g.nova || S.atq <= 0){ S.acao++; S.atq = S.n - 1; S.recs = []; } else S.atq--; if (g.leve) S.leve = 1; if (g.rec) S.recs.push(g.rec); }
+  if (g.k === 'atq'){ if (g.nova || S.atq <= 0){ S.acao++; S.tn = g.n || S.n; S.atq = S.tn - 1; S.soLam = !!g.soLam; S.recs = []; } else S.atq--; if (g.leve) S.leve = 1; if (g.rec) S.recs.push(g.rec); }
   else if (g.k === 'acao') S.acao++;
   else if (g.k === 'bonus'){ S.bonus++; if (g.mao) S.mao = 1; }
   if (g.surto){ S.acoes++; S.surto = 1; }
@@ -108,7 +112,7 @@ function gasta(S, g){
 /* estado do turno do personagem (null fora da vez dele). antes = conta só o que foi pedido antes deste pedido */
 function turno(c, antes){
   const ch = J.chave(c); if (!ch) return null;
-  const S = {n:nAtaques(c), acao:0, acoes:1, bonus:0, atq:0, leve:0, mao:0, surto:0, magC:0, recs:[]};
+  const S = {n:nAtaques(c), tn:0, soLam:false, acao:0, acoes:1, bonus:0, atq:0, leve:0, mao:0, surto:0, magC:0, recs:[]};
   { const t = (M.estBruto(c) || {}).turnoBonus; if (t && t.ch === ch) S.bonus += +t.n || 0; }
   J.todos().filter(p => p.charId === c.id && p.turno === ch && !p.fora && (!antes || (p.id !== antes.id && (p.at || 0) <= (antes.at || 0)))
       && (J.vivo(p) || (p.gasto && (p.status === 'feito' || p.status === 'visto'))))
@@ -133,10 +137,10 @@ function bonusLivre(c){ const ch = J.chave(c); if (!ch) return {ok:true, ch:''};
 function marca(e, ch, o){ if (!ch) return; const t = e.turnoBonus && e.turnoBonus.ch === ch ? e.turnoBonus : {ch, n:0, o:''}; e.turnoBonus = {ch, n:(+t.n || 0) + 1, o:[t.o, o].filter(Boolean).join(', ')}; }
 const custo = (q, c, S) => { S = S === undefined ? turno(c) : S; return S ? decide(S, custoBase(q, c), c) : null; };
 /* o custo que fica gravado no pedido aprovado (só o que conta para o turno) */
-const gastoDe = g => g ? Object.fromEntries(Object.entries(g).filter(([k, v]) => v && ['k', 'nova', 'leve', 'rec', 'mao', 'surto', 'circ'].includes(k))) : null;
+const gastoDe = g => g ? Object.fromEntries(Object.entries(g).filter(([k, v]) => v && ['k', 'nova', 'leve', 'rec', 'mao', 'surto', 'circ', 'n', 'soLam'].includes(k))) : null;
 function resumo(S){
   const a = S.acoes - S.acao, L = [S.acoes > 1 ? `Ações: ${Math.max(0, a)} de ${S.acoes} livres` : a > 0 ? '🟢 Ação livre' : '⚫ Ação usada', S.bonus < 1 ? '🟢 Ação bônus livre' : '⚫ Ação bônus usada'];
-  if (S.atq > 0) L.push(`⚔️ Falta${S.atq > 1 ? 'm' : ''} ${S.atq} ataque${S.atq > 1 ? 's' : ''} da ação de Ataque`);
+  if (S.atq > 0) L.push(`⚔️ Falta${S.atq > 1 ? 'm' : ''} ${S.atq} ataque${S.atq > 1 ? 's' : ''} da ação de Ataque${S.soLam ? ' (com a arma do pacto)' : ''}`);
   if (S.magC) L.push('Espaço de magia já gasto');
   return L.join(' · ');
 }

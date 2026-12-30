@@ -84,7 +84,7 @@ Clérigo 10 (Intervenção Divina), Bruxo 9 e 11+ (Contatar Patrono, Arcano Mís
 - Especialização: c.especializacoes; pedido "Escolher Especialização" passa pelo mestre; aviso em Completar a ficha.
 - Campeão: o 19 (ou 18) dobra os dados se acertar; não acerta sozinho como o 20.
 - Ataque Furtivo: botão no quadro Ataques, rolado depois do acerto (uma vez por turno em combate).
-- Aura de Proteção: só no próprio Paladino; a dos aliados perto dele continua por conta da mesa.
+- Aura de Proteção: no próprio Paladino; a dos aliados perto dele entrou depois (ver "Aura, Evasão e Pacto da Lâmina").
 - 12 magias do livro fora do SRD em dados-magias-livro.js (arquivo separado, para decidir na hora do app).
 - Convocar Fera: a tabela de atributos da tradução não bate com o texto; usados os do original em inglês, conferidos em 30/12 (FOR 18, DES 11, CON 16, INT 4, SAB 14, CAR 5).
 - Testes 151 e 152.
@@ -94,7 +94,7 @@ Clérigo 10 (Intervenção Divina), Bruxo 9 e 11+ (Contatar Patrono, Arcano Mís
 - Cavaleiro Arcano e Trapaceiro Arcano: magiaCls(c) devolve a conjuração da classe ou da subclasse (tipo "terco", lista de Mago). A Mão Mágica do Trapaceiro entra como sempre preparada, por isso o limite de truques mostra 2 (3 no nível 10).
 - Escolhas: dados-escolhas.js (28 invocações, 10 metamagias, 20 manobras). Ficam em c.invocacoes, c.metamagias e c.manobras; pedidos invocacao, metamagia e manobra passam pelo mestre, que vê o que sai na troca (o QG não trava "uma por nível").
 - Na criação a escolha é obrigatória; na subida de nível dá para deixar para depois, e o aviso fica em Completar a ficha.
-- Explosão Agonizante já soma Carisma ao conjurar. Pacto da Lâmina (Carisma no ataque), Lâmina Sedenta, Punição Mística e o resto: só o texto.
+- Explosão Agonizante já soma Carisma ao conjurar. Pacto da Lâmina e as invocações que dependem dele entraram depois (ver "Aura, Evasão e Pacto da Lâmina"); o resto: só o texto.
 - Sempre preparadas: calculadas na hora (magiasDe), nada é gravado na ficha; a que o jogador já tinha anotado deixa de contar no limite.
 - Círculo da Terra: o jogador escolhe o terreno sem precisar do mestre (c.terreno).
 - Teste 153.
@@ -109,3 +109,19 @@ Clérigo 10 (Intervenção Divina), Bruxo 9 e 11+ (Contatar Patrono, Arcano Mís
 - Só lembrete: Destruidor de Hordas, Defesa Multiataque, escalada da Pantera e natação do Salmão, PV temporários da Conjuração Potente no 14, ferramenta do Estudante da Guerra.
 - Também: Misericórdia ganha Intuição e Medicina sozinha; Campeão 7 pede o segundo Estilo de Luta; Bardo 10 vê as quatro listas em Aprender magia; Manto do Cruzado ganhou a aura de 9 m no mapa.
 - Testes 154 e 155.
+
+## Aura, Evasão e Pacto da Lâmina (30/12, depois da versão 287)
+
+- Aura de Proteção nos aliados: até 3 m do Paladino (9 m no nível 18), medido pelos tokens da masmorra; só a maior vale. Entra nas resistências e no teste contra a morte, com o nome do Paladino na rolagem. Não vale com ele Incapacitado ou com 0 PV. Sem os dois tokens no mesmo mapa e andar, a mesa soma à mão. Monstros e convocações aliadas não entram.
+- Evasão (Monge 7, Ladino 7), Evasão Liderada (Colégio da Dança 14, também em quem está a até 1,5 m) e o traço do Assassino: em resistência de Destreza com metade no sucesso, passar = sem dano e falhar = metade. Vale no efeito em área e nas armadilhas do mapa.
+- Pacto da Lâmina (mesa-pacto.js): quadro no alto de Ataques para criar uma arma corpo a corpo ou vincular uma arma mágica da ficha (ação bônus), escolher o tipo de dano, trocar e dispensar. Proficiência e Carisma (se for maior). A arma criada não é gravada em c.armas; o vínculo fica em estado.chars[ficha].lamina. Sem aprovação do mestre.
+- Lâmina Sedenta (2 ataques) e Devoradora (3): contados no turno, só com a arma do pacto. Punição Mística e Sorvedouro de Vida: aviso depois do acerto, uma vez por turno; o mestre aplica o dano com o 🎯. Deixar o alvo Caído pela Punição é lembrete: o mestre aplica a condição.
+- Talento Confiável (Ladino 7): em perícia com proficiência, 9 ou menos no d20 conta como 10 (campo piso da rolagem; nat continua o dado que caiu). O histórico mostra "[4] → 10". Atributo puro, resistência, iniciativa e Percepção passiva não mudam.
+- Testes 156, 157 e 158.
+
+## Ainda por conta da mesa
+
+- Mago 3: as 2 magias grátis da escola no grimório (e mais 1 a cada círculo novo) continuam anotadas à mão.
+- Testes de ferramenta: o QG não tem rolagem própria para eles, então o Talento Confiável (Ladino 7) ali é aplicado à mão.
+- Destruidor de Hordas, Defesa Multiataque, escalada da Pantera, natação do Salmão e PV temporários da Conjuração Potente no 14: só lembrete.
+- Bônus de manto ou anel de proteção no teste contra a morte.

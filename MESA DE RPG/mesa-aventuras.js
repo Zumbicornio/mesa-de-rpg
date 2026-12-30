@@ -560,7 +560,7 @@ function avtHtml(A, n, si, ti, t, s){
     const falta = arr(pd.alvos).filter(id => !rs.some(r => r.pedido === pd.id && r.charId === id)).map(id => (g.find(c => c.id === id) || {}).nome).filter(Boolean);
     return falta.length ? `<div class="small muted">📱 Esperando: ${h(falta.join(', '))}</div>` : ''; })();
   const linha = r => { const ok = cd != null && r.total != null ? r.total >= cd : r.ok;
-    return `<li><b>${h(r.nome)}</b>: ${r.total ?? '?'}${r.nat != null ? ` <span class="muted small">(d20 ${r.nat}${r.bonus ? ' ' + (r.bonus > 0 ? '+' : '−') + Math.abs(r.bonus) : ''})</span>` : ''} ${ok == null ? '' : ok ? '<span class="chip ok">passou</span>' : '<span class="chip falha">falhou</span>'}${r.cd == null && cd != null ? ' <span class="small muted" title="O jogador não viu a CD nem o resultado">🔒</span>' : ''}</li>`; };
+    return `<li><b>${h(r.nome)}</b>: ${r.total ?? '?'}${r.nat != null ? ` <span class="muted small">(d20 ${r.nat}${r.piso ? ' → ' + r.piso : ''}${r.bonus ? ' ' + (r.bonus > 0 ? '+' : '−') + Math.abs(r.bonus) : ''})</span>` : ''} ${ok == null ? '' : ok ? '<span class="chip ok">passou</span>' : '<span class="chip falha">falhou</span>'}${r.cd == null && cd != null ? ' <span class="small muted" title="O jogador não viu a CD nem o resultado">🔒</span>' : ''}</li>`; };
   return `<div class="avt"><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap">${quem}
       <button class="btn sm" data-act="av-t-rolar" data-k="${ek}" title="Você rola agora, pela ficha do personagem">🎲 Rolar</button>
       <button class="btn sm" data-act="av-t-pedir" data-k="${ek}" title="Aparece na tela do jogador para ele rolar pela própria ficha">📱 Pedir aos jogadores</button>

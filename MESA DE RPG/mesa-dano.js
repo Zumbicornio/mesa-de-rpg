@@ -315,6 +315,11 @@ function alvosArea(mid){
     ...outros.map(t => ({key:'mon:' + t.id, id:t.id, nome:t.nome, en:t.en, vis:t.vis, mon:true, outro:true}))];
   return [...pjs, ...mons];
 }
+/* Evasão: resistência de Destreza com metade no sucesso. Personagem: M.evasao (mesa.html); monstro: o traço na ficha (Assassino), se não estiver
+   Incapacitado. Vale o do momento da rolagem (fica na linha como ev) */
+const evasMon = f => { if (!f) return false; const tx = String(f.texto || '').trim(), o = f.oficial, L = tx ? tx.split('\n') : o && Array.isArray(o.secoes) ? o.secoes.flatMap(([, ls]) => ls || []) : [];
+  return L.some(l => /^\W*Evas(ão|ao|ion)\s*[.:]/i.test(l)); };
+const evasDe = (A, x, mid) => A.ab !== 'DES' || !A.metade ? '' : x.pj ? (M.evasao ? M.evasao(x.id, mid) : '') : evasMon(fichaMon(x.en).f) && !(M.monIncapaz && M.monIncapaz(x.id)) ? 'Evasão' : '';
 function rolarArea(mid){
   const A = areaDe(mid), L = alvosArea(mid).filter(x => A.sel[x.key]);
   if (!L.length){ M.toast('Marque quem está na área.'); return; }
@@ -328,14 +333,14 @@ function rolarArea(mid){
   A.fixo = null;
   const rot = 'Resistência de ' + M.AB_NOME[A.ab], lin = {};
   L.filter(x => x.mon).forEach(x => { const {f, def} = fichaMon(x.en), r = M.rolarMon(mid, x.nome, A.ab, salvaMon(f, A.ab), cd);
-    lin[x.key] = {nome:x.nome, mon:true, id:x.id, vis:x.vis, total:r.total, nat:r.nat, dados:r.dados, ok:r.ok, def}; });
+    lin[x.key] = {nome:x.nome, mon:true, id:x.id, vis:x.vis, total:r.total, nat:r.nat, dados:r.dados, ok:r.ok, def, ev:evasDe(A, x, mid)}; });
   const pjs = L.filter(x => x.pj); let pedido = '';
   if (pjs.length && A.pjModo === 'pedir') pedido = M.pedir(mid, {chave:'res:' + A.ab, rot, cd, alvos:pjs.map(x => x.id), local:'Efeito em área'});
   pjs.forEach(x => {
-    const def = defPj(x.id);
-    if (A.pjModo === 'pedir'){ lin[x.key] = {nome:x.nome, pj:true, id:x.id, espera:true, def}; return; }
+    const def = defPj(x.id), ev = evasDe(A, x, mid);
+    if (A.pjModo === 'pedir'){ lin[x.key] = {nome:x.nome, pj:true, id:x.id, espera:true, def, ev}; return; }
     const r = M.teste(x.id, 'res:' + A.ab, {cd, local:'Efeito em área', quieto:true, mid});
-    lin[x.key] = r ? {nome:x.nome, pj:true, id:x.id, total:r.total, nat:r.nat, dados:r.dados, ok:r.ok, def} : {nome:x.nome, pj:true, id:x.id, espera:true, def};
+    lin[x.key] = r ? {nome:x.nome, pj:true, id:x.id, total:r.total, nat:r.nat, dados:r.dados, ok:r.ok, def, ev} : {nome:x.nome, pj:true, id:x.id, espera:true, def, ev};
   });
   A.res = {dano:dn, partes, tipo:A.tipo, metade:A.metade, cd, ab:A.ab, pedido, lin, at:Date.now()}; A.depois = false;
   M.render();
@@ -349,12 +354,13 @@ function atualizar(mid){
 }
 function danoLinha(R, x){
   if (x.espera) return null;
-  const def = x.def || SEM_DEF, base = n => x.ok ? (R.metade ? Math.floor(n / 2) : 0) : n;
-  if (R.partes && R.partes.length){ let n = 0; const notas = [];
+  const def = x.def || SEM_DEF, base = n => x.ev ? (x.ok ? 0 : Math.floor(n / 2)) : x.ok ? (R.metade ? Math.floor(n / 2) : 0) : n;
+  const evN = x.ev ? [x.ev + (x.ok ? ': sem dano' : ': metade')] : [];
+  if (R.partes && R.partes.length){ let n = 0; const notas = [...evN];
     R.partes.forEach(p => { const k = defDe(p.tipo, def); if (k) notas.push(notaDef(k, p.tipo)); n += ajusta(base(p.n), k); });
     return {n, notas}; }
   const k = defDe(R.tipo, def);
-  return {n:ajusta(base(R.dano.total), k), notas:k ? [notaDef(k, R.tipo)] : []};
+  return {n:ajusta(base(R.dano.total), k), notas:k && !(x.ev && x.ok) ? [...evN, notaDef(k, R.tipo)] : evN};
 }
 function aplicarArea(mid, key){
   const A = areaDe(mid), R = A.res; if (!R) return;
@@ -366,7 +372,7 @@ function aplicarArea(mid, key){
     if (d.n > 0){
       if (x.pj) M.mudarPv(x.id, d.n);
       else { const res = M.tok().danoMon(mid, x.id, d.n); if (!res) return; x.pvDepois = res.pv; }
-      M.evento({texto:`Efeito em área: ${x.nome} sofreu ${d.n} de dano ${R.tipo}${x.ok ? ' (passou na resistência)' : ''}`, segredo:!!(x.mon && !x.vis),
+      M.evento({texto:`Efeito em área: ${x.nome} sofreu ${d.n} de dano ${R.tipo}${x.ok ? ' (passou na resistência)' : x.ev ? ' (' + x.ev + ')' : ''}`, segredo:!!(x.mon && !x.vis),
         charId:x.pj ? x.id : '', charNome:x.pj ? x.nome : '', dados:{mid, alvo:x.nome, n:d.n, tipo:R.tipo, area:true}});
     }
     x.aplicado = true; x.n = d.n; feitos++;

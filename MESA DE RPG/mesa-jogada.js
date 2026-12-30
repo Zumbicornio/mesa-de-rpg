@@ -364,7 +364,7 @@ async function enviar(sem){
    nem cobertura) e faz o pedido, como o jogador faria */
 async function pedirSozinho(id){
   const c = ficha(id); if (!c) return false; let bom = null;
-  M.derive(M.efetiva(c)).ataques.filter(a => (c.armas || []).some(w => w.id === a.id)).forEach((a, i) => {
+  M.derive(M.efetiva(c)).ataques.filter(a => a.pacto || (c.armas || []).some(w => w.id === a.id)).forEach((a, i) => {
     const P = plano({charId:id, tipo:'arma', ref:a.id, forma:'', sel:{}}); if (!P || (P.usaMun && !P.mun)) return; const C = cena(c);
     C.L.filter(t => !t.pj && !t.caido).forEach(t => { const v = avalia(P, t, C.perto); if (v.nao) return; const pt = v.lem.length * 10 + i; if (!bom || pt < bom.pt) bom = {pt, ref:a.id, tid:t.tid}; }); });
   if (!bom) return false;

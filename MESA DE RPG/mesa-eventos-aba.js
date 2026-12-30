@@ -106,7 +106,7 @@ function testar(i){
   if (!quem){ M.toast('Nenhum personagem ativo no grupo escolhido.'); return; }
   const r = M.teste(quem.id, T.k, {cd:T.cd, local:'Evento: ' + e.t});
   if (!r){ M.toast('Não consegui rolar esse teste para ' + quem.nome + '.'); return; }
-  const tst = {...(a.tst || {})}; tst[i] = [{nome:quem.nome, nat:r.nat, bonus:r.bonus, total:r.total, ok:r.ok, modo:r.modo || '', dados:r.dados}, ...(tst[i] || [])].slice(0, 8);
+  const tst = {...(a.tst || {})}; tst[i] = [{nome:quem.nome, nat:r.nat, bonus:r.bonus, total:r.total, ok:r.ok, modo:r.modo || '', dados:r.dados, piso:r.piso || 0}, ...(tst[i] || [])].slice(0, 8);
   a.tst = tst; gravarLocal(); render();
 }
 function testesHtml(e){
@@ -119,7 +119,7 @@ function testesHtml(e){
       <label class="small muted">Rolar para <select data-ev-quem aria-label="Personagem que rola">${g.map(x => `<option value="${h(x.id)}" ${x.id === sel.id ? 'selected' : ''}>${h(x.nome)}</option>`).join('')}</select></label></div>
     ${T.map((t, i) => { const rs = (a.tst || {})[i] || [];
       return `<div class="ev-teste"><button class="btn sm" data-act="ev-testar" data-i="${i}">🎲 ${h(t.rot)} <b class="ev-cd">CD ${t.cd}</b></button>
-        ${rs.length ? `<ul class="ev-tres">${rs.map(r => `<li><b>${h(r.nome)}</b>: ${r.dados.length > 1 ? `[${r.dados.join(', ')}] ${r.modo === 'vant' ? 'vantagem' : r.modo === 'desv' ? 'desvantagem' : ''} → ` : ''}${r.nat} ${sinal(r.bonus).replace(/^([+-])/, '$1 ')} = <b>${r.total}</b> ${r.ok ? '<span class="chip ok">passou</span>' : '<span class="chip falha">falhou</span>'}</li>`).join('')}</ul>` : ''}</div>`; }).join('')}
+        ${rs.length ? `<ul class="ev-tres">${rs.map(r => `<li><b>${h(r.nome)}</b>: ${r.dados.length > 1 ? `[${r.dados.join(', ')}] ${r.modo === 'vant' ? 'vantagem' : r.modo === 'desv' ? 'desvantagem' : ''} → ` : ''}${r.nat}${r.piso ? ' → ' + r.piso : ''} ${sinal(r.bonus).replace(/^([+-])/, '$1 ')} = <b>${r.total}</b> ${r.ok ? '<span class="chip ok">passou</span>' : '<span class="chip falha">falhou</span>'}</li>`).join('')}</ul>` : ''}</div>`; }).join('')}
   </div>`;
 }
 

@@ -4175,12 +4175,13 @@ function testar(d, k, tp){
   if (!cfg) return;
   const [chave, cd, rot] = cfg, local = e.lugar+' · '+rot; /* sem o nome do elemento: o histórico é visto pelos jogadores */
   T.tipo = tp; T.cd = cd; T.dano = null;
-  T.res = quem.map(c=>{ const r = M.teste(c.id, chave, {cd, local, quieto:true, oculta:!!T.oculta, sala:e.lugar}); return r && {id:c.id, nome:c.nome, total:r.total, nat:r.nat, dados:r.dados, bonus:r.bonus, ok:r.ok}; }).filter(Boolean);
+  T.res = quem.map(c=>{ const r = M.teste(c.id, chave, {cd, local, quieto:true, oculta:!!T.oculta, sala:e.lugar}); return r && {id:c.id, nome:c.nome, total:r.total, nat:r.nat, piso:r.piso||0, dados:r.dados, bonus:r.bonus, ok:r.ok}; }).filter(Boolean);
   const n = T.res.filter(x=>x.ok).length;
   T.grupo = T.alvo==='grupo' ? n*2 >= T.res.length : null;
   const passou = T.alvo==='grupo' ? T.grupo : n>0;
   if (tp==='sv' && e.sv.dano){ const r = rollExpr(e.sv.dano); T.dano = {expr:e.sv.dano, total:r.total, dados:r.dados, tipo:e.sv.tipo, metade:e.sv.metade};
-    T.res.forEach(x=>{ x.n = x.ok ? (e.sv.metade ? Math.floor(r.total/2) : 0) : r.total; }); }
+    /* Evasão (mesa.html, evasaoDe): em Destreza com metade no sucesso, passar = sem dano e falhar = metade */
+    T.res.forEach(x=>{ x.ev = e.sv.ab==='DES' && e.sv.metade && M.evasao ? M.evasao(x.id, d.id) : ''; x.n = x.ev ? (x.ok ? 0 : Math.floor(r.total/2)) : x.ok ? (e.sv.metade ? Math.floor(r.total/2) : 0) : r.total; }); }
   let mudou = false;
   if ((tp==='per' || tp==='inv') && passou && !e.o[e.flag]){ e.o[e.flag] = true; mudou = true; }
   if (tp==='des' && passou && !e.o.desarmada){ e.o.desarmada = true; e.o.achada = true; mudou = true; }
@@ -4214,10 +4215,10 @@ function testeCtl(d, k){
   if (T.res && T.res.length){
     const nome = {per:'Percepção', inv:'Investigação', des:'Desarmar', sv:'Resistência'}[T.tipo];
     const lin = T.res.map(x=>{
-      const nat = x.nat===20 ? ' <span class="n20">20 natural</span>' : x.nat===1 ? ' <span class="n1">1 natural</span>' : '';
-      const dano = x.n!=null ? (x.n>0 ? ' · '+x.n+' de dano '+(x.aplicado ? '<span class="muted">(aplicado)</span>' : '<button class="btn sm" data-act="tst-dano" data-k="'+k+'" data-id="'+h(x.id)+'">Aplicar</button>') : ' · sem dano') : '';
+      const nat = x.nat===20 ? ' <span class="n20">20 natural</span>' : x.piso ? ' <span class="muted small">(Talento Confiável)</span>' : x.nat===1 ? ' <span class="n1">1 natural</span>' : '';
+      const dano = x.n!=null ? (x.n>0 ? ' · '+x.n+' de dano '+(x.aplicado ? '<span class="muted">(aplicado)</span>' : '<button class="btn sm" data-act="tst-dano" data-k="'+k+'" data-id="'+h(x.id)+'">Aplicar</button>') : ' · sem dano')+(x.ev ? ' <span class="muted small">('+h(x.ev)+')</span>' : '') : '';
       const dispara = T.tipo==='des' && !x.ok && x.total <= T.cd-5 ? ' · <b class="n1">falhou por 5 ou mais: a armadilha dispara</b>' : '';
-      return '<div><b>'+h(x.nome)+'</b> <span class="muted">· d20 ['+x.dados.join(', ')+'] '+(x.bonus<0?'−'+(-x.bonus):'+'+x.bonus)+' =</span> <span class="t">'+x.total+'</span> '+(x.ok?'<span class="n20">✅</span>':'<span class="n1">❌</span>')+nat+dano+dispara+'</div>';
+      return '<div><b>'+h(x.nome)+'</b> <span class="muted">· d20 ['+x.dados.join(', ')+']'+(x.piso?' → '+x.piso:'')+' '+(x.bonus<0?'−'+(-x.bonus):'+'+x.bonus)+' =</span> <span class="t">'+x.total+'</span> '+(x.ok?'<span class="n20">✅</span>':'<span class="n1">❌</span>')+nat+dano+dispara+'</div>';
     }).join('');
     const okN = T.res.filter(x=>x.ok).length;
     const resumo = T.grupo!=null ? 'Teste em grupo: '+okN+' de '+T.res.length+' passaram → <b class="'+(T.grupo?'n20':'n1')+'">o grupo '+(T.grupo?'passa':'falha')+'</b>'
@@ -4231,7 +4232,7 @@ function testeCtl(d, k){
   if (T.pedido && d.id){ const rs = M.cmbRespostas(d.id, T.pedido), esperam = grupoTst(d).filter(c=>!rs.some(r=>r.charId===c.id));
     const okR = rs.some(r=>r.ok);
     resp = '<div class="rol-lista" style="margin-top:6px"><div class="small muted">Pedido aos jogadores · Percepção CD '+e.det+'</div>'
-      + rs.map(r=>'<div><b>'+h(r.nome)+'</b> '+(r.dados ? '<span class="muted">· d20 ['+r.dados.join(', ')+'] =</span> <span class="t">'+r.total+'</span> '+(r.ok?'<span class="n20">✅</span>':'<span class="n1">❌</span>') : '<span class="muted">· rolou</span>')+'</div>').join('')
+      + rs.map(r=>'<div><b>'+h(r.nome)+'</b> '+(r.dados ? '<span class="muted">· d20 ['+r.dados.join(', ')+']'+(r.piso?' → '+r.piso:'')+' =</span> <span class="t">'+r.total+'</span> '+(r.ok?'<span class="n20">✅</span>':'<span class="n1">❌</span>') : '<span class="muted">· rolou</span>')+'</div>').join('')
       + (esperam.length ? '<div class="small muted">⏳ Esperando: '+esperam.map(c=>h(c.nome)).join(', ')+'</div>' : '')
       + (okR && !achada ? '<div><button class="btn sm pri" data-act="tst-achar" data-k="'+k+'">Marcar como encontrada</button></div>' : '') + '</div>'; }
   return '<div class="tst"><div class="row" style="gap:6px;align-items:center">'+st+alvo+oc+'</div>'+passiva+'<div class="row" style="gap:6px">'+bts.join('')+'</div>'+res+resp+'</div>';

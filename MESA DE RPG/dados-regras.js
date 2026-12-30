@@ -345,7 +345,7 @@ window.MESA_CLASSES = {
   [5,'Esquiva Sobrenatural','Reação: quando um atacante que você vê o acerta, o dano desse ataque cai à metade.'],
   [6,'Especialização Ampliada','Mais 2 perícias com Especialização.'],
   [7,'Evasão','Em salvaguardas de Destreza para metade do dano, você não sofre dano se passar e sofre metade se falhar. Não vale se estiver Incapacitado.'],
-  [7,'Talento Confiável','Em testes de perícia ou ferramenta em que é proficiente, um 9 ou menos no d20 conta como 10.'],
+  [7,'Talento Confiável','Em testes de perícia ou ferramenta em que é proficiente, um 9 ou menos no d20 conta como 10. Nas perícias o QG já aplica.'],
   [11,'Golpe Astuto Aprimorado','Você pode usar até dois efeitos de Golpe Astuto no mesmo Ataque Furtivo, pagando o custo de cada um.'],
   [14,'Golpes Ardilosos','Novos efeitos de Golpe Astuto. Atordoar (2d6): salvaguarda de Constituição ou no próximo turno só faz ação, ação bônus ou movimento. Nocautear (6d6): salvaguarda de Constituição ou Inconsciente por 1 minuto (acorda ao sofrer dano). Obscurecer (3d6): salvaguarda de Destreza ou Cego até o fim do próximo turno dele.'],
   [15,'Mente Escorregadia','Proficiência em salvaguardas de Sabedoria e Carisma.'],
