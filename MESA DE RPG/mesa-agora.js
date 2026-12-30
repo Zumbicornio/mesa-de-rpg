@@ -57,11 +57,13 @@ const pl = (n, um, varios) => n + ' ' + (n === 1 ? um : varios), falta = n => n 
 const bt = (c, rot, tipo, filtro) => `<button type="button" class="btn sm" data-agora="ir" data-id="${h(c.id)}" data-t="${tipo}" data-f="${filtro || ''}">${rot}</button>`;
 /* o que falta numa ficha, sem olhar pedidos: [{k, n, tem, max, ...}] */
 function buracos(c){
-  const out = [], d = M.derive(c), mg = d.magia, ms = (c.magias || []).filter(s=>!s.extra), f = M.falta(c);
+  const out = [], d = M.derive(c), mg = d.magia, ms = M.magiasDe(c).filter(s=>!s.extra), f = M.falta(c);
   if (f.subclasse) out.push({k:'subclasse', n:1});
   if (f.linhagem) out.push({k:'linhagem', n:1, nome:f.linhagem});
   if (f.ordem) out.push({k:'ordem', n:1, nome:f.ordem});
   if (f.estilo) out.push({k:'estilo', n:1});
+  if (f.terreno) out.push({k:'terreno', n:1});
+  M.esc(c).forEach(e=>{ if (e.falta) out.push({k:e.k, n:e.falta, tem:e.total - e.falta, max:e.total, nome:e.nome, curto:e.curto}); });
   if (mg){
     const tr = ms.filter(s=>+s.circ === 0).length, pr = ms.filter(s=>+s.circ > 0 && s.prep);
     if (tr < mg.truques) out.push({k:'truques', n:mg.truques - tr, tem:tr, max:mg.truques});
@@ -69,7 +71,8 @@ function buracos(c){
       conta:Array.from({length:mg.maxCirc}, (_, i)=>`${i + 1}º: ${pr.filter(s=>+s.circ === i + 1).length}`).join(' · '), soltas:ms.filter(s=>+s.circ > 0 && !s.prep).length});
   }
   const mae = M.mae(c); if (mae.falta) out.push({k:'maestria', n:mae.falta, tem:mae.total - mae.falta, max:mae.total});
-  if (!(c.armas || []).length && c.classe !== 'monge' && (!mg || mg.tipo === 'meia')) out.push({k:'arma', n:1});
+  const es = M.esp ? M.esp(c) : {}; if (es.falta) out.push({k:'especializacao', n:es.falta, tem:es.total - es.falta, max:es.total});
+  if (!(c.armas || []).length && c.classe !== 'monge' && (!mg || mg.tipo === 'meia' || mg.tipo === 'terco')) out.push({k:'arma', n:1});
   M.municoes(c).forEach(m=>out.push({k:'municao:' + m.arma, n:1, nome:m.nome, arma:m.arma}));
   if (f.armadura) out.push({k:'armadura', n:1, opc:true});
   if (!c.retrato) out.push({k:'retrato', n:1, opc:true});
@@ -85,7 +88,10 @@ function pendencias(c){
     else if (k === 'subclasse') Object.assign(o, {nome:'Subclasse', curto:'subclasse', txt:'<b>Falta escolher a subclasse</b>', btn:bt(c, 'Escolher', 'subclasse')});
     else if (k === 'linhagem' || k === 'ordem') Object.assign(o, {nome:a.nome, curto:a.nome, txt:`<b>Falta escolher: ${h(a.nome)}</b>`, btn:bt(c, 'Escolher', k)});
     else if (k === 'estilo') Object.assign(o, {nome:'Estilo de Luta', curto:'Estilo de Luta', txt:'<b>Falta escolher o Estilo de Luta</b>', btn:bt(c, 'Escolher', 'estilo')});
+    else if (a.curto) Object.assign(o, {nome:a.nome, curto:pl(n, ...a.curto), txt:`<b>${falta(n)} ${pl(n, ...a.curto)}</b>${tem}`, btn:bt(c, 'Escolher', k)});
+    else if (k === 'terreno') Object.assign(o, {nome:'Terreno', curto:'terreno do Círculo da Terra', txt:'<b>Falta escolher o terreno</b> do Círculo da Terra. Ele define magias sempre preparadas.', btn:bt(c, 'Escolher', 'terreno')});
     else if (k === 'maestria') Object.assign(o, {nome:'Maestria em Armas', curto:pl(n, 'maestria', 'maestrias'), txt:`<b>${falta(n)} ${pl(n, 'tipo de arma', 'tipos de arma')} na Maestria em Armas</b>${tem}`, btn:bt(c, 'Escolher armas', 'maestria')});
+    else if (k === 'especializacao') Object.assign(o, {nome:'Especialização', curto:pl(n, 'especialização', 'especializações'), txt:`<b>${falta(n)} ${pl(n, 'perícia', 'perícias')} na Especialização</b>${tem}`, btn:bt(c, 'Escolher perícias', 'especializacao')});
     else if (k === 'arma') Object.assign(o, {nome:'Arma', curto:'arma', txt:'<b>Nenhuma arma na ficha</b>', btn:bt(c, 'Adicionar arma', 'arma_add')});
     else if (k === 'municao') Object.assign(o, {nome:'Munição', curto:a.nome.toLowerCase(), txt:`<b>Sem ${h(a.nome.toLowerCase())}</b> para ${h(a.arma)}`, btn:bt(c, 'Adicionar item', 'item')});
     else if (k === 'armadura') Object.assign(o, {nome:'Armadura', curto:'armadura', btn:bt(c, 'Vestir armadura', 'equip')});

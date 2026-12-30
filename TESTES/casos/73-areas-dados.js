@@ -23,7 +23,7 @@ ok('1h. luz e ilusão não viram área', !f('Light') && !f('Dancing Lights') && 
 /* toda magia com "esfera/cilindro de X m de raio", "cone/linha/emanação de X m" ou "cubo/quadrado de X m" no alcance ou texto tem forma,
    a não ser as que ficaram de fora de propósito (objeto, ilusão, utilidade, muralha em painéis) */
 const FORA = ['Druidcraft', 'Minor Illusion', 'Silent Image', 'Alarm', 'Major Image', 'Phantasmal Force', 'Programmed Illusion', 'Private Sanctum', 'Antipathy/Sympathy',
-  'Fabricate', 'Creation', 'Disintegrate', 'Summon Dragon', 'Elementalism', 'Purify Food and Drink', 'Create or Destroy Water', 'Teleportation Circle',
+  'Fabricate', 'Creation', 'Disintegrate', 'Summon Dragon', 'Summon Fey', 'Elementalism', 'Purify Food and Drink', 'Create or Destroy Water', 'Teleportation Circle',
   'Speak with Plants', 'Plant Growth', 'Wall of Force', 'Prismatic Wall', 'Hallow', 'Storm of Vengeance'];
 const AREA = /(esfera|cilindro)[^.]{0,30}?\d+(,\d+)? ?m de raio|\b(cone|linha|emanação|cubo|quadrado) de \d+(,\d+)? ?m/i;
 const faltam = window.MESA_MAGIAS.filter(s => !FORA.includes(s[1]) && AREA.test(s[5] + ' ' + String(s[8]).split(/\nCírculos maiores/)[0].replace(/[^.]*(luz plena|penumbra)[^.]*\./g, '')) && !f(s[1])).map(s => s[1]);

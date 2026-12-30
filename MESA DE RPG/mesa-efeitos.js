@@ -380,6 +380,9 @@ function descanso(tipo, alvo){
   if (!mestre()) return {erro:'Só o mestre tira os efeitos do descanso.'};
   const l = doAlvoTodos('pj', alvo.id).filter(ef=>E.terminaNoDescanso(ef, tipo));
   l.forEach(ef=>remover(ef.id, 'descanso '+tipo, {render:false}));
+  /* magias de CA (mesa-conjurar.js) têm hora marcada: o descanso também passa o tempo delas, 1 hora no curto e 8 no longo */
+  doAlvoTodos('pj', alvo.id).filter(ef=>['armarcana','escudofe','pelearvore'].includes(ef.acao)).forEach(ef=>{ const r = E.tempoPasso(ef, tipo==='longo' ? 480 : 60);
+    if (r.acabou){ remover(ef.id, 'descanso '+tipo, {render:false}); l.push(ef); } else if (r.mudou) gravar(r.ef); });
   let ex = 0; const exEf = doAlvoTodos('pj', alvo.id).find(x=>x.k==='exaustao');
   if (tipo==='longo' && exEf){ ex = exEf.nivel||1; mudarExaustao('pj', alvo.id, alvo.nome, -1); }
   M.render(); return {acabou:l, ex, exDepois:ex ? ex-1 : 0};

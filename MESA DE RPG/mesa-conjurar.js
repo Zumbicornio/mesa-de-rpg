@@ -82,6 +82,42 @@ function comForma(r, Q, alvos){
   try { if (typeof MAS!=='undefined' && MAS.tok && MAS.tok.area) MAS.tok.area.mostrar(fo, r.area ? r.area.tipo : '', r.rot || '', r.nome || ''); } catch(e){}
 }
 
+/* ---------- magias que mexem na CA (30/12) ----------
+   A magia vira um efeito em quem a recebeu (r.alvos; sem alvo, r.quem ou quem conjurou) e a ficha soma sozinha enquanto ele durar
+   (caMagia no mesa.html lê o campo acao). Em monstro o efeito é só lembrete. Quem aplica é o QG do mestre, como na concentração:
+   na hora, se foi o mestre; pelo histórico (vigiar), se foi o jogador. Escudo da Fé entra na concentração e some com ela. */
+const CA_MAG = {
+  'Mage Armor':{acao:'armarcana', ico:'🔷', dur:{tipo:'minutos_horas', n:480}, desc:'Sem armadura, a CA base é 13 + Destreza (escudo soma). Acaba em 8 horas ou ao vestir uma armadura.', lembrete:'CA 13 + Destreza sem armadura: a ficha já soma'},
+  'Shield of Faith':{acao:'escudofe', ico:'🔰', dur:{tipo:'minutos_horas', n:10}, desc:'+2 na CA enquanto durar a concentração (até 10 minutos).', lembrete:'+2 na CA: a ficha já soma'},
+  'Barkskin':{acao:'pelearvore', ico:'🌳', dur:{tipo:'minutos_horas', n:60}, desc:'A CA não fica menor que 17. Acaba em 1 hora.', lembrete:'CA mínima 17: a ficha já conta'}
+};
+const caDe = nome => CA_MAG[(magia(nome) || {}).en] || null;
+const deArmadura = c => !!c && c.armadura !== 'nenhuma' && !!ARMORS[c.armadura];
+function aplicarCa(r){
+  const X = r && caDe(r.magia); if (!X || !S.isMaster || !EF.aplicar) return;
+  const m = magia(r.magia), quem = S.chars.find(c=>c.id===r.charId), nomeMon = id => { try { return (MAS.tok.monstrosPv(r.mid)||[]).find(t=>t.id===id)?.nome || ''; } catch(e){ return ''; } };
+  const tids = (r.alvos||[]).length ? r.alvos : ['pj:'+(r.quem || r.charId)];
+  tids.forEach(tid=>{
+    const [t, id] = String(tid).split(/:(.*)/), c = t==='pj' ? S.chars.find(x=>x.id===id) : null;
+    if (t==='pj' && !c) return;
+    if (X.acao==='armarcana' && deArmadura(c)){ toast(c.nome+' está de armadura: '+m.nome+' não faz efeito.'); return; }
+    const alvo = c ? {tipo:'pj', id, nome:c.nome} : efResolver({tipo:'mon', id, nome:nomeMon(id), mid:r.mid||''}); if (!alvo) return;
+    const eid = 'ca-'+r.id+'-'+id, ja = EF.doAlvoTodos(alvo.tipo, alvo.id); if (ja.some(e=>e.id===eid)) return;
+    /* a mesma magia de novo: vale a mais nova. A de concentração (outro conjurador) fica até a dele acabar; na CA conta uma vez só */
+    ja.filter(e=>e.acao===X.acao && !e.conc).forEach(e=>EF.remover(e.id, 'conjurada de novo', {quieto:true, render:false}));
+    const conc = temConc(m, regra(m)) && quem;
+    const res = EF.aplicar({id:eid, tipo:'efeito', nome:m.nome, acao:X.acao, ico:X.ico, desc:X.desc, lembrete:X.lembrete, visivel:true, dur:{...X.dur},
+      origem:quem ? {id:quem.id, nome:quem.nome} : null, ...(conc ? {conc:{charId:quem.id, nome:quem.nome}} : {})}, [alvo], {juntarConc:true});
+    if (res && res.erro) toast(m.nome+': '+res.erro);
+  });
+}
+/* QG do mestre: vestiu armadura, a Armadura Arcana acaba (a ficha já não soma; aqui o efeito sai da lista) */
+function caArmadura(){
+  if (!S.isMaster) return;
+  S.chars.forEach(c=>{ if (!deArmadura(c)) return;
+    EF.doAlvoTodos('pj', c.id).filter(e=>e.acao==='armarcana').forEach(e=>EF.remover(e.id, 'vestiu armadura', {render:false})); });
+}
+
 /* círculos que dá para usar: [{v:'3' ou 'pacto', circ, livres, rot}] */
 function opcoes(c, d, m){
   if (!d.magia || !m || +m.circ===0) return [];
@@ -100,11 +136,15 @@ function somaDados(base, sobe, x){
 const multDados = (f, k) => k<=1 ? f : f.replace(/^(\d+)d/, (_, n)=>(+n*k)+'d');
 const comMod = (f, m) => m ? f+(m>0?'+':'')+m : f;
 
+/* Afinidade Elemental (Feitiçaria Dracônica 6): Carisma em uma jogada de dano da magia do tipo escolhido ("Veneno" vale para "venenoso") */
+const semAc = s => String(s||'').normalize('NFD').replace(/[^A-Za-z]/g,'').toLowerCase();
+function afim(c, tipo){ const a = semAc(escLista(c,'afinidade')[0]); return a && tipo && semAc(tipo).startsWith(a) ? Math.max(0, modDe(c,'CAR')||0) : 0; }
 /* o que a magia vai fazer, em texto, para o quadro de conjurar */
 function resumo(c, d, m, R, circ, tipo){
   const f = formula(c, d, m, R, circ);
   if (!R || R.modo==='nada') return 'Sem rolagem ao conjurar.';
-  const t = R.tipo==='escolha' ? (tipo||'tipo à escolha') : R.tipo;
+  const t0 = R.tipo==='escolha' ? (tipo||'tipo à escolha') : R.tipo, af = f.dano && ['atk','res','auto'].includes(R.modo) ? afim(c, t0) : 0;
+  const t = t0+(af ? ` (+${af} da Afinidade Elemental${f.n>1 ? ' em uma das jogadas' : ''})` : '');
   if (R.modo==='atk') return `Ataque com magia ${sg(d.magia?d.magia.atk:0)}${f.n>1?` · ${f.n} ${R.sobeN||R.raios?'raios':'ataques'}`:''} · dano ${f.dano} ${t}`;
   if (R.modo==='res') return `Teste de resistência de ${AB_NOME[R.ab]} CD ${d.magia?d.magia.cd:'?'} · dano ${f.dano} ${t}${R.metade?' (sucesso: metade)':' (sucesso: nada)'}`;
   if (R.modo==='auto') return `Acerta sempre${f.n>1?` · ${f.n} dardos de ${f.dano}`:` · dano ${f.dano}`} ${t}`;
@@ -118,6 +158,10 @@ function formula(c, d, m, R, circ){
   const mod = d.magia ? (modDe(c, d.magia.ab)||0) : 0;
   let dano = R && R.dano ? somaDados(R.dano, R.sobe, x) : '', cura = R && R.cura ? somaDados(R.cura, R.sobe, x) : '';
   if (R && R.truque) dano = multDados(dano, mult);
+  /* Explosão Agonizante (Bruxo): Carisma no dano do truque escolhido */
+  if (+m.circ===0 && dano && !(R && R.somaMod) && escLista(c,'invocacao').some(s=>s==='Explosão Agonizante ('+m.nome+')')) dano = comMod(dano, modDe(c,'CAR')||0);
+  /* Conjuração Potente (Clérigo e Druida, nível 7): Sabedoria no dano dos truques da classe */
+  if (+m.circ===0 && dano && !(R && R.somaMod) && ['golpes','furiaelem'].some(k=>escLista(c,k).includes('Conjuração Potente')) && magiaDaClasse(m.nome, c.classe)) dano = comMod(dano, modDe(c,'SAB')||0);
   if (R && R.somaMod){ if (dano) dano = comMod(dano, mod); if (cura) cura = comMod(cura, mod); }
   if (R && R.sobeFixo && x) cura = comMod(cura, R.sobeFixo*x);
   let n = (R && R.n) || 1; if (R && R.sobeN) n += R.sobeN*x; if (R && R.raios) n = mult;
@@ -132,17 +176,31 @@ function botao(c, s){
   const nao = impede(c, m.nome); if (nao) return ` <button type="button" class="btn sm conj-b" disabled title="${h(semIcone(nao))}" aria-label="${h(semIcone(nao))}">✨</button>`;
   return ` <button type="button" class="btn sm conj-b" data-act="conj-abrir" data-n="${h(s.nome)}" title="Conjurar ${h(m.nome)}" aria-label="Conjurar ${h(m.nome)}">✨</button>`;
 }
+/* magia que a ficha conjura sem gastar espaço: Invocações, Arcano Místico, Domínio de Magias e Magias Assinatura.
+   {src, livres, rec, nome}: rec = o contador que ela gasta (uma vez por descanso). null = não tem */
+function semEspacoDe(c, nome){
+  const a = semprePrep(c).find(x=>x.livre && ruleKey(x.nome)===ruleKey(nome)); if (!a) return null;
+  if (!a.rec) return {src:a.src, livres:Infinity, rec:''};
+  const r = classRes(c).find(x=>x.k===a.rec); return r ? {src:a.src, rec:a.rec, nome:r.nome, livres:Math.max(0, r.total - (+(est(c).recursos||{})[a.rec]||0))} : null;
+}
+/* Armadura de Sombras (invocação): Armadura Arcana sem espaço, só em quem conjura */
+const soEmSi = (c, m) => m.en==='Mage Armor' && S.conj && !S.conj.gastar && escLista(c,'invocacao').includes('Armadura de Sombras');
 function painel(c, d){
   const Q = S.conj; if (!Q || Q.charId!==c.id || Q.mapa) return '';
   const m = magia(Q.nome); if (!m) return '';
   const R = regra(m), ops = opcoes(c, d, m), truque = +m.circ===0;
   const op = ops.find(o=>o.v===Q.slot) || ops[0];
-  const circ = truque ? 0 : Q.gastar ? (op ? op.circ : 0) : Math.max(+m.circ, +Q.circLivre||+m.circ);
+  const LV = truque ? null : semEspacoDe(c, m.nome); /* sem espaço, sai no círculo da própria magia */
+  const circ = truque ? 0 : Q.gastar ? (op ? op.circ : 0) : LV ? +m.circ : Math.max(+m.circ, +Q.circLivre||+m.circ);
   const semEspaco = !truque && Q.gastar && !op;
+  /* em quem cai a magia de CA; no pedido com alvo (mesa-jogada.js) a escolha é no mapa ou na lista */
+  const X = CA_MAG[m.en], emQuem = X && !(typeof JOGADA!=='undefined' && JOGADA.usa(c)) && !soEmSi(c, m) ? S.chars.filter(x=>x.id===c.id || !x.status || !x.status.tipo || x.status.tipo==='ativo') : [];
+  const alvoCa = X && (emQuem.find(x=>x.id===Q.quem) || c), caSel = X ? `<div class="small row" style="gap:6px;flex-wrap:wrap">${emQuem.length>1 ? `<label>Em quem <select data-conj="quem">${emQuem.map(x=>`<option value="${h(x.id)}"${x.id===alvoCa.id?' selected':''}>${h(x.nome)}</option>`).join('')}</select></label>` : ''}
+    <span class="muted">${h(X.desc)} A CA da ficha muda sozinha.</span></div>${X.acao==='armarcana' && deArmadura(efetiva(alvoCa)) ? `<div class="small" style="color:var(--orange)">⚠️ ${h(alvoCa.nome)} está de armadura: a magia não faz efeito.</div>` : ''}` : '';
   const conc = temConc(m, R), velhos = conc && EF.concDe ? EF.concDe(c.id) : [];
   const circSel = truque ? '' : Q.gastar
     ? (ops.length ? `<label class="small">Círculo <select data-conj="slot">${ops.map(o=>`<option value="${o.v}"${op&&o.v===op.v?' selected':''}>${h(o.rot)}</option>`).join('')}</select></label>` : `<span class="err small">Sem espaço de ${m.circ}º círculo ou maior.</span>`)
-    : `<label class="small">Círculo <select data-conj="circLivre">${[1,2,3,4,5,6,7,8,9].filter(k=>k>=m.circ).map(k=>`<option value="${k}"${k===circ?' selected':''}>${k}º</option>`).join('')}</select></label>`;
+    : LV ? `<span class="small muted">No ${m.circ}º círculo.</span>` : `<label class="small">Círculo <select data-conj="circLivre">${[1,2,3,4,5,6,7,8,9].filter(k=>k>=m.circ).map(k=>`<option value="${k}"${k===circ?' selected':''}>${k}º</option>`).join('')}</select></label>`;
   const onde = mapaDe(c) ? formaQuadro(c, Q) : null;
   const tipoSel = R && R.tipo==='escolha' ? `<label class="small">Tipo de dano <select data-conj="tipo">${TIPOS.map(t=>`<option${t===(Q.tipo||'fogo')?' selected':''}>${t}</option>`).join('')}</select></label>` : '';
   return `<div class="conj-fundo"><div class="conj-q" role="group" aria-label="Conjurar ${h(m.nome)}">
@@ -150,7 +208,9 @@ function painel(c, d){
     <div class="small">${h(resumo(c, d, m, R, circ, Q.tipo||'fogo'))}${R && R.obs ? ` <span class="muted">(${h(R.obs)})</span>` : ''}</div>
     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">${circSel}${tipoSel}
       ${truque ? '' : `<label class="small row" style="gap:4px"><input type="checkbox" data-conj="gastar"${Q.gastar?' checked':''}> Gastar espaço</label>`}</div>
-    ${!truque && !Q.gastar ? '<div class="small muted">Sem gastar espaço: para item, recurso de subclasse ou ritual que conjura de graça.</div>' : ''}
+    ${caSel}
+    ${LV ? `<div class="small muted">${h(LV.src)}: ${!LV.rec ? 'sai sem gastar espaço, quantas vezes quiser.' : LV.livres>0 ? (Q.gastar ? 'desmarque "Gastar espaço" para usar a vez de graça.' : 'sai sem gastar espaço e usa a vez até o próximo descanso.') : 'a vez sem gastar espaço já foi usada. Volta no descanso.'}</div>`
+      : !truque && !Q.gastar ? '<div class="small muted">Sem gastar espaço: para item, recurso de subclasse ou ritual que conjura de graça.</div>' : ''}
     ${velhos.length ? `<div class="small" style="color:var(--orange)">🧠 ${h(c.nome)} já mantém concentração em ${h(EF.concTxt(velhos))}: ela termina ao conjurar esta.</div>` : ''}
     ${(fo => fo ? `<div class="small muted">📐 Área: ${h(MESA_AREAS.rot(fo))}${fo.alc ? ' · alcance '+h(String(fo.alc).replace('.', ','))+' m' : ''}. Escolha no mapa onde ela cai.</div>` : '')(onde)}
     <div class="row" style="gap:6px">${onde ? `<button class="btn sm pri" data-act="conj-onde"${semEspaco?' disabled':''}>📐 Escolher onde</button>` : ''}<button class="btn sm${onde?'':' pri'}" data-act="conj-ok"${semEspaco?' disabled':''}>${onde ? 'Conjurar sem o mapa' : 'Conjurar'}</button><button class="btn sm" data-act="conj-nao">Cancelar</button></div></div></div>`;
@@ -159,7 +219,7 @@ function abrir(c, nome){
   { const nao = impede(c, nome); if (nao){ toast(nao); return; } }
   const d = derive(efetiva(c)), m = magia(nome); if (!m) return;
   const ops = opcoes(c, d, m);
-  S.conj = {charId:c.id, nome, slot:ops[0] ? ops[0].v : '', gastar:true, tipo:'fogo', circLivre:+m.circ};
+  S.conj = {charId:c.id, nome, slot:ops[0] ? ops[0].v : '', gastar:!((semEspacoDe(c, nome)||{}).livres>0), tipo:'fogo', circLivre:+m.circ};
   render(true);
 }
 function mudar(campo, v){ if (!S.conj) return; if (campo==='gastar') S.conj.gastar = !!v; else S.conj[campo] = v; render(true); }
@@ -170,7 +230,7 @@ function info(c, q){
   const ce = efetiva(c), d = derive(ce), R = regra(m), truque = +m.circ===0, gasta = !truque && q.gastar!==false;
   const ops = opcoes(c, d, m), op = ops.find(o=>o.v===q.slot) || ops[0], circ = truque ? 0 : gasta ? (op ? op.circ : +m.circ) : Math.max(+m.circ, +q.circLivre||+m.circ);
   return {m, R, circ, n:formula(c, d, m, R, circ).n, slot:gasta && op ? op.v : '', rot:m.nome + (circ > +m.circ ? ' ('+circ+'º círculo)' : ''),
-    gasto:truque ? 'truque' : !gasta ? 'sem gastar espaço' : op ? (op.v==='pacto' ? '1 espaço de pacto' : '1 espaço de '+circ+'º círculo') : '', falta:gasta && !op ? 'Sem espaço de '+m.circ+'º círculo ou maior para '+m.nome+'.' : ''};
+    gasto:truque ? 'truque' : !gasta ? (LV => LV && LV.rec && LV.livres>0 ? '1 uso de '+LV.nome : 'sem gastar espaço')(semEspacoDe(ce, m.nome)) : op ? (op.v==='pacto' ? '1 espaço de pacto' : '1 espaço de '+circ+'º círculo') : '', falta:gasta && !op ? 'Sem espaço de '+m.circ+'º círculo ou maior para '+m.nome+'.' : ''};
 }
 
 /* ---------- conjurar ----------
@@ -187,10 +247,15 @@ async function conjurar(c, o){
   if (!truque && Q.gastar){
     await changeEstado(c, (e, dd)=>{ if (op.v==='pacto') e.pacto = Math.min(dd.magia.pacto.qtd, (e.pacto||0)+1); else { const i = op.circ-1; e.espacos[i] = Math.min(dd.magia.slots[i]||0, (e.espacos[i]||0)+1); } });
   }
+  /* Arcano Místico e Magia Assinatura: sem espaço, gasta o contador dela */
+  { const LV = !truque && !Q.gastar ? semEspacoDe(ce, m.nome) : null;
+    if (LV && LV.rec && LV.livres>0) await changeEstado(c, e=>{ e.recursos ||= {}; e.recursos[LV.rec] = (+e.recursos[LV.rec]||0)+1; }); }
+  const soEmSi0 = !o && soEmSi(ce, m);
   if (!o) S.conj = null;
   const alvos = o ? o.alvos : [], extra = o ? {mid:o.mid||'', para:o.para||''} : {}, nomes = alvos.map(a=>a.nome).join(', '), cada = alvos.flatMap(a=>Array.from({length:a.n||1}, ()=>a));
   const rot = m.nome + (circ > +m.circ ? ' ('+circ+'º círculo)' : ''), f = formula(c, d, m, R, circ);
   const tipo = R && R.tipo==='escolha' ? (Q.tipo||'fogo') : R ? R.tipo : '';
+  const af = f.dano ? afim(ce, tipo) : 0, dano1 = af ? comMod(f.dano, af) : f.dano; /* Afinidade Elemental: só na primeira jogada de dano */
   const base = {charId:c.id, nome:c.nome, rot, magia:m.nome, circ, at:Date.now(), ...extra};
   const conc = temConc(m, R) ? {magia:m.nome, dur:m.dur} : null;
   const rs = [];
@@ -198,16 +263,16 @@ async function conjurar(c, o){
   if (modo==='atk' && d.magia){
     for (let i=0; i<f.n; i++){
       const r = testeD20({c:ce, rot:rot+(f.n>1?' · '+(i+1)+'/'+f.n:''), tipo:'ataque', bonus:d.magia.atk, modo:o ? o.modo(cada[i]) : modoJunto(S.rolModo)});
-      const crit = r.nat===20, x = rollFormula(f.dano, crit) || {total:0, dados:[]};
-      Object.assign(r, {magia:m.nome, circ, danoN:x.total, danoTipo:tipo, extra:`dano ${f.dano}${crit?' (dados ×2)':''} [${x.dados.join(', ')}] = ${x.total} ${tipo}`});
+      const crit = r.nat===20, fd = i ? f.dano : dano1, x = rollFormula(fd, crit) || {total:0, dados:[]};
+      Object.assign(r, {magia:m.nome, circ, danoN:x.total, danoTipo:tipo, extra:`dano ${fd}${crit?' (dados ×2)':''} [${x.dados.join(', ')}] = ${x.total} ${tipo}`});
       Object.assign(r, extra); if (cada[i]) o.resolver(r, cada[i]);
       if (i===0 && conc) r.conc = conc;
       registrarRolagem(r, i<f.n-1); rs.push(r);
     }
   } else if (modo==='res' && d.magia){
-    const x = rollFormula(f.dano) || {total:0, dados:[]};
-    const r = {...base, tipo:'efeito', texto:`conjurou ${rot}: dano ${f.dano} [${x.dados.join(', ')}] = ${x.total} ${tipo} · resistência de ${AB_NOME[R.ab]} CD ${d.magia.cd} (sucesso: ${R.metade?'metade':'nada'})`,
-      area:{ab:R.ab, cd:+d.magia.cd, tipo, metade:!!R.metade, dano:{expr:f.dano, total:x.total, dados:x.dados}}};
+    const x = rollFormula(dano1) || {total:0, dados:[]};
+    const r = {...base, tipo:'efeito', texto:`conjurou ${rot}: dano ${dano1} [${x.dados.join(', ')}] = ${x.total} ${tipo} · resistência de ${AB_NOME[R.ab]} CD ${d.magia.cd} (sucesso: ${R.metade?'metade':'nada'})`,
+      area:{ab:R.ab, cd:+d.magia.cd, tipo, metade:!!R.metade, dano:{expr:dano1, total:x.total, dados:x.dados}}};
     const fo = formaDe(R, m, circ); if (fo) r.area.forma = fo;
     if (conc) r.conc = conc;
     if (alvos.length){ r.alvos = alvos.map(a=>a.tid); r.texto += ' · em '+nomes; }
@@ -218,7 +283,7 @@ async function conjurar(c, o){
     const grupos = alvos.length ? alvos : [null];
     grupos.forEach((g, gi)=>{
     const k = g && f.n>1 ? g.n||1 : f.n;
-    const xs = Array.from({length:k}, ()=>rollFormula(f.dano) || {total:0, dados:[], mod:0});
+    const xs = Array.from({length:k}, (_, j)=>rollFormula(gi || j ? f.dano : dano1) || {total:0, dados:[], mod:0});
     const total = xs.reduce((t,x)=>t+x.total, 0);
     const r = {...base, tipo:'ataque', semAtaque:true, formula:(k>1?k+'× ':'')+f.dano, dados:xs.flatMap(x=>x.dados), mod:xs.reduce((t,x)=>t+(x.mod||0),0), total, danoN:total, danoTipo:tipo};
     if (g) o.resolver(r, g);
@@ -233,12 +298,14 @@ async function conjurar(c, o){
     if (modo==='temp') await aplicarPv(c, 'temp', total);
   } else {
     const r = {...base, tipo:'magia', texto:`conjurou ${rot}${modo==='extra' ? `: +${f.dano} de dano ${tipo} nos acertos` : ''}${nomes ? ' · em '+nomes : ''}`};
+    if (CA_MAG[m.en] && !alvos.length && Q.quem && Q.quem!==c.id && !soEmSi0){ const a = S.chars.find(x=>x.id===Q.quem); if (a){ r.quem = a.id; r.texto += ' · em '+a.nome; } }
     if (alvos.length) r.alvos = alvos.map(a=>a.tid); /* alvos escolhidos no pedido (Queda Suave: o efeito entra neles, mesa-reacoes.js) */
     if (modo==='nada') comForma(r, Q, alvos);
     if (conc) r.conc = conc;
     registrarRolagem(r); rs.push(r);
   }
   if (conc) concentrar(c, m, rs[0]);
+  if (CA_MAG[m.en]){ if (S.isMaster) aplicarCa(rs[0]); else if (!conc) toast(m.nome+': a CA muda quando o QG do mestre recebe a magia.'); }
   if (conc && S.isMaster && rs[0] && rs[0].forma) fixar(rs[0], m.en); /* Fase 6: a área fica no mapa enquanto durar a concentração */
   render(true);
   return rs;
@@ -278,11 +345,12 @@ function vigiar(){
   const feed = rolFeed();
   if (primeira){ primeira = false; feed.forEach(r=>{ if (r && r.id) vistos.add(r.id); }); return; }
   feed.forEach(r=>{
-    if (!r || !r.conc || !r.charId || vistos.has(r.id)) return; vistos.add(r.id);
+    if (!r || !(r.conc || caDe(r.magia)) || !r.charId || vistos.has(r.id)) return; vistos.add(r.id);
     if (r.by && r.by===S.myId) return;
     if (Date.now()-(r.at||0) > 3600e3) return;
-    aplicarConc({charId:r.charId, nome:r.nome}, r.conc, r.id);
-    if (r.forma) fixar(r, (magia(r.magia) || {}).en);
+    if (r.conc) aplicarConc({charId:r.charId, nome:r.nome}, r.conc, r.id);
+    aplicarCa(r); /* depois da concentração: o Escudo da Fé entra nela */
+    if (r.conc && r.forma) fixar(r, (magia(r.magia) || {}).en);
   });
 }
 
@@ -342,5 +410,5 @@ document.addEventListener('click', e=>{ if (S.conj && e.target.classList && e.ta
 document.addEventListener('keydown', e=>{ if (e.key==='Escape' && S.conj && !S.pop) fechar(); });
 document.addEventListener('change', e=>{ const k = e.target && e.target.dataset && e.target.dataset.conj; if (!k) return; mudar(k, k==='gastar' ? e.target.checked : e.target.value); });
 
-return {botao, painel, abrir, info, conjurar, onde, confirmar, mapaDe:c => !!mapaDe(c), curaBotao, curar, vigiar, recursoBotao, rolarRecurso, teste:{opcoes, somaDados, formula, durDe, regra, magia, aplicarConc, formaDe, tipos:TIPOS}};
+return {botao, painel, abrir, info, conjurar, onde, confirmar, mapaDe:c => !!mapaDe(c), curaBotao, curar, vigiar, caArmadura, semEspacoDe, recursoBotao, rolarRecurso, teste:{opcoes, somaDados, formula, durDe, regra, magia, aplicarConc, formaDe, tipos:TIPOS}};
 };

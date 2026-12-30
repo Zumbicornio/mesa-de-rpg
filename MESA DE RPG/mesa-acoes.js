@@ -290,9 +290,10 @@ function opcoes(c, t, perto){
     if (m.en === 'Divine Smite') return;
     /* contra inimigo: ataque, resistência, acerta sempre e dano extra nos acertos (Bruxaria, Marca do Caçador); num aliado, também as de cura */
     const R = M.regraMagia(m); if (!R || !['atk', 'res', 'auto', 'extra', ...(t.pj ? ['cura', 'temp'] : [])].includes(R.modo)) return;
-    const ops = M.cjOpcoes(c, s.nome), truque = +m.circ === 0;
-    const x = ver({tipo:'magia', ref:s.nome, slot:ops[0] ? ops[0].v : '', gastar:true, circLivre:+m.circ}, m.nome, `${truque ? 'Truque' : m.circ + 'º círculo'} · ${R.modo === 'atk' ? 'ataque' : R.modo === 'res' ? 'resistência' : R.modo === 'auto' ? 'acerta sozinha' : R.modo === 'extra' ? '+' + (R.dano || '') + ' nos acertos' : 'cura'}${m.alc ? ' · ' + m.alc : ''}`); if (!x) return;
-    const nao = M.naoConjura(c, m.nome); if (nao) x.nao = /Fúria/.test(nao) ? 'em Fúria não dá para conjurar' : 'na Forma Selvagem não dá para conjurar'; else if (!truque && !ops.length) x.nao = 'sem espaço de magia';
+    /* livre: sai sem gastar espaço (Invocação, Arcano Místico, Domínio de Magias, Magia Assinatura) */
+    const ops = M.cjOpcoes(c, s.nome), truque = +m.circ === 0, LV = !truque && M.semEspaco ? M.semEspaco(c, s.nome) : null, livre = !!LV && LV.livres > 0;
+    const x = ver({tipo:'magia', ref:s.nome, slot:ops[0] ? ops[0].v : '', gastar:!livre, circLivre:+m.circ}, m.nome, `${truque ? 'Truque' : m.circ + 'º círculo'}${livre ? ' · sem gastar espaço' : ''} · ${R.modo === 'atk' ? 'ataque' : R.modo === 'res' ? 'resistência' : R.modo === 'auto' ? 'acerta sozinha' : R.modo === 'extra' ? '+' + (R.dano || '') + ' nos acertos' : 'cura'}${m.alc ? ' · ' + m.alc : ''}`); if (!x) return;
+    const nao = M.naoConjura(c, m.nome); if (nao) x.nao = /Fúria/.test(nao) ? 'em Fúria não dá para conjurar' : 'na Forma Selvagem não dá para conjurar'; else if (!truque && !livre && !ops.length) x.nao = 'sem espaço de magia';
     G.mag.push(x); });
   (M.itens(c) || []).forEach(U => {
     const x = ver({tipo:'item', ref:U.k}, U.hbn, `${U.ac.rot || (U.ac.tipo === 'res' ? 'resistência' : 'ataque')}${U.tot ? ` · ${U.left} de ${U.tot} ${U.cargas ? 'cargas' : 'hoje'}` : ''}`); if (!x) return;

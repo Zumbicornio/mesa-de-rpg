@@ -159,7 +159,7 @@ function deDdb(F, arquivo){
   D.AB.forEach(a => { atributos[a] = int(g(AT[a]), 1, 30, 10); if (!g(AT[a])) av.push(`${D.AB_NOME[a]} não veio no PDF: ficou 10.`); });
   const mod = v => Math.floor((v - 10) / 2), pb = 2 + Math.floor((nivel - 1) / 4);
   /* perícias: marca P/E do D&D Beyond; sem marca, pelo bônus (bônus − modificador ≥ proficiência) */
-  const pericias = [], espec = [], chave = k => k.replace(/\s+/g, '').toLowerCase();
+  const pericias = [], espec = [], especK = [], chave = k => k.replace(/\s+/g, '').toLowerCase();
   const campo = {}; Object.keys(F).forEach(k => { campo[chave(k)] = k; });
   const comMarca = Object.keys(campo).some(k => /prof$/.test(k) && PER_EN[k.slice(0, -4)] !== undefined || k === 'animalhandlingprof');
   Object.entries(PER_EN).forEach(([b, key]) => { if (pericias.includes(key)) return;
@@ -168,8 +168,7 @@ function deDdb(F, arquivo){
     if (comMarca){ const mk = campo[b + 'prof'] || (b === 'animal' ? campo.animalhandlingprof : ''); const mv = mk ? String(F[mk] || '').trim() : '';
       tem = !!mv && !/^\/?off$/i.test(mv); ex = /^e$/i.test(mv); }
     else if (campo[b]){ const tot = int(F[campo[b]], -20, 40, null); if (tot != null){ const d = tot - mod(atributos[sk[2]]); tem = d >= pb; ex = d >= 2 * pb; } }
-    if (tem){ pericias.push(key); if (ex) espec.push(D.SKILL_NOME[key]); } });
-  if (espec.length) av.push(`Especialização em ${espec.join(', ')}: o QG ainda não marca especialização; ficou como proficiência (anotado na ficha).`);
+    if (tem){ pericias.push(key); if (ex){ espec.push(D.SKILL_NOME[key]); especK.push(key); } } });
   /* talentos: o do antecedente vem sozinho; os outros pela lista "=== FEATS ===" */
   const talentos = []; const bgT = antecedente !== 'custom' ? D.BACKGROUNDS[antecedente].talento : '';
   if (bgT) talentos.push(bgT);
@@ -198,14 +197,14 @@ function deDdb(F, arquivo){
   function addInv(n, q, sint){ const x = inv.find(y => norm(y.nome) === norm(n)); if (x) x.qtd = Math.min(999, x.qtd + q); else if (inv.length < 60) inv.push({nome:n.slice(0, 80), qtd:q, obs:sint ? 'sintonizado' : ''}); }
   /* magias */
   const magias = [], fora = [], linM = new Set(((D.LINHAGENS[especie] || {ops:{}}).ops[linhagem] || {}).magias ? D.LINHAGENS[especie].ops[linhagem].magias.map(x => D.ruleKey(x[1])) : []);
-  const clsEn = Object.keys(CLS_EN).find(k => CLS_EN[k] === classe) || '';
+  const clsEn = Object.keys(CLS_EN).find(k => CLS_EN[k] === classe) || '', lst = D.listaMagia({classe, nivel, subclasse});
   for (let i = 0; i < 200; i++){
     const n0 = g('spellName' + i); if (!n0) continue;
     const n = n0.replace(/\s*\[[^\]]*\]\s*/g, ' ').replace(/\s*\((ritual|r|c)\)\s*/gi, ' ').trim(), sp = D.SPELLS[D.ruleKey(n)];
     if (!sp){ if (!fora.includes(n)) fora.push(n); continue; }
     if (linM.has(D.ruleKey(sp.nome)) || magias.some(x => D.ruleKey(x.nome) === D.ruleKey(sp.nome))) continue;
     const src = norm(g('spellSource' + i)), outra = /legacy|lineage|ancestry|initiate|presence|species|background|feat|item/.test(src) && !src.includes(clsEn);
-    const extra = outra || !D.magiaDaClasse(sp.nome, classe);
+    const extra = outra || !D.magiaDaClasse(sp.nome, lst);
     magias.push({nome:sp.nome, circ:+sp.circ, prep:true, extra, obs:extra && src ? str(g('spellSource' + i), 60) : ''});
   }
   if (fora.length) av.push(`Magias que o QG não tem: ${fora.slice(0, 12).join(', ')}${fora.length > 12 ? '…' : ''} (anotadas na ficha).`);
@@ -220,7 +219,7 @@ function deDdb(F, arquivo){
     g('AdditionalNotes1'), g('AdditionalNotes2')
   ].filter(x => x && x.trim()).map(x => x.split('\n').map(l => l.trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim()).join('\n\n');
   const c = {nome:nome || 'Personagem importado', especie, linhagem, classe, ordem, subclasse:nivel >= 3 ? subclasse : '', antecedente, antecedenteNome:antecedente === 'custom' ? (bgTxt || 'Antecedente próprio') : D.BACKGROUNDS[antecedente].nome,
-    nivel, atributos, pericias, talentos, armadura:'nenhuma', escudo:false, caBonus:0, armas, magias, inventario:inv,
+    nivel, atributos, pericias, especializacoes:especK, talentos, armadura:'nenhuma', escudo:false, caBonus:0, armas, magias, inventario:inv,
     moedas:{pl:int(g('PP'), 0, 1e7, 0), po:int(g('GP'), 0, 1e7, 0), pe:int(g('EP'), 0, 1e7, 0), pp:int(g('SP'), 0, 1e7, 0), pc:int(g('CP'), 0, 1e7, 0)},
     alinhamento:ALIN_EN[norm(g('ALIGNMENT') || g('Alignment'))] || str(g('ALIGNMENT') || g('Alignment'), 40), notas};
   /* PV: o máximo do PDF; sem ele, a média do dado */
@@ -276,7 +275,9 @@ function limpar(x0){
   c.nivel = int(x.nivel, 1, 20, 1);
   c.atributos = Object.fromEntries(D.AB.map(a => [a, int((x.atributos || {})[a], 1, 30, 10)]));
   c.pericias = [...new Set((Array.isArray(x.pericias) ? x.pericias : []).filter(k => D.SKILLS.some(s => s[0] === k)))];
+  c.especializacoes = [...new Set((Array.isArray(x.especializacoes) ? x.especializacoes : []).filter(k => c.pericias.includes(k)))];
   c.talentos = (Array.isArray(x.talentos) ? x.talentos : []).map(t => str(t, 80)).filter(Boolean).slice(0, 40);
+  D.limpaEsc(x, c);
   c.pvBase = int(x.pvBase, 1, 999, D.CLASSES[c.classe].dado);
   c.armadura = D.ARMORS[x.armadura] ? x.armadura : 'nenhuma';
   c.escudo = !!x.escudo; c.caBonus = int(x.caBonus, -10, 10, 0);

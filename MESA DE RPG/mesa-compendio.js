@@ -175,7 +175,7 @@ function detalheHtml(e){
   return `<div class="comp-topo"><button type="button" class="btn sm" data-act="comp-voltar">← ${C.pilha.length ? 'Voltar' : 'Resultados'}</button><button type="button" class="btn sm" data-act="comp-fechar" aria-label="Fechar o Compêndio">✕</button></div>
     <div><div class="small muted">${h(e.tipo)}</div><h3 id="comp-t">${h(e.nome)}</h3></div>
     <div class="comp-corpo">${e.html ? e.html() : ''}${e.cat === 'magia' ? addHtml(e) : ''}${g ? `<div class="pop-sec"><div class="small muted">Texto do mestre</div>${para(g)}</div>` : ''}</div>
-    <p class="small muted comp-cred">${e.cat === 'item' && e.id.startsWith('h:') ? 'Item do Homebrew desta mesa.' : 'Resumo próprio, escrito com ajuda de IA, baseado nas regras da 5E (SRD 5.2.1, CC BY 4.0).'} ${M.creditos}</p>`;
+    <p class="small muted comp-cred">${e.cat === 'item' && e.id.startsWith('h:') ? 'Item do Homebrew desta mesa.' : e.cat === 'magia' && (window.MESA_MAGIAS_FORA || []).some(en => (window.MESA_MAGIAS || []).some(s => s[1] === en && s[0] === e.nome)) ? 'Resumo próprio, escrito com ajuda de IA. Magia do Livro do Jogador de 2024, que não está no livro de regras livre.' : 'Resumo próprio, escrito com ajuda de IA, baseado nas regras da 5E (SRD 5.2.1, CC BY 4.0).'} ${M.creditos}</p>`;
 }
 function html(){
   if (!C.aberto) return '';

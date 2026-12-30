@@ -63,6 +63,7 @@ for (const k of Object.keys(G.CLASSES)){
   if (ORDENS[k]) d.ordem = Object.keys(ORDENS[k].ops)[0];
   const P0 = criarPartes(d), lim = P0.pd.magia && (P0.pd.magia.truques || P0.pd.magia.preparadas) ? P0.pd.magia : null;
   GUIA.recomendado(d, lim);
+  if (k === 'bruxo'){ if (!draftCompute(d).errors.some(e => /^Invocações Místicas/.test(e))) probs.push('bruxo: não cobrou a invocação'); d.escolhas = {invocacao:['Pacto do Tomo']}; }
   const P = criarPartes(d), e = P.r.errors;
   if (e.length) probs.push(k + ': ' + e.join(' '));
   [d.arma1, d.arma2].filter(Boolean).forEach(a => { if (!weaponProf(k, WEAPONS[a], {classe:k, ordem:d.ordem, talentos:P.r.talentos})) probs.push(k + ': sem proficiência com ' + a); });

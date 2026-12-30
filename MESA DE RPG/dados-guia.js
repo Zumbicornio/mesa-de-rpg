@@ -58,7 +58,7 @@ const CLASSES = {
     magias:['Bless','Cure Wounds','Shield of Faith']},
   patrulheiro:{frase:'Caçador e explorador: ótimo com arco e em terreno selvagem.', fortes:['Excelente à distância','Marca do Caçador: mais dano no alvo','Rastreia e sobrevive na natureza'], dif:2, est:{longe:3, frente:1},
     atr:['DES','SAB','CON','FOR','INT','CAR'], equip:{armadura:'couro_batido', escudo:false, arma1:'arco_longo', arma2:'cimitarra', ouro:7, itens:[['Espada curta',1],['Flechas',20],['Aljava',1],['Foco druídico (ramo de visco)',1],['Mochila de explorador',1]]},
-    magias:["Hunter's Mark",'Cure Wounds','Ensnaring Strike']}
+    magias:['Cure Wounds','Ensnaring Strike','Goodberry']}
 };
 
 const ESPECIES = {

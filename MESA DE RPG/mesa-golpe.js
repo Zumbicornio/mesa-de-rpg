@@ -41,7 +41,7 @@ function alertasJog(){
     if (!c || !M.isMine(c) || c.ownerId !== M.myId() || !M.pode(c) || !serve(r, c) || F.some(x => x && x.golpe === r.id)) return;
     const b = M.bonus(c); if (b && !b.ok) return;
     const ops = opcoes(c); if (!ops.length) return;
-    const crit = r.nat === 20, alvo = r.alvo && r.alvo.nome ? r.alvo.nome : 'o alvo';
+    const crit = r.nat >= (r.critMin || 20), alvo = r.alvo && r.alvo.nome ? r.alvo.nome : 'o alvo';
     out.push({id:c.id, k:'golpe', ic:'⚡', txt:`${h(c.nome)} ${r.acertou ? 'acertou' : 'atacou'} ${h(alvo)}${crit ? ' com um crítico' : ''}${r.acertou ? '' : ' (se acertou)'}. Golpe Divino (ação bônus): radiante${crit ? ', dados dobrados' : ''}, +1d8 contra Corruptor ou Morto-vivo. Usar?`,
       btn:`<select class="btn sm" id="golpe-c-${h(r.id)}" aria-label="Círculo do Golpe Divino">${ops.map(o => `<option value="${h(o.v)}">${h(o.rot)} · ${formula(o.circ)}</option>`).join('')}</select> <button class="btn pri" data-golpe="usar" data-rid="${h(r.id)}">⚡ Golpe Divino</button> <button class="btn sm" data-golpe="nao" data-rid="${h(r.id)}">Agora não</button>`});
   });
@@ -59,7 +59,7 @@ async function usar(rid, v){
     let pago = '';
     if (op.v === 'gratis'){ await M.mudar(c, e => { e.recursos ||= {}; e.recursos.golpe = (+e.recursos.golpe || 0) + 1; marca(e); }); pago = 'sem gastar espaço (Golpe do Paladino)'; }
     else { pago = await M.gastar(c, op.v, marca); if (!pago){ M.toast('Sem espaço de magia para o Golpe Divino.'); return null; } }
-    const crit = r.nat === 20, f = formula(op.circ), X = M.rollFormula(f, crit) || {total:0, dados:[]}, Y = M.rollFormula('1d8', crit) || {total:0, dados:[]};
+    const crit = r.nat >= (r.critMin || 20), f = formula(op.circ), X = M.rollFormula(f, crit) || {total:0, dados:[]}, Y = M.rollFormula('1d8', crit) || {total:0, dados:[]};
     const s = {charId:c.id, nome:c.nome, rot:'⚡ Golpe Divino', tipo:'ataque', semAtaque:true, golpe:r.id, circ:op.circ, formula:f + (crit ? ' ×2' : ''), dados:X.dados, mod:0,
       total:X.total, danoN:X.total, danoTipo:'radiante', mais:{n:Y.total, dados:Y.dados}, crit, at:Date.now(),
       extra:`dano ${f}${crit ? ' ×2' : ''} [${X.dados.join(', ')}] = ${X.total} radiante · +1d8${crit ? ' ×2' : ''} [${Y.dados.join(', ')}] = ${Y.total} se for Corruptor ou Morto-vivo · ${op.circ}º círculo, ${pago}`};

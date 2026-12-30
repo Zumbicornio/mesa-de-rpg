@@ -161,13 +161,31 @@ function opcoes(c){
 /* ---------- dano extra da subclasse, uma vez por turno ---------- */
 /* o último ataque dele (até 5 minutos): dá o tipo de dano do Frenesi e diz se foi crítico */
 const ultimo = (c, sohForca) => M.feed().find(r => r.charId === c.id && r.tipo === 'ataque' && r.danoTipo && !r.magia && !r.furiaExtra && Date.now() - (r.at || 0) < 3e5 && (!sohForca || r.furiaD)) || null;
+/* Ataque Furtivo do Ladino: usa o mesmo quadro (uma vez por turno, dobra no crítico, vai para o alvo do último ataque) */
+function furtivo(c){
+  const f = M.bruto(c).furia || {}, t = turno(c), u = M.feed().find(r => r.charId === c.id && r.tipo === 'ataque' && r.danoTipo && !r.magia && !r.furiaExtra && Date.now() - (r.at || 0) < 3e5) || null, v = u && u.furtivo ? u : null;
+  return {ic:'🗡️', nome:'Ataque Furtivo', f:Math.ceil(c.nivel / 2) + 'd6', ult:v, tipos:[v ? v.danoTipo : 'perfurante'], crit:!!v && v.nat >= (v.critMin || 20), usado:!!t && f.ext === t.chave + '|' + t.rod + '|' + t.vez,
+    txt:'Depois de acertar com arma de Acuidade ou à distância, uma vez por turno: com Vantagem no ataque, ou com um aliado a até 1,5 m do alvo e sem Desvantagem.'};
+}
+/* escolhas de classe com dano a mais, uma vez por turno ao acertar com arma: Golpe Divino (Clérigo 7), Golpe Primal (Druida 7) e Matador de Colossos (Caçador 3) */
+function deClasse(c){
+  const tem = (k, n) => (M.esc ? M.esc(c, k) : []).includes(n);
+  const X = tem('golpes', 'Golpe Divino') ? {ic:'✨', nome:'Golpe Divino', f:(c.nivel >= 14 ? 2 : 1) + 'd8', tipos:['radiante', 'necrótico'], txt:'Depois de acertar com arma, uma vez em cada turno seu.'}
+    : tem('furiaelem', 'Golpe Primal') ? {ic:'🌿', nome:'Golpe Primal', f:(c.nivel >= 15 ? 2 : 1) + 'd8', tipos:['fogo', 'frio', 'elétrico', 'trovejante'], txt:'Depois de acertar com arma ou com um ataque da Forma Selvagem, uma vez em cada turno seu.'}
+    : tem('presa', 'Matador de Colossos') ? {ic:'🏹', nome:'Matador de Colossos', f:'1d8', txt:'Depois de acertar com arma uma criatura que já está ferida, uma vez por turno.'} : null;
+  if (!X) return null;
+  const f = M.bruto(c).furia || {}, t = turno(c), u = M.feed().find(r => r.charId === c.id && r.tipo === 'ataque' && r.comArma && r.danoTipo && Date.now() - (r.at || 0) < 3e5) || null;
+  return {...X, tipos:X.tipos || [u ? u.danoTipo : 'perfurante'], ult:u, crit:!!u && u.nat >= (u.critMin || 20), usado:!!t && f.ext === t.chave + '|' + t.rod + '|' + t.vez};
+}
 function extra(c, d){
+  if (c.classe === 'ladino') return furtivo(c);
+  { const x = deClasse(c); if (x) return x; }
   const a = ativa(c); if (!a || c.nivel < 3) return null;
   const s = M.sub(c), t = turno(c), usado = !!t && a.f.ext === t.chave + '|' + t.rod + '|' + t.vez;
   if (/Berserker/.test(s)){ const u = ultimo(c, true), arma = (d.ataques || []).find(x => x.furia && x.id !== '_desarmado');
-    return {nome:'Frenesi', f:a.bonus + 'd6', tipos:[u ? u.danoTipo : arma ? arma.dano : 'concussão'], crit:!!u && u.nat === 20, usado, txt:'Com Ataque Imprudente: no primeiro acerto do seu turno com um ataque de Força. O tipo é o da arma.'}; }
+    return {nome:'Frenesi', f:a.bonus + 'd6', tipos:[u ? u.danoTipo : arma ? arma.dano : 'concussão'], crit:!!u && u.nat >= (u.critMin || 20), usado, txt:'Com Ataque Imprudente: no primeiro acerto do seu turno com um ataque de Força. O tipo é o da arma.'}; }
   if (/Fanático/.test(s)){ const u = ultimo(c, false), m = Math.floor(c.nivel / 2);
-    return {nome:'Fúria Divina', f:'1d6' + (m ? '+' + m : ''), tipos:['necrótico', 'radiante'], crit:!!u && u.nat === 20, usado, txt:'No primeiro acerto de cada turno seu, com arma ou ataque desarmado.'}; }
+    return {nome:'Fúria Divina', f:'1d6' + (m ? '+' + m : ''), tipos:['necrótico', 'radiante'], crit:!!u && u.nat >= (u.critMin || 20), usado, txt:'No primeiro acerto de cada turno seu, com arma ou ataque desarmado.'}; }
   return null;
 }
 async function rolarExtra(c, tipo){
@@ -177,12 +195,12 @@ async function rolarExtra(c, tipo){
   const F = M.rollFormula(x.f, x.crit), t = turno(c);
   if (t) await M.mudar(c, e => { e.furia = {...e.furia, ext:t.chave + '|' + t.rod + '|' + t.vez}; });
   const r = {charId:c.id, nome:c.nome, rot:x.nome + (x.crit ? ' (crítico: dados em dobro)' : ''), tipo:'ataque', semAtaque:true, furiaExtra:true, formula:x.f, dados:F.dados, mod:F.mod, total:F.total, danoN:F.total, danoTipo:x.tipos.includes(tipo) ? tipo : x.tipos[0], at:Date.now()};
-  { const u = ultimo(c, x.nome === 'Frenesi'); if (u && u.alvo){ r.alvo = u.alvo; r.mid = u.mid || ''; if (u.mon) r.mon = u.mon; } } /* mesmo alvo do ataque que acertou */
+  { const u = 'ult' in x ? x.ult : ultimo(c, x.nome === 'Frenesi'); if (u && u.alvo){ r.alvo = u.alvo; r.mid = u.mid || ''; if (u.mon) r.mon = u.mon; } } /* mesmo alvo do ataque que acertou */
   M.registrar(r); return r;
 }
 function extraHtml(c, d){
   const x = extra(c, d); if (!x) return '';
-  return `<div class="li" style="align-items:center"><span><b>😡 ${h(x.nome)}</b><br><span class="small muted">${h(x.txt)}${x.nome === 'Frenesi' && turno(c) && !imprudente(c) ? ' <b>Você não está com Ataque Imprudente.</b>' : ''}${x.usado ? ' <b>Já usado neste turno.</b>' : x.crit ? ' <b>O último ataque foi crítico: rola o dobro de dados.</b>' : ''}</span></span>
+  return `<div class="li" style="align-items:center"><span><b>${x.ic || '😡'} ${h(x.nome)}</b><br><span class="small muted">${h(x.txt)}${x.nome === 'Frenesi' && turno(c) && !imprudente(c) ? ' <b>Você não está com Ataque Imprudente.</b>' : ''}${x.usado ? ' <b>Já usado neste turno.</b>' : x.crit ? ' <b>O último ataque foi crítico: rola o dobro de dados.</b>' : ''}</span></span>
     <span class="row" style="gap:6px"><span class="small">${h(x.f)}</span>${M.isMine(c) ? x.tipos.map(t => `<button class="btn sm" data-act="furia-extra" data-id="${h(c.id)}" data-t="${h(t)}"${x.usado ? ' disabled' : ''}>${x.tipos.length > 1 ? h(t[0].toUpperCase() + t.slice(1)) : 'Rolar ' + h(t)}</button>`).join('') : ''}</span></div>`;
 }
 

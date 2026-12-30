@@ -104,6 +104,7 @@ cmbEncerrar(mid); await w(200);
 /* 7. Círculo da Lua */
 await muda({nivel:9, subclasse:'Círculo da Lua'}); await zera(); ok('7a. ND até 3 no nível 9', T.limite(a()).nd === 3);
 await FORMA.virar(a(), 'Wolf'); const L = D(); ok('7b. CA 13 + Sabedoria e 27 temporários', L.ac === 16 && E().temp === 27, L.ac + ' ' + E().temp);
+{ const s6 = L.saves.find(s => s.a === 'CON'), c6 = derive({...efetiva(a()), nivel:5}).saves.find(s => s.a === 'CON'); ok('7b2. nível 6+: soma Sabedoria na salvaguarda de Constituição', s6.v === c6.v + L.m.SAB && /Formas do Círculo/.test(s6.nota), s6.v + ' contra ' + c6.v); }
 ok('7c. conjura só as magias do círculo', !naoConjura(a(), 'Curar Ferimentos') && !!naoConjura(a(), 'Bom Fruto') && !!naoConjura(a()));
 await muda({nivel:18}); ok('7d. nível 18: conjura qualquer uma', !naoConjura(a(), 'Bom Fruto'));
 

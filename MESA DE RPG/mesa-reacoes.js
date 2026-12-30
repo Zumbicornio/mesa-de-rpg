@@ -59,7 +59,7 @@ function gravarGat(mid, g){
   if (!M.mestre() || !M.cmbAtivo(mid)) return;
   M.cmbMexer(mid, doc => { const agora = Date.now(); doc.gat = [...(doc.gat || []).filter(x => agora - (x.at || 0) < VALE), {...g, id:novoId(), at:agora, rod:doc.rodada || 1, vez:doc.vez || ''}].slice(-12); });
 }
-const magiaReacDano = c => (c.magias || []).find(s => { const m = M.magia(s.nome); return m && DANO_REAC.includes(m.en) && (+s.circ === 0 || s.prep || s.extra); });
+const magiaReacDano = c => M.magiasDe(c).find(s => { const m = M.magia(s.nome); return m && DANO_REAC.includes(m.en) && (+s.circ === 0 || s.prep || s.extra); });
 /* características da ficha (classe, subclasse, espécie, talentos) */
 const temFeat = (c, nome) => [...M.clsFeats(c), ...M.subFeats(c)].some(x => x[1] === nome);
 const livres = (c, k) => { const r = M.recurso(c, k); return r ? r.livres : 0; };
@@ -104,12 +104,14 @@ function avisoMon(mid, t, mons){
    mestre vê (vigiar): o primeiro "sim" resolve (erra, metade ou menos o rolado); todos "não" = dano inteiro. O mestre também decide pelo
    botão da linha (o jogador falou na mesa) ou aplica sem reação. Com o Escudo ativo, o painel usa a CA + 5 (pjsAlvo no mesa.html). */
 const ESCUDO = 'Shield', RED_TIPOS = ['contundente', 'concussão', 'concussao', 'cortante', 'perfurante'];
-const magiaEscudo = c => (c.magias || []).find(s => { const m = M.magia(s.nome); return m && m.en === ESCUDO && (s.prep || s.extra); });
+const magiaEscudo = c => M.magiasDe(c).find(s => { const m = M.magia(s.nome); return m && m.en === ESCUDO && (s.prep || s.extra); });
 function escudoOk(c){
   const s = c && magiaEscudo(c); if (!s || !M.temEspaco(c, s.nome) || M.incapaz(c.id) || M.efAtivo(c.id, 'escudo')) return null;
   const r = M.reacao(c); return r && r.usada ? null : s;
 }
-const escudoVira = (c, total, nat) => nat !== 20 && nat !== 1 && total >= c.ca && total < c.ca + 5;
+/* c.caEsc = a CA com o Escudo Arcano (a Pele de Árvore é CA mínima, não soma com ele) */
+const comEscudo = c => c.caEsc == null ? c.ca + 5 : c.caEsc;
+const escudoVira = (c, total, nat) => nat !== 20 && nat !== 1 && total >= c.ca && total < comEscudo(c);
 /* quem pode reagir a este ataque contra o alvo (linha do painel: {id, nome, ca}) */
 function defesas(alvo, r, mid){
   const ch = M.chars().find(x => x.id === alvo.id); if (!ch || !r || r.semAtaque || r.nat === 1 || !(r.nat === 20 || r.total >= alvo.ca)) return [];
@@ -148,7 +150,7 @@ function escudoLinha(r, c, mid, n){
   const bt = x => x.k === 'escudo'
     ? `<button class="btn sm" data-reac="escudo-m" data-rid="${h(r.id)}" data-t="${h(c.id)}" data-mid="${h(mid)}">🛡️ ${h(x.nomeQ)} usa Escudo Arcano</button>`
     : `<button class="btn sm" data-reac="def-m" data-k="${h(x.k)}" data-q="${h(x.quem)}" data-n="${h(n)}" data-ca="${h(c.ca)}" data-rid="${h(r.id)}" data-t="${h(c.id)}" data-mid="${h(mid)}" title="${h(descDef(x))}">${x.ico} ${h(x.nomeQ)} usa ${h(x.rot)}</button>`;
-  const txt = ops.map(x => x.k === 'escudo' ? `🛡️ Com Escudo Arcano (CA ${c.ca + 5}) erra.` : `${x.ico} ${h(x.rot)} de ${h(x.nomeQ)}: ${h(descDef(x))}${x.longe ? ' (confira se está a 1,5 m)' : ''}.`).join(' ');
+  const txt = ops.map(x => x.k === 'escudo' ? `🛡️ Com Escudo Arcano (CA ${comEscudo(c)}) erra.` : `${x.ico} ${h(x.rot)} de ${h(x.nomeQ)}: ${h(descDef(x))}${x.longe ? ' (confira se está a 1,5 m)' : ''}.`).join(' ');
   return `<div class="small" style="flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;align-items:center">${espera ? `⏳ Perguntando a ${h([...new Set(ops.map(x => x.nomeQ))].join(' e '))} (${h(ops.map(x => x.rot).join(', '))})… ` : ''}${txt} ${ops.map(bt).join('')}${espera ? ` <button class="btn sm" data-dn="aplicar" data-forca="1" data-id="${h(r.id)}" data-t="${h(c.id)}" data-mid="${h(mid)}">Aplicar −${n} sem reação</button>` : ''}</div>`;
 }
 function efeitoEscudo(c){
@@ -189,6 +191,7 @@ function resolver(E, o, red){
 /* QG do mestre: respostas dos jogadores, Escudo/Contramágica/Queda Suave conjurados pela ficha (pedido aprovado) */
 function vigiar(){
   if (!M.mestre()) return;
+  if (M.caArmadura) M.caArmadura(); /* vestiu armadura: acaba a Armadura Arcana (mesa-conjurar.js) */
   Object.values(R.esp).forEach(E => { if (E.fim) return;
     for (const o of E.ops){ if (E.nao[o.k]) continue;
       const q = M.chars().find(x => x.id === o.quem), b = q && (M.estBruto(q) || {}), r0 = b && (o.k === 'escudo' ? b.escudoR : b.defR);
@@ -326,7 +329,7 @@ function marcaDe(charId, tid){
 function somarMarca(r, tid){
   if (!r || r.marca || r.semAtaque || !r.charId || !(r.danoN > 0)) return false;
   const mk = marcaDe(r.charId, tid); if (!mk) return false;
-  const f = r.nat === 20 ? '2d6' : '1d6', F = M.rollFormula(f), n = F ? F.total : 0;
+  const f = r.nat >= (r.critMin || 20) ? '2d6' : '1d6', F = M.rollFormula(f), n = F ? F.total : 0;
   const ps = r.danoPartes && r.danoPartes.length ? r.danoPartes.slice() : [{n:r.danoN, tipo:r.danoTipo || ''}];
   r.danoPartes = [...ps, {n, tipo:mk.tipo}]; r.danoN = (+r.danoN || 0) + n; r.marca = {tid, n, rot:mk.rot};
   r.extra = (r.extra || '') + ` + ${mk.ico} ${mk.rot} ${f} [${(F ? F.dados : []).join(', ')}] = ${n} ${mk.tipo} (total ${r.danoN})`;
@@ -370,7 +373,7 @@ function doMestre(){
   try { vigiar(); } catch (e){ console.warn('reações: vigiar', e); }
   R.avisos = R.avisos.filter(a => Date.now() - a.at < VALE && M.cmbAtivo(a.mid));
   return contraHtml() + R.avisos.map(a => { const L = ataquesMon(a.mon.en);
-    return `<div class="cmb-alerta" role="alert"><b>🗡️ ${h(a.pj.nome)} saiu do alcance de ${h(a.mon.nome)}: ataque de oportunidade (reação do monstro)?</b>
+    return `<div class="cmb-alerta" role="alert"><b>🗡️ ${h(a.pj.nome)} saiu do alcance de ${h(a.mon.nome)}: ataque de oportunidade (reação do monstro)?${M.escolheu && M.escolheu(a.pj.id, 'taticas', 'Escapar da Horda') ? ' Com desvantagem: Escapar da Horda.' : ''}</b>
       <span class="row" style="gap:6px;flex-wrap:wrap">${L.map((l, i) => { const n = l.indexOf('. '); return `<button class="btn sm pri" data-reac="mon" data-a="${h(a.id)}" data-i="${i}">🎲 ${h(n > 0 && n < 70 ? l.slice(0, n) : 'Ataque')}</button>`; }).join('')}
       ${L.length ? '' : '<span class="small muted">A ficha não tem ataque corpo a corpo que o QG consiga rolar: role pela ficha.</span>'}<button class="btn sm" data-reac="ignorar" data-a="${h(a.id)}">Ignorar</button></span></div>`; }).join('');
 }

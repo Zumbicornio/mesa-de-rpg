@@ -44,7 +44,7 @@ const r = IMP.deDdb(F, 'teste.pdf'), c = IMP.limpar(r.c), d = derive(c);
 ok('2a. nome sem o "Copy of", classe, nível e subclasse', c.nome === 'Brenna (teste)' && c.classe === 'guerreiro' && c.nivel === 5 && c.subclasse === 'Campeão', [c.nome, c.classe, c.nivel, c.subclasse].join(' | '));
 ok('2b. espécie e linhagem pelo texto das características', c.especie === 'elfo' && c.linhagem === 'silvestre', c.linhagem);
 ok('2c. antecedente e atributos do PDF', c.antecedente === 'soldado' && c.atributos.FOR === 17 && c.atributos.INT === 8 && c.atributos.SAB === 12);
-ok('2d. perícias pelas marcas P/E; especialização vira aviso', c.pericias.includes('atletismo') && c.pericias.includes('percepcao') && !c.pericias.includes('furtividade') && r.avisos.some(a => /Especialização em Percepção/.test(a)), c.pericias.join(','));
+ok('2d. perícias pelas marcas P/E; especialização entra na ficha', c.pericias.includes('atletismo') && c.pericias.includes('percepcao') && !c.pericias.includes('furtividade') && c.especializacoes.join() === 'percepcao' && !r.avisos.some(a => /ainda não marca especialização/.test(a)), c.pericias.join(','));
 ok('2e. talentos: o do antecedente + os da lista FEATS, sem a Melhoria de Atributo', c.talentos.includes(BACKGROUNDS.soldado.talento) && c.talentos.includes('Alerta') && c.talentos.some(t => FEATS[ruleKey(t)] && FEATS[ruleKey(t)].en === 'Great Weapon Master') && !c.talentos.some(t => /ability|melhoria/i.test(t)), c.talentos.join(', '));
 ok('2f. PV máximo igual ao do PDF', d.max === 49, d.max);
 ok('2g. armadura e escudo que dão a CA do PDF, sem bônus inventado', c.armadura === 'malha' && c.escudo === true && d.ac === 18 && c.caBonus === 0, c.armadura + ' ' + d.ac);

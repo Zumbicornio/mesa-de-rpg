@@ -69,7 +69,8 @@ function recomendado(d, lim){
   d.armadura = e.armadura; d.escudo = !!e.escudo; d.arma1 = e.arma1 || ''; d.arma2 = e.arma2 || ''; d.ouro = e.ouro; d.itens = e.itens.map(x => [...x]); d.equipDe = d.classe;
   d.magias = [];
   if (lim){
-    const ach = (lista, circ, n) => (lista || []).map(en => D.magiasDaClasse(d.classe, circ).find(s => s.en === en)).filter(Boolean).slice(0, n).map(s => ({nome:s.nome, circ}));
+    const lst = D.listaDe(d), sem = D.sempre(d);
+    const ach = (lista, circ, n) => (lista || []).map(en => D.magiasDaClasse(lst, circ).find(s => s.en === en)).filter(s => s && !sem.includes(s.nome)).slice(0, n).map(s => ({nome:s.nome, circ}));
     d.magias = [...ach(C.truques, 0, lim.truques), ...ach(C.magias, 1, lim.preparadas)];
   }
   ['armadura','escudo','arma1','arma2','ouro','itens','magias'].forEach(k => { (d.tocou ||= {})[k] = true; });
@@ -219,7 +220,7 @@ function passoClasse(d, P){
       <div class="small"><b>Para iniciantes:</b> ${h(G().DIFS[x.dif] || '')} · <b>Dado de vida:</b> d${cl.dado} · <b>Atributo principal:</b> ${h(D.AB_NOME[x.atr[0]])}</div></div>` : '';
   return `<p class="small">A classe é o que o seu personagem sabe fazer de melhor.${sug.length ? ' As marcadas com ⭐ combinam com o que você respondeu, mas você pode escolher qualquer uma.' : ''}</p>
     <div class="guia-grade">${lista}</div>${det}${P.ordem}${P.estilo}
-    <details class="small" style="margin-top:10px"><summary>Começar acima do nível 1? (só se o mestre pedir; a subclasse aparece no nível 3)</summary>${M.levelPanel(d, P.r, {semEstilo:!!P.estilo})}</details>`;
+    <details class="small" style="margin-top:10px"><summary>Começar acima do nível 1? (só se o mestre pedir; a subclasse aparece no nível 3)</summary>${M.levelPanel(d, P.r, {semEstilo:!!P.estilo})}</details>${P.escolhas}`;
 }
 function passoOrigem(d, P){
   const D = M.dados(), A = G().ANTECEDENTES, bg = D.BACKGROUNDS[d.antecedente] || {};
@@ -261,11 +262,12 @@ function passoEquip(d, P){
   const itens = (d.itens || []).map((x, i) => `<li>${h(x[1] > 1 ? x[1] + ' × ' + x[0] : x[0])} <button type="button" class="btn sm" data-guia="item-x" data-i="${i}" aria-label="Tirar ${h(x[0])}">✕</button></li>`).join('');
   let mag = '';
   if (lim){
-    const sel = new Set((d.magias || []).map(m => m.nome)), cont = c => (d.magias || []).filter(m => m.circ === c).length;
-    const bloco = (circ, n, tit) => { if (!n) return ''; const l = magiasDe(d.classe, circ), cheio = cont(circ) >= n;
+    const sem = D.sempre(d), sel = new Set((d.magias || []).map(m => m.nome)), cont = c => (d.magias || []).filter(m => m.circ === c).length;
+    const bloco = (circ, n, tit) => { if (!n) return ''; const l = magiasDe(D.listaDe(d), circ).filter(s => !sem.includes(s.nome)), cheio = cont(circ) >= n;
       return `<div class="guia-q"><b>${tit} (${cont(circ)}/${n})</b><div class="guia-mag">${l.map(s => { const on = sel.has(s.nome);
         return `<label class="${!on && cheio ? 'dis' : ''}"><input type="checkbox" data-guia-magia="${h(s.nome)}" data-circ="${circ}" ${on ? 'checked' : ''} ${!on && cheio ? 'disabled' : ''}> <b>${h(s.nome)}</b> <span class="small muted">${h(s.frase)}</span> ${qb('magia:' + s.nome, s.nome)}</label>`; }).join('')}</div></div>`; };
     mag = `<h4 style="margin-top:14px">Magias</h4><p class="small">${h((D.CLASSES[d.classe] || {}).nome)} começa com ${lim.truques ? lim.truques + ' truques (magias simples que dá para usar sempre) e ' : ''}${lim.preparadas} magias de 1º círculo preparadas.</p>
+      ${sem.length ? `<p class="small muted">Sempre preparadas, sem contar aqui: ${sem.map(h).join(', ')}.</p>` : ''}
       ${bloco(0, lim.truques, 'Truques')}${bloco(1, lim.preparadas, 'Magias de 1º círculo')}`;
   }
   return `<p class="small">Comece pela escolha recomendada da sua classe e troque o que quiser depois.</p>
@@ -284,7 +286,7 @@ function resumo(d, P){
     ${(d.magias || []).length ? `<p>Magias: ${(d.magias || []).map(m => h(m.nome)).join(', ')}.</p>` : ''}</div>`;
 }
 /* erros da ficha → etapa onde se resolve */
-const ETAPA_DO_ERRO = [[/talento de origem extra|talento extra do humano|iniciado em magia do humano|para o humano/i, 'especie'], [/per[íi]cia/i, 'pericias'], [/antecedente/i, 'origem'], [/estilo de luta|ordem|subclasse/i, 'classe'], [/linhagem|esp[ée]cie/i, 'especie'],
+const ETAPA_DO_ERRO = [[{test:e => Object.values(window.MESA_ESCOLHAS || {}).some(x => String(e).startsWith(x.nome + ':'))}, 'classe'], [/talento de origem extra|talento extra do humano|iniciado em magia do humano|para o humano/i, 'especie'], [/per[íi]cia/i, 'pericias'], [/antecedente/i, 'origem'], [/estilo de luta|ordem|subclasse|^(invoca|metamagia|manobras)/i, 'classe'], [/linhagem|esp[ée]cie/i, 'especie'],
   [/atribut|conjunto padr|compra de pontos|resultado|rolad|passar de 20/i, 'atributos'], [/magia|truque/i, 'equip'], [/nome/i, 'detalhes']];
 function pendencias(errs){
   if (!errs || !errs.length) return '';

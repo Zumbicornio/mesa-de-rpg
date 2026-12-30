@@ -85,7 +85,7 @@ function partesDe(r){ const v = D.val[r.id]; return v != null && v !== r.danoN ?
 function comMarca(r, t){
   if (!M.marcaDe || !t || r.marca || r.semAtaque || r.mon || !r.charId) return r;
   const mk = M.marcaDe(r.charId, 'mon:' + t.id); if (!mk) return r;
-  const k = r.id + '|' + t.id; if (!D.mk[k]){ const F = M.rollExpr(r.nat === 20 ? '2d6' : '1d6'); D.mk[k] = {n:F.total, dados:F.dados}; }
+  const k = r.id + '|' + t.id; if (!D.mk[k]){ const F = M.rollExpr(r.nat >= (r.critMin || 20) ? '2d6' : '1d6'); D.mk[k] = {n:F.total, dados:F.dados}; }
   const x = D.mk[k], ps = partesDe(r);
   return {...r, id:r.id + '|mk', danoPartes:[...ps, {n:x.n, tipo:mk.tipo}], danoN:ps.reduce((s, p) => s + (+p.n || 0), 0) + x.n, mkTxt:`${mk.ico} ${mk.rot} +${x.n} ${mk.tipo} [${x.dados.join(', ')}]`};
 }
@@ -135,7 +135,7 @@ function painel(r){
   const L = monsDe(mid);
   const topo = `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><b class="small">Dano de ${h(r.nome)}</b>
     <input type="number" min="0" data-dn-val="${h(r.id)}" value="${+base || 0}" style="width:72px" aria-label="Dano a aplicar">
-    <span class="small muted">${h((r.danoPartes || []).length > 1 ? r.danoPartes.map(p => p.n + ' ' + p.tipo).join(' + ') : tipo)}${r.nat === 20 ? ' · crítico' : ''}${r.semAtaque ? ' · acerta sempre' : ' · ataque ' + r.total}</span><button class="btn sm" data-dn="fechar">Fechar</button></div>`;
+    <span class="small muted">${h((r.danoPartes || []).length > 1 ? r.danoPartes.map(p => p.n + ' ' + p.tipo).join(' + ') : tipo)}${r.nat >= (r.critMin || 20) ? ' · crítico' : ''}${r.semAtaque ? ' · acerta sempre' : ' · ataque ' + r.total}</span><button class="btn sm" data-dn="fechar">Fechar</button></div>`;
   if (!L.length) return `<div class="dn-painel">${topo}<p class="small muted" style="margin:6px 0 0">${mid ? 'Nenhum monstro com token nesta masmorra. Ponha os monstros no mapa (botão dos tokens no encontro) para descontar o PV por aqui.' : 'Abra a masmorra do combate para aplicar o dano.'}</p></div>`;
   const {fila, outros} = separaFila(mid, L);
   /* cobertura do monstro contra quem rolou (mapa aberto, mesa-tokens.js): +2 ou +5 na CA */
@@ -156,7 +156,7 @@ function painelMon(r, mid, base, tipo){
   const L = M.pjsAlvo(mid) || [];
   const topo = `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><b class="small">Dano de ${h(r.nome)}</b>
     <input type="number" min="0" data-dn-val="${h(r.id)}" value="${+base || 0}" style="width:72px" aria-label="Dano a aplicar">
-    <span class="small muted">${h((r.danoPartes || []).map(p => p.n + ' ' + p.tipo).join(' + ') || tipo)}${r.nat === 20 ? ' · crítico' : ''}${r.semAtaque ? ' · acerta sempre' : ' · ataque ' + r.total}</span><button class="btn sm" data-dn="fechar">Fechar</button></div>`;
+    <span class="small muted">${h((r.danoPartes || []).map(p => p.n + ' ' + p.tipo).join(' + ') || tipo)}${r.nat >= (r.critMin || 20) ? ' · crítico' : ''}${r.semAtaque ? ' · acerta sempre' : ' · ataque ' + r.total}</span><button class="btn sm" data-dn="fechar">Fechar</button></div>`;
   if (!L.length) return `<div class="dn-painel">${topo}<p class="small muted" style="margin:6px 0 0">Nenhum personagem ativo para receber o dano.</p></div>`;
   const linhas = L.map(c => {
     const def = defPj(c.id), acerta = r.nat === 20 ? true : r.nat === 1 ? false : r.total >= c.ca, dc = danoContra(r, def), cr = c.pv <= 0 && acerta && critEm(r, c);
@@ -172,9 +172,9 @@ function painelMon(r, mid, base, tipo){
 const podeVant = r => !!r.mon && !r.semAtaque && r.nat != null && r.modo !== 'vant' && !r.vantImp && !D.feito[r.id];
 function comVantagem(rid){
   const r = M.rolagem(rid); if (!r || !podeVant(r)) return;
-  const anula = r.modo === 'desv', d2 = anula ? null : M.d20({nome:r.nome}).nat, dados = anula ? [r.dados[0]] : [r.dados[0], d2], nat = Math.max(...dados), eraCrit = r.nat === 20;
+  const anula = r.modo === 'desv', d2 = anula ? null : M.d20({nome:r.nome}).nat, dados = anula ? [r.dados[0]] : [r.dados[0], d2], nat = Math.max(...dados), minCrit = r.critMin || 20, eraCrit = r.nat >= minCrit;
   const p = {dados, nat, total:nat + (r.bonus || 0), modo:anula ? '' : 'vant', vantImp:true};
-  if (nat === 20 && !eraCrit && D.partes[rid]){
+  if (nat >= minCrit && !eraCrit && D.partes[rid]){
     const mais = D.partes[rid].map(x => x.dado ? M.rollExpr(x.dado) : {total:0, dados:[]});
     p.danoPartes = r.danoPartes.map((x, i) => ({...x, n:x.n + mais[i].total})); p.danoN = p.danoPartes.reduce((s, x) => s + x.n, 0);
     p.extra = r.extra + ' + crítico ' + mais.map((x, i) => D.partes[rid][i].dado ? `${D.partes[rid][i].dado} [${x.dados.join(', ')}] = ${x.total} ${D.partes[rid][i].tipo}` : '').filter(Boolean).join(' + ') + ` (total ${p.danoN})`; D.val[rid] = undefined;
@@ -183,7 +183,7 @@ function comVantagem(rid){
 }
 /* acerto crítico no personagem (regras de 2024): 20 natural, ou alvo Inconsciente (a 0 PV) e ataque corpo a corpo de 1,5 m (r.cac15, lido do ataque).
    A 0 PV, crítico conta duas falhas nos testes contra a morte */
-const critEm = (r, c) => r.nat === 20 || (!!r.cac15 && (+c.pv || 0) <= 0);
+const critEm = (r, c) => r.nat >= (r.critMin || 20) || (!!r.cac15 && (+c.pv || 0) <= 0);
 /* acerto e erro têm som para a mesa toda. 20 e 1 natural já tocaram quando o dado apareceu: não repete */
 const jaTocou = r => !!r.somJa || (!r.semAtaque && (r.nat === 20 || r.nat === 1));
 function errou(rid){
