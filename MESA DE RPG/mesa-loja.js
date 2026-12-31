@@ -398,7 +398,7 @@ function novaLoja(cidade, tipo, riqueza){
 
 /* ---------- estado e banco ---------- */
 const S = {db:null, lista:{}, pubs:{}, carregou:false, aviso:'', id:null, jid:null, cidadeJ:null, sujo:{}, abertos:new Set(),
-  novo:{cidade:'', riqueza:'modesta', tipo:'armazem'}, apagar:null, add:{n:'', r:'incomum'},
+  novo:{cidade:'', riqueza:'modesta', tipo:'armazem'}, apagar:null, parte:'itens', /* celular: parte aberta da loja */ add:{n:'', r:'incomum'},
   rasc:null}; /* nome, cidade ou preço em digitação: {id, k, n, v} (n = item, só no preço) */
 const rascDe = (l, k, n, v) => { const r = S.rasc; return r && r.id === l.id && r.k === k && r.n === n ? r.v : v; };
 let tSalvar = null;
@@ -540,7 +540,11 @@ async function criar(L){
 .lj .lj-avped .f{display:flex;flex-direction:column;gap:2px}
 .lj .lj-ped-bts{gap:6px;flex-wrap:wrap;margin-top:6px} .lj .lj-mz-run{gap:6px;align-items:center;flex-wrap:wrap}
 .lj .lj-erro{margin:0;color:var(--red)} .lj .lj-mz-ia{display:flex;gap:6px;align-items:flex-start} .lj .lj-mz-ia input{margin-top:2px}
-@media (max-width:720px){ .lj .lj-form{grid-template-columns:1fr 1fr} .lj .lj-form .cid{grid-column:1/-1} .lj .lj-campos{grid-template-columns:1fr 1fr} .lj .lj-top .lj-bts{margin-left:0} .lj .lj-basicos{grid-template-columns:1fr} }`;
+@media (max-width:720px){ .lj .lj-form{grid-template-columns:1fr 1fr} .lj .lj-form .cid{grid-column:1/-1} .lj .lj-campos{grid-template-columns:1fr 1fr} .lj .lj-top .lj-bts{margin-left:0} .lj .lj-basicos{grid-template-columns:1fr} }
+.lj.ccel .cel-topo .ic{font-size:26px;line-height:1}.lj.ccel .lj-tit{flex:1;min-width:0}.lj.ccel .lj-tit h2{font-size:18px;line-height:1.25;white-space:normal}.lj.ccel .lj-tit .sub{display:flex;flex-wrap:wrap;gap:3px 8px;align-items:center;color:var(--muted);font-size:12.5px;margin-top:2px}
+.lj.ccel .lj-parte{display:flex;flex-direction:column;gap:14px}.lj.ccel .lj-parte .btn{min-height:40px}.lj.ccel .lj-op{display:flex;flex-direction:column;gap:12px}.lj.ccel .lj-op .btn{align-self:flex-start}.lj.ccel details.dq summary{min-height:44px;box-sizing:border-box}
+.lj .lj-dob>summary{cursor:pointer;color:var(--gold);font-weight:600;min-height:28px}.lj .lj-dob[open]>summary{margin-bottom:10px}
+@media (max-width:720px){.lj.lista .lj-cards{grid-template-columns:1fr 1fr;gap:8px}.lj.lista .lj-card{flex-direction:column;gap:4px;padding:10px}.lj.lista .lj-card b{font-size:14.5px;line-height:1.3}.lj.lista .lj-bts .btn{min-height:40px}}`;
   document.head.appendChild(c);
 })();
 
@@ -591,29 +595,42 @@ function destaqueHtml(l, d, i, mestre){
       <button class="btn sm" data-lj="oc" data-i="${i}">${d.oc ? 'Mostrar aos jogadores' : 'Esconder dos jogadores'}</button>
       <button class="btn sm danger" data-lj="tirar" data-i="${i}">Tirar da loja</button></div>` : ''}</div></details>`;
 }
-function vitrine(l, mestre){
-  const t = TIPOS[l.tipo], D = arr(l.destaques).map((d, i) => [d, i]).filter(([d]) => mestre || !d.oc);
+const cel = () => { const C = M.celular && M.celular(); return C && C.peq && C.peq() ? C : null; }; /* tela de celular (mesa-celular.js) */
+/* os pedaços da loja: o computador mostra todos seguidos; o celular, um de cada vez */
+function itensHtml(l, mestre){
+  const D = arr(l.destaques).map((d, i) => [d, i]).filter(([d]) => mestre || !d.oc);
   const raros = D.filter(([d]) => d.r !== 'comum'), comuns = D.filter(([d]) => d.r === 'comum');
-  const bas = basicos(l);
   return `<div class="lj-sec"><h3>Itens especiais <span class="small">${mestre ? 'sorteados conforme a riqueza: ' + h(riqTxt(l.riqueza)) : 'peça ao lojista para ver de perto'}</span></h3>
       ${raros.length ? raros.map(([d, i]) => destaqueHtml(l, d, i, mestre)).join('') : '<p class="aviso">Nenhum item especial no momento.</p>'}</div>
-    ${comuns.length ? `<div class="lj-sec"><h3>Itens mágicos comuns</h3>${comuns.map(([d, i]) => destaqueHtml(l, d, i, mestre)).join('')}</div>` : ''}
-    ${mestre ? addHtml() : ''}
-    ${servHtml(l, mestre)}
-    <div class="lj-sec"><h3>Estoque ${t.nome === 'Templo' ? 'do templo' : 'da loja'} <span class="small">preços do SRD 5.2.1</span></h3>
+    ${comuns.length ? `<div class="lj-sec"><h3>Itens mágicos comuns</h3>${comuns.map(([d, i]) => destaqueHtml(l, d, i, mestre)).join('')}</div>` : ''}`;
+}
+function estoqueHtml(l){
+  const t = TIPOS[l.tipo], bas = basicos(l);
+  return `<div class="lj-sec"><h3>Estoque ${t.nome === 'Templo' ? 'do templo' : 'da loja'} <span class="small">preços do SRD 5.2.1</span></h3>
       ${bas.length ? `<div class="lj-basicos">${bas.map(g => `<div class="lj-grupo"><h4>${h(g.g)}</h4>${g.itens.map(x => `<div class="lj-linha"><span>${h(x.n)}${x.info ? ` <span class="info">${h(x.info)}</span>` : ''}</span><span class="preco">${moeda(x.pc)}</span></div>`).join('')}</div>`).join('')}</div>` : '<p class="aviso">Nada no estoque.</p>'}</div>`;
 }
-function servHtml(l, mestre){
-  const S2 = servicos(l), T = trabalhos(l), AVP = mestre && M.aventurasProntas ? M.aventurasProntas() || [] : [];
+function vitrine(l, mestre){
+  return `${itensHtml(l, mestre)}
+    ${mestre ? addHtml() : ''}
+    ${servHtml(l, mestre)}
+    ${estoqueHtml(l)}`;
+}
+function servHtml(l, mestre){ aventurasDaLoja(l, mestre); return servicosHtml(l) + trabHtml(l, mestre); }
+/* as aventuras prontas mudaram: o pedido da loja acompanha */
+function aventurasDaLoja(l, mestre){
   if (mestre && !S.ajustando){ S.ajustando = true; setTimeout(() => { S.ajustando = false; if (ajustarAv(l)){ marcar(l); render(); } }); }
-  let o = '';
-  if (S2.length) o += `<div class="lj-sec"><h3>Serviços <span class="small">magias pela tabela do SRD 5.2.1; os outros preços são sugestões</span></h3>
+}
+function servicosHtml(l){
+  const S2 = servicos(l);
+  return !S2.length ? '' : `<div class="lj-sec"><h3>Serviços <span class="small">magias pela tabela do SRD 5.2.1; os outros preços são sugestões</span></h3>
     <div class="lj-grupo lj-serv">${S2.map(x => `<div class="lj-linha"><span>${h(x.n)}${x.info ? ` <span class="info">${h(x.info)}</span>` : ''}</span><span class="preco">${h(x.preco)}</span></div>`).join('')}</div></div>`;
+}
+function trabHtml(l, mestre){
+  const T = trabalhos(l), AVP = mestre && M.aventurasProntas ? M.aventurasProntas() || [] : [];
   const avCard = l.av ? `<div class="panel lj-avpronta"><b>${h(l.av.t)}</b><span class="paga">Paga ${po(l.av.v)}</span><p>${h(l.av.d)}</p>${mestre
     ? `<span class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="chip lj-chip-av">📜 Aventura pronta</span>${AVP.some(A => A.id === l.av.id) ? `<button class="btn sm" data-lj="av-abrir" data-v="${h(l.av.id)}">Abrir aventura</button>` : ''}</span>` : ''}</div>` : '';
-  if (T.length || avCard) o += `<div class="lj-sec"><h3>Trabalhos oferecidos <span class="small">${l.tipo === 'taverna' ? 'no quadro de avisos' : 'pergunte ao responsável'}</span>${mestre ? ' <button class="btn sm" data-lj="trab">🎲 Outros trabalhos</button>' : ''}</h3>
+  return !(T.length || avCard) ? '' : `<div class="lj-sec"><h3>Trabalhos oferecidos <span class="small">${l.tipo === 'taverna' ? 'no quadro de avisos' : 'pergunte ao responsável'}</span>${mestre ? ' <button class="btn sm" data-lj="trab">🎲 Outros trabalhos</button>' : ''}</h3>
     <div class="lj-trab">${avCard}${T.map((x, k) => `<div class="panel"><b>${h(x.t)}</b><span class="paga">Paga ${po(x.v)}</span><p>${h(x.d)}</p>${mestre ? avPedHtml(l, k, x, AVP) : ''}</div>`).join('')}</div></div>`;
-  return o;
 }
 /* tema sugerido para a masmorra de um pedido, pelas palavras dele (o mestre pode trocar no formulário) */
 const TEMA_PED = [[/cemit|mortos|cripta|tumba|mausol|catacumb/, 'cripta'], [/esgoto/, 'esgoto'], [/caverna|minerio|\bmina\b|gruta/, 'caverna'], [/ruina|artefato|arcan/, 'arcana'],
@@ -684,8 +701,36 @@ function addHtml(){
     <button class="btn sm" data-lj="add">Pôr na loja</button>
     <button class="btn sm" data-lj="add-sorteio" title="Sorteia mais um item conforme a riqueza">🎲 Sortear mais um</button></div></div>`;
 }
+function camposHtml(l){
+  return `<div class="panel lj-campos">
+      <label class="f">Nome da loja<input id="lj-nome" data-ljf="nome" value="${h(rascDe(l, 'nome', '', l.nome))}" maxlength="60"></label>
+      <label class="f">Cidade<input id="lj-cidade" data-ljf="cidade" value="${h(rascDe(l, 'cidade', '', l.cidade))}" maxlength="60" list="lj-cidades"></label>
+      <label class="f">Tipo<select data-ljf="tipo">${Object.entries(TIPOS).map(([k, x]) => opt(k, x.nome, l.tipo)).join('')}</select></label>
+      <label class="f">Riqueza<select data-ljf="riqueza">${RIQ_ORD.map(k => opt(k, '●'.repeat(riqIdx(k) + 1) + '○'.repeat(4 - riqIdx(k)) + ' ' + riqTxt(k), l.riqueza)).join('')}</select></label>
+      <datalist id="lj-cidades">${cidades(Object.values(S.lista)).map(([c]) => `<option value="${h(c)}">`).join('')}</datalist>
+    </div>
+    <p class="aviso">Mudar a riqueza muda o estoque comum na hora; os itens especiais só mudam se você sortear de novo. Os jogadores não veem os itens escondidos.</p>`;
+}
+/* ---------- loja no celular: uma parte de cada vez, com a barra embaixo ----------
+   viz = lojas da mesma cidade (as que a pessoa vê), para andar pela cidade sem voltar à lista */
+function lojaCel(C, l, mestre, L){
+  const t = TIPOS[l.tipo], viz = (cidades(L).find(([c]) => c === l.cidade) || [0, [l]])[1], n = viz.findIndex(x => x.id === l.id);
+  if (mestre) aventurasDaLoja(l, mestre);
+  const P = [['itens', '✨', 'Especiais', () => itensHtml(l, mestre)], ['serv', '🛎️', 'Serviços', () => servicosHtml(l)], ['trab', '📜', 'Trabalhos', () => trabHtml(l, mestre)], ['estoque', '📦', 'Estoque', () => estoqueHtml(l)]]
+    .filter(([k, , , f]) => (k !== 'serv' && k !== 'trab') || f());
+  if (mestre) P.push(['por', '➕', 'Pôr item', addHtml]);
+  const op = mestre && S.parte === 'opcoes', p = op ? null : P.find(x => x[0] === S.parte) || P[0], arm = S.apagar === 'l:' + l.id;
+  const viz1 = (x, s, r) => x ? `<button type="button" class="btn sm" data-lj="viz" data-v="${h(x.id)}" aria-label="${r}: ${h(x.nome)}" title="${h(x.nome)}">${s}</button>` : '';
+  const linha = viz.length > 1 ? `${viz1(viz[(n - 1 + viz.length) % viz.length], '‹', 'Loja anterior')}<button type="button" class="cel-info" data-lj="voltar"><span><b>${h(l.cidade)}</b> · loja ${n + 1} de ${viz.length}</span><span class="cel-seta" aria-hidden="true">Todas</span></button>${viz1(viz[(n + 1) % viz.length], '›', 'Próxima loja')}` : '';
+  return `<div class="lj ccel"><div class="cel-topo"><button type="button" class="btn sm" data-lj="voltar" aria-label="Voltar para as lojas" title="Lojas">‹</button><span class="ic" aria-hidden="true">${t.ic}</span>
+      <div class="lj-tit"><h2>${h(l.nome)}</h2><div class="sub"><span>${h(t.nome)}${viz.length > 1 ? '' : ' · ' + h(l.cidade)}</span>${riqTag(l.riqueza)}${mestre ? `<span class="lj-tag${l.pub ? ' pub' : ''}">${l.pub ? 'Jogadores veem' : 'Escondida'}</span>` : ''}</div></div>
+      ${mestre ? `<button type="button" class="btn sm${op ? ' pri' : ''}" data-lj="parte" data-v="opcoes" aria-pressed="${op}" aria-label="Mudar a loja, mostrar aos jogadores e apagar" title="Mudar a loja">⚙</button>` : ''}</div>
+    <div class="lj-parte" data-k="${op ? 'opcoes' : p[0]}">${op ? `<div class="lj-op"><button class="btn${l.pub ? '' : ' pri'}" data-lj="pub" aria-pressed="${l.pub}">${l.pub ? '👁 Esconder dos jogadores' : '👁 Mostrar aos jogadores'}</button>${camposHtml(l)}
+      <button class="btn" data-lj="resortear" title="Troca todos os itens especiais">🎲 Sortear itens de novo</button><button class="btn danger" data-lj="apagar" data-v="${h(l.id)}">${arm ? 'Toque de novo para apagar' : 'Apagar loja'}</button></div>` : p[3]()}</div>
+    ${C.pe({linha, rot:'Partes da loja', bts:P.map(([k, ic, rot]) => ({a:`data-lj="parte" data-v="${k}"`, ic, rot, on:!!p && p[0] === k}))})}</div>`;
+}
 function viewLoja(l){
-  const t = TIPOS[l.tipo];
+  const t = TIPOS[l.tipo], C = cel(); if (C) return lojaCel(C, l, true, Object.values(S.lista));
   const apagarArm = S.apagar === 'l:' + l.id;
   return `<div class="lj">
     <div class="lj-top"><button class="btn sm" data-lj="voltar">← Lojas</button><span class="ic" aria-hidden="true">${t.ic}</span>
@@ -693,22 +738,16 @@ function viewLoja(l){
       <div class="lj-bts"><button class="btn sm ${l.pub ? 'on' : ''}" data-lj="pub" aria-pressed="${l.pub}">${l.pub ? '👁 Jogadores veem' : 'Mostrar aos jogadores'}</button>
       <button class="btn sm" data-lj="resortear" title="Troca todos os itens especiais">🎲 Sortear itens de novo</button>
       <button class="btn sm danger" data-lj="apagar" data-v="${h(l.id)}">${apagarArm ? 'Toque de novo para apagar' : 'Apagar loja'}</button></div></div>
-    <div class="panel lj-campos">
-      <label class="f">Nome da loja<input id="lj-nome" data-ljf="nome" value="${h(rascDe(l, 'nome', '', l.nome))}" maxlength="60"></label>
-      <label class="f">Cidade<input id="lj-cidade" data-ljf="cidade" value="${h(rascDe(l, 'cidade', '', l.cidade))}" maxlength="60" list="lj-cidades"></label>
-      <label class="f">Tipo<select data-ljf="tipo">${Object.entries(TIPOS).map(([k, x]) => opt(k, x.nome, l.tipo)).join('')}</select></label>
-      <label class="f">Riqueza<select data-ljf="riqueza">${RIQ_ORD.map(k => opt(k, '●'.repeat(riqIdx(k) + 1) + '○'.repeat(4 - riqIdx(k)) + ' ' + riqTxt(k), l.riqueza)).join('')}</select></label>
-      <datalist id="lj-cidades">${cidades(Object.values(S.lista)).map(([c]) => `<option value="${h(c)}">`).join('')}</datalist>
-    </div>
-    <p class="aviso">Mudar a riqueza muda o estoque comum na hora; os itens especiais só mudam se você sortear de novo. Os jogadores não veem os itens escondidos.</p>
+    ${camposHtml(l)}
     ${vitrine(l, true)}
   </div>`;
 }
 function viewLista(){
   const L = Object.values(S.lista), C = cidades(L), n = S.novo;
   const sugestao = Object.keys(TIPOS).filter(k => riqIdx(n.riqueza) >= riqIdx(TIPOS[k].min));
-  return `<div class="lj">
-    <div class="panel"><h3 style="margin-bottom:10px">Sortear lojas</h3>
+  const dob = cel() && C.length; /* celular com lojas: elas vêm primeiro, e o sorteio fica recolhido */
+  return `<div class="lj lista">
+    ${dob ? '<details class="panel lj-dob"><summary>🎲 Sortear lojas</summary>' : '<div class="panel"><h3 style="margin-bottom:10px">Sortear lojas</h3>'}
       <div class="lj-form">
         <label class="f cid">Cidade<input id="lj-n-cidade" data-ljf="n-cidade" value="${h(n.cidade)}" maxlength="60" list="lj-cidades" placeholder="Ex.: Hardby"></label>
         <label class="f">Riqueza<select data-ljf="n-riqueza">${RIQ_ORD.map(k => opt(k, '●'.repeat(riqIdx(k) + 1) + '○'.repeat(4 - riqIdx(k)) + ' ' + riqTxt(k), n.riqueza)).join('')}</select></label>
@@ -718,7 +757,7 @@ function viewLista(){
       <div class="lj-bts" style="margin-top:10px"><button class="btn pri" data-lj="nova">Sortear esta loja</button>
         <button class="btn" data-lj="cidade" title="${h(sugestao.map(k => TIPOS[k].nome).join(', '))}">Sortear a cidade inteira (${sugestao.length} lojas)</button></div>
       <p class="aviso" style="margin:8px 0 0">Riqueza: ${h(RIQ[n.riqueza].nome.toLowerCase())} = ${RIQ[n.riqueza].raros[0] === RIQ[n.riqueza].raros[1] ? RIQ[n.riqueza].raros[0] : RIQ[n.riqueza].raros.join(' a ')} ${RIQ[n.riqueza].raros[1] === 1 ? 'item especial' : 'itens especiais'} por loja, até ${h(RAR[Object.keys(RIQ[n.riqueza].pesos).pop()].toLowerCase())}. A cidade inteira tem: ${h(sugestao.map(k => TIPOS[k].nome).join(', '))}.</p>
-    </div>
+    ${dob ? '</details>' : '</div>'}
     ${S.aviso ? `<p class="aviso">${h(S.aviso)}</p>` : ''}
     ${!S.carregou ? '<div class="empty">Carregando lojas…</div>' : C.length ? C.map(([c, ls]) => {
       const todasPub = ls.every(l => l.pub), arm = S.apagar === 'c:' + c;
@@ -737,12 +776,12 @@ function pubsVisiveis(){
 function viewJog(){
   const P = pubsVisiveis(), L = Object.entries(P).map(([id, v]) => deDoc(id, v));
   if (S.jid && P[S.jid]){
-    const l = deDoc(S.jid, P[S.jid]), t = TIPOS[l.tipo];
+    const l = deDoc(S.jid, P[S.jid]), t = TIPOS[l.tipo], C = cel(); if (C) return lojaCel(C, l, false, L);
     return `<div class="lj"><div class="lj-top"><button class="btn sm" data-lj="voltar">← Lojas</button><span class="ic" aria-hidden="true">${t.ic}</span>
       <div class="tit"><h2>${h(l.nome)}</h2><span class="sub">${h(t.nome)} · ${h(l.cidade)} · ${riqTag(l.riqueza)}</span></div></div>${vitrine(l, false)}</div>`;
   }
   if (!L.length) return '<div class="lj"><div class="empty">O mestre ainda não mostrou nenhuma loja.</div></div>';
-  return `<div class="lj">${cidades(L).map(([c, ls]) => `<section class="lj-cid"><div class="lj-cid-top"><h3>${h(c)}</h3></div><div class="lj-cards">${ls.map(l => cartao(l, false)).join('')}</div></section>`).join('')}</div>`;
+  return `<div class="lj lista">${cidades(L).map(([c, ls]) => `<section class="lj-cid"><div class="lj-cid-top"><h3>${h(c)}</h3></div><div class="lj-cards">${ls.map(l => cartao(l, false)).join('')}</div></section>`).join('')}</div>`;
 }
 function view(){
   if (!M.isMestre()) return viewJog();
@@ -762,11 +801,14 @@ document.addEventListener('click', e => {
   const a = b.dataset.lj, v = b.dataset.v, i = +b.dataset.i, l = atual();
   if (a !== 'apagar' && a !== 'cid-apagar') S.apagar = null;
   switch (a){
-    case 'abrir': if (M.isMestre()) S.id = v; else S.jid = v; S.abertos.clear(); render(); window.scrollTo(0, 0); return;
+    case 'abrir': if (M.isMestre()) S.id = v; else S.jid = v; S.abertos.clear(); S.parte = 'itens'; render(); window.scrollTo(0, 0); return;
     case 'voltar': if (M.isMestre()) S.id = null; else S.jid = null; render(); return;
+    /* celular: outra parte da loja (tocar no ⚙ ligado volta aos itens) ou outra loja da mesma cidade */
+    case 'parte': S.parte = S.parte === v && v === 'opcoes' ? 'itens' : v; render(); { const C = cel(); if (C) C.topo(); } return;
+    case 'viz': if (M.isMestre()) S.id = v; else S.jid = v; S.abertos.clear(); if (S.parte === 'opcoes') S.parte = 'itens'; S.avPed = null; S.mzPed = null; render(); { const C = cel(); if (C) C.topo(); } return;
     case 'nova': {
       const n = novaLoja(S.novo.cidade.trim(), S.novo.tipo, S.novo.riqueza); sortearAv(n);
-      criar([n]).then(() => { S.id = n.id; render(); window.scrollTo(0, 0); }); return;
+      criar([n]).then(() => { S.id = n.id; S.parte = 'itens'; render(); window.scrollTo(0, 0); }); return;
     }
     case 'cidade': {
       const cid = S.novo.cidade.trim() || 'Cidade sem nome';
@@ -838,12 +880,12 @@ document.addEventListener('click', e => {
       const e = catalogo().find(x => norm(x.n) === norm(nome));
       const r = e ? e.r : S.add.r, c = e ? concretizar(e, l.tipo) : {n:nome, k:nome};
       const it = {n:c.n, k:c.k, r, p:precoMagico(r, c.n, c.basePc)}; if (e && e.hb){ it.hb = true; const x = (M.loja().hb || {})[e.n]; if (x && x.id) it.hbId = x.id; } if (c.base) it.base = c.base;
-      l.destaques.push(it); S.add.n = ''; marcar(l); render(); return;
+      l.destaques.push(it); S.add.n = ''; if (cel()) S.parte = 'itens'; marcar(l); render(); return;
     }
     case 'add-sorteio': {
       const it = sortearItem(l, sortearRar((RIQ[l.riqueza] || RIQ.modesta).pesos), new Set(l.destaques.map(x => x.n)));
       if (!it){ M.toast('Não sobrou item para sortear.'); return; }
-      l.destaques.push(it); marcar(l); render(); return;
+      l.destaques.push(it); if (cel()) S.parte = 'itens'; marcar(l); render(); return;
     }
   }
 });
@@ -911,5 +953,5 @@ function start(db){
   papel();
 }
 const temPub = () => Object.keys(pubsVisiveis()).length > 0;
-return {view, start, papel, temPub};
+return {view, start, papel, temPub, celAberta:() => !!cel() && !!(M.isMestre() ? S.id && S.lista[S.id] : S.jid && pubsVisiveis()[S.jid]), teste:{S}};
 };

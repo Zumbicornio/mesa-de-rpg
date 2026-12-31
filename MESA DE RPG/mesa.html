@@ -3416,7 +3416,7 @@ function viewAba(){
     case 'tabelas': return subnavMestre()+TAB.view();
     case 'mundo': return MUNDO.view();
 
-    case 'loja': return (S.isMaster ? subnavMestre() : '')+LOJA.view();
+    case 'loja': return (S.isMaster && !(LOJA.celAberta && LOJA.celAberta()) /* loja aberta no celular: tela própria */ ? subnavMestre() : '')+LOJA.view();
     case 'diario': return DIARIO.view();
     case 'mestres': return S.isOwner ? subnavMestre()+viewMestreCfg() : '';
   }
@@ -3450,7 +3450,7 @@ function render0(force){
   const sc = window.scrollY, sub0 = $('.sub-mestre'), subX = sub0 ? sub0.scrollLeft : 0;
   $('#app').innerHTML = html;
   subMestreRola(subX);
-  if (CEL && S.mode!=='carregando' && CEL.ficha()) CEL.pousar();
+  if (CEL && S.mode!=='carregando' && (CEL.ficha() || CEL.comum())) CEL.pousar();
   if (MESA_API.ativo() && S.mode!=='carregando') MAS.depois();
   if (!efMigrou && S.isMaster) setTimeout(efMigrar);
   if (S.isMaster && S.mode!=='carregando'){ setTimeout(efConcVigia); setTimeout(efDescVigia); }
@@ -6193,7 +6193,7 @@ const CEL = window.MESA_CEL ? window.MESA_CEL({h, mestre:()=>S.isMaster, render:
   conds:c=>{ const r=condDe(c); return [...r.efs.map(e=>({ico:e.ico||'✨', nome:EF.nomeEf(e)})), ...r.velhas.map(k=>({ico:COND[k].ico, nome:COND[k].nome}))]; }, avisos:c=>AGORA.itens ? AGORA.itens(c, true).filter(x=>x.k==='recusado').length : 0,
   mov:id=>MAS.tok.movDe ? MAS.tok.movDe(id) : null, combate:mid=>cmbDoc(mid), ordem:(doc, mid)=>cmbOrdem(doc, mid), turno:c=>{ const A=JOGADA.acoes, s=A && A.turno(c); return s ? A.resumo(s) : ''; },
   ocupado:()=>!!((JOGADA.escolhendo && JOGADA.escolhendo()) || (JOGADA.menuAberto && JOGADA.menuAberto()) || (MAS.tok.area && MAS.tok.area.atual())), naMasmorra:()=>S.aba==='masmorra' && !!MAS.ctx(),
-  naMasmorraM:()=>S.aba==='masmorras' && MAS.celMestre(), soltar:()=>MAS.soltar(), pendCombate:mid=>{ const doc=cmbDoc(mid); return doc ? cmbAtqs(doc, mid).length + EF.resistPend(mid).length + cmbOrdem(doc, mid).emp.length : 0; }, tokDaVez:(x, mid)=>{ const L=cmbToksDe(x, MAS.tok.monstrosPv(mid)), t=L.find(k=>k.pv==null || k.pv>0) || L[0]; return t ? 'mon:'+t.id : ''; }, mapaDoMestre:()=>!!((JOGADA.escolhendo && JOGADA.escolhendo()) || (a=>a && !a.conf)(MAS.tok.area && MAS.tok.area.atual())), trocar:id=>MAS.fichaDe(id),
+  naComum:()=>S.mode!=='carregando' && (S.aba==='mundo' || S.aba==='loja'), naMasmorraM:()=>S.aba==='masmorras' && MAS.celMestre(), soltar:()=>MAS.soltar(), pendCombate:mid=>{ const doc=cmbDoc(mid); return doc ? cmbAtqs(doc, mid).length + EF.resistPend(mid).length + cmbOrdem(doc, mid).emp.length : 0; }, tokDaVez:(x, mid)=>{ const L=cmbToksDe(x, MAS.tok.monstrosPv(mid)), t=L.find(k=>k.pv==null || k.pv>0) || L[0]; return t ? 'mon:'+t.id : ''; }, mapaDoMestre:()=>!!((JOGADA.escolhendo && JOGADA.escolhendo()) || (a=>a && !a.conf)(MAS.tok.area && MAS.tok.area.atual())), trocar:id=>MAS.fichaDe(id),
   quadro:()=>{ const c=S.conj && window.MESA_CJ ? S.chars.find(x=>x.id===S.conj.charId && x.ownerId===S.myId) : null, t=c ? MESA_CJ.painel(c, derive(c)) : ''; return t ? `<div class="mas-ficha" data-ficha="${h(c.id)}">${t}</div>` : ''; },
   temMagia:c=>magiasDe(c).length>0, temComp:c=>temCompanheiro(c),
   naFicha:()=>S.mode!=='carregando' && S.tab==='ficha' && !!SUBS[S.aba] && S.chars.some(c=>c.id===S.charId && canSee(c)), parte:k=>k===undefined ? S.fparte||'' : S.fparte=k, verFicha:id=>{ S.charId=id; }, minhas:()=>S.aba==='minha' ? visibleChars() : [],

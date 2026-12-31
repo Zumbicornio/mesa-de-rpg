@@ -1,6 +1,6 @@
-/* ================= TELAS DO CELULAR: masmorra (jogador e mestre) e ficha =================
+/* ================= TELAS DO CELULAR: masmorra (jogador e mestre), ficha, Mundo e Loja =================
    Só em tela de até 720 px; o computador continua com a tela de sempre. A do jogador vem primeiro; a do mestre está em "tela do mestre", mais embaixo,
-   e a ficha completa (abas Minha ficha, Grupo e Fichas) em "ficha completa".
+   a ficha completa (abas Minha ficha, Grupo e Fichas) em "ficha completa", e a peça comum do Mundo e da Loja em "tela comum".
    O mapa ocupa a tela e não sai dela. Embaixo fica a barra do personagem (PV, CA, movimento e os botões), e cada botão abre uma folha
    que sobe por cima do mapa. Com a folha aberta o mapa encolhe e continua mostrando o mesmo ponto.
    1. tela(d, P): o desenho inteiro (mesa-masmorras.js chama no lugar da tela comum). P = pedaços que só as masmorras têm.
@@ -195,13 +195,40 @@ function telaFicha(c, D, ro, n){
       <button type="button" class="cel-info${k ? '' : ' on'}" data-fcel="" aria-pressed="${!k}" aria-label="Resumo de ${h(c.nome)}: ${V.pv} de ${D.max} pontos de vida, CA ${D.ac}">${V.html}<span class="cel-seta" aria-hidden="true">Resumo</span></button></div>
       <div class="cel-bts" role="group" aria-label="Partes da ficha">${bt('atacar', '⚔️', ro ? 'Ataques' : TIT.atacar, k === 'atacar')}${D.magia || M.temMagia(c) ? bt('magias', '✨', TIT.magias, k === 'magias') : ''}${bt('testes', '🎲', TIT.testes, k === 'testes')}${bt('itens', '🎒', TIT.itens, k === 'itens')}${bt('mais', '☰', TIT.mais, k === 'mais' || sub, M.mestre() ? n : 0)}</div></div></div></div>`;
 }
+/* ================= tela comum (Mundo e Loja) =================
+   O módulo desenha <div class="ccel"> e põe pe(o) no fim: a barra fixa em cima das abas, com uma folha por cima quando o.folha existe.
+   o = {folha:{k, tit, html, fechar (botões do canto), abre, semtit} | null, linha (html da 1ª linha da barra), bts:[{a (atributos), ic, rot, on, n}], desl (a fila de botões desliza), rot}
+   Com .cheia, o quadro .ccel-mapa ocupa o que sobra da tela. pousar() acerta as medidas depois de cada desenho. Os cliques são do próprio módulo. */
+function pe(o){
+  const f = o.folha, bt = b => `<button type="button" class="cel-b${b.on ? ' on' : ''}" ${b.a} aria-pressed="${!!b.on}"><span aria-hidden="true">${b.ic}</span>${h(b.rot)}${b.n ? `<span class="count cel-cont">${b.n}</span>` : ''}</button>`;
+  const fila = `<div class="cel-bts" role="group" aria-label="${h(o.rot || '')}">${o.bts.map(bt).join('')}</div>`;
+  return `<div class="cel-pe">${f ? `<section class="cel-folha${f.abre ? ' abre' : ''}" role="region" aria-label="${h(f.tit)}"><div class="cel-cab"><b>${h(f.tit)}</b>${f.fechar || ''}</div><div class="cel-corpo${f.semtit ? ' semtit' : ''}" data-k="${h(f.k)}">${f.html}</div></section>` : ''}
+    <div class="cel-barra">${o.linha ? `<div class="cel-l1">${o.linha}</div>` : ''}${o.desl ? `<div class="cel-desl">${fila}</div>` : fila}</div></div>`;
+}
+/* fila de botões que desliza: guarda o ponto, mostra o ligado e acende o brilho do lado que tem mais */
+function deslizar(cx){
+  const s = cx.firstElementChild, on = s.querySelector('.on'), luz = () => { cx.classList.toggle('esq', s.scrollLeft > 4); cx.classList.toggle('dir', s.scrollLeft + s.clientWidth < s.scrollWidth - 4); };
+  s.scrollLeft = C.desl || 0;
+  if (on){ const a = on.offsetLeft - s.offsetLeft, b = a + on.offsetWidth; if (a - 20 < s.scrollLeft || b + 20 > s.scrollLeft + s.clientWidth) s.scrollLeft = a - (s.clientWidth - on.offsetWidth) / 2; }
+  C.desl = s.scrollLeft; luz(); s.addEventListener('scroll', () => { C.desl = s.scrollLeft; luz(); }, {passive:true});
+}
+const comum = () => mq.matches && !!document.querySelector('.ccel');
+
 /* trocou de parte: volta ao começo da ficha, sem descer se os avisos do alto ainda estão na tela */
-function topo_F(){ const f = document.querySelector('.fcel'); if (!f) return; const y = f.getBoundingClientRect().top + window.scrollY - 8; if (window.scrollY > y) window.scrollTo(0, Math.max(0, y)); }
+function topo_F(){ const f = document.querySelector('.fcel,.ccel'); if (!f) return; const y = f.getBoundingClientRect().top + window.scrollY - 8; if (window.scrollY > y) window.scrollTo(0, Math.max(0, y)); }
 /* a barra fica em cima das abas (e do cartão do treino), e a página ganha esse espaço no fim */
 function pousar(){
-  const f = document.querySelector('.fcel'), pe = f && f.querySelector('.cel-pe'); if (!pe) return;
-  const nav = document.getElementById('nav'), tr = document.getElementById('treino'), extra = tr ? tr.offsetHeight : 0;
-  vigiarTreino(tr); pe.style.bottom = (nav ? nav.offsetHeight : 0) + extra + 'px'; document.body.style.setProperty('--fcel-h', pe.offsetHeight + extra + 'px');
+  const f = document.querySelector('.fcel,.ccel'); if (!f) return;
+  const pe = f.querySelector('.cel-pe'), nav = document.getElementById('nav'), tr = document.getElementById('treino'), extra = tr ? tr.offsetHeight : 0, base = (nav ? nav.offsetHeight : 0) + extra;
+  vigiarTreino(tr); if (pe) pe.style.bottom = base + 'px';
+  const mp = f.querySelector('.ccel-mapa');
+  if (mp){
+    const cima = mp.getBoundingClientRect().top + window.scrollY, fo = pe && pe.querySelector('.cel-folha');
+    if (fo){ fo.style.maxHeight = ''; const cabe = Math.max(170, window.innerHeight - base - pe.querySelector('.cel-barra').offsetHeight - cima - MIN - 6); if (fo.offsetHeight > cabe) fo.style.maxHeight = cabe + 'px'; } /* a folha não tapa o mapa: rola por dentro */
+    mp.style.height = Math.max(MIN, Math.round((pe ? pe.offsetTop : window.innerHeight - base) - cima - 6)) + 'px';
+  }
+  document.body.style.setProperty('--fcel-h', (pe ? pe.offsetHeight : 0) + extra + 'px');
+  if (f.classList.contains('ccel')){ const d = f.querySelector('.cel-desl'); if (d) deslizar(d); depois(); }
 }
 document.addEventListener('click', ev => {
   const t = ev.target.closest && ev.target.closest('[data-fcel],[data-fcel-char]'); if (!t || !ficha()) return;
@@ -218,7 +245,7 @@ function largura(base, m, foco){
 /* offsetTop em vez de getBoundingClientRect: não muda no meio da animação de subida */
 const COBRE = '.cel-pe,.jog-p,.aco-p,.mesa.cel>.tokbar .tok-area';
 let vigiaTr = null; /* cartão do combate de treino: fica embaixo, e a barra sobe para cima dele */
-function vigiarTreino(tr){ if (tr && window.ResizeObserver && (!vigiaTr || vigiaTr.de !== tr)){ vigiaTr = new ResizeObserver(() => { if (ativo() || ativoM()) medir(); else if (ficha()) pousar(); }); vigiaTr.de = tr; vigiaTr.observe(tr); } }
+function vigiarTreino(tr){ if (tr && window.ResizeObserver && (!vigiaTr || vigiaTr.de !== tr)){ vigiaTr = new ResizeObserver(() => { if (ativo() || ativoM()) medir(); else if (ficha() || comum()) pousar(); }); vigiaTr.de = tr; vigiaTr.observe(tr); } }
 function medir(altMapa){
   const q = document.querySelector('.cel-mapa'), w = q && q.querySelector('.mapwrap'), pe = document.querySelector('.cel-pe'), nav = document.getElementById('nav'); if (!w || !pe) return;
   if (altMapa) C.altMapa = altMapa;
@@ -256,8 +283,8 @@ document.addEventListener('click', ev => {
   ev.stopImmediatePropagation(); M.trocar(t.dataset.id); abrir('ficha'); M.render();
 }, true);
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && C.folha && (ativo() ? !M.ocupado() : ativoM() && !document.querySelector('.cel-tok') && !M.mapaDoMestre())){ abrir(''); M.render(); } });
-mq.addEventListener('change', () => { if (M.naFicha() || (M.mestre() ? M.naMasmorraM() : M.naMasmorra())) M.render(); }); /* girou o aparelho */
-window.addEventListener('resize', () => { if (ativo() || ativoM()) medir(); else if (ficha()) pousar(); });
+mq.addEventListener('change', () => { if (M.naFicha() || M.naComum() || (M.mestre() ? M.naMasmorraM() : M.naMasmorra())) M.render(); }); /* girou o aparelho */
+window.addEventListener('resize', () => { if (ativo() || ativoM()) medir(); else if (ficha() || comum()) pousar(); });
 
 (function(){
   const s = document.createElement('style');
@@ -292,9 +319,14 @@ window.addEventListener('resize', () => { if (ativo() || ativoM()) medir(); else
 .fcel-cab{display:flex;align-items:center;gap:10px}.fcel-cab b{color:var(--gold2);font-family:var(--display)}.fcel-cab .btn{min-height:40px}.fcel-corpo .panel{padding:12px}.fcel-corpo .btn{min-height:40px}.fcel-corpo label.btn{display:inline-flex;align-items:center}.fcel-corpo .portrait.lg{max-width:180px}.fcel-corpo .rbtn{position:relative}.fcel-corpo .rbtn::after{content:'';position:absolute;inset:-8px -12px}.fcel-corpo[data-k="testes"] .list .li{min-height:36px;align-items:center}
 .fcel-corpo .ab{gap:8px}.fcel-corpo .rol-modo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0}.fcel-corpo .rol-modo .lbl{grid-column:1/-1}.fcel-corpo .rol-modo .btn{padding-inline:4px}.fcel-ad .btn{flex:1 1 auto}.fcel-op{display:flex;flex-direction:column;gap:12px}.fcel-op .btn.danger{align-self:flex-start}.cel-m .count{margin-left:auto;background:var(--red);color:#fff;border-radius:99px;padding:0 8px;font-size:12px}
 @media (max-width:720px){body:has(.fcel) main{padding-top:10px}body:has(.fcel) .rodape{padding-bottom:calc(90px + var(--fcel-h,110px) + env(safe-area-inset-bottom,0px))}body:has(.fcel) #app>.notice.demo,body:has(.fcel) .dr-fab{display:none}body:has(.fcel) #dr-lembra .dr-lembra-card{bottom:190px}body:has(.fcel) #toast{bottom:calc(180px + env(safe-area-inset-bottom,0px));box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px)}}
+.ccel{display:flex;flex-direction:column;gap:10px}.ccel.cheia{gap:6px}.ccel>.cel-topo{min-height:44px}.cel-m:disabled{opacity:.45;cursor:default}.ccel>.cel-topo .btn.sm{min-width:44px;padding:4px 8px;font-size:19px;display:inline-flex;align-items:center;justify-content:center}.ccel .cel-pe .btn,.ccel .cel-pe select,.ccel .cel-pe input:not([type=checkbox]):not([type=range]){min-height:40px}.ccel .cel-corpo.semtit>.panel:first-child>h3:first-child{display:none}
+.ccel-mapa{position:relative;background:#050403;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.cel-desl{position:relative;margin:0 -8px}.cel-desl .cel-bts{overflow-x:auto;overscroll-behavior-x:contain;padding:0 8px;scrollbar-width:none}.cel-desl .cel-bts::-webkit-scrollbar{display:none}.cel-desl .cel-b{flex:0 0 66px}
+.cel-desl::before,.cel-desl::after{content:'';position:absolute;z-index:1;top:0;bottom:0;width:24px;pointer-events:none;opacity:0}.cel-desl::before{left:0;background:radial-gradient(farthest-side at 0 50%,rgba(209,168,78,.6),rgba(209,168,78,0))}.cel-desl::after{right:0;background:radial-gradient(farthest-side at 100% 50%,rgba(209,168,78,.6),rgba(209,168,78,0))}.cel-desl.esq::before,.cel-desl.dir::after{opacity:1}
+@media (max-width:720px){body:has(.ccel.cheia) main{padding:6px 8px 0}body:has(.ccel) .rodape{padding-bottom:calc(90px + var(--fcel-h,110px) + env(safe-area-inset-bottom,0px))}body:has(.ccel.cheia) .rodape,body:has(.ccel) #app>.notice.demo,body:has(.ccel) .dr-fab{display:none}body:has(.ccel) #dr-lembra .dr-lembra-card{bottom:190px}body:has(.ccel) #toast{bottom:calc(180px + env(safe-area-inset-bottom,0px));box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px)}}
 @media (prefers-reduced-motion:no-preference){.cel-folha.abre{animation:cel-sobe .18s ease-out}}@keyframes cel-sobe{from{transform:translateY(40%);opacity:.3}to{transform:none;opacity:1}}`;
   document.head.appendChild(s);
 })();
 
-return {on, onM, ativo, ativoM, ficha, telaFicha, topo:topo_F, pousar, tela, telaM, salaTocada, largura, medir, depois, mov, zerar:() => { abrir(''); C.rol = {}; C.ultVez = ''; C.mid = ''; }, teste:{C, abrir, folha:k => { abrir(k); M.render(); }}};
+return {on, onM, ativo, ativoM, ficha, telaFicha, peq:() => mq.matches, comum, pe, topo:topo_F, pousar, tela, telaM, salaTocada, largura, medir, depois, mov, zerar:() => { abrir(''); C.rol = {}; C.ultVez = ''; C.mid = ''; }, teste:{C, abrir, folha:k => { abrir(k); M.render(); }}};
 };

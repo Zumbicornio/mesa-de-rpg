@@ -311,7 +311,11 @@ const CATS = [
 .mm .chip{display:inline-block;padding:1px 9px;border-radius:99px;border:1px solid var(--line2);font-size:11.5px;color:var(--muted)}
 .mm .chip.ok{color:#9fd49a;border-color:#4d7a47}
 .mm .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-@media (max-width:860px){ .mm .mm-ed{grid-template-columns:1fr} .mm-board{height:62vh;min-height:330px} }`;
+@media (max-width:860px){ .mm .mm-ed{grid-template-columns:1fr} .mm-board{height:62vh;min-height:330px} }
+.ccel-mapa .mm-board{height:100%;min-height:0;border:0;border-radius:0}.mm.ccel .mm-nome{flex:1;min-width:0;width:auto;font-size:16px;padding:4px 2px}.mm.ccel .mm-status{min-width:0;font-size:12px}.mm.ccel.ed .mm-dica{display:none}.mm.ccel .mm-zoom button{width:44px;height:44px}.mm.ccel.fol .mm-zoom{display:none}
+.mm.ccel .cel-info{gap:8px}.mm.ccel .cel-info>span:not(.cel-seta){overflow:hidden;text-overflow:ellipsis}.mm.ccel .cel-info i{width:20px;height:20px;border-radius:5px;flex:none;border:1px solid rgba(0,0,0,.5)}.mm.ccel .cel-info svg,.mm.ccel .cel-info img{width:28px;height:28px;flex:none;object-fit:contain}.mm.ccel .cel-info[disabled]{cursor:default}
+.mm.ccel .mm-sw{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}.mm.ccel .mm-sw button{min-height:42px}.mm.ccel .mm-cats button{min-height:36px;font-size:13px}.mm.ccel .mm-tile{font-size:11.5px}.mm.ccel .mm-tile .x{padding:4px 8px;top:-2px;right:-2px;font-size:16px}.mm.ccel label.ck{min-height:40px}.mm.ccel input[type=range]{min-height:36px}.mm.ccel .vg-jog{padding:7px 10px;font-size:13px}
+.mm .mm-dob>summary{cursor:pointer;color:var(--gold);font-weight:600;min-height:28px}.mm .mm-dob[open]>summary{margin-bottom:10px}`;
   document.head.appendChild(c);
 })();
 
@@ -320,7 +324,8 @@ const S = {db:null, assets:null, assetsPedido:false, lista:{}, pubs:{}, bib:[], 
   tela:'lista', id:null, m:null, ed:null, ro:false, jid:null,
   ferr:'sel', cat:'povoados', peca:'cidade', terr:'p', pincel:1, balde:false, nvRev:true, linT:'rio', txtE:'cidade',
   sel:null, lin:null, undo:[], redo:[], sujo:false, salvando:false, erro:'',
-  novo:{nome:'', tam:'m', base:'p'}, apagar:null, grade:true, imgBusy:false, vb:null};
+  novo:{nome:'', tam:'m', base:'p'}, apagar:null, grade:true, imgBusy:false, vb:null, fol:'', folAbre:false}; /* fol: folha aberta no celular ('' | 'ferr' | 'opcoes') */
+const cel = () => { const C = M.celular && M.celular(); return C && C.peq && C.peq() ? C : null; }; /* tela de celular (mesa-celular.js) */
 let B = null;              /* o tabuleiro (div com o svg): fica vivo entre as renderizações da página */
 let tSalvar = null;
 /* viagem e calendário: módulo no arquivo mesa-viagem.js */
@@ -584,6 +589,20 @@ function zoom(f, px, py){
   if (px == null){ px = v.x + v.w / 2; py = v.y + v.h / 2; }
   S.vb = {x:px - (px - v.x) * k, y:py - (py - v.y) * k, w, h:v.h * k}; aplicarVb(); camada('mm-ui', S.ro ? '' : svgUi());
 }
+/* celular: a vista tem a forma da tela. Abre com o mapa enchendo a altura; quando a folha abre ou fecha, a escala e o meio não mudam */
+let tamB = null;
+function naForma(k, cx, cy){ S.vb = {x:cx - tamB.w / k / 2, y:cy - tamB.h / k / 2, w:tamB.w / k, h:tamB.h / k}; aplicarVb(); camada('mm-ui', S.ro ? '' : svgUi()); }
+function medirB(){ const r = B.getBoundingClientRect(); return r.width && r.height ? {w:r.width, h:r.height} : null; }
+function encher(){ const d = dims(S.m); naForma(Math.max(tamB.w / (d.w + 32), tamB.h / (d.h + 32)), d.w / 2, d.h / 2); }
+function vistaCel(novo){
+  const t = medirB(), v = S.vb; if (!t || !v) return; const de = tamB; tamB = t;
+  if (novo){ if (S.ro && S.m.nevoa) naForma(Math.min(t.w / v.w, t.h / v.h), v.x + v.w / 2, v.y + v.h / 2); else encher(); return; }
+  let k = de ? Math.min(de.w / v.w, de.h / v.h) : Math.min(t.w / v.w, t.h / v.h), cx = v.x + v.w / 2, cy = v.y + v.h / 2;
+  const o = !S.ro && S.fol && S.sel && S.sel.k !== 'l' && selObj(); /* a peça escolhida fica à vista em cima da folha */
+  if (o){ const mx = Math.max(0, t.w / k / 2 - 40), my = Math.max(0, t.h / k / 2 - 40); cx = Math.max(o.x - mx, Math.min(o.x + mx, cx)); cy = Math.max(o.y - my, Math.min(o.y + my, cy)); }
+  naForma(k, cx, cy);
+}
+window.addEventListener('resize', () => { if (B && B.isConnected && S.m && cel()) vistaCel(); });
 function classeSvg(){ const svg = B && B.querySelector('svg'); if (svg) svg.setAttribute('class', 'mm-svg ' + (S.ro ? 'ro' : 'f-' + S.ferr)); }
 function dica(t){ const el = B && B.querySelector('.mm-dica'); if (el) el.textContent = t || ''; }
 const DICAS = {
@@ -624,7 +643,7 @@ function depois(){
   if (novo) criarBoard();
   slot.replaceWith(B);
   classeSvg();
-  if (novo){ desenhar(); ajustar(S.ro); } else { aplicarVb(); camada('mm-ui', S.ro ? '' : svgUi()); }
+  if (novo){ desenhar(); ajustar(S.ro); if (cel()) vistaCel(true); } else if (cel()) vistaCel(); else { aplicarVb(); camada('mm-ui', S.ro ? '' : svgUi()); }
   dica(S.ro ? 'Toque numa peça para ver o nome. Arraste para andar pelo mapa.' : DICAS[S.ferr]);
 }
 
@@ -708,9 +727,9 @@ function onUp(e){
     if (p.desel && S.sel){ S.sel = null; camada('mm-ui', svgUi()); render(); }
     return;
   }
-  if (p.tipo === 'nada'){ render(); return; }
+  if (p.tipo === 'nada'){ if (!p.moveu) abrirFol('ferr'); render(); return; }
   if (p.tipo === 'mover' || p.tipo === 'vert' || p.tipo === 'fundo'){
-    if (p.moveu) marcar(); else S.undo.pop();
+    if (p.moveu) marcar(); else { S.undo.pop(); if (p.tipo === 'mover') abrirFol('ferr'); }
     render(); return;
   }
   if (p.tipo === 'pinta') fimPintura(p);
@@ -768,7 +787,7 @@ function tocar(w){
   if (S.ferr === 'texto'){
     undoPush();
     const [x, y] = prender(m, w.x, w.y), t = {id:novoId('t'), x, y, tx:'Novo nome', e:S.txtE, s:1, oc:false};
-    m.textos.push(t); S.sel = {k:'t', id:t.id}; S.ferr = 'sel'; desenhar('txt'); marcar(); render();
+    m.textos.push(t); S.sel = {k:'t', id:t.id}; S.ferr = 'sel'; abrirFol('ferr'); desenhar('txt'); marcar(); render();
     setTimeout(() => { const el = document.getElementById('mm-tx'); if (el){ el.focus(); el.select(); } }, 0);
   }
 }
@@ -787,6 +806,8 @@ function miniatura(m, jog){
   const ter = Object.entries(por).map(([t, L]) => `<path d="${L.join('')}" fill="${(TERR[t] || TERR.x).cor}"/>`).join('');
   return `<svg class="mm-mini" viewBox="0 0 ${n1(d.w)} ${n1(d.h)}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${ter}${fun}</svg>`;
 }
+/* celular: folha com as opções da ferramenta (ou do que está escolhido) ou do mapa */
+function abrirFol(k){ S.folAbre = !S.fol && !!k; S.fol = k; }
 function viewLista(){
   const L = Object.values(S.lista).sort((a, b) => (b.at || 0) - (a.at || 0)), nv = S.novo;
   const cards = L.map(m => `<div class="panel mm-card"><h3>${h(m.nome)}</h3>
@@ -796,16 +817,16 @@ function viewLista(){
     ${S.apagar === m.id ? `<button class="btn sm perigo" data-mm="apagar" data-v="${h(m.id)}">Apagar de vez</button><button class="btn sm" data-mm="apagar-nao">Cancelar</button>` : `<button class="btn sm" data-mm="apagar" data-v="${h(m.id)}">Apagar</button>`}</div></div>`).join('');
   return `<div class="mm">
     ${S.aviso ? `<div class="notice">${h(S.aviso)}</div>` : ''}
-    <div class="panel"><h3>Novo mapa do mundo</h3>
+    ${cel() && L.length ? `<div class="mm-cards">${cards}</div>${VIA ? VIA.calHtml() : ''}<details class="panel mm-dob"><summary>＋ Novo mapa do mundo</summary>` : '<div class="panel"><h3>Novo mapa do mundo</h3>'}
       <p class="small muted" style="margin:0 0 10px">Monte o mapa como um tabuleiro: pinte o terreno, ponha cidades, castelos e montanhas, desenhe rios e estradas e escreva os nomes. Depois, se quiser, mostre aos jogadores, com névoa nas partes que eles ainda não conhecem.</p>
       <div class="row" style="align-items:end">
         <label class="f" style="flex:2 1 200px">Nome<input data-mmf="novo-nome" value="${h(nv.nome)}" placeholder="Ex.: Reinos do Norte" maxlength="60"></label>
         <label class="f" style="flex:1 1 130px">Tamanho<select data-mmf="novo-tam">${Object.entries(TAM).map(([k, t]) => `<option value="${k}" ${nv.tam === k ? 'selected' : ''}>${t.nome} (${t.c}×${t.l})</option>`).join('')}</select></label>
         <label class="f" style="flex:1 1 130px">Começar com<select data-mmf="novo-base">${[['p', 'Planície'], ['m', 'Mar'], ['x', 'Pergaminho em branco'], ['i', 'Uma imagem minha']].map(([k, n]) => `<option value="${k}" ${nv.base === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <button class="btn pri" data-mm="novo">Criar mapa</button>
-      </div></div>
-    ${VIA ? VIA.calHtml() : ''}
-    ${L.length ? `<div class="mm-cards">${cards}</div>` : `<div class="empty">Nenhum mapa ainda.</div>`}
+      </div>${cel() && L.length ? '</details>' : '</div>'}
+    ${cel() && L.length ? '' : (VIA ? VIA.calHtml() : '') + `
+    ${L.length ? `<div class="mm-cards">${cards}</div>` : `<div class="empty">Nenhum mapa ainda.</div>`}`}
   </div>`;
 }
 function ferrBtn(k, nome){ return `<button class="${S.ferr === k ? 'on' : ''}" data-mm="ferr" data-v="${k}" aria-pressed="${S.ferr === k}">${nome}</button>`; }
@@ -884,8 +905,40 @@ function painel(){
 }
 function statusTxt(){ return S.erro ? S.erro : S.salvando ? 'Salvando…' : S.sujo ? 'Alterado' : 'Salvo'; }
 function mostrarStatus(){ const el = document.getElementById('mm-status'); if (el) el.textContent = statusTxt(); }
+/* ---------- editor no celular: o mapa na tela toda, as ferramentas embaixo e as opções numa folha ---------- */
+const FERR = [['sel', '✋', 'Mover'], ['carimbo', '🏰', 'Peças'], ['pincel', '🖌️', 'Terreno'], ['linha', '〰️', 'Linhas'], ['texto', '🔤', 'Nomes'], ['nevoa', '🌫️', 'Névoa'], ['viagem', '🧭', 'Viagem'], ['fundo', '🖼️', 'Fundo']];
+const PINC = ['fino', 'médio', 'grosso', 'enorme'];
+function nomeSel(o){ return S.sel.k === 'p' ? (o.t === 'img' ? 'Imagem' : (PECAS[o.t] || ['Peça'])[0]) : S.sel.k === 't' ? 'Nome' : (LIN[o.t] || LIN.rio).n; }
+/* 1ª linha da barra: o que está na mão; tocar nela abre as opções */
+function linhaCel(){
+  const f = S.ferr, o = f === 'sel' ? selObj() : null, peca = k => k.startsWith('img:') ? `<img src="${h(srcDe(k))}" alt="">` : `<svg viewBox="0 0 64 64" aria-hidden="true"><use href="#mm-i-${k}"/></svg>`;
+  if (S.lin) return `<button type="button" class="btn sm pri" style="flex:1" data-mm="fim-lin">Terminar linha (${S.lin.p.length} ${S.lin.p.length === 1 ? 'ponto' : 'pontos'})</button><button type="button" class="btn sm" data-mm="cancel-lin">Cancelar</button>`;
+  let t, v = 'Trocar';
+  if (f === 'sel'){ if (!o) return '<button type="button" class="cel-info" disabled><span class="muted">Toque numa peça, nome ou linha para mudar</span></button>'; t = `${S.sel.k === 'p' && o.t !== 'img' ? peca(o.t) : ''}<span><b>${h(nomeSel(o))}</b>${o.n || o.tx ? ' · ' + h(o.n || o.tx) : ''}</span>`; v = 'Mudar'; }
+  else if (f === 'carimbo') t = `${peca(S.peca)}<span>Toque no mapa: <b>${h(S.peca.startsWith('img:') ? 'imagem' : (PECAS[S.peca] || ['peça'])[0])}</b></span>`;
+  else if (f === 'pincel') t = `<i style="background:${(TERR[S.terr] || TERR.p).cor}"></i><span><b>${h((TERR[S.terr] || TERR.p).n)}</b> · ${S.balde ? 'balde' : 'pincel ' + PINC[S.pincel - 1]}</span>`;
+  else if (f === 'linha') t = `<span>Toque ponto por ponto: <b>${h(LIN[S.linT].n)}</b></span>`;
+  else if (f === 'texto') t = `<span>Toque onde o nome vai: <b>${h(TXE[S.txtE].n)}</b></span>`;
+  else if (f === 'nevoa') t = S.m.nevoa ? `<span><b>${S.nvRev ? 'Revelar' : 'Esconder'}</b> · pincel ${PINC[S.pincel - 1]}</span>` : '<span class="muted">Névoa desligada neste mapa</span>';
+  else if (f === 'viagem'){ t = `<span>${VIA.linha()}</span>`; v = 'Ver'; }
+  else { t = `<span>${S.m.fundo ? 'Arraste para mover a imagem' : 'Sem imagem de fundo'}</span>`; v = 'Opções'; }
+  return `<button type="button" class="cel-info${S.fol === 'ferr' ? ' on' : ''}" data-mm="folha" data-v="ferr" aria-expanded="${S.fol === 'ferr'}">${t}<span class="cel-seta" aria-hidden="true">${v} ${S.fol === 'ferr' ? '▾' : '▴'}</span></button>`;
+}
+function viewEditorCel(C){
+  const m = S.m, o = S.ferr === 'sel' ? selObj() : null; if (S.fol === 'ferr' && (S.lin || (S.ferr === 'sel' && !o))) S.fol = '';
+  const k = S.fol, abre = S.folAbre, F = FERR.find(x => x[0] === S.ferr) || FERR[0], fechar = '<button type="button" class="btn sm" data-mm="folha" data-v="" aria-label="Fechar">✕</button>'; S.folAbre = false;
+  const op = () => `<div class="cel-menu"><button type="button" class="cel-m" data-mm="pub" aria-pressed="${m.pub}"><span aria-hidden="true">👁</span>${m.pub ? 'Jogadores veem este mapa (tocar esconde)' : 'Mostrar aos jogadores'}</button>
+    <button type="button" class="cel-m" data-mm="redo" ${S.redo.length ? '' : 'disabled'}><span aria-hidden="true">↷</span>Refazer</button>
+    <button type="button" class="cel-m" data-mm="grade" aria-pressed="${S.grade}"><span aria-hidden="true">⬡</span>${S.grade ? 'Esconder os hexágonos' : 'Mostrar os hexágonos'}</button></div>`;
+  const folha = k ? {k:'mm-' + (k === 'opcoes' ? k : S.ferr + (S.sel ? S.sel.id : '')), tit:k === 'opcoes' ? 'Mapa' : o ? nomeSel(o) : F[2], html:k === 'opcoes' ? op() : painel(), fechar, abre, semtit:k !== 'opcoes' && S.ferr !== 'viagem'} : null;
+  return `<div class="mm ccel cheia ed${k ? ' fol' : ''}"><div class="cel-topo"><button type="button" class="btn sm" data-mm="voltar" aria-label="Voltar para os mapas" title="Mapas">‹</button>
+      <input class="mm-nome" data-mmf="nome" value="${h(m.nome)}" aria-label="Nome do mapa" maxlength="60"><span class="mm-status" id="mm-status" aria-live="polite">${h(statusTxt())}</span>
+      <button type="button" class="btn sm" data-mm="undo" ${S.undo.length ? '' : 'disabled'} aria-label="Desfazer" title="Desfazer">↶</button><button type="button" class="btn sm${k === 'opcoes' ? ' pri' : ''}" data-mm="folha" data-v="opcoes" aria-expanded="${k === 'opcoes'}" aria-label="Mapa: mostrar aos jogadores e outras opções" title="Opções do mapa">⚙</button></div>
+    <div class="ccel-mapa"><div id="mm-slot"></div></div>
+    ${C.pe({folha, linha:linhaCel(), desl:true, rot:'Ferramentas', bts:FERR.filter(x => x[0] !== 'viagem' || VIA).map(([v, ic, rot]) => ({a:`data-mm="ferr" data-v="${v}"`, ic, rot, on:S.ferr === v}))})}</div>`;
+}
 function viewEditor(){
-  const m = S.m;
+  const m = S.m, C = cel(); if (C) return viewEditorCel(C);
   return `<div class="mm">
     <div class="mm-top"><button class="btn sm" data-mm="voltar">← Mapas</button>
       <input class="mm-nome" data-mmf="nome" value="${h(m.nome)}" aria-label="Nome do mapa" maxlength="60">
@@ -910,6 +963,7 @@ function viewJog(){
   if (S.jid && P[S.jid]){
     const j = S.jid;
     if (!S.m || S.m.id !== j || !S.ro || S.m.at !== P[j].at){ S.m = deDoc(j, P[j]); S.ro = true; S.sel = null; S.lin = null; if (B && B.dataset.k === j + ':ro') desenhar(); }
+    if (cel()) return `<div class="mm ccel cheia"><div class="cel-topo">${ids.length > 1 ? '<button type="button" class="btn sm" data-mm="voltar" aria-label="Voltar para os mapas">‹</button>' : ''}<h2 style="flex:1">${h(S.m.nome)}</h2></div>${VIA ? VIA.jogHtml(S.m) : ''}<div class="ccel-mapa"><div id="mm-slot"></div></div></div>`;
     return `<div class="mm"><div class="mm-top">${ids.length > 1 ? '<button class="btn sm" data-mm="voltar">← Mapas</button>' : ''}<h2 style="font-size:19px;color:var(--gold2);margin:0">${h(S.m.nome)}</h2></div>${VIA ? VIA.jogHtml(S.m) : ''}<div id="mm-slot"></div></div>`;
   }
   if (!ids.length) return `<div class="mm">${VIA ? VIA.jogHtml(null) : ''}<div class="empty">O mestre ainda não mostrou nenhum mapa.</div></div>`;
@@ -925,7 +979,7 @@ function view(){
 
 /* ================= ações ================= */
 function abrir(id){
-  S.sel = null; S.lin = null; S.undo = []; S.redo = []; S.apagar = null; if (VIA) VIA.abrir();
+  S.sel = null; S.lin = null; S.undo = []; S.redo = []; S.apagar = null; S.fol = ''; if (VIA) VIA.abrir();
   if (M.isMestre()){ S.id = id; S.m = S.lista[id]; S.ro = false; S.tela = 'editor'; }
   else S.jid = id;
   render(); window.scrollTo(0, 0);
@@ -936,7 +990,7 @@ function criar(){
   const m = {id:novoId('w'), nome:S.novo.nome.trim() || 'Mapa sem nome', tam:S.novo.tam, C:t.c, L:t.l, ter:(im ? 'x' : S.novo.base).repeat(n), rev:'0'.repeat(n),
     nevoa:false, pub:false, pecas:[], linhas:[], textos:[], at:Date.now(), autor:M.myId() || ''};
   S.lista[m.id] = m; S.novo = {nome:'', tam:S.novo.tam, base:S.novo.base};
-  abrir(m.id); S.ferr = im ? 'fundo' : 'pincel'; S.sujo = true; salvar(); render();
+  abrir(m.id); S.ferr = im ? 'fundo' : 'pincel'; if (im) S.fol = 'ferr'; S.sujo = true; salvar(); render();
 }
 document.addEventListener('click', e => {
   if (!M.abaMundo()) return;
@@ -955,19 +1009,24 @@ document.addEventListener('click', e => {
     case 'voltar': if (M.isMestre()) fechar(); else S.jid = null; render(); return;
     case 'apagar': if (S.apagar === v){ S.apagar = null; apagarMapa(v).then(render); } else S.apagar = v; render(); return;
     case 'apagar-nao': S.apagar = null; render(); return;
+    case 'folha': abrirFol(S.fol === v ? '' : v); render(); return;
     case 'ferr':
+      if (cel()){ /* tocar de novo na ferramenta ligada abre ou fecha as opções; Mover não tem opções, e a viagem começa pelo mapa */
+        if (S.ferr === v && !S.lin){ if (v !== 'sel') abrirFol(S.fol === 'ferr' ? '' : 'ferr'); render(); return; }
+        abrirFol(v === 'sel' || (v === 'viagem' && !(S.m && S.m.viag && S.m.viag.at)) ? '' : 'ferr');
+      }
       if (S.lin && v !== 'linha') fimLinha();
       S.ferr = v; if (v !== 'sel') S.sel = null;
       if (v === 'nevoa' && S.m && !S.m.nevoa){ S.m.nevoa = true; desenhar('nev'); marcar(); }
       S.fundoTirar = false; pintarFundo(); dica(DICAS[v]); classeSvg(); desenhar('via'); if (v === 'viagem') dica(DICAS.viagem); render(); return;
     case 'cat': S.cat = v; render(); return;
-    case 'peca': S.peca = v; render(); return;
-    case 'terr': S.terr = v; render(); return;
+    case 'peca': S.peca = v; escolheu(); render(); return;
+    case 'terr': S.terr = v; escolheu(); render(); return;
     case 'pincel': S.pincel = +v; S.balde = false; render(); return;
     case 'balde': S.balde = !S.balde; render(); return;
-    case 'linT': S.linT = v; if (S.lin){ S.lin.t = v; camada('mm-ui', svgUi()); } render(); return;
-    case 'txtE': S.txtE = v; render(); return;
-    case 'nvRev': S.nvRev = v === '1'; render(); return;
+    case 'linT': S.linT = v; if (S.lin){ S.lin.t = v; camada('mm-ui', svgUi()); } escolheu(); render(); return;
+    case 'txtE': S.txtE = v; escolheu(); render(); return;
+    case 'nvRev': S.nvRev = v === '1'; escolheu(); render(); return;
     case 'fundo-pos': { const f = S.m && S.m.fundo, im = B && B.querySelector('#mm-fun image'); if (!f || !im) return;
       const i = new Image(); i.onload = () => { if (!S.m || S.m.fundo !== f) return; undoPush(); Object.assign(f, fundoPos(S.m, i.naturalWidth / i.naturalHeight, v)); pintarFundo(); marcar(); render(); }; i.src = f.src; return; }
     case 'fundo-tirar': S.fundoTirar = true; render(); return;
@@ -985,10 +1044,11 @@ document.addEventListener('click', e => {
       const c = {...JSON.parse(JSON.stringify(o)), id:novoId(S.sel.k)}; [c.x, c.y] = prender(S.m, o.x + 30, o.y + 30);
       (S.sel.k === 'p' ? S.m.pecas : S.m.textos).push(c); S.sel = {k:S.sel.k, id:c.id}; desenhar(); marcar(); render(); return;
     }
-    case 'zoom': if (v === 'fit') ajustar(); else zoom(v === 'in' ? 1 / 1.3 : 1.3); return;
-    case 'grade': S.grade = !S.grade; t.classList.toggle('on', S.grade); desenhar('grade'); return;
+    case 'zoom': if (v === 'fit' && cel()){ const d = dims(S.m); if (S.vb.w >= d.w && S.vb.h >= d.h) encher(); else naForma(Math.min(tamB.w / (d.w + 32), tamB.h / (d.h + 32)), d.w / 2, d.h / 2); } else if (v === 'fit') ajustar(); else zoom(v === 'in' ? 1 / 1.3 : 1.3); return;
+    case 'grade': S.grade = !S.grade; t.classList.toggle('on', S.grade); desenhar('grade'); if (cel()) render(); return;
   }
 });
+function escolheu(){ if (cel()) S.fol = ''; } /* celular: escolheu na folha, ela fecha e o mapa volta inteiro */
 /* campos: atualizam o objeto na hora e redesenham só a camada dele (sem renderizar a página, para não perder o foco) */
 let undoCampo = null;
 document.addEventListener('focusin', e => {
@@ -1037,7 +1097,7 @@ document.addEventListener('keydown', e => {
   if (campoAtivo) return;
   if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel){ e.preventDefault(); apagarSel(); return; }
   if (e.key === 'Enter' && S.lin){ e.preventDefault(); fimLinha(); return; }
-  if (e.key === 'Escape'){ if (S.lin){ S.lin = null; S.hover = null; camada('mm-ui', svgUi()); render(); } else if (S.sel){ S.sel = null; camada('mm-ui', svgUi()); render(); } }
+  if (e.key === 'Escape'){ if (S.fol){ S.fol = ''; render(); } else if (S.lin){ S.lin = null; S.hover = null; camada('mm-ui', svgUi()); render(); } else if (S.sel){ S.sel = null; camada('mm-ui', svgUi()); render(); } }
 });
 document.addEventListener('paste', e => {
   if (!M.abaMundo() || !S.m || S.ro || (S.ferr !== 'carimbo' && S.ferr !== 'fundo')) return;

@@ -294,6 +294,13 @@ function painel(){
   }
   return s + calHtml() + ajustes(v);
 }
+/* celular: o resumo da viagem numa linha da barra */
+function linha(){
+  const v = vg(S.m), at = v.at, P = V.plano, r = V.rota;
+  if (at) return `<b>${h(at.de)} → ${h(at.para)}</b> · ${at.feito >= at.dias ? 'chegou' : 'faltam ' + dias(chega(Math.max(0, at.dias - at.feito)))}`;
+  if (r) return `<b>${br(r.km)} km</b> · ${dias(chega(r.dias))}`;
+  return `<span class="muted">${P.pts.length ? 'Agora toque no destino' : v.g ? 'Toque no destino' : 'Toque na origem e depois no destino'}</span>`;
+}
 /* jogadores: a data e a viagem, em cima do mapa */
 function jogHtml(m){
   const c = calVisto(), j = m && m.viag && m.viag.jog, p = [];
@@ -354,7 +361,7 @@ function climaHoje(mapas){
   mapas.forEach(m => { const at = m && m.viag && m.viag.at, u = at && at.log[at.log.length - 1]; if (u && u.dia === V.cal.dia && arr(u.mp).length === 2 && (!r || (m.at || 0) > r.at)) r = {dia:u.dia, txt:u.clima, mp:u.mp, at:m.at || 0}; });
   return r;
 }
-return {climaHoje, tocar, painel, calHtml, jogHtml, svg, acao, campo, deDoc, paraDoc, copiaJog, abrir(){ V.plano.pts = []; V.rota = null; V.enc = false; },
+return {climaHoje, tocar, painel, linha, calHtml, jogHtml, svg, acao, campo, deDoc, paraDoc, copiaJog, abrir(){ V.plano.pts = []; V.rota = null; V.enc = false; },
   ler(v, pub){ if (pub) V.calPub = calDe(v); else V.cal = calDe(v); }, cal:() => V.cal, calVisto, dataHoje:() => { const c = M.podeMestrar() ? V.cal : V.calPub; return c ? dataTxt(c) : ''; },
   teste:{V, calcular, camadas, kmDia, naRota, clima, dataDe, diaDe, dataTxt, lerMeses, vg, MODOS, RITMO}};
 };
