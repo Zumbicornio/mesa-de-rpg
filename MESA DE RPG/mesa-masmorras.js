@@ -1359,6 +1359,31 @@ function genPerigos(d, rng){
   });
   if (d.andares) irAndar(d, 0);
 }
+/* ===== rios, abismos e lava com ponte (pedido de 30/12, mesa-pontes.js gerar) =====
+   Só nos lugares abertos e nas cavernas; prédio não tem. p = chance de um andar ter (campo "Rios e pontes" em "Às vezes"); v = sorteio do tipo.
+   A altura do abismo cresce com o nível (1d6 de dano a cada 3 m de queda). Rng próprio: o resto da masmorra sai igual. */
+const RIOS = {
+  floresta:{p:.6, v:{r:1}, mats:['madeira','madeira','pedra','corda']}, pantano:{p:.5, v:{r:1}, mats:['madeira']}, ermos:{p:.5, v:{r:1}, mats:['pedra','madeira']},
+  montanha:{p:.7, v:{a:75, r:25}, mats:['corda','corda','madeira']}, caverna:{p:.55, v:{r:45, a:45, l:10}, mats:['corda','madeira','pedra']}, esgoto:{p:.7, v:{r:1}, mats:['pedra','pedra','madeira'], reto:true}
+};
+const RIOS_OP = {tema:'Às vezes', sim:'Sempre', nao:'Nunca'};
+function genVaos(d, k, rng){
+  const R = RIOS[d.params.tema], q = d.params.rios || 'tema'; if (!R || q==='nao' || !PT() || !PT().gerar) return;
+  if (q!=='sim' && !rng.chance(R.p)) return;
+  const t = rng.weighted(R.v), nv = paramsAndar(d).nivel, m = d.mapa, esc = d.salas.map((s, i)=>ehEscada(s, 'descida') || ehEscada(s, 'subida') ? i : -1).filter(i=>i>=0);
+  const v = t==='a' ? 'a'+3*rng.int(2, nv<5 ? 3 : nv<11 ? 5 : 8) : t;
+  if (!PT().gerar(m, rng, {v, larg:t==='a' || !rng.chance(.3) ? 2 : 3, mats:R.mats, reto:!!R.reto, fora:[...esc, ...(m.secretas||[]).map(x=>x.sala)]})) return;
+  d.salas.forEach((s, i)=>{ const f = vaoFrase(d, i); if (f) s.desc = (s.desc ? s.desc+' ' : '')+f; });
+}
+/* a frase da descrição da sala cortada por um vão ('' = não tem) */
+const VAO_PONTE = {madeira:'uma ponte de madeira', pedra:'uma ponte de pedra', corda:'uma ponte de corda, que balança a cada passo,'};
+function vaoFrase(d, i){
+  const m = d.mapa, r = m.rooms[i], P = PT(); if (!r || !P || !P.tem(m)) return '';
+  const dentro = n => { const x = n % m.w, y = Math.floor(n / m.w); return x>=r.x && y>=r.y && x<r.x+r.w && y<r.y+r.h; }, n = Object.keys(m.vaos).map(Number).filter(dentro); if (n.length < 4) return '';
+  const p = (m.pontes||[]).filter(x=>x.c.some(dentro)), t = P.tipo(m, n[0]), esg = d.params.tema==='esgoto';
+  const que = t==='a' ? 'Um abismo de '+String(P.altura(m, n[0])).replace('.', ',')+' m de fundo' : t==='l' ? 'Um rio de lava' : esg ? 'Um canal de água suja' : d.params.tema==='caverna' ? 'Um rio subterrâneo' : 'Um rio';
+  return que+' corta o lugar de lado a lado'+(p.length===1 ? '; '+(VAO_PONTE[p[0].m]||VAO_PONTE.madeira)+' liga as margens' : p.length>1 ? '; pontes ligam as margens' : '')+'.';
+}
 function genErrantes(rng, d){
   const out=[]; for(let i=0;i<6;i++){ const e=buildEncounter(rng, d.params, 0, false); out.push(e.grupos.map(gp=>gp.qtd+'× '+gp.pt).join(' e ')+' ('+fmt(e.xp)+' XP)'); }
   return out;
@@ -1453,7 +1478,7 @@ function genDungeon(params){
   const mapa = genMap(rng, p.tamanho, p.tema, T.aberto ? null : makeRng(semente+'|secretas|'+p.tamanho+'|'+p.tema));
   const ns = mapa.rooms.length;
   const d = {id:null, nome:(p.nome||'').trim() || fill(rng.pick(T.titulos),{n:nomeTit}), vilao, chefe, gancho:fill(rng.pick(T.ganchos[chefe.tipo==='fera'?'fera':'pessoa']), cx), semente,
-    params:{tema:p.tema, tamanho:p.tamanho, nivel:p.nivel, jogadores:p.jogadores, ritmo:p.ritmo, itens:ITEM_QTD[p.itens]?p.itens:'normal', campanha:String(p.campanha||'')}, mapa, salas:[], errantes:[], publicada:false, criada:Date.now(), atualizada:Date.now()};
+    params:{tema:p.tema, tamanho:p.tamanho, nivel:p.nivel, jogadores:p.jogadores, ritmo:p.ritmo, itens:ITEM_QTD[p.itens]?p.itens:'normal', campanha:String(p.campanha||''), ...(p.rios && p.rios!=='tema' && RIOS_OP[p.rios] ? {rios:p.rios} : {})}, mapa, salas:[], errantes:[], publicada:false, criada:Date.now(), atualizada:Date.now()};
   if (nA>1){ d.params.andares = nA; d.andar = 0; d.andares = [{mapa:d.mapa, salas:d.salas}]; }
   const gerarSalas = (r, m, primeiro, ultimo) => {
     const tipos = tiposAndar(r, m, primeiro, ultimo), nomes = r.shuffle(T.salas); let ni=0;
@@ -1466,7 +1491,8 @@ function genDungeon(params){
     d.andares.push({mapa:mk, salas:[]}); irAndar(d, k);
     gerarSalas(rk, mk, 'subida', k===nA-1 ? 'chefe' : 'descida');
   }
-  if (nA>1) irAndar(d, 0);
+  if (nA>1){ d.andares.forEach((A, k)=>{ irAndar(d, k); genVaos(d, k, makeRng(semente+'|vaos|'+k+'|'+p.tamanho+'|'+p.tema)); }); irAndar(d, 0); }
+  else genVaos(d, 0, makeRng(semente+'|vaos|0|'+p.tamanho+'|'+p.tema));
   d.errantes = genErrantes(rng, d);
   if (nA>1) d.andares.forEach((A,k)=>{ irAndar(d, k); A.armCorr = genArmCorr(d, makeRng(semente+'|corredores|'+(k?k+'|':'')+p.tamanho+'|'+p.tema)); });
   if (nA>1) irAndar(d, 0);
@@ -3372,16 +3398,19 @@ function objSala(d, i, rng, s){
   const cx = Math.floor(r.x+r.w/2), cy = Math.floor(r.y+r.h/2); if (peq) reserva(cx-1, cy, cx, cy); else reserva(cx-2, cy-1, cx+1, cy);
   if (i===0 || ehEscada(s,'descida') || ehEscada(s,'subida')) reserva(r.x, r.y, r.x+2, r.y+2);
   const bloq = new Set(), out = [];
+  /* vão cortando a sala: a ponte e as cabeceiras ficam livres, e os objetos não podem isolar um lado do outro */
+  let VAO = PT() ? PT().bloq(m) : null; (m.pontes||[]).forEach(p=>p.c.forEach(n=>{ const x=n%W, y=(n-x)/W; if (dentro(x, y)) reserva(x-1, y-1, x+1, y+1); }));
   const livre = (x, y, w, h) => { for (let yy=y; yy<y+h; yy++) for (let xx=x; xx<x+w; xx++){ if (!dentro(xx,yy) || vaoTem(m, cel(xx,yy)) || res.has(cel(xx,yy)) || bloq.has(cel(xx,yy))) return false; } return true; };
   const folga = (x, y, w, h) => { for (let yy=y-1; yy<=y+h; yy++) for (let xx=x-1; xx<=x+w; xx++) if (bloq.has(cel(xx,yy))) return false; return true; };
   /* todas as entradas continuam ligadas e quase toda a sala alcançável */
   const conectada = () => {
-    const livres = salaCel.filter(n=>!bloq.has(n)), ini = entradas.find(n=>!bloq.has(n)); if (ini==null) return true;
+    const agua = n => !!VAO && VAO.has(n), livres = salaCel.filter(n=>!bloq.has(n) && !agua(n)), ini = entradas.find(n=>!bloq.has(n) && !agua(n)); if (ini==null) return true;
     const vis = new Set([ini]), fila = [ini];
     while (fila.length){ const n = fila.pop(), x = n%W, y = (n-x)/W;
-      [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{ const a = x+dx, b = y+dy; if (!dentro(a,b)) return; const k = cel(a,b); if (bloq.has(k) || vis.has(k)) return; vis.add(k); fila.push(k); }); }
-    return entradas.every(n=>vis.has(n)) && vis.size >= livres.length*.97;
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{ const a = x+dx, b = y+dy; if (!dentro(a,b)) return; const k = cel(a,b); if (bloq.has(k) || vis.has(k) || agua(k)) return; vis.add(k); fila.push(k); }); }
+    return entradas.every(n=>vis.has(n) || agua(n)) && vis.size >= livres.length*.97;
   };
+  if (VAO && !conectada()) VAO = null; /* vão sem ponte (feito à mão): os lados já não se ligam */
   const max = Math.floor(salaCel.length*(peq ? .22 : .16));
   const por = (t, x, y, w, h) => {
     if (!livre(x, y, w, h)) return false;
@@ -3776,6 +3805,7 @@ function viewGerador(dentro){
     <label class="f">Ritmo dos combates<select id="p-ritmo" data-p="ritmo">${opt('leve',p.ritmo,'Leve')}${opt('padrao',p.ritmo,'Equilibrado')}${opt('pesado',p.ritmo,'Pesado')}</select></label>
     <label class="f">Andares<select id="p-andares" data-p="andares" ${TEMAS[p.tema]&&TEMAS[p.tema].aberto?'disabled title="Campo aberto tem um andar só"':''}>${Array.from({length:MAX_ANDARES},(_,i)=>opt(i+1,TEMAS[p.tema]&&TEMAS[p.tema].aberto?1:(p.andares||1),(i+1)+(i?' andares':' andar'))).join('')}</select></label>
     <label class="f">Itens mágicos<select id="p-itens" data-p="itens">${Object.entries(ITEM_QTD).map(([k,q])=>opt(k,p.itens||'normal',q.nome)).join('')}</select></label>
+    ${RIOS[p.tema] ? `<label class="f">Rios e pontes<select id="p-rios" data-p="rios">${Object.entries(RIOS_OP).map(([k,t])=>opt(k,p.rios||'tema',t)).join('')}</select></label>` : ''}
     <label class="f">Semente (opcional)<input id="p-semente" data-p="semente" value="${h(p.semente)}" placeholder="aleatória" autocomplete="off"></label>
     <label class="f wide">Nome (opcional)<input id="p-nome" data-p="nome" value="${h(p.nome)}" placeholder="gerado com o tema" autocomplete="off"></label>
     ${grupoForm()}
@@ -5201,7 +5231,7 @@ document.addEventListener('click', e=>{
     /* os monstros da sala no mapa trocam junto (25/12): durante um combate nesta masmorra, só depois de encerrar (como no Recalcular encontros) */
     const comTok = !!(d.id && TOK.daSala && TOK.daSala(d, i));
     if (comTok && M.cmbAtivo && M.cmbAtivo(d.id)){ M.toast(`Há um combate em andamento nesta masmorra e ${a==='reroll-sala' ? 'esta '+palavras(d).s : 'este encontro'} já tem monstros no mapa. Encerre o combate para ${a==='reroll-sala' ? 'gerar a '+palavras(d).s+' de novo' : 'trocar o encontro'}.`); return; }
-    if (a==='reroll-sala'){ const ns = genSala(rng, d, i, old.tipo, rng.pick(TEMAS[d.params.tema].salas)); ns.notas = old.notas||''; if (!['entrada','chefe','secreta','subida','descida'].includes(old.tipo)) ns.nome = rng.pick(TEMAS[d.params.tema].salas); ns.revelada = old.revelada; if (old.perigo) ns.perigo = old.perigo; if (old.armadilha && old.armadilha.mao) ns.armadilha = old.armadilha; tracosEncontro(rng, ns.encontro, ns.tipo==='chefe'); if (temObjetos(d)) ns.obj = objSala(d, i, rng, ns); d.salas[i] = ns; }
+    if (a==='reroll-sala'){ const ns = genSala(rng, d, i, old.tipo, rng.pick(TEMAS[d.params.tema].salas)); ns.notas = old.notas||''; { const f = vaoFrase(d, i); if (f) ns.desc += ' '+f; } if (!['entrada','chefe','secreta','subida','descida'].includes(old.tipo)) ns.nome = rng.pick(TEMAS[d.params.tema].salas); ns.revelada = old.revelada; if (old.perigo) ns.perigo = old.perigo; if (old.armadilha && old.armadilha.mao) ns.armadilha = old.armadilha; tracosEncontro(rng, ns.encontro, ns.tipo==='chefe'); if (temObjetos(d)) ns.obj = objSala(d, i, rng, ns); d.salas[i] = ns; }
     else { const enc = buildEncounter(rng, paramsAndar(d), old.tipo==='chefe'?2:old.encontro.dif, old.tipo==='chefe', old.tipo==='chefe' ? chefeForcado(d) : null); enc.comport = old.encontro.comport; tracosEncontro(rng, enc, old.tipo==='chefe'); old.encontro = enc; }
     S.dirty = true;
     /* os tokens já estão gravados: a masmorra é salva junto, para o encontro salvo e o mapa não ficarem diferentes */
@@ -5254,10 +5284,10 @@ document.addEventListener('change', e=>{
   if (t.dataset.actChange==='grupo' && S.cur){ S.cur.params.campanha = t.value; S.dirty = true; render(); return; }
   if (t.dataset.p==='campanha'){ S.params.campanha = t.value; render(); return; }
   if (t.dataset.p==='tema' || t.dataset.p==='andares'){ S.params[t.dataset.p] = t.dataset.p==='andares' ? +t.value : t.value; render(); return; } /* Andares: some no campo aberto; aviso abaixo do formulário */
-  if (t.dataset.p){ S.params[t.dataset.p] = t.tagName==='SELECT' && t.dataset.p!=='tema' && t.dataset.p!=='tamanho' && t.dataset.p!=='ritmo' && t.dataset.p!=='itens' ? +t.value : t.value; return; }
+  if (t.dataset.p){ S.params[t.dataset.p] = t.tagName==='SELECT' && t.dataset.p!=='tema' && t.dataset.p!=='tamanho' && t.dataset.p!=='ritmo' && t.dataset.p!=='itens' && t.dataset.p!=='rios' ? +t.value : t.value; return; }
   if (t.dataset.actChange==='tipo' && S.cur){
     const i = +t.dataset.i, d = S.cur, rng = makeRng(d.semente+':t:'+i+':'+Date.now());
-    const old = d.salas[i]; const ns = genSala(rng, d, i, t.value, old.nome); ns.notas = old.notas||''; if (t.value!=='entrada' && t.value!=='chefe' && t.value!=='secreta') ns.nome = ['entrada','chefe','subida','descida'].includes(old.tipo) ? rng.pick(TEMAS[d.params.tema].salas) : old.nome; ns.revelada = old.revelada; if (old.perigo) ns.perigo = old.perigo; if (old.armadilha && old.armadilha.mao) ns.armadilha = old.armadilha;
+    const old = d.salas[i]; const ns = genSala(rng, d, i, t.value, old.nome); ns.notas = old.notas||''; { const f = vaoFrase(d, i); if (f) ns.desc += ' '+f; } if (t.value!=='entrada' && t.value!=='chefe' && t.value!=='secreta') ns.nome = ['entrada','chefe','subida','descida'].includes(old.tipo) ? rng.pick(TEMAS[d.params.tema].salas) : old.nome; ns.revelada = old.revelada; if (old.perigo) ns.perigo = old.perigo; if (old.armadilha && old.armadilha.mao) ns.armadilha = old.armadilha;
     if (temObjetos(d)) ns.obj = objSala(d, i, rng, ns);
     d.salas[i] = ns; S.dirty = true; render();
   }
@@ -5383,7 +5413,7 @@ const av = {
       mais:[...new Set(rs.flatMap(r => (ITENS[r] || []).map(x => (/^\{arma\} \+(\d)$/.exec(x) || [])[1]).filter(Boolean)))]}; },
   hbFicha: en => HB_MON[en] ? HB_MON[en].ficha : null,
   temas: () => Object.fromEntries(Object.entries(TEMAS).map(([k,t])=>[k,{nome:t.nome, aberto:!!t.aberto}])),
-  tipos: () => TIPOS, pool: tema => poolFor(tema), gerar: p => genDungeon(p), caminho: m => salasNoCaminho(m), CAMINHO_MIN,
+  tipos: () => TIPOS, pool: tema => poolFor(tema), gerar: p => genDungeon(p), caminho: m => salasNoCaminho(m), CAMINHO_MIN, rios:() => RIOS, vaoFrase:(d, i) => vaoFrase(d, i),
   async guardar(d){ d.id = newId(); if (M.myId()) d.autor = M.myId(); d.atualizada = Date.now(); const c = paraSalvar(d); S.lista[d.id] = prepar(clone(c)); await store.save(c); return d.id; },
   existe: id => !!S.lista[id], nome: id => S.lista[id] ? S.lista[id].nome : '',
   /* masmorras feitas de um pedido da aba Loja (d.pedido): a loja mostra "Abrir masmorra pronta" no pedido */
