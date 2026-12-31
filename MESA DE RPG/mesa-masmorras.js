@@ -3687,7 +3687,7 @@ function drawMap(d){
   if (!isMestre()){
     d.salas.forEach(s=>{ if (s && s.armAchada && armCelOk(m, s.armAchada.cel)) armBloco(x, c, s.armAchada.cel, s.armAchada.desarmada ? 'des' : 'ach'); });
     (d.armAchCorr||[]).forEach(a=>{ if (!a || !armCelOk(m, a.cel) || (oculto && a.cel.some(([i, j])=>oculto.has(j*m.w+i)))) return; armBloco(x, c, a.cel, a.desarmada ? 'des' : 'ach'); });
-    [...d.salas.map(s=>s && s.perAchado), ...(d.perAchCorr||[])].forEach(p=>{ if (!p || !armCelOk(m, p.cel) || (oculto && p.cel.some(([i, j])=>oculto.has(j*m.w+i)))) return; armBloco(x, c, p.cel, p.resolvido ? 'des' : 'ach', true); });
+    [...d.salas.map(s=>s && s.perAchado), ...(d.perAchCorr||[])].forEach(p=>{ if (!p || !armCelOk(m, p.cel)) return; const v = oculto ? p.cel.filter(([i, j])=>!oculto.has(j*m.w+i)) : p.cel; if (v.length) armBloco(x, c, v, p.resolvido ? 'des' : 'ach', true); });
   }
   if (isMestre()){
     void tri;
@@ -3886,7 +3886,8 @@ const ARM_TAMS = [[1,1],[2,1],[1,2],[2,2],[3,1],[1,3],[3,3],[3,2],[2,3],[4,2],[2
    e o perigo encontrado continua valendo: avisa quem entra (sem parar o token) e quem começa o turno nele, até o mestre marcar como resolvido. */
 const armPer = k => k[0]==='p' || k[0]==='q';
 const armObj = (d, k) => { const n = +String(k).slice(1); return k[0]==='a' ? (d.salas[n]||{}).armadilha || null : k[0]==='c' ? (d.armCorr||[])[n] || null : k[0]==='p' ? (d.salas[n]||{}).perigo || null : k[0]==='q' ? (d.perCorr||[])[n] || null : null; };
-const armCelOk = (m, cel) => Array.isArray(cel) && cel.length>0 && cel.length<=16 && cel.every(p=>Array.isArray(p) && Number.isInteger(p[0]) && Number.isInteger(p[1]) && p[0]>=0 && p[1]>=0 && p[0]<m.w && p[1]<m.h && m.grid[p[1]*m.w+p[0]]!=='0' && !vaoTem(m, p[1]*m.w+p[0]));
+const PER_MAX = 200; /* quadrados de um perigo pintado à mão */
+const armCelOk = (m, cel) => Array.isArray(cel) && cel.length>0 && cel.length<=PER_MAX && cel.every(p=>Array.isArray(p) && Number.isInteger(p[0]) && Number.isInteger(p[1]) && p[0]>=0 && p[1]>=0 && p[0]<m.w && p[1]<m.h && m.grid[p[1]*m.w+p[0]]!=='0' && !vaoTem(m, p[1]*m.w+p[0]));
 function armPadraoSala(d, i){
   const m = d.mapa, r = m.rooms[i], s = d.salas[i], o = s && s.armadilha; if (!r || !o) return [];
   const W = m.w, dentro = (x, y) => naSala(r, x, y), portas = new Set((m.doors||[]).map(p=>p.y*W+p.x)), objs = new Set();
@@ -4005,8 +4006,8 @@ function armBloco(x, c, cel, est, per){
 function armPor(d, k, i, j){
   const o = armObj(d, k); S.armMov = null; if (!o) return;
   const cel0 = armCel(d, k), xs = cel0.map(p=>p[0]), ys = cel0.map(p=>p[1]);
-  const w = cel0.length ? Math.max(...xs)-Math.min(...xs)+1 : 1, hh = cel0.length ? Math.max(...ys)-Math.min(...ys)+1 : 1, cel = [];
-  for (let b=0;b<hh;b++) for (let a=0;a<w;a++) cel.push([i+a, j+b]);
+  /* a forma vai junto (o perigo pode ter sido pintado quadrado por quadrado) */
+  const cel = cel0.length ? cel0.map(([x, y])=>[x-Math.min(...xs)+i, y-Math.min(...ys)+j]) : [[i, j]];
   if (!armCelOk(d.mapa, cel)){ M.toast((armPer(k) ? 'O perigo' : 'A armadilha')+' não cabe aí: todos os quadrados precisam ser chão.'); render(); return; }
   o.cel = cel; if (k[0]==='c' || k[0]==='q'){ o.x = cel[0][0]; o.y = cel[0][1]; if (d.mapa.grid[o.y*d.mapa.w+o.x]==='2') o.salas = corrSalas(d, o.x, o.y); } mudouVisao();
 }
@@ -4017,12 +4018,69 @@ function armTamanho(d, k, v){
   if (!armCelOk(d.mapa, cel)){ M.toast(`Desse tamanho não cabe aqui. Mova ${armPer(k) ? 'o perigo' : 'a armadilha'} para um lugar com mais chão e tente de novo.`); render(); return; }
   o.cel = cel; mudouVisao();
 }
+/* ---- pintar o perigo quadrado por quadrado (pedido de 30/12) ----
+   S.armPin = {k, ch}: enquanto está ligado, o mapa é do pincel. O primeiro quadrado do traço decide: vazio = o traço põe, pintado = o traço tira.
+   O mapa muda na hora; grava ao soltar. S.pinHist = as formas de antes (Desfazer). */
+const PIN = {t:null, raf:0};
+const pinOn = d => !!(S.armPin && isMestre() && !S.mt && d && d===S.cur && S.armPin.ch===arnCh(d) && armPer(S.armPin.k) && armObj(d, S.armPin.k));
+const pinCel = (x, y) => { const cv = document.getElementById('mapa'), m = S.cur.mapa, r = cv.getBoundingClientRect(); return [Math.floor((x-r.left)/r.width*m.w), Math.floor((y-r.top)/r.height*m.h)]; };
+function pinPor(i, j, ini){
+  const T = PIN.t, m = S.cur.mapa, n = j*m.w+i; if (i<0 || j<0 || i>=m.w || j>=m.h) return;
+  if (!T.poe){ if (!T.S.has(n)) return; if (T.S.size===1){ if (!T.avisou){ T.avisou = true; M.toast('O perigo precisa de pelo menos 1 quadrado. Para apagar tudo, use Tirar.'); } return; } T.S.delete(n); T.mudou = true; return; }
+  if (T.S.has(n)) return;
+  if (m.grid[n]==='0' || vaoTem(m, n)){ if (ini) M.toast('Aí não é chão: pinte dentro das salas e dos corredores.'); return; }
+  if (T.S.size>=PER_MAX){ if (!T.avisou){ T.avisou = true; M.toast('No máximo '+PER_MAX+' quadrados.'); } return; }
+  T.S.add(n); T.mudou = true;
+}
+function pinIni(x, y){
+  if (PIN.t) return; const d = S.cur, [i, j] = pinCel(x, y), W = d.mapa.w, S_ = new Set(armCel(d, S.armPin.k).map(([a, b])=>b*W+a));
+  PIN.t = {k:S.armPin.k, S:S_, antes:[...S_], poe:!S_.has(j*W+i), ult:[i, j], mudou:false}; pinPor(i, j, true); pinDesenha();
+}
+function pinMexe(x, y){
+  const T = PIN.t; if (!T || !S.cur) return; const [i, j] = pinCel(x, y), [a, b] = T.ult, n = Math.max(Math.abs(i-a), Math.abs(j-b)); if (!n) return;
+  for (let q=1;q<=n;q++) pinPor(Math.round(a+(i-a)*q/n), Math.round(b+(j-b)*q/n)); /* dedo rápido não pula quadrado */
+  T.ult = [i, j]; pinDesenha();
+}
+const pinLista = S_ => { const W = S.cur.mapa.w; return [...S_].sort((a, b)=>a-b).map(n=>[n%W, Math.floor(n/W)]); };
+function pinDesenha(){
+  if (PIN.raf || !PIN.t || !PIN.t.mudou) return;
+  PIN.raf = requestAnimationFrame(()=>{ PIN.raf = 0; const T = PIN.t, o = T && S.cur && armObj(S.cur, T.k); if (!o) return; o.cel = pinLista(T.S); drawMap(S.cur); const e = document.getElementById('pin-n'); if (e) e.textContent = pinN(o.cel.length); });
+}
+const pinN = n => n+(n===1 ? ' quadrado' : ' quadrados');
+function pinGrava(d, k, cel){
+  const o = armObj(d, k); if (!o) return; o.cel = cel;
+  if (k[0]==='q' && !cel.some(([x, y])=>x===o.x && y===o.y)){ const p = cel.find(([x, y])=>d.mapa.grid[y*d.mapa.w+x]==='2') || cel[0]; o.x = p[0]; o.y = p[1]; if (d.mapa.grid[o.y*d.mapa.w+o.x]==='2') o.salas = corrSalas(d, o.x, o.y); }
+  mudouVisao();
+}
+function pinFim(){
+  const T = PIN.t; PIN.t = null; if (PIN.raf){ cancelAnimationFrame(PIN.raf); PIN.raf = 0; } if (!T || !T.mudou || !S.cur) return;
+  const W = S.cur.mapa.w; (S.pinHist = S.pinHist || []).push(T.antes.sort((a, b)=>a-b).map(n=>[n%W, Math.floor(n/W)])); S.pinHist = S.pinHist.slice(-20);
+  pinGrava(S.cur, T.k, pinLista(T.S));
+}
+function pinAcao(a, t){
+  const d = S.cur; if (!d || !isMestre()) return;
+  if (a==='pin-fim') S.armPin = null;
+  else if (a==='pin-desfaz'){ const c = (S.pinHist||[]).pop(); if (c && pinOn(d)){ pinGrava(d, S.armPin.k, c); return; } }
+  else { const k = t.dataset.k; S.armPin = S.armPin && S.armPin.k===k && pinOn(d) ? null : {k, ch:arnCh(d)}; S.pinHist = []; S.armMov = null; S.arn = null;
+    if (S.armPin){ setTimeout(()=>{ const w = document.querySelector('.mapwrap.pinta'), r = w && w.getBoundingClientRect(); if (r && !celular() && (r.top<0 || r.top>innerHeight*.6)) w.scrollIntoView({block:'center', behavior:'smooth'}); }, 60); } }
+  render();
+}
+const pinHtml = d => { if (!pinOn(d)) return ''; const o = armObj(d, S.armPin.k); return `<div class="tokbar"><div class="tok-sel" data-pin><b>🖌 Pintando: ${h(o.nome)}</b><span class="small num" id="pin-n">${pinN(armCel(d, S.armPin.k).length)}</span><button class="btn sm" data-act="pin-desfaz"${(S.pinHist||[]).length ? '' : ' disabled'}>↶ Desfazer</button><button class="btn sm pri" data-act="pin-fim">Terminar</button><span class="small muted" style="flex-basis:100%">Arraste ou toque no mapa: quadrado vazio entra na área, quadrado pintado sai.</span></div></div>`; };
+/* o pincel pega o toque antes dos tokens e das salas. Dedo: eventos de toque; mouse e caneta: eventos de ponteiro */
+{ const meu = e => !!(e.target && e.target.id==='mapa' && pinOn(S.cur)), so = e => { e.stopPropagation(); }, toqueEv = 'ontouchstart' in window;
+  document.addEventListener('pointerdown', e=>{ if (!meu(e)) return; so(e); if (e.button || (e.pointerType==='touch' && toqueEv)) return; e.preventDefault(); pinIni(e.clientX, e.clientY); }, true);
+  document.addEventListener('pointermove', e=>{ if (PIN.t && !(e.pointerType==='touch' && toqueEv)) pinMexe(e.clientX, e.clientY); if (meu(e)) so(e); }, true);
+  ['pointerup', 'pointercancel'].forEach(n=>document.addEventListener(n, e=>{ if (!(e.pointerType==='touch' && toqueEv)) pinFim(); }, true));
+  document.addEventListener('touchstart', e=>{ if (!meu(e)) return; so(e); if (e.touches.length!==1){ pinFim(); return; } e.preventDefault(); pinIni(e.touches[0].clientX, e.touches[0].clientY); }, {capture:true, passive:false});
+  document.addEventListener('touchmove', e=>{ if (!PIN.t || !e.touches[0]) return; so(e); e.preventDefault(); pinMexe(e.touches[0].clientX, e.touches[0].clientY); }, {capture:true, passive:false});
+  ['touchend', 'touchcancel'].forEach(n=>document.addEventListener(n, e=>{ if (PIN.t){ so(e); if (e.cancelable) e.preventDefault(); pinFim(); } }, {capture:true, passive:false}));
+  document.addEventListener('click', e=>{ if (meu(e)){ so(e); e.preventDefault(); } }, true); }
 function armCtlHtml(d, k){
   const cel = armCel(d, k); if (!cel.length) return '';
-  const xs = cel.map(p=>p[0]), ys = cel.map(p=>p[1]), w = Math.max(...xs)-Math.min(...xs)+1, hh = Math.max(...ys)-Math.min(...ys)+1, ti = ARM_TAMS.findIndex(t=>t[0]===w && t[1]===hh);
+  const xs = cel.map(p=>p[0]), ys = cel.map(p=>p[1]), w = Math.max(...xs)-Math.min(...xs)+1, hh = Math.max(...ys)-Math.min(...ys)+1, ti = cel.length===w*hh ? ARM_TAMS.findIndex(t=>t[0]===w && t[1]===hh) : -1, pin = armPer(k) && pinOn(d) && S.armPin.k===k;
   return `<div class="arm-ctl row small" style="margin-top:8px;gap:6px;align-items:center"><span>No mapa: ${cel.length} ${cel.length>1?'quadrados':'quadrado'}</span>
-    <button class="btn sm${S.armMov===k?' pri':''}" data-act="arm-mover" data-k="${k}">${S.armMov===k ? 'Toque no mapa (canto de cima à esquerda)…' : 'Mover no mapa'}</button>
-    <select class="btn sm" data-act-change="arm-tam" data-k="${k}" aria-label="Tamanho ${armPer(k) ? 'do perigo' : 'da armadilha'} no mapa">${ARM_TAMS.map((t, n)=>`<option value="${n}"${n===ti?' selected':''}>${t[0]} × ${t[1]}</option>`).join('')}${ti<0?'<option selected disabled>outro</option>':''}</select>${armPer(k) ? (o=>`${o.achada ? '' : `<button class="btn sm" data-act="tst-achar" data-k="${k}" title="Os jogadores passam a ver a área no mapa">Marcar como encontrado</button>`}<button class="btn sm" data-act="per-resolver" data-k="${k}" title="Resolvido: para de avisar quando alguém entra">${o.desarmada ? 'Voltar a valer' : 'Perigo resolvido'}</button>`)(armObj(d, k)) : ''}</div>`;
+    <button class="btn sm${S.armMov===k?' pri':''}" data-act="arm-mover" data-k="${k}">${S.armMov===k ? 'Toque no mapa (canto de cima à esquerda)…' : 'Mover no mapa'}</button>${armPer(k) ? `<button class="btn sm${pin?' pri':''}" data-act="pin-liga" data-k="${k}" aria-pressed="${pin}" title="Desenhar a área do perigo com o dedo ou o mouse">${pin ? 'Terminar de pintar' : '🖌 Pintar a área'}</button>` : ''}
+    <select class="btn sm" data-act-change="arm-tam" data-k="${k}" aria-label="Tamanho ${armPer(k) ? 'do perigo' : 'da armadilha'} no mapa">${ARM_TAMS.map((t, n)=>`<option value="${n}"${n===ti?' selected':''}>${t[0]} × ${t[1]}</option>`).join('')}${ti<0?`<option selected disabled>${cel.length===w*hh ? 'outro' : 'forma livre'}</option>`:''}</select>${armPer(k) ? (o=>`${o.achada ? '' : `<button class="btn sm" data-act="tst-achar" data-k="${k}" title="Os jogadores passam a ver a área no mapa">Marcar como encontrado</button>`}<button class="btn sm" data-act="per-resolver" data-k="${k}" title="Resolvido: para de avisar quando alguém entra">${o.desarmada ? 'Voltar a valer' : 'Perigo resolvido'}</button>`)(armObj(d, k)) : ''}</div>`;
 }
 /* ===== pôr, trocar e tirar armadilhas e perigos (pedido de 30/12) =====
    Numa sala cabe uma armadilha e um perigo; nos corredores, quantos o mestre quiser. S.arn = escolha aberta {ch, tipo, sala, k (troca), v (nome; vazio = sorteio), tocar}.
@@ -4142,7 +4200,7 @@ function arnCtl(d, k){
 function arnAcao(a, t){
   const d = S.cur, N = S.arn, k = t.dataset.k||''; if (!isMestre() || !d || !d.mapa) return;
   S.arnTirar = null;
-  if (a==='arn-abre'){ const v = t.dataset.i; S.armMov = null; S.arn = {ch:arnCh(d), tipo:t.dataset.tipo==='perigo' ? 'perigo' : 'armadilha', sala:v ? +v : null, k, v:'', tocar:false}; }
+  if (a==='arn-abre'){ const v = t.dataset.i; S.armMov = null; S.armPin = null; S.arn = {ch:arnCh(d), tipo:t.dataset.tipo==='perigo' ? 'perigo' : 'armadilha', sala:v ? +v : null, k, v:'', tocar:false}; }
   else if (a==='arn-tirar') { S.arn = null; S.arnTirar = k; }
   else if (a==='arn-tirar-ok'){ const o = armObj(d, k); if (o){ S.arn = null; arnTirar(d, k); M.toast(`"${o.nome}" saiu do mapa.`); mudouVisao(); return; } }
   else if (!N || !arnAberto(d) || a==='arn-x') S.arn = null;
@@ -4838,7 +4896,7 @@ const barraMestre = d => `<div class="toolbar">
    ou no "criar com ajuda" continua a tela de sempre. */
 const celMestre = () => !!(isMestre() && S.tab!=='salvas' && S.cur && S.cur.id && S.cur.mapa && !S.mt && !(GUIAZ && GUIAZ.ativo()));
 const celular = () => { const c = M.celular ? M.celular() : null; return c && (isMestre() ? c.onM() && celMestre() : c.on()) ? c : null; };
-const MAPA_CEL = d => `<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="clima" aria-hidden="true"></canvas><canvas id="tokens" aria-hidden="true"></canvas><canvas id="desenho" aria-hidden="true"></canvas></div>`;
+const MAPA_CEL = d => `<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}${pinOn(d)?' pinta':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="clima" aria-hidden="true"></canvas><canvas id="tokens" aria-hidden="true"></canvas><canvas id="desenho" aria-hidden="true"></canvas></div>`;
 function viewMesaCelM(d, cel){
   const W_ = palavras(d), naSala = S.sel!=null && salaVisivel(d, S.sel), ev = naSala && temEventos(d, S.sel), par = d.params || {}, nl = Object.keys(S.lista).length;
   const sala = () => { const k = ev && S.miniM==='eventos' ? 'eventos' : 'sala';
@@ -4850,7 +4908,7 @@ function viewMesaCelM(d, cel){
   const comecar = () => { const L = d.salas.map((s, i)=>i).filter(i=>d.salas[i].encontro || (TOK.naSala && TOK.naSala(d, i).length));
     return `<div class="panel"><h3>Começar um combate</h3>${L.length ? `<p class="small muted" style="margin:0 0 8px">Escolha onde estão os monstros:</p><div class="rooms">${L.map(i=>`<button class="roomlink cel-sl${i===S.sel?' on':''}" data-act="sel" data-i="${i}" aria-pressed="${i===S.sel}"><span class="n">${i+1}</span><span>${h(d.salas[i].nome)}${grupoAqui(d, i)?' <span class="muted small">(o grupo está aqui)</span>':''}</span></button>${i===S.sel ? `<div class="row cel-ini">${cmbBtn(d, i)}</div>` : ''}`).join('')}</div>`
       : `<p class="small muted" style="margin:0">Nenhuma ${W_.s} deste mapa tem monstros.</p>`}</div>`; };
-  return cel.telaM(d, {W:W_, sala:naSala ? S.sel : null, andares:andaresHtml(d), selecao:pteHtml(d) + TOK.selecao(d, true), desenhar:TOK.dzBarra ? TOK.dzBarra(d) : '', foco:S.foco, zoom:S.zoom, podeFocar:!!TOK.alvo(),
+  return cel.telaM(d, {W:W_, sala:naSala ? S.sel : null, andares:andaresHtml(d), selecao:pinHtml(d) + pteHtml(d) + TOK.selecao(d, true), desenhar:TOK.dzBarra ? TOK.dzBarra(d) : '', foco:S.foco, zoom:S.zoom, podeFocar:!!TOK.alvo(),
     sujo:S.dirty || !!S.saving, salvando:!!S.saving, salvas:nl, grupo:M.grupo(par.campanha||'', par.extras||[], par.fora||[]), ver:v=>{ S.celVer = v; }, mapa:MAPA_CEL(d),
     folha:{sala, grupo:()=>grupoHtml(d, true), rolagens:()=>M.rolHist(d), combate:()=>M.cmbAtivo(d.id) ? M.cmbBarra(d, grupoTst(d)) : comecar(),
       mapa:()=>`${LUZ ? LUZ.controles(d, true) : ''}${TOK.climaBarra ? '<div class="tokbar"><div class="row">'+TOK.climaBarra(d)+'</div></div>'+TOK.climaPainel(d) : ''}${TOK.controles(d, true)}${nevoaHtml(d)}<p class="small muted" style="margin:0">${legenda(d, true)}</p>`,
@@ -4877,7 +4935,7 @@ function viewMesa(d, edit){
   if (S.mt && S.mt.d!==d){ S.mt = null; mtImgTirar(); }
   const luzM = !S.mt && edit && isMestre() && LUZ ? LUZ.controles(d, true) : '';
   return `${toolbar}${S.mt && edit ? mtBarra(d) : ''}${!S.mt && edit && (S.rc || S.rcDesf) ? mtRecalcHtml(d) : ''}${luzM ? `<section class="panel luz-painel">${luzM}</section>` : ''}<div class="mesa${S.semLado?' sem-lado':''}">
-    <div class="mapbox">${andaresHtml(d)}${edit && !S.mt ? pteHtml(d) : ''}${TOK.selecao(d, edit)}<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}${S.mt?' mt-on':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="clima" aria-hidden="true"></canvas><canvas id="tokens" aria-hidden="true"></canvas><canvas id="desenho" aria-hidden="true"></canvas></div>
+    <div class="mapbox">${andaresHtml(d)}${edit && !S.mt ? pinHtml(d) + pteHtml(d) : ''}${TOK.selecao(d, edit)}<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}${S.mt?' mt-on':''}${pinOn(d)?' pinta':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="clima" aria-hidden="true"></canvas><canvas id="tokens" aria-hidden="true"></canvas><canvas id="desenho" aria-hidden="true"></canvas></div>
       <div class="legend"><span>${legenda(d, edit)}</span><span class="row" style="gap:6px;flex-wrap:wrap">${!(S.mt && edit) && TOK.dzBarra ? TOK.dzBarra(d) + TOK.climaBarra(d) : ''}${botoesZoom()}<button class="btn sm lado-b" data-act="lado" aria-pressed="${!!S.semLado}" title="Só no computador: o mapa ocupa a largura toda">${S.semLado?'◀ Mostrar painel':'Esconder painel ▶'}</button></span></div>${!(S.mt && edit) && TOK.climaPainel ? TOK.climaPainel(d) : ''}${TOK.controles(d, edit)}${LUZ && !(edit && isMestre()) ? LUZ.controles(d, edit) : ''}</div>
     <aside class="side">${S.mt && edit ? mtLado(d) : ladoMesa(d, edit)}</aside></div>`;
 }
@@ -5065,7 +5123,8 @@ document.addEventListener('click', e=>{
   if (a!=='mon-reset') S.popResetArm = false;
   if (a==='noop') return;
   if (a.startsWith('tok-')){ TOK.acao(a, t, mapaAtual()); return; }
-  if (a==='arm-mover'){ S.armMov = S.armMov===t.dataset.k ? null : t.dataset.k; if (S.armMov) M.toast(`Toque no mapa onde fica o canto de cima à esquerda ${armPer(S.armMov) ? 'do perigo' : 'da armadilha'}.`); render(); return; }
+  if (a.startsWith('pin-')){ pinAcao(a, t); return; }
+  if (a==='arm-mover'){ S.armPin = null; S.armMov = S.armMov===t.dataset.k ? null : t.dataset.k; if (S.armMov) M.toast(`Toque no mapa onde fica o canto de cima à esquerda ${armPer(S.armMov) ? 'do perigo' : 'da armadilha'}.`); render(); return; }
   if (a.startsWith('arn-')){ arnAcao(a, t); return; }
   if (a.startsWith('arm-av-')){ armAcao(a, t); return; }
   if (a.startsWith('pte-')){ if (isMestre() && S.cur) pteAcao(a, t); return; }
@@ -5543,7 +5602,7 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam
   /* ficha do monstro aberta de fora (nome do monstro na fila do combate) */
   /* armadilhas no mapa: avisos "pisou" (aparecem em qualquer aba) e testes */
   perTurno: (mid, cid) => perTurno(mid, cid),
-  armAvisos: () => armAvisosHtml() + quedasHtml(), quedas: () => S.quedas || [], armAcao: (a, t) => armAcao(a, t), arm: {lista: d => armLista(d || S.cur).map(A=>({k:A.k, cel:A.cel, nome:A.o.nome, achada:!!A.o.achada, desarmada:!!A.o.desarmada})), avisos: () => S.armAv || [], mov: () => S.armMov || null, copia: () => playerCopy(S.cur)},
+  armAvisos: () => armAvisosHtml() + quedasHtml(), quedas: () => S.quedas || [], armAcao: (a, t) => armAcao(a, t), arm: {lista: d => armLista(d || S.cur).map(A=>({k:A.k, cel:A.cel, nome:A.o.nome, achada:!!A.o.achada, desarmada:!!A.o.desarmada})), avisos: () => S.armAv || [], mov: () => S.armMov || null, pin: () => pinOn(S.cur) ? S.armPin.k : null, copia: () => playerCopy(S.cur)},
   /* Compêndio (mesa-compendio.js): todos os monstros, com o tipo do SRD ou do Homebrew */
   monLista: () => MON.map(m => { const o = SRD[m.en], hb = HB_MON[m.en]; return {pt:m.pt, en:m.en, cr:m.cr, hb:!!(m.hb || hb), tipo:String((o && o.tipo) || (hb && hb.ficha && hb.ficha.tipo) || '')}; }),
   verMon: en => { if (!en || !MON_BY_EN[en]) return false; S.pop = en; S.popEdit = false; S.imgZoom = false; S.imgMsg = ''; render(); const c = document.getElementById('pop-close'); if (c) c.focus(); return true; },
