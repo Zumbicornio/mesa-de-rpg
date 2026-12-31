@@ -291,7 +291,7 @@ async function conjurar(c, o){
     registrarRolagem(r, gi<grupos.length-1); rs.push(r); });
   } else if (modo==='cura' || modo==='temp'){
     const F = rollFormula(f.cura), total = F ? F.total : (+f.cura||0);
-    const r = {...base, tipo:'cura', formula:f.cura, dados:F?F.dados:[], mod:F?F.mod:0, total, cura:{n:total, temp:modo==='temp', alvos:R.alvos||1, ...(alvos.length ? {quem:alvos.filter(a=>a.pj).map(a=>a.tid.slice(3))} : {})}};
+    const r = {...base, tipo:'cura', formula:f.cura, dados:F?F.dados:[], mod:F?F.mod:0, total, cura:{n:total, temp:modo==='temp', alvos:R.alvos||1, ...(alvos.length ? {quem:alvos.filter(a=>a.pj).map(a=>a.tid.slice(3)), crias:alvos.filter(a=>String(a.tid).startsWith('cv:')).map(a=>a.tid)} : {})}};
     if (nomes && modo==='cura') r.texto = 'em '+nomes;
     if (conc) r.conc = conc;
     registrarRolagem(r); rs.push(r);
@@ -358,17 +358,22 @@ function vigiar(){
 function curaBotao(r){
   if (!r.cura || r.cura.temp || !(r.cura.n>0)) return '';
   if (curaFeita[r.id]) return ` <span class="small dn-feito">✓ ${h(curaFeita[r.id].join(', '))}</span>`;
-  const quem = (r.cura.quem||[]).map(id=>S.chars.find(c=>c.id===id)).filter(c=>c && isMine(c));
+  const quem = [...(r.cura.quem||[]).map(id=>S.chars.find(c=>c.id===id)).filter(c=>c && isMine(c)), ...criasCura(r)];
   if (quem.length) return ` <button class="btn sm" data-act="conj-curar" data-id="${h(r.id)}">💚 Curar ${r.cura.n} em ${h(quem.map(c=>c.nome).join(', '))}</button>`;
   const alvos = S.chars.filter(c=>isMine(c) && (!c.status || c.status.tipo==='ativo' || !c.status.tipo));
   if (!alvos.length) return '';
-  return ` <span class="row" style="gap:4px;display:inline-flex"><select class="btn sm" data-cura-alvo="${h(r.id)}" aria-label="Quem recebe a cura">${alvos.map(c=>`<option value="${h(c.id)}"${c.id===r.charId?' selected':''}>${h(c.nome)}</option>`).join('')}</select><button class="btn sm" data-act="conj-curar" data-id="${h(r.id)}">💚 Curar ${r.cura.n}</button></span>`;
+  const cvs = CRIA ? CRIA.de(alvos.map(c=>c.id)) : [];
+  return ` <span class="row" style="gap:4px;display:inline-flex"><select class="btn sm" data-cura-alvo="${h(r.id)}" aria-label="Quem recebe a cura">${alvos.map(c=>`<option value="${h(c.id)}"${c.id===r.charId?' selected':''}>${h(c.nome)}</option>`).join('')}${cvs.map(v=>`<option value="${h(v.tid)}">✦ ${h(v.nome)}</option>`).join('')}</select><button class="btn sm" data-act="conj-curar" data-id="${h(r.id)}">💚 Curar ${r.cura.n}</button></span>`;
 }
+/* criaturas dos jogadores (mesa-criaturas.js) escolhidas como alvo da cura */
+const criasCura = r => CRIA ? (r.cura.crias||[]).map(CRIA.acha).filter(v=>v && isMine(S.chars.find(c=>c.id===v.cid))) : [];
 async function curar(rid){
   const r = rolFeed().find(x=>x.id===rid); if (!r || !r.cura) return;
-  const quem = (r.cura.quem||[]).map(id=>S.chars.find(c=>c.id===id)).filter(c=>c && isMine(c));
-  if (quem.length){ if (curaFeita[rid]) return; curaFeita[rid] = quem.map(c=>c.nome); for (const c of quem) await aplicarPv(c, 'cura', r.cura.n); render(true); return; }
-  const sel = document.querySelector(`[data-cura-alvo="${rid}"]`), c = S.chars.find(x=>x.id===(sel ? sel.value : r.charId)); if (!c || !isMine(c)) return;
+  const quem = (r.cura.quem||[]).map(id=>S.chars.find(c=>c.id===id)).filter(c=>c && isMine(c)), cvs = criasCura(r);
+  if (quem.length || cvs.length){ if (curaFeita[rid]) return; curaFeita[rid] = [...quem, ...cvs].map(c=>c.nome); for (const c of quem) await aplicarPv(c, 'cura', r.cura.n); cvs.forEach(v=>CRIA.mudarPv(v.tid, r.cura.n)); render(true); return; }
+  const sel = document.querySelector(`[data-cura-alvo="${rid}"]`);
+  if (CRIA && sel && sel.value.startsWith('cv:')){ const v = CRIA.acha(sel.value); if (!v || !isMine(S.chars.find(x=>x.id===v.cid))) return; CRIA.mudarPv(v.tid, r.cura.n); (curaFeita[rid] ||= []).push(v.nome); render(true); return; }
+  const c = S.chars.find(x=>x.id===(sel ? sel.value : r.charId)); if (!c || !isMine(c)) return;
   await aplicarPv(c, 'cura', r.cura.n);
   (curaFeita[rid] ||= []).push(c.nome); render(true);
 }

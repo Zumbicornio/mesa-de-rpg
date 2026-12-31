@@ -161,7 +161,7 @@ function avalia(P, t){
   if (!P.A.alvo) return {nao, lem};
   if (P.A.alvo === 'pj'){ if (!t.pj) return {nao:'só em aliados', lem};
     if (ajudaTesteDe(t.tid)) lem.push('Já tem uma ajuda esperando'); return {nao, lem}; }
-  if (t.pj) return {nao:'só em inimigos', lem};
+  if (t.pj || t.cria) return {nao:'só em inimigos', lem};
   if (P.acao === 'agarrar' || P.acao === 'empurrar'){
     if (t.en){ const ct = M.tamMon(t.en), cp = M.tamPj(P.c);
       if (ct > cp + 1) nao = `grande demais (${TAM[ct]}): só até um tamanho acima do seu`;

@@ -50,12 +50,14 @@ function cvForm(t){
     <label class="small">PV<input id="tok-cv-pv" type="number" min="1" max="999" inputmode="numeric" value="${h(f.pv)}" placeholder="${f.pvSug ? f.pvSug : '—'}" style="width:70px"></label>
     <label class="small">Tamanho<select id="tok-cv-tam">${[1,2,3,4].map(n=>`<option value="${n}" ${n===(+f.tam||1)?'selected':''}>${TAM_NOME[n]}</option>`).join('')}</select></label>
     <label class="small">Desloc. (m)<input id="tok-cv-desl" type="number" min="1.5" max="60" step="1.5" inputmode="decimal" value="${h(f.desl)}" placeholder="9" style="width:70px"></label>
+    <span id="tok-cv-livre"${!f.nome || cvMonDe(f.nome) ? ' hidden' : ''}>${M.cria ? M.cria.campos(f, 'novo') : ''}</span>
     <button class="btn sm pri" data-act="tok-cv-ok">Pôr no mapa</button><button class="btn sm" data-act="tok-cv-x">Cancelar</button>
-    <span class="muted small" style="flex-basis:100%">Familiar, montaria ou criatura convocada: aparece ao lado e age na vez do personagem. Da lista, o PV e o tamanho vêm da ficha do monstro.</span></div>`;
+    <span class="muted small" style="flex-basis:100%">Familiar, montaria ou criatura convocada: aparece ao lado e age na vez do personagem. Da lista, o PV, a CA, os ataques e o tamanho vêm da ficha do monstro. Fora da lista, preencha a CA e o ataque.</span></div>`;
 }
 function cvMonDe(nome){ const n = nomeBase(nome); return (X.monLista ? X.monLista() : []).find(m=>nomeBase(m.pt)===n || nomeBase(m.en)===n) || null; }
 document.addEventListener('input', e=>{ const x = e.target; if (!T.cv || !x || !x.closest || !x.closest('[data-cv-form]')) return;
   if (x.id==='tok-cv-nome'){ T.cv.nome = x.value; const m = cvMonDe(x.value), pv = document.getElementById('tok-cv-pv'), tm = document.getElementById('tok-cv-tam');
+    { const lv = document.getElementById('tok-cv-livre'); if (lv) lv.hidden = !String(x.value).trim() || !!m; }
     T.cv.pvSug = m && X.pv ? X.pv(m.en) || '' : ''; if (pv) pv.placeholder = T.cv.pvSug || '—';
     if (m && tm && X.tamanho){ T.cv.tam = String(X.tamanho(m.en) || 1); tm.value = T.cv.tam; } }
   else if (x.id==='tok-cv-pv') T.cv.pv = x.value; else if (x.id==='tok-cv-desl') T.cv.desl = x.value; else if (x.id==='tok-cv-tam') T.cv.tam = x.value; });
@@ -276,15 +278,15 @@ function movConv(d, t){
 }
 /* alvos para uma jogada do personagem (mesa-jogada.js), só com o que ele vê no andar aberto: {L:[{tid, nome, pj, dist, livre, caido, ks}], perto} ou {aviso}.
    dist em quadrados, de borda a borda, diagonal = 1; livre = há uma linha reta sem parede nem porta fechada; perto = monstro que pode agir a 1,5 m. */
-function alvosDe(cid){
+function alvosDe(cid){ /* cid = ficha, ou o tid de uma criatura do jogador ('cv:...'): tudo medido a partir dela */
   const d = X.ativo() && X.mapa(); if (!d || !d.id || !d.mapa) return {aviso:'Abra a masmorra para escolher no mapa.'};
-  const L = lista(d), eu = L.find(t=>t.cid===cid); if (!eu) return {aviso:'Seu personagem não está neste andar do mapa: o QG não mede a distância.'};
+  const L = lista(d), eu = L.find(t=>String(cid).startsWith('cv:') ? t.tid===cid : t.cid===cid && !t.conv); if (!eu) return {aviso:'Seu personagem não está neste andar do mapa: o QG não mede a distância.'};
   const out = L.filter(t=>t!==eu).map(t=>{
     const eixo = (a, ta, b, tb) => Math.max(0, b-(a+ta-1), a-(b+tb-1)), dist = Math.max(eixo(eu.x, eu.tam, t.x, t.tam), eixo(eu.y, eu.tam, t.y, t.tam));
-    const ks = [...new Set([...(t.mon ? [...(t.cond||[]), ...(M.efDoMon ? M.efDoMon(t.mid).map(e=>e.k) : [])] : M.condsPj ? M.condsPj(t.cid) : [])].filter(Boolean))];
+    const ks = [...new Set([...(t.mon ? [...(t.cond||[]), ...(M.efDoMon ? M.efDoMon(t.mid).map(e=>e.k) : [])] : t.pj && M.condsPj ? M.condsPj(t.cid) : [])].filter(Boolean))];
     const cb = cobertura(d, eu, t, L), livre = cb.livre;
-    return {tid:t.tid, nome:t.nome, pj:!!t.pj, dist, livre, caido:!!t.caido, ks, en:t.en||'', tam:t.tam||1, ...(livre && cb.n ? {cob:cb.n, cobPor:cb.por} : {})}; });
-  return {L:out, perto:out.some(t=>!t.pj && !t.caido && t.dist<=1 && !t.ks.some(k=>M.incapacita && M.incapacita(k)))};
+    return {tid:t.tid, nome:t.nome, pj:!!t.pj, ...(t.conv ? {cria:true} : {}), dist, livre, caido:!!t.caido, ks, en:t.en||'', tam:t.tam||1, ...(livre && cb.n ? {cob:cb.n, cobPor:cb.por} : {})}; });
+  return {L:out, perto:out.some(t=>!t.pj && !t.cria && !t.caido && t.dist<=1 && !t.ks.some(k=>M.incapacita && M.incapacita(k)))};
 }
 /* cobertura do alvo b contra quem ataca de a, no mapa aberto (regras de 2024; método da grade): do canto do espaço de a que vê melhor, linhas até os
    4 cantos de um quadrado de b (o que aparece mais). 1 ou 2 linhas barradas por parede, porta fechada, janela ou parede fina = meia cobertura (+2 na CA
@@ -896,7 +898,7 @@ function noPonto(G, ev){
 function acertou(G, px, py, folgaPx){
   const toks = lista(G.d), folga = (folgaPx||0)/G.c;
   let melhor = null, md = Infinity;
-  [...toks.filter(t=>t.pj), ...toks.filter(t=>t.mon)].forEach((t, k)=>{
+  [...toks.filter(t=>t.pj), ...toks.filter(t=>t.conv), ...toks.filter(t=>t.mon)].forEach((t, k)=>{
     const r = raio(G.c, t.tam)/G.c + folga, cx = t.x + t.tam/2, cy = t.y + t.tam/2, d2 = (px-cx)**2 + (py-cy)**2;
     if (d2 <= r*r && d2 < md - 1e-9){ md = d2; melhor = t; } });
   return melhor;
@@ -1078,6 +1080,7 @@ function painel(d, edit){
       ${t.max>0 ? `<span class="small num">PV <b>${Math.max(0, t.pv)}</b>/${t.max}</span>` : ''}
       ${pode && t.max>0 ? `<input id="tok-cv-n" type="number" min="1" inputmode="numeric" placeholder="Qtd." aria-label="Pontos" style="width:70px">
         <button class="btn sm danger" data-act="tok-cv-pv" data-mode="dano">Dano</button><button class="btn sm" data-act="tok-cv-pv" data-mode="cura">Cura</button>` : ''}
+      ${M.cria ? M.cria.painel(t, pode, mestre ? '' : movConv(d, t).bloq) : ''}
       ${t.en && (mestre ? X.temFicha(t.en) : X.fichaJog && X.fichaJog(t.en)) ? `<button class="btn sm" data-act="${mestre ? 'mon' : 'jog-ver'}" data-en="${h(t.en)}">Ficha</button>` : ''}
       ${pode ? (T.cvFim===t.tid ? `<span class="small">Dispensar ${h(t.nome)}?</span><button class="btn sm danger" data-act="tok-cv-fim" data-ok="1">Sim, dispensar</button><button class="btn sm" data-act="tok-cv-fim-nao">Não</button>`
         : `<button class="btn sm" data-act="tok-cv-fim">Dispensar</button>`) : ''}
@@ -1160,7 +1163,8 @@ function acao(a, el, d){
   if (a==='tok-cv-x'){ T.cv = null; X.render(); return; }
   if (a==='tok-cv-ok'){ const f = T.cv; if (!f) return; const nome = String(f.nome||'').trim().slice(0, 40); if (!nome){ M.toast('Escreva o nome da criatura.'); return; }
     const m = cvMonDe(nome), pv = Math.max(0, Math.min(999, Math.floor(+f.pv || (m && X.pv ? X.pv(m.en) : 0) || 0))), tam = Math.max(1, Math.min(4, +f.tam||1)), desl = Math.max(1, Math.round((+String(f.desl||'').replace(',', '.') || 9)/1.5));
-    Promise.resolve(M.convAdd(f.cid, {nome:m ? m.pt : nome, en:m ? m.en : '', pv, max:pv, tam, desl})).then(()=>{ T.cv = null; M.toast((m ? m.pt : nome) + ' está no mapa, ao lado do personagem.'); X.render(); }, e=>M.toast('Não foi possível (' + (e && (e.code||e.message) || 'erro') + ').'));
+    const lv = !m && M.cria ? M.cria.ler(f) : {}; if (lv.erro){ M.toast(lv.erro); return; }
+    Promise.resolve(M.convAdd(f.cid, {nome:m ? m.pt : nome, en:m ? m.en : '', pv, max:pv, tam, desl, ...lv})).then(()=>{ T.cv = null; M.toast((m ? m.pt : nome) + ' está no mapa, ao lado do personagem.'); X.render(); }, e=>M.toast('Não foi possível (' + (e && (e.code||e.message) || 'erro') + ').'));
     return; }
   if (a==='tok-cv-pv'){ const t = lista(d).find(x=>x.tid===T.sel); const n = Math.floor(+((document.getElementById('tok-cv-n')||{}).value)||0); if (!t || !t.conv || n<1) return;
     M.convPv(t.cid, t.cvid, el.dataset.mode==='cura' ? n : -n); return; }
@@ -1294,6 +1298,7 @@ return {
   monVolta: (id, mon) => { if (!X.mestre() || !T.store) return; const doc = docMest(id); doc.mon = clone(mon || {}); gravarMest(id, doc); },
   lista: () => lista(X.mapa()), /* usado nos testes */ alvosDe,
   vez: () => { const d = X.mapa(); return [...vezToks(d, lista(d))]; }, /* tokens com o marcador de vez (testes) */
+  cvRasc: () => T.cv, /* rascunho do formulário "✦ Criatura" (mesa-criaturas.js guarda a CA e o ataque nele) */
   selTeste: tid => { T.sel = tid || null; X.render(); }, /* escolher um token como se tivesse tocado nele (testes) */
   convMov: tid => { const d = X.mapa(), t = lista(d).find(x=>x.tid===tid); return t && t.conv ? movConv(d, t) : null; }, /* movimento de uma criatura (testes) */
   /* distância em quadrados entre dois tokens do andar aberto (borda a borda, diagonal = 1), ou null fora do mapa (Interceptação, mesa-reacoes.js) */

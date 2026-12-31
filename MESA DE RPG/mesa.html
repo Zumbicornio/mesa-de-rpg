@@ -843,6 +843,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-agora.js"></script>
 <script src="mesa-celular.js"></script>
 <script src="mesa-dano.js"></script>
+<script src="mesa-criaturas.js"></script>
 <script src="mesa-som.js"></script>
 <script src="mesa-musica.js"></script>
 <script src="mesa-luz.js"></script>
@@ -5051,12 +5052,17 @@ function aplicarPv(c, modo, n, op){
       if (isMine(c)) efConcVigia(); if (isMine(c)) publicarEvento('mudanca_ficha', {charId:c.id, charNome:c.nome, dados:{campo:'pv', modo, n},
       texto:`${c.nome}: ${modo==='dano'?'sofreu '+n+' de dano':modo==='cura'?'recuperou '+n+' PV':'ganhou '+n+' PV temporários'}`}); });
 }
+/* EST_PEND: o último estado gravado aqui enquanto o banco não devolve a mudança (S.estado ainda é o mesmo objeto). Sem isso, duas mudanças seguidas na
+   mesma ficha (dano em área no personagem e na criatura dele) partiam do estado antigo, e a segunda apagava a primeira */
+const EST_PEND = {};
 async function changeEstado(c, fn){
   if (!isMine(c)) return;
-  const d=derive(c); const e=est(c); fn(e,d);
+  const bruto=S.estado[c.ownerId]?.chars?.[c.id], pend=EST_PEND[c.id];
+  const d=derive(c); const e=pend && pend.bruto===bruto && Date.now()-pend.at<8000 ? clone(pend.e) : est(c); fn(e,d);
   e.dano=Math.max(0,Math.min(d.max,Math.floor(e.dano))); e.temp=Math.max(0,Math.floor(e.temp));
   if (d.max-e.dano>0) e.morte={s:0,f:0};
-  try { await store.setEstado(c.ownerId,c.id,e); } catch(err){ toast('Não foi possível salvar ('+(err.code||'erro')+').'); }
+  EST_PEND[c.id]={bruto, e:clone(e), at:Date.now()};
+  try { await store.setEstado(c.ownerId,c.id,e); } catch(err){ delete EST_PEND[c.id]; toast('Não foi possível salvar ('+(err.code||'erro')+').'); }
 }
 /* anotações do jogador por masmorra: ficam no estado da ficha (estado/<dono>.chars[ficha].notasMas[masmorra] = {nome, txt, at}),
    que o jogador pode gravar. Rascunho na memória enquanto digita; grava 1,2 s depois de parar e ao sair do campo. */
@@ -5989,9 +5995,12 @@ const MESA_API = {
   /* convocações, familiares e montarias (spec concorrentes-lote2, item 6): estado/<dono>.chars[<ficha>].conv = {<id>:{nome, en, pv, max, tam, desl (quadrados), at, fim?}}.
      O dono grava o próprio estado; o mestre também pode. Dispensar marca fim (o estado é gravado com update, que não apaga chaves). */
   convDe: cid => { const c = S.chars.find(x=>x.id===cid), v = c && S.estado[c.ownerId]?.chars?.[cid]?.conv; if (!v || typeof v!=='object') return [];
-    return Object.entries(v).filter(([,x])=>x && !x.fim && x.nome).sort((a,b)=>(a[1].at||0)-(b[1].at||0)).map(([id, x])=>({id, nome:String(x.nome), en:x.en||'', pv:+x.pv||0, max:+x.max||0, tam:+x.tam||1, desl:+x.desl||6})); },
+    return Object.entries(v).filter(([,x])=>x && !x.fim && x.nome).sort((a,b)=>(a[1].at||0)-(b[1].at||0)).map(([id, x])=>({id, nome:String(x.nome), en:x.en||'', pv:+x.pv||0, max:+x.max||0, tam:+x.tam||1, desl:+x.desl||6, ca:+x.ca||0, atq:x.atq && typeof x.atq==='object' ? x.atq : null})); },
   convAdd: (cid, v) => { const c = S.chars.find(x=>x.id===cid); if (!c || !isMine(c)) return Promise.reject(new Error('só o dono da ficha ou o mestre')); const id = 'v'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
-    return changeEstado(c, e=>{ e.conv = {...(e.conv||{}), [id]:{nome:v.nome, en:v.en||'', pv:+v.pv||0, max:+v.max||0, tam:+v.tam||1, desl:+v.desl||6, at:Date.now()}}; }); },
+    return changeEstado(c, e=>{ e.conv = {...(e.conv||{}), [id]:{nome:v.nome, en:v.en||'', pv:+v.pv||0, max:+v.max||0, tam:+v.tam||1, desl:+v.desl||6, at:Date.now(), ...(v.ca ? {ca:+v.ca} : {}), ...(v.atq ? {atq:v.atq} : {})}}; }); },
+  /* CA e ataque de criatura fora da lista (mesa-criaturas.js) */
+  convSet: (cid, vid, p) => { const c = S.chars.find(x=>x.id===cid); if (!c || !isMine(c)) return Promise.reject(new Error('só o dono da ficha ou o mestre')); return changeEstado(c, e=>{ if (e.conv && e.conv[vid]) Object.assign(e.conv[vid], {ca:+p.ca||0, atq:p.atq||null}); }); },
+  get cria(){ return CRIA; },
   convPv: (cid, vid, n) => { const c = S.chars.find(x=>x.id===cid); if (!c) return; return changeEstado(c, e=>{ const x = e.conv && e.conv[vid]; if (x) x.pv = Math.max(0, Math.min(+x.max||0, (+x.pv||0) + n)); }); },
   convFim: (cid, vid) => { const c = S.chars.find(x=>x.id===cid); if (!c) return; return changeEstado(c, e=>{ if (e.conv && e.conv[vid]) e.conv[vid].fim = true; }); },
   ativo: () => S.aba==='masmorras' || S.aba==='masmorra',
@@ -6267,6 +6276,8 @@ const DANO = window.MESA_DANO ? window.MESA_DANO({h, sg, mestre:()=>S.isMaster, 
     return (ids ? ids.map(id=>S.chars.find(c=>c.id===id)).filter(Boolean) : elegiveis().filter(c=>!isMasterId(c.ownerId)))
       /* Escudo Arcano ativo (mesa-reacoes.js): +5 na CA */
       .map(c=>{ const dd=derive(efetiva(c)), esc=(()=>{ try { return EF.doAlvoTodos('pj', c.id).some(e=>e.acao==='escudo'); } catch { return false; } })(); const caEsc=Math.max(dd.ac, dd.acSem+5); return {id:c.id, nome:c.nome, imprud:imprudDe(c), ca:esc?caEsc:dd.ac, caEsc, escudo:esc, pv:pvAtual(c, dd), max:dd.max}; }); },
+  /* criaturas dos jogadores (mesa-criaturas.js): as dos personagens do combate; sem combate, as dos ativos */
+  crias:mid=>{ if (!CRIA) return []; const d=cmbDoc(mid); return CRIA.de(d ? rolArr(d.pjs).map(p=>p.charId) : elegiveis().map(c=>c.id)); }, criaDe:tid=>CRIA ? CRIA.acha(tid) : null, criaPv:(tid, n)=>CRIA ? CRIA.mudarPv(tid, n) : null,
   marcar:(id, p)=>rolMarcar(id, p), animar:(r, op)=>dzRolagem(r, op), animarDano:(r, nome, mid, todos)=>danoNaTela(r, nome, mid, todos),
   monstro:en=>MAS.monstro(en), tok:()=>MAS.tok, combateMid:()=>Object.keys(CMB.docs).find(m=>cmbDoc(m))||'', sessaoMid:()=>{ const s=MAS.sessao(); return s ? s.id : ''; },
   pjsCombate:mid=>{ const d=cmbDoc(mid); return d ? rolArr(d.pjs) : []; },
@@ -6274,15 +6285,19 @@ const DANO = window.MESA_DANO ? window.MESA_DANO({h, sg, mestre:()=>S.isMaster, 
   mudarPv:(id, n, op)=>{ const c=S.chars.find(x=>x.id===id); if (c) aplicarPv(c, 'dano', n, op); }, reacDano:o=>{ if (MESA_API.reac) MESA_API.reac.dano(o); }, escudoSegura:o=>!!(MESA_API.reac && MESA_API.reac.escudoSegura(o)), escudoLinha:(r, c, mid, n)=>MESA_API.reac ? MESA_API.reac.escudoLinha(r, c, mid, n) : '', teste:(id, k, o)=>MESA_API.teste(id, k, o),
   pedir:(mid, p)=>cmbPedir(mid, p), cmbAtivo:mid=>!!cmbDoc(mid), respostas:(mid, id)=>cmbRespostas(mid, id),
   evasao:(id, mid)=>MESA_API.evasao(id, mid), monIncapaz:id=>{ try { return EF.doAlvoTodos('mon', id).some(e=>e.k && EFX.incapacita(e.k)); } catch { return false; } },
-  rolarMon:(mid, nome, ab, bonus, cd)=>{ const r=testeD20({nome, rot:'Resistência de '+AB_NOME[ab], tipo:'resistencia', bonus, cd, oculta:true}); r.mid=mid; registrarRolagem(r, true); return r; },
+  rolarMon:(mid, nome, ab, bonus, cd, vis)=>{ const r=testeD20({nome, rot:'Resistência de '+AB_NOME[ab], tipo:'resistencia', bonus, cd, oculta:!vis}); r.mid=mid; registrarRolagem(r, true); return r; },
   lendBotao:(mid, id, onde, ref)=>MESA_API.lend ? MESA_API.lend.botaoRes(mid, id, onde, ref) : '', rollExpr:e=>rollExpr(e), marcaDe:(cid, tid)=>MESA_API.reac ? MESA_API.reac.marcaDe(cid, tid) : null, golpe:()=>MESA_API.golpe || null, pjResist, som:(mid, ok, visto)=>somResultado(mid, ok, visto), evento:o=>publicarEvento('dano', o), AB_NOME, DANO_TIPOS})
   : {botao:()=>'', painel:()=>'', area:()=>'', temResistencia:()=>false, areaDeMon:()=>false, temAtaque:()=>false, rolarAtaqueMon:()=>null, monHtml:()=>''};
+/* criaturas dos jogadores no combate: módulo no arquivo mesa-criaturas.js */
+const CRIA = window.MESA_CRIA && DANO.teste ? window.MESA_CRIA({h, toast:m=>toast(m), render:()=>render(true), chars:()=>S.chars, isMine:c=>isMine(c), convDe:cid=>MESA_API.convDe(cid), convPv:(cid, vid, n)=>MESA_API.convPv(cid, vid, n), convSet:(cid, vid, p)=>MESA_API.convSet(cid, vid, p),
+  fichaMon:en=>DANO.teste.fichaMon(en), lerAtaque:l=>DANO.lerAtaque(l), comDano:(r, a)=>DANO.comDano(r, a), d20:o=>testeD20(o), registrar:r=>registrarRolagem(r), modo:()=>S.rolModo||'', limparModo:()=>{ S.rolModo=''; }, mid:()=>(MAS.ctx()||{}).mid||'',
+  pedir:(c, o)=>JOGADA.iniciar(c, o), tipos:()=>DANO_TIPOS, rascunho:()=>MAS.tok.cvRasc ? MAS.tok.cvRasc() : null}) : null;
 /* conjurar magias e rolar recursos com dado: módulo no arquivo mesa-conjurar.js (window.MESA_CJ) */
 window.MESA_CJ = window.MESA_CONJ ? window.MESA_CONJ() : null;
 /* ataque e magia com alvo, aprovados pelo mestre antes de rolar: módulo no arquivo mesa-jogada.js */
 const JOGADA = window.MESA_JOGADA ? window.MESA_JOGADA({h, toast:m=>toast(m), somarMarca:(r, tid)=>!!(MESA_API.reac && MESA_API.reac.somarMarca(r, tid)), estBruto:c=>S.estado[c.ownerId]?.chars?.[c.id] || {}, render:()=>render(true), mestre:()=>S.isMaster, myId:()=>S.myId, dono:()=>S.isOwner, chars:()=>S.chars, isMine:c=>isMine(c),
   ativo:c=>statusOf(c).tipo==='ativo', derive:c=>derive(c), efetiva:c=>efetiva(c), rolAlvo:(c, a)=>rolAlvo(c, a), modoJunto:(...m)=>modoJunto(...m), talento:(c, n)=>temTalento(c, n), naoConjura:(c, n)=>naoConjura(efetiva(c), n),
-  lembretes:c=>rolLembretes(efetiva(c), 'atk', undefined, []), cond:k=>EFX.COND[k], rolModo:()=>S.rolModo||'', limparModo:()=>{ S.rolModo=''; }, cj:()=>window.MESA_CJ, tok:()=>MAS.tok, ca:en=>DANO.ca ? DANO.ca(en) : null,
+  lembretes:c=>rolLembretes(efetiva(c), 'atk', undefined, []), cond:k=>EFX.COND[k], rolModo:()=>S.rolModo||'', limparModo:()=>{ S.rolModo=''; }, cj:()=>window.MESA_CJ, tok:()=>MAS.tok, ca:en=>DANO.ca ? DANO.ca(en) : null, cria:CRIA,
   sessao:()=>MAS.sessao(), naSessao:()=>MAS.naSessao(), entrar:()=>{ if (S.aba!=='masmorra') entrarAba('masmorra'); MAS.entrarSessao(); }, combates:()=>CMB.docs, ordem:(doc, mid)=>cmbOrdem(doc, mid),
   atacar:(c, p, o)=>rolExec(c, {atk:p.ref, forma:p.forma}, o),
   /* munição no ataque (pedido de 25/12): a = o ataque (derive), ref = id do ataque */
