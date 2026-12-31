@@ -73,6 +73,9 @@ window.scrollTo(0, 1e5); await w(100); { const b = $('.rodape button'), r = b.ge
 await aba(`${S.ultMestre || 'aventuras'}`); const s = () => $('.sub-mestre'), vis = () => { const o = s().querySelector('.on').getBoundingClientRect(); return o.left >= 0 && o.right <= innerWidth; };
 ok('36. uma linha só, que desliza, sem alargar a página', s().offsetHeight < 60 && s().scrollWidth > s().clientWidth && cabe(), s().offsetHeight + ' px');
 await clica('.sub-mestre [data-cfg="arquivos"]'); ok('37. a última aberta fica à vista', txt('.sub-mestre .on') === 'Arquivos' && vis()); { const x = s().scrollLeft; render(true); ok('38. redesenhar não volta a linha ao começo', Math.abs(s().scrollLeft - x) < 2 && x > 100, Math.round(x)); }
-await clica('.sub-mestre [data-aba="aventuras"]'); ok('39. e a primeira também', vis() && S.aba === 'aventuras');
+{ const c = $('.sub-cx').classList, luz = l => +getComputedStyle($('.sub-cx'), l).opacity; ok('39. no fim da linha, o brilho só fica à esquerda', c.contains('esq') && !c.contains('dir') && luz('::before') === 1 && luz('::after') === 0, c.value);
+  s().scrollLeft = 150; await w(120); ok('40. no meio, dos dois lados', luz('::before') === 1 && luz('::after') === 1, $('.sub-cx').className); }
+await clica('.sub-mestre [data-aba="aventuras"]'); s().scrollLeft = 0; await w(120); ok('41. no começo, só à direita, e a primeira à vista', vis() && S.aba === 'aventuras' && $('.sub-cx').className === 'sub-cx dir', $('.sub-cx').className);
+{ const b = $$('.sub-mestre button').find(x => x.getBoundingClientRect().right > innerWidth - 12), r = b.getBoundingClientRect(), y = r.top + r.height / 2; ok('42. o brilho não atrapalha o toque', !!document.elementFromPoint(innerWidth - 4, y).closest('.sub-mestre')); }
 } catch (e){ R['ERRO'] = 'FALHA · ' + (e.stack || e.message).slice(0, 300); }
 return R;

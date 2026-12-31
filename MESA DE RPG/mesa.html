@@ -69,8 +69,11 @@ main{padding-block:18px 40px;max-width:1400px;margin:0 auto}
 .subnav button{background:var(--panel);border:1px solid var(--line2);border-radius:99px;padding:6px 14px;color:var(--muted);cursor:pointer;white-space:nowrap}
 .subnav button:hover{border-color:var(--gold)}
 .subnav button.on{color:#1a140c;background:var(--gold);border-color:var(--gold);font-weight:600}
-/* celular: mini abas do mestre numa linha só, que desliza para o lado (pedido de 30/12); sombra nas bordas = há mais */
-@media (max-width:720px){.sub-mestre{flex-wrap:nowrap;align-items:center;margin-inline:-16px;padding:2px 16px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;background:linear-gradient(to right,var(--bg) 40%,rgba(18,15,12,0)) left center/36px 100% no-repeat local,linear-gradient(to left,var(--bg) 40%,rgba(18,15,12,0)) right center/36px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,rgba(209,168,78,.45),rgba(209,168,78,0)) left center/16px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,rgba(209,168,78,.45),rgba(209,168,78,0)) right center/16px 100% no-repeat scroll}.sub-mestre::-webkit-scrollbar{display:none}.sub-mestre button{flex:none;min-height:40px}.sub-mestre .sub-sep{flex:none}}
+/* celular: mini abas do mestre numa linha só, que desliza para o lado (pedido de 30/12); o brilho dourado na borda avisa que há mais
+   (o mesmo da barra de baixo, mas por cima, porque estes botões têm fundo); subMestreBrilho liga cada lado */
+.sub-cx{display:contents}
+@media (max-width:720px){.sub-cx{display:block;position:relative;margin:0 -16px 16px}.sub-mestre{flex-wrap:nowrap;align-items:center;margin:0;padding:2px 16px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}.sub-mestre::-webkit-scrollbar{display:none}.sub-mestre button{flex:none;min-height:40px}.sub-mestre .sub-sep{flex:none}
+.sub-cx::before,.sub-cx::after{content:'';position:absolute;top:0;bottom:0;width:24px;pointer-events:none;opacity:0}.sub-cx::before{left:0;background:radial-gradient(farthest-side at 0 50%,rgba(209,168,78,.6),rgba(209,168,78,0))}.sub-cx::after{right:0;background:radial-gradient(farthest-side at 100% 50%,rgba(209,168,78,.6),rgba(209,168,78,0))}.sub-cx.esq::before,.sub-cx.dir::after{opacity:1}}
 .subnav .count{background:var(--red);color:#fff;border-radius:99px;padding:0 7px;margin-left:6px;font-size:11px}
 /* mini abas da aba Mestre: ferramentas | configuração (só o dono) */
 .sub-mestre .sub-sep{width:1px;align-self:stretch;background:var(--line2);margin:2px 4px}
@@ -3311,14 +3314,22 @@ function subnavMestre(){
   if (!S.isMaster) return '';
   const t = abas().filter(x=>GRUPO_MESTRE.includes(x[0]) && x[0]!=='mestres'), cfg = abas().some(x=>x[0]==='mestres'), sub = S.mcfg || 'mestres';
   const b = (aba, rot, on, cf) => `<button class="${on?'on':''}" data-act="aba" data-aba="${aba}"${cf?` data-cfg="${cf}"`:''} ${on?'aria-current="page"':''}>${rot}</button>`;
-  return `<div class="subnav sub-mestre" role="group" aria-label="Mestre">${t.map(([k,l])=>b(k, l, S.aba===k)).join('')}${cfg ? `<span class="sub-sep" aria-hidden="true"></span>${MESTRE_CFG.map(([k,l])=>b('mestres', l, S.aba==='mestres' && sub===k, k)).join('')}` : ''}</div>`;
+  return `<div class="sub-cx"><div class="subnav sub-mestre" role="group" aria-label="Mestre">${t.map(([k,l])=>b(k, l, S.aba===k)).join('')}${cfg ? `<span class="sub-sep" aria-hidden="true"></span>${MESTRE_CFG.map(([k,l])=>b('mestres', l, S.aba==='mestres' && sub===k, k)).join('')}` : ''}</div></div>`;
 }
 /* celular: as mini abas ficam numa linha que desliza; o redesenho mantém o ponto e a aberta fica à vista */
 function subMestreRola(x){
-  const s = $('.sub-mestre'); if (!s || s.scrollWidth <= s.clientWidth) return;
+  const s = $('.sub-mestre'); if (!s) return;
+  s.addEventListener('scroll', subMestreBrilho, {passive:true}); if (s.scrollWidth <= s.clientWidth) return;
   s.scrollLeft = x; const on = s.querySelector('.on'); if (!on) return;
   const a = on.offsetLeft - s.offsetLeft, b = a + on.offsetWidth; if (a - 24 < s.scrollLeft || b + 24 > s.scrollLeft + s.clientWidth) s.scrollLeft = a - (s.clientWidth - on.offsetWidth) / 2;
+  subMestreBrilho();
 }
+/* brilho na borda de cada lado que ainda tem botões */
+function subMestreBrilho(){
+  const s = $('.sub-mestre'), x = s && s.parentElement; if (!x) return;
+  x.classList.toggle('esq', s.scrollLeft > 4); x.classList.toggle('dir', s.scrollLeft + s.clientWidth < s.scrollWidth - 4);
+}
+window.addEventListener('resize', subMestreBrilho);
 function viewMestreCfg(){
   if (!S.isOwner) return '';
   const sub = S.mcfg || 'mestres', v = {mestres:viewMestres, voz:viewVoz, via:viewVia, backup:()=>BACKUP.view(), arquivos:()=>ARQ.view()}[sub] || viewMestres;
