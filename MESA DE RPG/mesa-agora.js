@@ -77,6 +77,7 @@ function buracos(c){
   if (!(c.armas || []).length && c.classe !== 'monge' && (!mg || mg.tipo === 'meia' || mg.tipo === 'terco')) out.push({k:'arma', n:1});
   M.municoes(c).forEach(m=>out.push({k:'municao:' + m.arma, n:1, nome:m.nome, arma:m.arma}));
   if (f.armadura) out.push({k:'armadura', n:1, opc:true});
+  const fe = M.ferr ? M.ferr(c) : {}; if (fe.falta) out.push({k:'ferramentas', n:fe.falta, opc:true}); /* mesa-ferramentas.js */
   if (!c.retrato) out.push({k:'retrato', n:1, opc:true});
   return out;
 }
@@ -97,6 +98,7 @@ function pendencias(c){
     else if (k === 'arma') Object.assign(o, {nome:'Arma', curto:'arma', txt:'<b>Nenhuma arma na ficha</b>', btn:bt(c, 'Adicionar arma', 'arma_add')});
     else if (k === 'municao') Object.assign(o, {nome:'Munição', curto:a.nome.toLowerCase(), txt:`<b>Sem ${h(a.nome.toLowerCase())}</b> para ${h(a.arma)}`, btn:bt(c, 'Adicionar item', 'item')});
     else if (k === 'armadura') Object.assign(o, {nome:'Armadura', curto:'armadura', btn:bt(c, 'Vestir armadura', 'equip')});
+    else if (k === 'ferramentas') Object.assign(o, {nome:'Ferramentas', curto:'ferramentas', btn:bt(c, 'Escolher ferramentas', 'ferramentas')});
     else Object.assign(o, {nome:'Imagem', curto:'imagem', btn:bt(c, 'Pôr imagem', 'retrato')});
     return o; });
 }

@@ -222,6 +222,8 @@ function deDdb(F, arquivo){
     nivel, atributos, pericias, especializacoes:especK, talentos, armadura:'nenhuma', escudo:false, caBonus:0, armas, magias, inventario:inv,
     moedas:{pl:int(g('PP'), 0, 1e7, 0), po:int(g('GP'), 0, 1e7, 0), pe:int(g('EP'), 0, 1e7, 0), pp:int(g('SP'), 0, 1e7, 0), pc:int(g('CP'), 0, 1e7, 0)},
     alinhamento:ALIN_EN[norm(g('ALIGNMENT') || g('Alignment'))] || str(g('ALIGNMENT') || g('Alignment'), 40), notas};
+  /* ferramentas: as que a classe e o antecedente já dão ficam de fora (mesa-ferramentas.js) */
+  { const m = /===\s*tools\s*===([\s\S]*?)(?:===|$)/i.exec(g('ProficienciesLang') || ''), L = m ? D.ferr.deTexto(m[1]) : []; if (L.length){ c.ferramentas = L; c.ferramentas = D.ferr.escolhidas(c); } }
   /* PV: o máximo do PDF; sem ele, a média do dado */
   const pdfPv = int(g1('MaxHP', 'HPMax', 'Max HP'), 1, 999, null), pdfCa = int(g1('AC', 'ArmorClass'), 1, 40, null);
   c.pvBase = D.CLASSES[classe].dado + (nivel - 1) * (D.CLASSES[classe].dado / 2 + 1);
@@ -278,6 +280,7 @@ function limpar(x0){
   c.especializacoes = [...new Set((Array.isArray(x.especializacoes) ? x.especializacoes : []).filter(k => c.pericias.includes(k)))];
   c.talentos = (Array.isArray(x.talentos) ? x.talentos : []).map(t => str(t, 80)).filter(Boolean).slice(0, 40);
   D.limpaEsc(x, c);
+  c.ferramentas = D.ferr.limpa(x.ferramentas).slice(0, 20);
   c.pvBase = int(x.pvBase, 1, 999, D.CLASSES[c.classe].dado);
   c.armadura = D.ARMORS[x.armadura] ? x.armadura : 'nenhuma';
   c.escudo = !!x.escudo; c.caBonus = int(x.caBonus, -10, 10, 0);

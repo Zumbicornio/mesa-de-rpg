@@ -4313,7 +4313,7 @@ function testar(d, k, tp){
   const T = S.tst[k] = S.tst[k] || {alvo:'cada'}, g = grupoTst(d);
   const quem = T.alvo==='cada' || T.alvo==='grupo' ? g : g.filter(c=>c.id===T.alvo);
   if (!quem.length){ M.toast('Ponha personagens no grupo desta masmorra para rolar.'); return; }
-  const cfg = {per:['per:percepcao', e.det, 'Procurar'], inv:['per:investigacao', e.det, 'Investigar'], des:['per:'+(e.des||'prestidigitacao'), e.det, 'Desarmar'], sv:e.sv ? ['res:'+e.sv.ab, e.sv.cd, 'Resistência'] : null}[tp];
+  const cfg = {per:['per:percepcao', e.det, 'Procurar'], inv:['per:investigacao', e.det, 'Investigar'], des:[M.desarmar(e.des||'prestidigitacao'), e.det, 'Desarmar'], sv:e.sv ? ['res:'+e.sv.ab, e.sv.cd, 'Resistência'] : null}[tp];
   if (!cfg) return;
   const [chave, cd, rot] = cfg, local = e.lugar+' · '+rot; /* sem o nome do elemento: o histórico é visto pelos jogadores */
   T.tipo = tp; T.cd = cd; T.dano = null;

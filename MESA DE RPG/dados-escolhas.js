@@ -3,6 +3,7 @@
    op: {n:nome, nv:nível mínimo, req:outra escolha exigida, alvo:'dano'|'atk'|'alc'|'talento' (pode repetir com outro alvo), magia:[magia que dá para conjurar sem gastar espaço], txt}
    tipo:'magia' = as opções são magias: listas (classes) ou grim (o grimório da ficha), circs(nível) = círculos, porCirc = uma de cada círculo; ficam sempre preparadas.
      livre = conjura sem gastar espaço; rec(círculo, posição) = contador que ela gasta (CLASS_RES).
+     subs = {subclasse: escola} e grimorio = a observação com que elas entram no grimório (c.magias), sem ficar sempre preparadas; tetos = o círculo máximo de cada uma, na ordem em que são ganhas.
    tipo:'pericia' = perícias que entram em c.pericias; lista = chave da classe ou perícias (sem lista, todas).
    troca:'nivel' (uma ao subir), 'ganho' (quando ganha mais), 'descanso' (sem aprovação do mestre) ou 'fixa'.
    As de subclasses fora do SRD ficam listadas em MESA_ESCOLHAS_FORA: rever quando virar app. */
@@ -116,6 +117,10 @@ window.MESA_ESCOLHAS = {
   descobertas:{campo:'descobertas', classe:'bardo', sub:'Colégio do Conhecimento', nv:6, nome:'Descobertas Mágicas', um:'magia', acao:'Escolher Descobertas Mágicas', curto:['magia das Descobertas Mágicas', 'magias das Descobertas Mágicas'], troca:'nivel',
     tipo:'magia', listas:['clerigo','druida','mago'], circs:n => Array.from({length:Math.min(9, Math.ceil(n/2)) + 1}, (_, i) => i), qtd:n => n>=6?2:0,
     dica:'Duas magias de Clérigo, Druida ou Mago (truque ou círculo que você já conjura). Ficam sempre preparadas e não contam no limite. Ao subir de nível, dá para trocar uma.'},
+  sabio:{campo:'magiasEscola', classe:'mago', nv:3, subs:{Abjurador:'Abjuração', Adivinho:'Adivinhação', Evocador:'Evocação', Ilusionista:'Ilusão'}, nome:'Magias grátis da escola', um:'magia', acao:'Escolher magias grátis da escola',
+    curto:['magia grátis da escola', 'magias grátis da escola'], troca:'fixa', tipo:'magia', listas:['mago'], grimorio:'grátis da escola', tetos:[2,2,3,4,5,6,7,8,9], circs:n => Array.from({length:Math.min(9, Math.ceil(n/2))}, (_, i) => i + 1),
+    qtd:n => n>=3 ? 2 + Math.floor((Math.min(n, 17) - 3) / 2) : 0,
+    dica:'Magias de Mago da sua escola que entram no grimório de graça: duas de até 2º círculo no nível 3 e mais uma sempre que você ganha um círculo novo. Entram sem preparar e contam no limite quando você prepara. Se você já tinha anotado alguma à mão, marque-a aqui: ela não entra duas vezes.'},
   dominio:{campo:'dominioMagias', classe:'mago', nome:'Domínio de Magias', um:'magia', acao:'Escolher Domínio de Magias', curto:['magia do Domínio de Magias', 'magias do Domínio de Magias'], troca:'descanso',
     tipo:'magia', grim:true, tempo:'Ação', circs:() => [1,2], porCirc:true, livre:true, qtd:n => n>=18?2:0,
     dica:'Uma magia de 1º e uma de 2º círculo do seu grimório, com tempo de conjuração de ação. Ficam sempre preparadas e saem sem gastar espaço, no círculo mais baixo. Pode trocar no descanso longo, sem aprovação do mestre.'},
@@ -123,7 +128,7 @@ window.MESA_ESCOLHAS = {
     tipo:'magia', grim:true, circs:() => [3], livre:true, rec:(circ, i) => 'assin'+(i+1), qtd:n => n>=20?2:0,
     dica:'Duas magias de 3º círculo do seu grimório. Ficam sempre preparadas, e cada uma sai 1 vez sem gastar espaço até o próximo descanso curto ou longo.'},
   guerraper:{campo:'guerraPericia', classe:'guerreiro', sub:'Mestre de Batalha', nv:3, nome:'Estudante da Guerra', um:'perícia', acao:'Escolher perícia do Estudante da Guerra', curto:['perícia do Estudante da Guerra', 'perícias do Estudante da Guerra'], troca:'fixa',
-    tipo:'pericia', lista:'guerreiro', qtd:n => n>=3?1:0, dica:'Uma perícia da lista do Guerreiro. A proficiência com um tipo de ferramenta de artesão vai nas anotações.'},
+    tipo:'pericia', lista:'guerreiro', qtd:n => n>=3?1:0, dica:'Uma perícia da lista do Guerreiro. O tipo de ferramenta de artesão você marca no quadro Ferramentas, na ficha.'},
   primalper:{campo:'primalPericia', classe:'barbaro', nome:'Conhecimento Primal', um:'perícia', acao:'Escolher perícia do Conhecimento Primal', curto:['perícia do Conhecimento Primal', 'perícias do Conhecimento Primal'], troca:'fixa',
     tipo:'pericia', lista:'barbaro', qtd:n => n>=3?1:0, dica:'Mais uma perícia da lista do Bárbaro.'},
   encanto:{campo:'encantoPericia', classe:'patrulheiro', sub:'Andarilho Feérico', nv:3, nome:'Encanto Sobrenatural', um:'perícia', acao:'Escolher perícia do Encanto Sobrenatural', curto:['perícia do Encanto Sobrenatural', 'perícias do Encanto Sobrenatural'], troca:'fixa',

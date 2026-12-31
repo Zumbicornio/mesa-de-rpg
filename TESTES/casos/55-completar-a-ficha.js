@@ -44,7 +44,7 @@ $('.agora-comp summary').click(); await w(50); render(true); await w(100); ok('1
 await verComo('Mestre'); abrirFicha(A.id); await w(250);
 ok('16. o mestre vê as mesmas pendências, recolhidas', !!li('preparadas') && !$('.agora-comp').open && !li('opcional'), ks());
 entrarAba('inicio'); render(true); await w(250);
-const cart = $(`.ini-pj[data-id="${A.id}"] .ini-falta`); ok('17. resumo no Início', !!cart && /faltam 2 magias/.test(cart.textContent), cart && cart.textContent);
+const cart = $(`.ini-pj[data-id="${A.id}"] .ini-falta`); ok('17. resumo no Início', !!cart && /faltam 3 magias grátis da escola e 2 magias/.test(cart.textContent), cart && cart.textContent);
 
 /* guerreiro: armas, munição, maestria, subclasse, estilo */
 await salva(B, {classe:'guerreiro', nivel:3, subclasse:'', maestrias:[], talentos:[], armas:[], armadura:'nenhuma', inventario:[], magias:[]});
@@ -64,7 +64,7 @@ await changeEstado(S.chars.find(x => x.id === B.id), e => { e.municao = {flechas
 /* aba Masmorra: recolhido */
 { const d = document.createElement('div'); d.innerHTML = fichaMini('ficha', null, B.id); const q = d.querySelector('.agora-comp'); ok('25. mini ficha da masmorra: recolhido', !!q && !q.open); }
 /* completa: some */
-await salva(B, {classe:'monge', nivel:1, subclasse:'', maestrias:[], armas:[], inventario:[], retrato:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='}); abrirFicha(B.id); await w(250);
+await salva(B, {classe:'monge', nivel:1, subclasse:'', ferramentas:['lira','baralho','pintor'], maestrias:[], armas:[], inventario:[], retrato:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='}); abrirFicha(B.id); await w(250);
 ok('26. ficha completa: sem quadro, linha discreta', !$('.agora-comp') && !!$('.agora.vazio'), ks());
 abrirFicha(A.id); await w(300); window.scrollTo(0, 0);
 return R;
