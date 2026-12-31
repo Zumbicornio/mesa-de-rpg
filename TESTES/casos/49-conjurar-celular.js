@@ -8,7 +8,7 @@ const c = S.chars.find(x => derive(x).magia);
 const nomes = Object.values(SPELLS).filter(m => +m.circ <= 1).slice(0, 30);
 c.magias = [...nomes.map((m, i) => ({id:'x' + i, nome:m.nome, circ:+m.circ, prep:true})), {id:'z', nome:'Marca do Caçador', circ:1, prep:true}];
 await changeEstado(c, e => { e.espacos = []; });
-MESA_API.abrirFicha ? MESA_API.abrirFicha(c.id) : 0; await w(300);
+MESA_API.abrirFicha ? MESA_API.abrirFicha(c.id) : 0; await w(300); $('.cel-pe [data-fcel="magias"]').click(); await w(200); /* cada parte da ficha tem o seu botão (caso 162) */
 const bt = () => [...document.querySelectorAll('[data-act="conj-abrir"]')].find(b => b.dataset.n === 'Marca do Caçador');
 ok('1. a ficha tem o botão da magia', !!bt());
 const abrir = async () => { bt().scrollIntoView({block:'center'}); await w(100); bt().click(); await w(200); };

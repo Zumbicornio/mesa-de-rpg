@@ -69,6 +69,8 @@ main{padding-block:18px 40px;max-width:1400px;margin:0 auto}
 .subnav button{background:var(--panel);border:1px solid var(--line2);border-radius:99px;padding:6px 14px;color:var(--muted);cursor:pointer;white-space:nowrap}
 .subnav button:hover{border-color:var(--gold)}
 .subnav button.on{color:#1a140c;background:var(--gold);border-color:var(--gold);font-weight:600}
+/* celular: mini abas do mestre numa linha só, que desliza para o lado (pedido de 30/12); sombra nas bordas = há mais */
+@media (max-width:720px){.sub-mestre{flex-wrap:nowrap;align-items:center;margin-inline:-16px;padding:2px 16px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;background:linear-gradient(to right,var(--bg) 40%,rgba(18,15,12,0)) left center/36px 100% no-repeat local,linear-gradient(to left,var(--bg) 40%,rgba(18,15,12,0)) right center/36px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,rgba(209,168,78,.45),rgba(209,168,78,0)) left center/16px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,rgba(209,168,78,.45),rgba(209,168,78,0)) right center/16px 100% no-repeat scroll}.sub-mestre::-webkit-scrollbar{display:none}.sub-mestre button{flex:none;min-height:40px}.sub-mestre .sub-sep{flex:none}}
 .subnav .count{background:var(--red);color:#fff;border-radius:99px;padding:0 7px;margin-left:6px;font-size:11px}
 /* mini abas da aba Mestre: ferramentas | configuração (só o dono) */
 .sub-mestre .sub-sep{width:1px;align-self:stretch;background:var(--line2);margin:2px 4px}
@@ -3311,6 +3313,12 @@ function subnavMestre(){
   const b = (aba, rot, on, cf) => `<button class="${on?'on':''}" data-act="aba" data-aba="${aba}"${cf?` data-cfg="${cf}"`:''} ${on?'aria-current="page"':''}>${rot}</button>`;
   return `<div class="subnav sub-mestre" role="group" aria-label="Mestre">${t.map(([k,l])=>b(k, l, S.aba===k)).join('')}${cfg ? `<span class="sub-sep" aria-hidden="true"></span>${MESTRE_CFG.map(([k,l])=>b('mestres', l, S.aba==='mestres' && sub===k, k)).join('')}` : ''}</div>`;
 }
+/* celular: as mini abas ficam numa linha que desliza; o redesenho mantém o ponto e a aberta fica à vista */
+function subMestreRola(x){
+  const s = $('.sub-mestre'); if (!s || s.scrollWidth <= s.clientWidth) return;
+  s.scrollLeft = x; const on = s.querySelector('.on'); if (!on) return;
+  const a = on.offsetLeft - s.offsetLeft, b = a + on.offsetWidth; if (a - 24 < s.scrollLeft || b + 24 > s.scrollLeft + s.clientWidth) s.scrollLeft = a - (s.clientWidth - on.offsetWidth) / 2;
+}
 function viewMestreCfg(){
   if (!S.isOwner) return '';
   const sub = S.mcfg || 'mestres', v = {mestres:viewMestres, voz:viewVoz, via:viewVia, backup:()=>BACKUP.view(), arquivos:()=>ARQ.view()}[sub] || viewMestres;
@@ -3344,7 +3352,7 @@ function normalizarAba(){
   const ok = SUBS[S.aba]; if (ok && !ok.includes(S.tab)) S.tab='personagens';
 }
 function entrarAba(k){
-  S.aba=k; lsSet('mesa-aba',k); S.tab='personagens'; S.delArm=null; S.cloneArm=null; inicioAuto=false; S.navMais=false;
+  S.aba=k; lsSet('mesa-aba',k); S.tab='personagens'; S.fparte=''; S.delArm=null; S.cloneArm=null; inicioAuto=false; S.navMais=false;
   if (GRUPO_MESTRE.includes(k)){ S.ultMestre=k; lsSet('mesa-ultmestre',k); }
   if (k==='minha'){ const mine=S.chars.filter(c=>c.ownerId===S.myId); if (mine.length===1){ S.charId=mine[0].id; S.tab='ficha'; } }
 }
@@ -3353,9 +3361,9 @@ function entrarAba(k){
 const ABA_ROL = {};
 function abaVolta(k){
   if (!(CEL && (CEL.on() || CEL.onM()))){ entrarAba(k); return 0; }
-  const v = k!==S.aba ? ABA_ROL[k] : null; ABA_ROL[S.aba] = {y:window.scrollY, tab:S.tab, id:S.charId};
+  const v = k!==S.aba ? ABA_ROL[k] : null; ABA_ROL[S.aba] = {y:window.scrollY, tab:S.tab, id:S.charId, parte:S.fparte};
   entrarAba(k); if (!v) return 0;
-  if (SUBS[k] && (v.tab!=='ficha' || S.chars.some(c=>c.id===v.id))){ S.tab = v.tab; S.charId = v.id; }
+  if (SUBS[k] && (v.tab!=='ficha' || S.chars.some(c=>c.id===v.id))){ S.tab = v.tab; S.charId = v.id; S.fparte = v.parte; }
   return v.y;
 }
 function subnav(){
@@ -3387,7 +3395,7 @@ function emBreve(titulo, texto, link, rotulo){
 function viewAba(){
   if (S.isMaster && GUIAM) GUIAM.vigia(); /* guia do mestre: ✓ dos passos que acabaram de acontecer, em qualquer aba */
   switch (S.aba){
-    case 'fichas': case 'minha': return subnav()+viewFichas();
+    case 'fichas': case 'minha': return (CEL && CEL.ficha() ? '' : subnav())+viewFichas();
     case 'grupo': return viewFichas();
     case 'inicio': return INICIO.view();
     case 'masmorras': case 'masmorra': return MAS.view();
@@ -3428,8 +3436,10 @@ function render0(force){
   const celM = !!(CEL && S.mode!=='carregando' && CEL.ativoM()); if (celM) html += '<div class="cel-avisos">'; /* mestre no celular: os avisos rolam num quadro baixo, para o mapa não sair da tela */
   if (S.mode!=='carregando') html += JOGADA.doMestre() + (MESA_API.reac ? MESA_API.reac.doMestre() : '') + (S.isMaster && MAS.tok && MAS.tok.area ? MAS.tok.area.avisosHtml() : '') + (S.isMaster && MAS.armAvisos ? MAS.armAvisos() : '') + cmbAlerta() + concAlerta() + alertaHtml([...FURIA.alertas(), ...JOGADA.alertas().filter(x=>x.k!=='jogada-turno' || !(CEL && CEL.ativo())) /* no celular a faixa da vez já diz */]) + tempoBarra() + semCuraAlerta() + (S.aba==='inicio' ? '' : sessaoAlerta() + (S.isMaster && GRUPO_MESTRE.includes(S.aba) && !(S.aba==='mestres' && S.mcfg==='backup') ? BACKUP.alerta() : '')) /* aviso de backup: no Início (em "Precisa de você") e na aba Mestre (pedido de 23/12) */ + (celM ? '</div>' : '') + EF.modal() + rolEscolhaHtml() + JOGADA.painel();
   html += S.mode==='carregando' ? `<div class="empty">Carregando…</div>` : viewAba();
-  const sc = window.scrollY;
+  const sc = window.scrollY, sub0 = $('.sub-mestre'), subX = sub0 ? sub0.scrollLeft : 0;
   $('#app').innerHTML = html;
+  subMestreRola(subX);
+  if (CEL && S.mode!=='carregando' && CEL.ficha()) CEL.pousar();
   if (MESA_API.ativo() && S.mode!=='carregando') MAS.depois();
   if (!efMigrou && S.isMaster) setTimeout(efMigrar);
   if (S.isMaster && S.mode!=='carregando'){ setTimeout(efConcVigia); setTimeout(efDescVigia); }
@@ -4622,7 +4632,7 @@ function sessaoAlerta(){
   return `<div class="cmb-alerta"><b>🎲 Sessão de hoje: ${h(s.nome)}</b><button class="btn pri" data-act="sessao-entrar">${S.isMaster ? 'Abrir a masmorra' : 'Entrar'}</button></div>`;
 }
 /* ficha do próprio jogador aberta: os alertas desse personagem ficam no quadro "O que fazer agora", não no topo da página */
-const agoraId = () => { if (S.isMaster || S.aba!=='minha' || S.tab!=='ficha') return ''; const c = S.chars.find(x=>x.id===S.charId); return c && c.ownerId===S.myId ? c.id : ''; };
+const agoraId = () => { if (S.isMaster || S.aba!=='minha' || S.tab!=='ficha' || (S.fparte && CEL && CEL.ficha()) /* celular: só o resumo tem o quadro */) return ''; const c = S.chars.find(x=>x.id===S.charId); return c && c.ownerId===S.myId ? c.id : ''; };
 function alertasJog(){
   if (S.isMaster) return [];
   const minhas = S.chars.filter(c=>c.ownerId===S.myId); if (!minhas.length) return [];
@@ -4680,8 +4690,9 @@ function rolLinha0(r, hist){
 }
 /* Normal, Vantagem ou Desvantagem na próxima rolagem (quadro Rolagens e folhas do celular) */
 function rolModoHtml(){ const m = S.rolModo||''; return `<div class="rol-modo" role="group" aria-label="Próxima rolagem"><span class="lbl">Próxima rolagem:</span>${[['','Normal'],['vant','Vantagem'],['desv','Desvantagem']].map(([k,l])=>`<button class="btn sm${m===k?' pri':''}" data-act="rol-modo" data-m="${k}" aria-pressed="${m===k}">${l}</button>`).join('')}</div>`; }
+const rolDe = c => rolFeed().filter(r=>r.charId===c.id && !rolEscondida(r)).slice(0,5);
 function rolBox(c){
-  const rs = rolFeed().filter(r=>r.charId===c.id && !rolEscondida(r)).slice(0,5);
+  const rs = rolDe(c);
   return `<div class="panel"><h3>Rolagens</h3>${rolModoHtml()}
     ${rs.length ? `<div class="rol-lista" aria-live="polite">${rs.map(rolLinha).join('')}</div>` : `<div class="small muted">Toque no bônus sublinhado de uma perícia, atributo, resistência ou da iniciativa, ou em Rolar nos ataques.</div>`}
     <div class="small muted" style="margin-top:6px">Vantagem e desvantagem valem só para a próxima rolagem (as da própria ficha entram sozinhas; com condições ou efeitos, o QG pergunta como rolar). ${ROL.db ? 'Toda a mesa vê as rolagens no histórico da masmorra.' : 'Na demonstração as rolagens ficam só nesta aba.'}</div></div>`;
@@ -5101,43 +5112,75 @@ function avisoLote(c){
   if (S.isMaster) return `<div class="notice lote-aviso">⏳ <b>${P.length} mudança(s) pendente(s)</b> nesta ficha. Ela mostra os valores aprovados; as rolagens e os ataques já usam as mudanças pendentes. <button class="btn sm" data-act="tab" data-tab="aprovacoes">Revisar</button></div>`;
   return `<div class="notice lote-aviso">⏳ <b>${P.length} mudança(s) pendente(s)</b> já valem nesta ficha. O mestre revisa tudo no fim da sessão.${fal?' Alguma delas não pôde ser aplicada; confira em Minhas solicitações.':''}</div>`;
 }
+/* pedaços da ficha completa: a tela de sempre (viewSheet) e a do celular (CEL.telaFicha) usam os mesmos */
+function fichaCopia(c, ro){ return S.cloneArm===c.id
+          ? `<input id="clone-nome" maxlength="60" value="${h((c.nome+' (cópia)').slice(0,60))}" style="width:220px" aria-label="Nome da cópia">
+             <button class="btn sm ok" data-act="clone-ok">${S.isMaster?'Criar cópia':'Pedir cópia ao mestre'}</button><button class="btn sm" data-act="clone-cancel">Cancelar</button>`
+          : `${ro?'':'<button class="btn sm" data-act="clone">Clonar ficha</button>'}<button class="btn sm" data-act="export">Exportar ficha</button>`; }
+function fichaDono(c){ return `${S.isMaster?`<div class="row" style="gap:6px"><label for="dono-sel" style="margin:0">Dono da ficha</label><div style="min-width:200px">${ownerPicker('id="dono-sel" data-owner-sel', c.ownerId)}</div><button class="btn sm" data-act="transfer">Transferir</button></div>`:''}
+      ${S.isMaster&&isMasterId(c.ownerId)?`<div class="row" style="gap:6px"><span class="small">Ficha de mestre:</span><button class="btn sm${c.visivel===true?' ok':''}" data-act="vis" title="Escolha se os jogadores podem ver esta ficha">${c.visivel===true?'Visível para os jogadores':'Oculta dos jogadores'}</button></div>`:''}
+      ${S.isMaster?`<button class="btn sm danger" data-act="del" data-id="${h(c.id)}">${S.delArm===c.id?'Clique de novo para excluir':'Excluir personagem'}</button>`:''}`; }
+function retratoPanel(c, ro){ return `<div class="panel">${portrait(c.retrato, c.nome, 'lg')}
+          ${ro?'':`<div class="img-actions"><label class="btn sm" style="color:var(--text);margin:0">${c.retrato?'Trocar imagem':'Enviar imagem'}<input type="file" accept="image/*" data-img="sheet"></label>
+          ${c.retrato?`<button class="btn sm" data-act="img-remove">${S.delArm==='img:'+c.id?'Confirmar remoção':'Remover'}</button>`:''}</div>${AVISO_APP}
+          ${!S.isMaster?'<div class="small muted" style="margin-top:8px;text-align:center">A imagem entra na ficha depois que o mestre aprovar.</div>':''}`}
+        </div>`; }
+function statsFicha(d){ return `<div class="stats">
+          <div class="stat"${d.caNota?` title="${h(d.caNota)}"`:''}><div class="v">${d.ac}</div><div class="l">CA${d.caMagia.length?` <span style="color:var(--gold)">${h(d.caMagia.join(' + '))}</span>`:''}</div></div>
+          <div class="stat"${d.initVant?` title="Vantagem na Iniciativa por ${h(d.initVant)}"`:''}><div class="v"><button class="rbtn" data-act="rol" data-k="ini" title="Rolar iniciativa">${sg(d.init)}</button></div><div class="l">Iniciativa${d.initVant?` <span style="color:var(--green)">vantagem</span>`:''}</div></div>
+          <div class="stat" ${d.deslNota||d.deslPenNota?`title="${h([d.deslNota?d.deslNota+(d.deslExtra?': +'+pesM(d.deslExtra)+' m':''):'', d.deslPenNota].filter(Boolean).join(' · '))}"`:''}><div class="v">${pesM(d.desl)}</div><div class="l">Desloc. (m)${d.deslExtra?` <span style="color:var(--gold2)">+${pesM(d.deslExtra)}</span>`:''}${d.deslPen?` <span style="color:var(--red)">−${pesM(d.deslPen)}</span>`:''}</div></div>
+          <div class="stat"><div class="v">+${d.P}</div><div class="l">Proficiência</div></div>
+          <div class="stat"${d.passVant?` title="+5 pela Vantagem na Percepção"`:''}><div class="v">${d.passiva}</div><div class="l">Perc. passiva${d.passVant?` <span style="color:var(--green)">+5</span>`:''}</div></div>
+        </div>`; }
+function mudarPanel(c, d){ return `<div class="panel"><h3>${S.isMaster?'Alterar ficha':'Propor mudança'}</h3>
+          <div class="f"><select data-act-type>${Object.entries(ACTIONS).filter(([k])=>(k!=='estilo'||faltaEstilo(c)||S.actionType==='estilo') && (k!=='maestria'||maeQtd(c)>0) && (k!=='especializacao'||espQtd(c)+espTal(c)>0) && (!ESC[k]||escTem(c,k)) && (k!=='terreno'||temTerreno(c)) && (k!=='linhagem'||LINHAGENS[c.especie]) && (k!=='ordem'||ORDENS[c.classe]) && (k!=='subclasse'||faltaSub(c)) && (k!=='companheiro'||temCompanheiro(c))).map(([k,l])=>opt(k,l,S.actionType)).join('')}</select></div>
+          ${actionForm(c,d)}
+          ${!S.isMaster?`<div class="small muted" style="margin-top:8px">${S.actionType==='moedas'?'Dinheiro entra na ficha na hora, sem aprovação do mestre.':S.actionType==='item'?'Itens, inclusive os mágicos, entram na ficha na hora, sem aprovação do mestre.':emLote()?'A mudança já vale na ficha, marcada como pendente. O mestre revisa tudo no fim da sessão.':'Essas mudanças só entram na ficha depois que o mestre aprovar.'}</div>`:''}
+        </div>`; }
+function esperaPanel(c, mine){ return S.isMaster&&mine.length?`<div class="panel"><h3>Aguardando aprovação</h3>${mine.map(m=>`<div class="small" style="margin-bottom:6px">• ${h(describe(m.type,m.payload,c))}</div>`).join('')}${S.isMaster?`<button class="btn sm" data-act="tab" data-tab="aprovacoes">Ver aprovações</button>`:''}</div>`:''; }
+function notasPanel(c){ return `<div class="panel"><h3>Anotações</h3>${S.isMaster?`<form data-form="notas"><textarea name="notas" maxlength="4000" style="min-height:110px">${h(c.notas)}</textarea><button class="btn sm" style="margin-top:8px">Salvar anotações</button></form>`:`<div class="small" style="white-space:pre-wrap">${h(c.notas)||'<span class="muted">Sem anotações.</span>'}</div>`}</div>`; }
+function histPanel(c){ return `<div class="panel"><h3>Histórico de mudanças</h3><div class="log">${(c.log||[]).map(l=>`<div class="e"><div>${h(l.text)}${l.dono?` para ${h(nameOf(l.dono))}`:''}${l.motivo?` <span class="muted">· ${h(l.motivo)}</span>`:''}</div><div class="muted">${fmtDate(l.at)} · por ${h(nameOf(l.by))}${l.approvedBy&&l.approvedBy!==l.by?`, aprovado por ${h(nameOf(l.approvedBy))}`:''}</div></div>`).join('')||'<div class="muted small">Sem registros.</div>'}</div></div>`; }
+/* últimas rolagens do personagem, sem os textos de ajuda (celular) */
+function rolUltimas(c){ const rs = rolDe(c); return rs.length ? `<div class="panel"><h3>Rolagens</h3><div class="rol-lista" aria-live="polite">${rs.map(rolLinha).join('')}</div></div>` : ''; }
+/* pedidos que esperam o mestre: todos os da ficha (mestre) ou os meus */
+const esperaDe = c => S.isMaster ? pendingList().filter(x=>x.charId===c.id) : myRequests().filter(x=>x.charId===c.id&&x.status==='pendente');
+/* partes da ficha no celular (mesa-celular.js): cada botão da barra mostra uma. ro = ficha de outro jogador, só leitura */
+const fichaAtalhos = (c, L) => `<div class="row fcel-ad">${L.map(([k,r])=>`<button type="button" class="btn" data-agora="ir" data-id="${h(c.id)}" data-t="${k}">${r}</button>`).join('')}</div>`; /* abrem o formulário certo (pendIr) */
+const FICHA_CEL = {
+  resumo:(c, d, ro)=>{ const dono = !S.isMaster && !ro; return (dono ? AGORA.view(c, {semComp:true}) : avisoLote(c)) + hpPanel(c,d) + (ro ? '' : AGORA.completar(c, dono ? 'dono' : 'mestre')) + condBox(c) + statsFicha(d) + resPanel(c) + FORMA.painel(c); },
+  atacar:(c, d, ro)=>(ro || JOGADA.usa(c) ? '' : modoPanel()) + attackPanel(c,d) + ammoPanel(c) + rolUltimas(c),
+  magias:(c, d, ro)=>spellPanel(c,d) + (ro ? '' : fichaAtalhos(c, [['magia_nova','＋ Aprender magia'],['magia_prep','Preparar']])) + rolUltimas(c),
+  testes:(c, d, ro)=>(ro ? '' : modoPanel()) + `<div class="panel"><h3>Atributos e resistências</h3>${abilPanel(c,d)}</div>` + periciasPanel(c,d) + rolUltimas(c),
+  itens:(c, d, ro)=>magicPanel(c) + invPanel(c) + equipPanel(c) + moedasPanel(c) + (ro ? '' : fichaAtalhos(c, [['item','＋ Item'],['moedas','＋ Dinheiro'],['equip','Armadura e escudo']])),
+  talentos:(c, d, ro)=>tracosPanel(c,d,ro), comp:(c, d, ro)=>compPanel(c,d,ro),
+  mudar:(c, d)=>mudarPanel(c,d) + esperaPanel(c, esperaDe(c)), notas:c=>notasPanel(c) + notasMasFicha(c), hist:c=>histPanel(c),
+  opcoes:(c, d, ro)=>`${retratoPanel(c, ro)}<div class="panel fcel-op"><div class="row" style="gap:8px">${fichaCopia(c, ro)}</div>${fichaDono(c)}</div>`
+};
+/* abre o formulário de mudança da ficha (no celular ele fica numa parte só dele) */
+function irForm(){ S.fparte = 'mudar'; render(true); if (CEL && CEL.ficha()) CEL.topo(); else document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
 function viewSheet(){
   const c=S.chars.find(x=>x.id===S.charId);
   if (!c || !canSee(c)) return `<div class="empty">Personagem não encontrado. <button class="btn" data-act="tab" data-tab="personagens">Voltar</button></div>`;
   const d=derive(c); const ro=!isMine(c);
-  const mine = S.isMaster ? pendingList().filter(x=>x.charId===c.id) : myRequests().filter(x=>x.charId===c.id&&x.status==='pendente');
+  const mine = esperaDe(c);
+  if (CEL && CEL.ficha()) return CEL.telaFicha(c, d, ro, mine.length); /* celular: a barra do personagem embaixo e uma parte da ficha de cada vez */
   return `<div class="row between" style="margin-bottom:14px">
       <div class="row" style="gap:8px"><button class="btn sm" data-act="tab" data-tab="personagens">← Voltar</button>
-        ${S.cloneArm===c.id
-          ? `<input id="clone-nome" maxlength="60" value="${h((c.nome+' (cópia)').slice(0,60))}" style="width:220px" aria-label="Nome da cópia">
-             <button class="btn sm ok" data-act="clone-ok">${S.isMaster?'Criar cópia':'Pedir cópia ao mestre'}</button><button class="btn sm" data-act="clone-cancel">Cancelar</button>`
-          : `${ro?'':'<button class="btn sm" data-act="clone">Clonar ficha</button>'}<button class="btn sm" data-act="export">Exportar ficha</button>`}</div>
+        ${fichaCopia(c, ro)}</div>
       ${ro?'<span class="chip">Ficha de outro jogador · só leitura</span>':''}
-      ${S.isMaster?`<div class="row" style="gap:6px"><label for="dono-sel" style="margin:0">Dono da ficha</label><div style="min-width:200px">${ownerPicker('id="dono-sel" data-owner-sel', c.ownerId)}</div><button class="btn sm" data-act="transfer">Transferir</button></div>`:''}
-      ${S.isMaster&&isMasterId(c.ownerId)?`<div class="row" style="gap:6px"><span class="small">Ficha de mestre:</span><button class="btn sm${c.visivel===true?' ok':''}" data-act="vis" title="Escolha se os jogadores podem ver esta ficha">${c.visivel===true?'Visível para os jogadores':'Oculta dos jogadores'}</button></div>`:''}
-      ${S.isMaster?`<button class="btn sm danger" data-act="del" data-id="${h(c.id)}">${S.delArm===c.id?'Clique de novo para excluir':'Excluir personagem'}</button>`:''}
+      ${fichaDono(c)}
     </div>
     ${S.isMaster||ro ? avisoLote(c)+(ro?'':AGORA.completar(c,'mestre')) : AGORA.view(c)}
     <div style="margin-bottom:14px"><div class="row" style="gap:12px"><h2 style="font-size:26px;color:var(--gold2)">${h(c.nome)}</h2>${statusChip(c)}</div>
       <div class="muted">${h(d.sp.nome)} · ${h(d.cls.nome)}${c.subclasse?` (${h(c.subclasse)})`:''} · nível ${c.nivel} · ${h(c.antecedenteNome)}${c.alinhamento?` · ${h(c.alinhamento)}`:''}${S.isMaster||ro?` · jogador: ${h(nameOf(c.ownerId))}`:''}</div></div>
     <div class="sheet">
       <div class="stack">
-        <div class="panel">${portrait(c.retrato, c.nome, 'lg')}
-          ${ro?'':`<div class="img-actions"><label class="btn sm" style="color:var(--text);margin:0">${c.retrato?'Trocar imagem':'Enviar imagem'}<input type="file" accept="image/*" data-img="sheet"></label>
-          ${c.retrato?`<button class="btn sm" data-act="img-remove">${S.delArm==='img:'+c.id?'Confirmar remoção':'Remover'}</button>`:''}</div>${AVISO_APP}
-          ${!S.isMaster?'<div class="small muted" style="margin-top:8px;text-align:center">A imagem entra na ficha depois que o mestre aprovar.</div>':''}`}
-        </div>
+        ${retratoPanel(c, ro)}
         ${abilPanel(c,d)}
         ${periciasPanel(c,d)}
       </div>
       <div class="stack">
-        <div class="stats">
-          <div class="stat"${d.caNota?` title="${h(d.caNota)}"`:''}><div class="v">${d.ac}</div><div class="l">CA${d.caMagia.length?` <span style="color:var(--gold)">${h(d.caMagia.join(' + '))}</span>`:''}</div></div>
-          <div class="stat"${d.initVant?` title="Vantagem na Iniciativa por ${h(d.initVant)}"`:''}><div class="v"><button class="rbtn" data-act="rol" data-k="ini" title="Rolar iniciativa">${sg(d.init)}</button></div><div class="l">Iniciativa${d.initVant?` <span style="color:var(--green)">vantagem</span>`:''}</div></div>
-          <div class="stat" ${d.deslNota||d.deslPenNota?`title="${h([d.deslNota?d.deslNota+(d.deslExtra?': +'+pesM(d.deslExtra)+' m':''):'', d.deslPenNota].filter(Boolean).join(' · '))}"`:''}><div class="v">${pesM(d.desl)}</div><div class="l">Desloc. (m)${d.deslExtra?` <span style="color:var(--gold2)">+${pesM(d.deslExtra)}</span>`:''}${d.deslPen?` <span style="color:var(--red)">−${pesM(d.deslPen)}</span>`:''}</div></div>
-          <div class="stat"><div class="v">+${d.P}</div><div class="l">Proficiência</div></div>
-          <div class="stat"${d.passVant?` title="+5 pela Vantagem na Percepção"`:''}><div class="v">${d.passiva}</div><div class="l">Perc. passiva${d.passVant?` <span style="color:var(--green)">+5</span>`:''}</div></div>
-        </div>
+        ${statsFicha(d)}
         ${hpPanel(c,d)}
         ${condBox(c)}
         ${rolBox(c)}
@@ -5160,16 +5203,12 @@ function viewSheet(){
         </div>
       </div>
       <div class="stack c3">${ro?`<div class="panel small muted">Esta ficha é de ${h(nameOf(c.ownerId))}. Você pode consultá-la, mas só o dono pede mudanças.</div>`:`
-        <div class="panel"><h3>${S.isMaster?'Alterar ficha':'Propor mudança'}</h3>
-          <div class="f"><select data-act-type>${Object.entries(ACTIONS).filter(([k])=>(k!=='estilo'||faltaEstilo(c)||S.actionType==='estilo') && (k!=='maestria'||maeQtd(c)>0) && (k!=='especializacao'||espQtd(c)+espTal(c)>0) && (!ESC[k]||escTem(c,k)) && (k!=='terreno'||temTerreno(c)) && (k!=='linhagem'||LINHAGENS[c.especie]) && (k!=='ordem'||ORDENS[c.classe]) && (k!=='subclasse'||faltaSub(c)) && (k!=='companheiro'||temCompanheiro(c))).map(([k,l])=>opt(k,l,S.actionType)).join('')}</select></div>
-          ${actionForm(c,d)}
-          ${!S.isMaster?`<div class="small muted" style="margin-top:8px">${S.actionType==='moedas'?'Dinheiro entra na ficha na hora, sem aprovação do mestre.':S.actionType==='item'?'Itens, inclusive os mágicos, entram na ficha na hora, sem aprovação do mestre.':emLote()?'A mudança já vale na ficha, marcada como pendente. O mestre revisa tudo no fim da sessão.':'Essas mudanças só entram na ficha depois que o mestre aprovar.'}</div>`:''}
-        </div>
-        ${S.isMaster&&mine.length?`<div class="panel"><h3>Aguardando aprovação</h3>${mine.map(m=>`<div class="small" style="margin-bottom:6px">• ${h(describe(m.type,m.payload,c))}</div>`).join('')}${S.isMaster?`<button class="btn sm" data-act="tab" data-tab="aprovacoes">Ver aprovações</button>`:''}</div>`:''}
-        <div class="panel"><h3>Anotações</h3>${S.isMaster?`<form data-form="notas"><textarea name="notas" maxlength="4000" style="min-height:110px">${h(c.notas)}</textarea><button class="btn sm" style="margin-top:8px">Salvar anotações</button></form>`:`<div class="small" style="white-space:pre-wrap">${h(c.notas)||'<span class="muted">Sem anotações.</span>'}</div>`}</div>
+        ${mudarPanel(c, d)}
+        ${esperaPanel(c, mine)}
+        ${notasPanel(c)}
         ${notasMasFicha(c)}
 `}
-        <div class="panel"><h3>Histórico de mudanças</h3><div class="log">${(c.log||[]).map(l=>`<div class="e"><div>${h(l.text)}${l.dono?` para ${h(nameOf(l.dono))}`:''}${l.motivo?` <span class="muted">· ${h(l.motivo)}</span>`:''}</div><div class="muted">${fmtDate(l.at)} · por ${h(nameOf(l.by))}${l.approvedBy&&l.approvedBy!==l.by?`, aprovado por ${h(nameOf(l.approvedBy))}`:''}</div></div>`).join('')||'<div class="muted small">Sem registros.</div>'}</div></div>
+        ${histPanel(c)}
       </div>
     </div>`;
 }
@@ -5569,6 +5608,8 @@ async function savePop(){
   catch(err){ toast('Não foi possível salvar ('+(err.code||'erro')+').'); }
 }
 
+/* o quadro tocado diz de quem é a ficha. Os avisos do alto não são de ninguém (data-ficha vazio): com uma ficha aberta, ela continua sendo a da tela */
+const fichaMuda = mf => !!mf.dataset.ficha || S.tab!=='ficha' || !SUBS[S.aba];
 function setPath(obj,path,val){ const ks=path.split('.'); let o=obj; ks.slice(0,-1).forEach(k=>o=(o[k] ??= {})); o[ks.at(-1)]=val; }
 document.addEventListener('click', async e=>{
   /* folha do "☰ Mais" aberta: tocar fora dela fecha */
@@ -5588,7 +5629,7 @@ document.addEventListener('click', async e=>{
   if (!mf && !t.closest('#pop') && !t.closest('#comp') && !t.closest('.rol-esc') && (MESA_API.ativo() || S.aba==='aventuras' || S.aba==='homebrew' || S.aba==='eventos' || S.aba==='tabelas' || S.aba==='mundo' || S.aba==='loja' || S.aba==='diario') && a!=='aba' && a!=='ver-como' && a!=='sessao-entrar' && a!=='dado-rolar' && !(a==='regra' && t.dataset.ctx==='creditos')) return;
   /* aviso "Sessão de hoje" (em qualquer aba): leva direto à masmorra marcada pelo mestre */
   if (a==='sessao-entrar'){ const k = S.isMaster ? 'masmorras' : 'masmorra'; if (S.aba!==k) entrarAba(k); MAS.entrarSessao(); render(true); window.scrollTo(0,0); return; }
-  if (mf) S.charId = mf.dataset.ficha;
+  if (mf && fichaMuda(mf)) S.charId = mf.dataset.ficha;
   if (a==='mini-abrir'){ entrarAba(S.isMaster ? 'fichas' : 'minha'); S.charId = t.dataset.id; S.tab = 'ficha'; render(true); window.scrollTo(0,0); return; }
   if (a==='regra'){ openPop(t); return; }
   if (a==='dado-rolar'){ rolDado(t); return; }
@@ -5598,8 +5639,8 @@ document.addEventListener('click', async e=>{
   if (a==='pop-save'){ t.disabled=true; await savePop(); t.disabled=false; return; }
   if (a==='pop-del'){ const r=popData(S.pop); if(S.delArm!=='regra:'+r.slug){ S.delArm='regra:'+r.slug; const v=$('#pop-txt')?.value; renderPop(true); if(v!=null) $('#pop-txt').value=v; return; }
     S.delArm=null; try{ await store.deleteRegra(r.slug); S.pop.edit=false; renderPop(true); toast('Texto excluído.'); }catch(err){ toast('Não foi possível excluir ('+(err.code||'erro')+').'); } return; }
-  if (a==='tab'){ S.tab=t.dataset.tab; S.delArm=null; S.cloneArm=null; if(S.tab==='criar'&&!S.draft) S.draft=newDraft(); render(true); }
-  else if (a==='open'){ S.charId=t.dataset.id; S.tab='ficha'; S.delArm=null; S.cloneArm=null; render(true); window.scrollTo(0,0); }
+  if (a==='tab'){ S.tab=t.dataset.tab; S.fparte=''; S.delArm=null; S.cloneArm=null; if(S.tab==='criar'&&!S.draft) S.draft=newDraft(); render(true); }
+  else if (a==='open'){ S.charId=t.dataset.id; S.tab='ficha'; S.fparte=''; S.delArm=null; S.cloneArm=null; render(true); window.scrollTo(0,0); }
   else if (a==='aba'){ const y = abaVolta(t.dataset.aba); if (t.dataset.cfg) S.mcfg=t.dataset.cfg; render(true); window.scrollTo(0,y); }
   else if (a==='ver-como'){ if(!podeMestrar()) return; S.viewAs=t.dataset.v;
     /* na demonstração, "Jogador" vira outra pessoa (demo-jogador), como no app de fichas */
@@ -5701,16 +5742,16 @@ document.addEventListener('click', async e=>{
   else if (a==='slot'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const gastar=t.dataset.on==='1'; const i=t.dataset.i;
     await changeEstado(c,(e,d)=>{ if(i==='pacto'){ e.pacto=Math.max(0,Math.min(d.magia.pacto.qtd,e.pacto+(gastar?1:-1))); } else { const k=+i; const tot=d.magia.slots[k]||0; e.espacos[k]=Math.max(0,Math.min(tot,(e.espacos[k]||0)+(gastar?1:-1))); } }); }
   else if (a==='nome-rand'){ if(!S.draft) return; S.draft.nome=nomeAleatorio(S.draft.especie); (S.draft.tocou ||= {}).nome=true; rascSalvar(); const inp=document.querySelector('input[data-f="nome"]'); if(inp) inp.value=S.draft.nome; render(true); }
-  else if (a==='linhagem-open'){ S.actionType='linhagem'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
-  else if (a==='companheiro-open'){ S.actionType='companheiro'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
-  else if (a==='ordem-open'){ S.actionType='ordem'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
-  else if (a==='maestria-open'){ S.actionType='maestria'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
+  else if (a==='linhagem-open'){ S.actionType='linhagem'; irForm(); }
+  else if (a==='companheiro-open'){ S.actionType='companheiro'; irForm(); }
+  else if (a==='ordem-open'){ S.actionType='ordem'; irForm(); }
+  else if (a==='maestria-open'){ S.actionType='maestria'; irForm(); }
   else if (a==='mag-todas'){ S.magFiltro=null; render(true); }
-  else if (a==='esc-open'){ S.actionType=t.dataset.t; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
-  else if (a==='estilo-open'){ S.actionType='estilo'; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
+  else if (a==='esc-open'){ S.actionType=t.dataset.t; irForm(); }
+  else if (a==='estilo-open'){ S.actionType='estilo'; irForm(); }
   else if (a==='estudo'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return;
     await enviarMudanca(c, 'estudo', {ref:t.dataset.ref}); }
-  else if (a==='sint-open'){ S.actionType='sintonia'; S.sintRef=t.dataset.ref; render(true); document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'}); }
+  else if (a==='sint-open'){ S.actionType='sintonia'; S.sintRef=t.dataset.ref; irForm(); }
   else if (a==='item-acao'){ const c=S.chars.find(x=>x.id===S.charId); if(!c) return; const it0=(c.inventario||[]).find(x=>x.magico&&ammoKey(x)===t.dataset.k);
     const tot0=it0 ? ITUSO.total(it0) : 0, n=it0 ? ITUSO.cargasEscolhidas(it0, tot0-Math.min(tot0, +(est(c).itemUsos||{})[t.dataset.k]||0)) : 1;
     const U=itemUsoDe(c, t.dataset.k, n); if(!U) return;
@@ -5851,7 +5892,7 @@ document.addEventListener('input', async e=>{
   } if(!S.draft || !el.hasAttribute('data-live') || !el.closest('form[data-form="criar"]')) return;
   setPath(S.draft, el.dataset.f, el.value); (S.draft.tocou ||= {})[String(el.dataset.f).split('.')[0]]=true; rascSalvar();
 });
-['pointerdown','focusin','keydown'].forEach(ev=>document.addEventListener(ev, e=>{ const mf = e.target.closest && e.target.closest('.mas-ficha'); if (mf) S.charId = mf.dataset.ficha; }, true));
+['pointerdown','focusin','keydown'].forEach(ev=>document.addEventListener(ev, e=>{ const mf = e.target.closest && e.target.closest('.mas-ficha'); if (mf && fichaMuda(mf)) S.charId = mf.dataset.ficha; }, true));
 document.addEventListener('focusin', e=>{ if (e.target.matches && e.target.matches('[data-busca-mestre]') && !S.busca.trim() && !S.achados.length) buscar(''); });
 document.addEventListener('keydown', e=>{ if(e.key==='Escape' && S.pop) closePop(); else if(e.key==='Escape' && S.rolEsc){ S.rolEsc=null; render(true); } });
 document.addEventListener('focusout', ()=>setTimeout(()=>{ if(S.deferred) render(); },0));
@@ -5897,7 +5938,7 @@ function candidatosGrupo(camp, extras, fora){
 function abrirFicha(id){
   const c=S.chars.find(x=>x.id===id); if(!c) return;
   S.aba = S.isMaster ? 'fichas' : c.ownerId===S.myId ? 'minha' : 'grupo'; lsSet('mesa-aba',S.aba);
-  S.charId=id; S.tab='ficha'; S.delArm=null; S.cloneArm=null; render(true); window.scrollTo(0,0);
+  S.charId=id; S.tab='ficha'; S.fparte=''; S.delArm=null; S.cloneArm=null; render(true); window.scrollTo(0,0);
 }
 /* visão no escuro da ficha em metros (traço da espécie/linhagem: "Visão no escuro (18 m)"). Usada pela iluminação das masmorras */
 const VE_CACHE = new Map();
@@ -5965,7 +6006,7 @@ const MESA_API = {
   abaAv: () => S.aba==='aventuras', abaHb: () => S.aba==='homebrew', abaEv: () => S.aba==='eventos', popFora: () => COMP.monAberto(), abaMundo: () => S.aba==='mundo', abaLoja: () => S.aba==='loja', magias: () => SPELL_DB, dadosHtml: (t, rot, cid) => dadosHtml(t, rot, cid),
   loja: () => ({armas:WEAPONS, armaduras:ARMORS, resumo:armaResumo, itens:MAS.itens, desc:MAS.loja.desc, hb:MAS.loja.hb(), img:MAS.imgItem, hbAtual}),
   fichasMagia: () => (S.isMaster ? S.chars : S.chars.filter(c=>c.ownerId===S.myId)).map(c=>({id:c.id, nome:c.nome, classe:c.classe, classeNome:(CLASSES[c.classe]||{}).nome||''})),
-  addMagia: (id, nome, circ) => { if (!S.chars.some(c=>c.id===id)) return; abrirFicha(id); S.actionType='magia_nova'; S.magFiltro=null; render(true);
+  addMagia: (id, nome, circ) => { if (!S.chars.some(c=>c.id===id)) return; abrirFicha(id); S.actionType='magia_nova'; S.magFiltro=null; S.fparte='mudar'; render(true);
     const f=document.querySelector('form[data-form="acao"]'); if (!f) return;
     if (f.elements.nome) f.elements.nome.value=nome; if (f.elements.circ) f.elements.circ.value=String(circ);
     f.scrollIntoView({behavior:'smooth',block:'center'}); toast('Confira e envie: '+nome); }, irAba: k => { entrarAba(k); render(true); window.scrollTo(0,0); },
@@ -6144,6 +6185,8 @@ const CEL = window.MESA_CEL ? window.MESA_CEL({h, mestre:()=>S.isMaster, render:
   naMasmorraM:()=>S.aba==='masmorras' && MAS.celMestre(), soltar:()=>MAS.soltar(), pendCombate:mid=>{ const doc=cmbDoc(mid); return doc ? cmbAtqs(doc, mid).length + EF.resistPend(mid).length + cmbOrdem(doc, mid).emp.length : 0; }, tokDaVez:(x, mid)=>{ const L=cmbToksDe(x, MAS.tok.monstrosPv(mid)), t=L.find(k=>k.pv==null || k.pv>0) || L[0]; return t ? 'mon:'+t.id : ''; }, mapaDoMestre:()=>!!((JOGADA.escolhendo && JOGADA.escolhendo()) || (a=>a && !a.conf)(MAS.tok.area && MAS.tok.area.atual())), trocar:id=>MAS.fichaDe(id),
   quadro:()=>{ const c=S.conj && window.MESA_CJ ? S.chars.find(x=>x.id===S.conj.charId && x.ownerId===S.myId) : null, t=c ? MESA_CJ.painel(c, derive(c)) : ''; return t ? `<div class="mas-ficha" data-ficha="${h(c.id)}">${t}</div>` : ''; },
   temMagia:c=>magiasDe(c).length>0, temComp:c=>temCompanheiro(c),
+  naFicha:()=>S.mode!=='carregando' && S.tab==='ficha' && !!SUBS[S.aba] && S.chars.some(c=>c.id===S.charId && canSee(c)), parte:k=>k===undefined ? S.fparte||'' : S.fparte=k, verFicha:id=>{ S.charId=id; }, minhas:()=>S.aba==='minha' ? visibleChars() : [],
+  desl:d=>pesM(d.desl), retrato:c=>portrait(c.retrato, c.nome), chip:c=>statusChip(c), dono:c=>nameOf(c.ownerId), pedidos:()=>myRequests().filter(r=>r.status==='pendente').length, partes:FICHA_CEL,
   folha:{ficha:(c, d)=>hpPanel(c,d)+AGORA.view(c, {semAlertas:true, onde:'mini'})+condBox(c)+statsPanel(c,d)+resPanel(c)+FORMA.painel(c),
     atacar:(c, d)=>(JOGADA.usa(c) ? '' : modoPanel())+attackPanel(c,d)+ammoPanel(c), magias:(c, d)=>spellPanel(c,d),
     testes:(c, d)=>modoPanel()+`<div class="panel"><h3>Atributos e resistências</h3>${abilPanel(c,d)}</div>`+periciasPanel(c,d),
@@ -6169,9 +6212,8 @@ function semMunicao(c){
 function pendIr(id, t, f){
   const c = S.chars.find(x=>x.id===id); if (!c || !isMine(c)) return;
   if (S.tab!=='ficha' || S.charId!==id || !['minha','fichas'].includes(S.aba)) abrirFicha(id);
-  if (t==='retrato'){ document.querySelector('[data-img="sheet"]')?.closest('.panel')?.scrollIntoView({behavior:'smooth',block:'center'}); return; }
-  S.actionType = t; S.magFiltro = f ? {id, modo:f} : null; render(true);
-  document.querySelector('form[data-form="acao"]')?.scrollIntoView({behavior:'smooth',block:'center'});
+  if (t==='retrato'){ if (CEL && CEL.ficha()){ S.fparte='opcoes'; render(true); } document.querySelector('[data-img="sheet"]')?.closest('.panel')?.scrollIntoView({behavior:'smooth',block:'center'}); return; }
+  S.actionType = t; S.magFiltro = f ? {id, modo:f} : null; irForm();
 }
 /* resistências a dano que vêm do texto dos traços da espécie e da linhagem (Anão: veneno; Tiefling: fogo...); e as da Fúria; usadas no dano em combate */
 function pjResist(id){

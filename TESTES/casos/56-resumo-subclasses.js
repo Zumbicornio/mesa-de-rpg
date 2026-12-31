@@ -10,7 +10,7 @@ ok('3. todas mostram o que ganham no nível 3', todas.every(n => /No nível 3: /
 /* aceite: Guerreiro chegando ao nível 3 */
 [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Jogador').click(); await w(400);
 const A = S.chars.find(c => c.classe === 'guerreiro'), salva = async o => { await store.saveCharacter({...JSON.parse(JSON.stringify(S.charsRaw.find(x => x.id === A.id))), ...o}); await w(200); };
-await salva({nivel:2}); abrirFicha(A.id); S.actionType = 'nivel'; render(true); await w(200);
+await salva({nivel:2}); abrirFicha(A.id); S.actionType = 'nivel'; S.fparte = 'mudar'; render(true); await w(200);
 const sel = () => $('form[data-form="acao"] [data-sub-sel]'), cx = () => $('form[data-form="acao"] [data-sub-det]'), ve = () => !!cx() && cx().offsetHeight > 0;
 ok('4. sem escolha, sem caixa', !!sel() && !ve());
 await muda(sel(), 'Mestre de Batalha'); ok('5. aceite: Mestre de Batalha', ve() && /dados de superioridade para manobras: derrubar, desarmar, empurrar/.test(cx().textContent) && /No nível 3: .*Superioridade em Combate/.test(cx().textContent), cx().textContent);
@@ -31,5 +31,5 @@ for (const modo of ['sozinho', 'guiado']){
 (SUB_RES.mago).push({n:'Escola Teste', re:/^x$/, res:[], hb:true}); SUB_FEATS['Escola Teste'] = [[3, 'Truque <b>Novo</b>', 'x']];
 ok('11. Homebrew sem descrição: só as características', /No nível 3: Truque &lt;b&gt;Novo/.test(subDet('Escola Teste')) && !/<p>/.test(subDet('Escola Teste')));
 HB_DESC['subclasse:Escola Teste'] = 'Descrição da mesa'; ok('12. Homebrew com descrição simples', /Descrição da mesa/.test(subDet('Escola Teste')));
-SUB_RES.mago.pop(); S.draft = null; abrirFicha(A.id); S.actionType = 'subclasse'; render(true); await w(200); await muda(sel(), 'Mestre de Batalha'); sel().scrollIntoView({block:'center'});
+SUB_RES.mago.pop(); S.draft = null; abrirFicha(A.id); S.actionType = 'subclasse'; S.fparte = 'mudar'; render(true); await w(200); await muda(sel(), 'Mestre de Batalha'); sel().scrollIntoView({block:'center'});
 return R;

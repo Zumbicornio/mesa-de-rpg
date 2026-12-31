@@ -1,5 +1,6 @@
-/* ================= TELAS DO CELULAR (masmorra): jogador e mestre =================
-   Só em tela de até 720 px; o computador continua com a tela de sempre. A do jogador vem primeiro; a do mestre está em "tela do mestre", mais embaixo.
+/* ================= TELAS DO CELULAR: masmorra (jogador e mestre) e ficha =================
+   Só em tela de até 720 px; o computador continua com a tela de sempre. A do jogador vem primeiro; a do mestre está em "tela do mestre", mais embaixo,
+   e a ficha completa (abas Minha ficha, Grupo e Fichas) em "ficha completa".
    O mapa ocupa a tela e não sai dela. Embaixo fica a barra do personagem (PV, CA, movimento e os botões), e cada botão abre uma folha
    que sobe por cima do mapa. Com a folha aberta o mapa encolhe e continua mostrando o mesmo ponto.
    1. tela(d, P): o desenho inteiro (mesa-masmorras.js chama no lugar da tela comum). P = pedaços que só as masmorras têm.
@@ -8,7 +9,7 @@
    Nada é gravado no banco: a folha aberta e a rolagem ficam só na memória da página.
    M = {h, mestre(), render(), chars() (os do jogador), derive(c), est(c), pv(c, d), cor(r), conds(c), avisos(c), mov(cid), combate(mid), ordem(doc, mid),
         turno(c), quadro() (o quadro Conjurar aberto, de onde quer que tenha sido aberto), ocupado() (escolhendo alvo ou com o painel do alvo aberto), naMasmorra(), do mestre: naMasmorraM(), soltar() (token ou ponte escolhidos),
-        pendCombate(mid) (dano para aplicar, resistências e empates), tokDaVez(x, mid) (token do monstro que está na vez), mapaDoMestre() (escolhendo alvo ou pondo uma área: a tela é do mapa), folha:{ficha, atacar, magias, testes, itens, talentos, comp, combate, rolagens, notas}} */
+        pendCombate(mid) (dano para aplicar, resistências e empates), tokDaVez(x, mid) (token do monstro que está na vez), mapaDoMestre() (escolhendo alvo ou pondo uma área: a tela é do mapa), da ficha: naFicha(), parte(k) (lê ou muda a parte aberta), verFicha(id), minhas(), desl(d), retrato(c), chip(c), dono(c), pedidos() (quantos esperam o mestre), partes:{resumo, atacar…}(c, d, ro), folha:{ficha, atacar, magias, testes, itens, talentos, comp, combate, rolagens, notas}} */
 window.MESA_CEL = function(M){
 'use strict';
 const h = M.h, mq = window.matchMedia('(max-width:720px)'), MIN = 150;
@@ -49,18 +50,23 @@ function movTxt(id){
   const v = M.mov(id); if (!v) return '';
   return `<span class="${v.bloq ? 'muted' : ''}" title="${h(v.bloq || `Restam ${v.resta} de ${v.lim}`)}">🏃 ${h(v.bloq ? v.lim : v.resta)}</span>`;
 }
+/* PV, CA e condições: iguais na masmorra e na ficha. mov = o que vem depois da CA */
+function vitais(c, D, mov){
+  const pv = M.pv(c, D), r = Math.max(0, Math.min(1, pv / D.max)), temp = +M.est(c).temp || 0, cd = M.conds(c), av = M.avisos(c);
+  return {pv, html:`<span class="cel-pv"><span>❤️ <b class="num">${pv}</b>/${D.max}${temp ? ` <span class="cel-tmp">+${temp}</span>` : ''}</span><span class="cel-pvb" aria-hidden="true"><i style="width:${r * 100}%;background:${M.cor(r)}"></i></span></span>
+        <span class="num">🛡️ ${D.ac}</span>${mov}
+        ${cd.length ? `<span class="cel-cd" title="${h(cd.map(x => x.nome).join(', '))}">${cd.slice(0, 3).map(x => h(x.ico)).join('')}${cd.length > 3 ? '+' + (cd.length - 3) : ''}</span>` : ''}
+        ${av ? `<span class="count" title="Avisos na ficha">${av}</span>` : ''}`};
+}
 function barra(d, P, c){
   if (!c) return '<div class="cel-barra"><p class="small muted" style="margin:0">Quando o mestre aprovar seu personagem, ele aparece aqui.</p></div>';
-  const D = M.derive(c), pv = M.pv(c, D), r = Math.max(0, Math.min(1, pv / D.max)), temp = +M.est(c).temp || 0, cd = M.conds(c), av = M.avisos(c);
+  const D = M.derive(c), V = vitais(c, D, `<span class="num" id="cel-mov" data-id="${h(c.id)}">${movTxt(c.id)}</span>`);
   const bt = (k, ic, on) => `<button type="button" class="cel-b${on ? ' on' : ''}" data-cel="${k}" aria-expanded="${!!on}"><span aria-hidden="true">${ic}</span>${TIT[k]}</button>`;
   const f = C.folha, naMais = f === 'mais' || DO_MAIS.includes(f);
   return `<div class="cel-barra">
     <div class="cel-l1">${P.varios ? `<button type="button" class="cel-nome" data-act="mini-ficha" data-id="${h(P.prox)}" title="Trocar de personagem">${h(nome1(c))} <span aria-hidden="true">⇄</span></button>` : ''}
-      <button type="button" class="cel-info${f === 'ficha' ? ' on' : ''}" data-cel="ficha" aria-expanded="${f === 'ficha'}" aria-label="Ficha de ${h(c.nome)}: ${pv} de ${D.max} pontos de vida, CA ${D.ac}">
-        <span class="cel-pv"><span>❤️ <b class="num">${pv}</b>/${D.max}${temp ? ` <span class="cel-tmp">+${temp}</span>` : ''}</span><span class="cel-pvb" aria-hidden="true"><i style="width:${r * 100}%;background:${M.cor(r)}"></i></span></span>
-        <span class="num">🛡️ ${D.ac}</span><span class="num" id="cel-mov" data-id="${h(c.id)}">${movTxt(c.id)}</span>
-        ${cd.length ? `<span class="cel-cd" title="${h(cd.map(x => x.nome).join(', '))}">${cd.slice(0, 3).map(x => h(x.ico)).join('')}${cd.length > 3 ? '+' + (cd.length - 3) : ''}</span>` : ''}
-        ${av ? `<span class="count" title="Avisos na ficha">${av}</span>` : ''}<span class="cel-seta" aria-hidden="true">Ficha ▴</span></button></div>
+      <button type="button" class="cel-info${f === 'ficha' ? ' on' : ''}" data-cel="ficha" aria-expanded="${f === 'ficha'}" aria-label="Ficha de ${h(c.nome)}: ${V.pv} de ${D.max} pontos de vida, CA ${D.ac}">
+        ${V.html}<span class="cel-seta" aria-hidden="true">Ficha ▴</span></button></div>
     <div class="cel-bts" role="group" aria-label="O que você quer fazer">${bt('atacar', '⚔️', f === 'atacar')}${D.magia || M.temMagia(c) ? bt('magias', '✨', f === 'magias') : ''}${bt('testes', '🎲', f === 'testes')}${bt('itens', '🎒', f === 'itens')}${bt('mais', '☰', naMais)}</div></div>`;
 }
 
@@ -161,6 +167,49 @@ function salaTocada(mesma){
   abrir('sala'); return 'abre';
 }
 
+/* ================= ficha completa =================
+   Uma parte da ficha de cada vez, com a barra do personagem embaixo (a mesma da masmorra). A parte aberta fica em S.fparte (M.parte): '' = resumo.
+   As partes são os quadros da ficha de sempre (M.partes, em mesa.html). Ficha de outro jogador (ro): só leitura, sem anotações nem mudanças. */
+const TIT_F = {mudar:'Mudar a ficha', talentos:TIT.talentos, comp:TIT.comp, notas:TIT.notas, hist:'Histórico de mudanças', opcoes:'Imagem, cópia e exportar'};
+const ficha = () => mq.matches && M.naFicha();
+function parteF(c, D, ro){ /* parte aberta, se ela existe nesta ficha */
+  const k = M.parte();
+  return k === 'mais' || (M.partes[k] && k !== 'resumo' && !(ro && (k === 'mudar' || k === 'notas')) && !(k === 'comp' && !M.temComp(c)) && !(k === 'magias' && !(D.magia || M.temMagia(c)))) ? k : '';
+}
+function maisF(c, ro, n){
+  const b = (attr, ic, rot, q) => `<button type="button" class="cel-m" ${attr}><span aria-hidden="true">${ic}</span>${rot}${q ? `<span class="count">${q}</span>` : ''}</button>`, p = (k, ic, rot, q) => b(`data-fcel="${k}"`, ic, rot || TIT_F[k], q), mestre = M.mestre();
+  return `<div class="cel-menu">${ro ? '' : p('mudar', '⬆️', 'Subir de nível e outras mudanças', mestre ? n : 0)}${p('talentos', '📜')}${M.temComp(c) ? p('comp', '🐾') : ''}${ro ? '' : p('notas', '📝')}${p('hist', '🕘')}${p('opcoes', '🖼️', ro ? 'Imagem e exportar' : mestre ? 'Imagem, cópia, dono e excluir' : '')}
+    ${mestre && document.getElementById('dr-fab') ? b('data-dra="abrir"', '🖋️', 'Anotar no diário da sessão') : ''}${mestre || ro ? '' : b('data-act="tab" data-tab="solicitacoes"', '⏳', 'Minhas solicitações', M.pedidos()) + b('data-act="tab" data-tab="criar"', '＋', 'Criar outro personagem')}</div>`;
+}
+function telaFicha(c, D, ro, n){
+  const k = parteF(c, D, ro), sub = !!TIT_F[k], L = M.minhas(), i = L.findIndex(x => x.id === c.id), prox = !ro && !M.mestre() && L.length > 1 ? L[(i + 1) % L.length] : null;
+  const V = vitais(c, D, `<span class="num" title="Deslocamento">🏃 ${h(M.desl(D))} m</span>`), corpo = k === 'mais' ? maisF(c, ro, n) : M.partes[k || 'resumo'](c, D, ro);
+  const bt = (q, ic, rot, on, q2) => `<button type="button" class="cel-b${on ? ' on' : ''}" data-fcel="${q}" aria-pressed="${!!on}"><span aria-hidden="true">${ic}</span>${rot}${q2 ? `<span class="count cel-cont" title="Esperando aprovação">${q2}</span>` : ''}</button>`;
+  return `<div class="fcel"><div class="cel-topo"><button type="button" class="btn sm fcel-v" data-act="tab" data-tab="personagens" aria-label="Voltar para a lista de personagens" title="Voltar">‹</button>${M.retrato(c)}
+      <div class="fcel-id"><h2>${h(c.nome)}</h2><div class="small muted">${h(D.cls.nome)} ${c.nivel}${c.subclasse ? ` (${h(c.subclasse)})` : ''} · ${h(D.sp.nome)} · ${h(c.antecedenteNome)}${c.alinhamento ? ` · ${h(c.alinhamento)}` : ''}</div>
+      <div class="small muted">${M.chip(c)}${ro ? ` Ficha de ${h(M.dono(c))} · só leitura` : M.mestre() ? ` Jogador: ${h(M.dono(c))}` : ''}</div></div>
+      <button type="button" class="btn sm cel-eng${k === 'opcoes' ? ' pri' : ''}" data-fcel="opcoes" aria-pressed="${k === 'opcoes'}" aria-label="${TIT_F.opcoes}" title="${TIT_F.opcoes}">⚙</button></div>
+    ${sub ? `<div class="fcel-cab"><button type="button" class="btn sm" data-fcel="mais">‹ Mais</button><b>${h(TIT_F[k])}</b></div>` : ''}
+    <div class="mas-ficha fcel-corpo" data-ficha="${h(c.id)}" data-k="${k || 'resumo'}">${corpo || '<p class="small muted">Nada aqui ainda.</p>'}</div>
+    <div class="cel-pe"><div class="cel-barra"><div class="cel-l1">${prox ? `<button type="button" class="cel-nome" data-fcel-char="${h(prox.id)}" title="Trocar de personagem">${h(nome1(c))} <span aria-hidden="true">⇄</span></button>` : ''}
+      <button type="button" class="cel-info${k ? '' : ' on'}" data-fcel="" aria-pressed="${!k}" aria-label="Resumo de ${h(c.nome)}: ${V.pv} de ${D.max} pontos de vida, CA ${D.ac}">${V.html}<span class="cel-seta" aria-hidden="true">Resumo</span></button></div>
+      <div class="cel-bts" role="group" aria-label="Partes da ficha">${bt('atacar', '⚔️', ro ? 'Ataques' : TIT.atacar, k === 'atacar')}${D.magia || M.temMagia(c) ? bt('magias', '✨', TIT.magias, k === 'magias') : ''}${bt('testes', '🎲', TIT.testes, k === 'testes')}${bt('itens', '🎒', TIT.itens, k === 'itens')}${bt('mais', '☰', TIT.mais, k === 'mais' || sub, M.mestre() ? n : 0)}</div></div></div></div>`;
+}
+/* trocou de parte: volta ao começo da ficha, sem descer se os avisos do alto ainda estão na tela */
+function topo_F(){ const f = document.querySelector('.fcel'); if (!f) return; const y = f.getBoundingClientRect().top + window.scrollY - 8; if (window.scrollY > y) window.scrollTo(0, Math.max(0, y)); }
+/* a barra fica em cima das abas (e do cartão do treino), e a página ganha esse espaço no fim */
+function pousar(){
+  const f = document.querySelector('.fcel'), pe = f && f.querySelector('.cel-pe'); if (!pe) return;
+  const nav = document.getElementById('nav'), tr = document.getElementById('treino'), extra = tr ? tr.offsetHeight : 0;
+  vigiarTreino(tr); pe.style.bottom = (nav ? nav.offsetHeight : 0) + extra + 'px'; document.body.style.setProperty('--fcel-h', pe.offsetHeight + extra + 'px');
+}
+document.addEventListener('click', ev => {
+  const t = ev.target.closest && ev.target.closest('[data-fcel],[data-fcel-char]'); if (!t || !ficha()) return;
+  if (t.dataset.fcelChar) M.verFicha(t.dataset.fcelChar);
+  else { const k = t.dataset.fcel; M.parte(k === M.parte() ? '' : k); } /* tocar de novo no botão ligado volta ao resumo */
+  M.render(); topo_F();
+});
+
 /* largura do mapa no foco: 2x ou 3x a tela, ou mais se for preciso para encher a altura; limite de área porque são quatro telas de desenho desse tamanho */
 function largura(base, m, foco){
   const alvo = Math.max(base * foco, (window.innerHeight - 230) * m.w / m.h * foco / 2), dpr = window.devicePixelRatio || 1;
@@ -169,11 +218,12 @@ function largura(base, m, foco){
 /* offsetTop em vez de getBoundingClientRect: não muda no meio da animação de subida */
 const COBRE = '.cel-pe,.jog-p,.aco-p,.mesa.cel>.tokbar .tok-area';
 let vigiaTr = null; /* cartão do combate de treino: fica embaixo, e a barra sobe para cima dele */
+function vigiarTreino(tr){ if (tr && window.ResizeObserver && (!vigiaTr || vigiaTr.de !== tr)){ vigiaTr = new ResizeObserver(() => { if (ativo() || ativoM()) medir(); else if (ficha()) pousar(); }); vigiaTr.de = tr; vigiaTr.observe(tr); } }
 function medir(altMapa){
   const q = document.querySelector('.cel-mapa'), w = q && q.querySelector('.mapwrap'), pe = document.querySelector('.cel-pe'), nav = document.getElementById('nav'); if (!w || !pe) return;
   if (altMapa) C.altMapa = altMapa;
   const tr = document.getElementById('treino'), base = (nav ? nav.offsetHeight : 0) + (tr ? tr.offsetHeight : 0);
-  if (tr && window.ResizeObserver && (!vigiaTr || vigiaTr.de !== tr)){ vigiaTr = new ResizeObserver(() => { if (ativo() || ativoM()) medir(); }); vigiaTr.de = tr; vigiaTr.observe(tr); }
+  vigiarTreino(tr);
   pe.style.bottom = base + 'px';
   const pai = q.parentElement, cima = pai.getBoundingClientRect().top + window.scrollY + [...pai.children].slice(0, [...pai.children].indexOf(q)).reduce((s, e) => s + e.offsetHeight + 6, 0);
   /* celular pequeno: a folha não passa por cima do mapa; ela fica mais baixa e rola por dentro (a folha aumentada pode cobrir) */
@@ -206,8 +256,8 @@ document.addEventListener('click', ev => {
   ev.stopImmediatePropagation(); M.trocar(t.dataset.id); abrir('ficha'); M.render();
 }, true);
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && C.folha && (ativo() ? !M.ocupado() : ativoM() && !document.querySelector('.cel-tok') && !M.mapaDoMestre())){ abrir(''); M.render(); } });
-mq.addEventListener('change', () => { if (M.mestre() ? M.naMasmorraM() : M.naMasmorra()) M.render(); }); /* girou o aparelho */
-window.addEventListener('resize', () => { if (ativo() || ativoM()) medir(); });
+mq.addEventListener('change', () => { if (M.naFicha() || (M.mestre() ? M.naMasmorraM() : M.naMasmorra())) M.render(); }); /* girou o aparelho */
+window.addEventListener('resize', () => { if (ativo() || ativoM()) medir(); else if (ficha()) pousar(); });
 
 (function(){
   const s = document.createElement('style');
@@ -238,9 +288,13 @@ window.addEventListener('resize', () => { if (ativo() || ativoM()) medir(); });
 .cel-avisos{max-height:34vh;overflow:auto;overscroll-behavior:contain}body:has(#treino) .cel-avisos{max-height:20vh}
 .cel-topo:focus-visible,.cel-vez:focus-visible,.cel-i:focus-visible,.cel-nome:focus-visible,.cel-info:focus-visible,.cel-b:focus-visible,.cel-m:focus-visible{outline:2px solid var(--gold2);outline-offset:1px}
 @media (max-width:720px){body:has(.mesa.cel) main{padding:6px 8px 0}body:has(.mesa.cel) .rodape,body:has(.mesa.cel) #app>.notice.demo{display:none}body:has(.mesa.cel) #app .cmb-alerta{padding:7px 10px;margin-bottom:6px;gap:6px 10px;font-size:15px}body:has(.mesa.cel) .dr-fab,.mas:has(.mesa.cel)>.subnav,body:has(#treino):has(.mesa.cel) #app>.notice{display:none}body:has(.mesa.cel) #dr-lembra .dr-lembra-card{bottom:190px}body:has(.mesa.cel) #toast{bottom:calc(180px + env(safe-area-inset-bottom,0px));box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px)}}
+.fcel{display:flex;flex-direction:column;gap:10px}.fcel .cel-topo{align-items:center}.fcel .cel-topo .btn{min-width:44px;font-size:20px}.fcel .cel-topo .portrait{width:44px;height:56px;font-size:20px}.fcel-id{flex:1;min-width:0}.fcel-id h2{font-size:18px;line-height:1.25}.fcel-id .small{line-height:1.45}
+.fcel-cab{display:flex;align-items:center;gap:10px}.fcel-cab b{color:var(--gold2);font-family:var(--display)}.fcel-cab .btn{min-height:40px}.fcel-corpo .panel{padding:12px}.fcel-corpo .btn{min-height:40px}.fcel-corpo label.btn{display:inline-flex;align-items:center}.fcel-corpo .portrait.lg{max-width:180px}.fcel-corpo .rbtn{position:relative}.fcel-corpo .rbtn::after{content:'';position:absolute;inset:-8px -12px}.fcel-corpo[data-k="testes"] .list .li{min-height:36px;align-items:center}
+.fcel-corpo .ab{gap:8px}.fcel-corpo .rol-modo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0}.fcel-corpo .rol-modo .lbl{grid-column:1/-1}.fcel-corpo .rol-modo .btn{padding-inline:4px}.fcel-ad .btn{flex:1 1 auto}.fcel-op{display:flex;flex-direction:column;gap:12px}.fcel-op .btn.danger{align-self:flex-start}.cel-m .count{margin-left:auto;background:var(--red);color:#fff;border-radius:99px;padding:0 8px;font-size:12px}
+@media (max-width:720px){body:has(.fcel) main{padding-top:10px}body:has(.fcel) .rodape{padding-bottom:calc(90px + var(--fcel-h,110px) + env(safe-area-inset-bottom,0px))}body:has(.fcel) #app>.notice.demo,body:has(.fcel) .dr-fab{display:none}body:has(.fcel) #dr-lembra .dr-lembra-card{bottom:190px}body:has(.fcel) #toast{bottom:calc(180px + env(safe-area-inset-bottom,0px));box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px)}}
 @media (prefers-reduced-motion:no-preference){.cel-folha.abre{animation:cel-sobe .18s ease-out}}@keyframes cel-sobe{from{transform:translateY(40%);opacity:.3}to{transform:none;opacity:1}}`;
   document.head.appendChild(s);
 })();
 
-return {on, onM, ativo, ativoM, tela, telaM, salaTocada, largura, medir, depois, mov, zerar:() => { abrir(''); C.rol = {}; C.ultVez = ''; C.mid = ''; }, teste:{C, abrir, folha:k => { abrir(k); M.render(); }}};
+return {on, onM, ativo, ativoM, ficha, telaFicha, topo:topo_F, pousar, tela, telaM, salaTocada, largura, medir, depois, mov, zerar:() => { abrir(''); C.rol = {}; C.ultVez = ''; C.mid = ''; }, teste:{C, abrir, folha:k => { abrir(k); M.render(); }}};
 };

@@ -112,13 +112,13 @@ function completar(c, onde){
     ${E.length ? `<li data-k="espera"><span class="ini-ic" aria-hidden="true">⏳</span><span class="ini-txt"><b>Esperando o mestre:</b> ${juntar(E.map(x=>h(x.nome)))}</span></li>` : ''}
     ${O.length && onde !== 'mestre' ? `<li data-k="opcional" class="small muted"><span class="ini-ic" aria-hidden="true">·</span><span class="ini-txt">Opcional</span><span class="row" style="gap:6px">${O.map(x=>x.btn).join('')}</span></li>` : ''}</ul></details>`;
 }
-/* o = {semAlertas, onde} (folha da ficha no celular, mesa-celular.js) */
+/* o = {semAlertas, onde, semComp} (telas do celular, mesa-celular.js); semComp = "Completar a ficha" fica em outro ponto da tela */
 function view(c, o = {}){
   const L = itens(c, o.semAlertas), mais = aberto === c.id, resto = L.length - MAX_CEL, comp = completar(c, o.onde || 'dono');
-  if (!L.length) return comp || '<div class="agora vazio small muted">✓ Nada pendente para você agora.</div>';
+  if (!L.length) return comp ? (o.semComp ? '' : comp) : '<div class="agora vazio small muted">✓ Nada pendente para você agora.</div>';
   return `<section class="panel agora${L[0].urg ? ' urg' : ''}${mais ? ' mais' : ''}" aria-label="O que fazer agora"><h3>O que fazer agora</h3>
     <ul class="ini-pend">${L.map(x=>`<li data-k="${x.k}"${x.urg ? ' class="urg"' : ''}><span class="ini-ic" aria-hidden="true">${x.ic}</span><span class="ini-txt">${x.txt}</span>${x.btn || ''}</li>`).join('')}</ul>
-    ${resto > 0 ? `<button type="button" class="btn sm agora-mais" data-agora="mais" data-id="${h(c.id)}" aria-expanded="${mais}">${mais ? 'Ver menos' : `Ver mais (${resto})`}</button>` : ''}</section>${comp}`;
+    ${resto > 0 ? `<button type="button" class="btn sm agora-mais" data-agora="mais" data-id="${h(c.id)}" aria-expanded="${mais}">${mais ? 'Ver menos' : `Ver mais (${resto})`}</button>` : ''}</section>${o.semComp ? '' : comp}`;
 }
 document.addEventListener('click', ev=>{
   const t = ev.target.closest && ev.target.closest('[data-agora]'); if (!t) return;

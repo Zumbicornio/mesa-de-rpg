@@ -15,15 +15,17 @@ const adaga = {id:'w2', nome:'Adaga', base:'adaga', dado:'1d4', dano:'perfurante
 await muda({classe:'barbaro', nivel:5, subclasse:'', especie:'humano', linhagem:'', armadura:'nenhuma', inventario:[], talentos:[], magias:[{nome:'Luz', circ:0, extra:true}], armas:[machado], atributos:{FOR:16, DES:12, CON:14, INT:10, SAB:10, CAR:8}});
 const zera = async () => { await changeEstado(a(), e => { e.dano = 0; e.temp = 0; e.recursos = {furia:0}; e.furia = {on:false}; e.furiaImp = 0; e.turnoBonus = {ch:'', n:0, o:''}; }); await w(150); };
 const abre = async () => { abrirFicha(id); await w(250); };
+const parte = async k => { const b = $(`.cel-pe [data-fcel="${k}"]`); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); await w(150); }; /* celular: cada parte da ficha tem o seu botão (caso 162) */
 const app = () => $('#app').textContent.replace(/\s+/g, ' ');
 await zera(); await abre();
-ok('1. fora da Fúria: 1d12+3, sem vantagem, magia liberada', /1d12\+3 cortante/.test(app()) && rolAlvo(a(), {k:'atr:FOR'}).fm.length === 0 && !$('.conj-b').disabled);
-const bt = $('[data-act="furia-entrar"]');
+await parte('atacar'); const t1 = app(); await parte('magias');
+ok('1. fora da Fúria: 1d12+3, sem vantagem, magia liberada', /1d12\+3 cortante/.test(t1) && rolAlvo(a(), {k:'atr:FOR'}).fm.length === 0 && !$('.conj-b').disabled);
+await parte(''); const bt = $('[data-act="furia-entrar"]');
 ok('2. botão "Entrar em Fúria" na linha do recurso, ligado', !!bt && !bt.disabled);
 bt.click(); await w(400);
 ok('3. entra na hora, gasta 1 uso, sem pedido ao mestre', fu().on === true && est(a()).recursos.furia === 1 && !Object.values((S.reqDocs[S.myId] || {}).items || {}).some(i => i.status === 'pendente' && i.charId === id));
-ok('4. o ataque mostra 1d12+3+2 cortante', /1d12\+3\+2 cortante/.test(app()), (app().match(/1d12[^ ]* cortante/) || [])[0]);
-ok('5. chip 😡 na ficha e no grupo (token, Início)', $$('.ef-chip').some(x => /Fúria/.test(x.textContent)) && infoGrupo(a(), false).cond.some(x => x.ico === '😡'));
+await parte('atacar'); ok('4. o ataque mostra 1d12+3+2 cortante', /1d12\+3\+2 cortante/.test(app()), (app().match(/1d12[^ ]* cortante/) || [])[0]);
+await parte(''); ok('5. chip 😡 na ficha e no grupo (token, Início)', $$('.ef-chip').some(x => /Fúria/.test(x.textContent)) && infoGrupo(a(), false).cond.some(x => x.ico === '😡'));
 const atk = rolExec(a(), {atk:'w1'}), soma = atk.extra.match(/\[(.*?)\]/)[1].split(', ').reduce((s, x) => s + +x, 0);
 ok('6. dano soma 5 de verdade (o crítico não dobra o bônus)', atk.danoN === soma + 5 && atk.furia === '+2 dano', atk.extra);
 let crit = null; for (let i = 0; i < 400 && !crit; i++){ const r = rolExec(a(), {atk:'w1'}, {quieto:true}); if (r.nat === 20) crit = r; }
@@ -34,7 +36,7 @@ ok('8. Atletismo rola com vantagem sozinho, sem janela, e o histórico diz por q
 ok('9. vantagem no teste e na resistência de Força; nas outras, não', rolExec(a(), {k:'atr:FOR'}).modo === 'vant' && rolExec(a(), {k:'res:FOR'}).modo === 'vant' && !rolExec(a(), {k:'res:DES'}).modo && !rolExec(a(), {k:'per:percepcao'}).modo);
 S.rolModo = 'desv'; const r10 = rolExec(a(), {k:'atr:FOR'}); S.rolModo = '';
 ok('10. com desvantagem, as duas se anulam', r10.modo === '' && /anulada/.test(r10.furia), r10.furia);
-await abre();
+await abre(); await parte('magias');
 ok('11. Conjurar desligado, com o motivo', $('.conj-b').disabled && /Em Fúria você não pode conjurar/.test(app()));
 MESA_CJ.abrir(a(), 'Luz'); await w(150); ok('12. nem por outro caminho', !S.conj);
 ok('13. sem usos ou já em Fúria não entra de novo', !(await FURIA.entrar(a())) && est(a()).recursos.furia === 1);
@@ -74,13 +76,13 @@ await abre(); $('.agora li[data-k="furia-fim"] [data-act="furia-fim"]').click();
 ok('26. "Encerrar" termina', !fu().on);
 
 /* dano extra das subclasses */
-await zera(); await muda({subclasse:'Caminho do Berserker'}); await FURIA.entrar(a()); await w(200); await abre();
+await zera(); await muda({subclasse:'Caminho do Berserker'}); await FURIA.entrar(a()); await w(200); await abre(); await parte('atacar');
 const fz = $('[data-act="furia-extra"]'); ok('27. Berserker: Frenesi com 2d6 do tipo da arma', !!fz && /2d6/.test(fz.closest('.li').textContent) && fz.dataset.t === 'cortante');
 fz.click(); await w(300); const rf = S.rolls[0];
 ok('28. rola e o mestre pode aplicar', rf.danoTipo === 'cortante' && rf.danoN >= 2 && (S.isMaster = true, /Aplicar dano/.test(DANO.botao(rf))) && (S.isMaster = false, true), rf.rot);
-await abre(); ok('29. uma vez por turno', $('[data-act="furia-extra"]').disabled);
-await vez('pj:' + id, 4); await abre(); ok('30. volta no turno seguinte', !$('[data-act="furia-extra"]').disabled);
-await muda({subclasse:'Caminho do Fanático'}); await abre();
+await abre(); await parte('atacar'); ok('29. uma vez por turno', $('[data-act="furia-extra"]').disabled);
+await vez('pj:' + id, 4); await abre(); await parte('atacar'); ok('30. volta no turno seguinte', !$('[data-act="furia-extra"]').disabled);
+await muda({subclasse:'Caminho do Fanático'}); await abre(); await parte('atacar');
 ok('31. Fanático: 1d6+2, necrótico ou radiante', $$('[data-act="furia-extra"]').map(x => x.dataset.t).join() === 'necrótico,radiante' && /1d6\+2/.test($('[data-act="furia-extra"]').closest('.li').textContent));
 
 /* fins automáticos */
