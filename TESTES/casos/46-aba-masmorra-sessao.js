@@ -26,10 +26,11 @@ ok('Entrar abre a masmorra da sessão', S.aba === 'masmorra' && MAS.naSessao());
 
 /* troca da masmorra da sessão: só a nova fica marcada */
 await mestreMas();
+ok('o mestre volta direto na masmorra da sessão, sem o aviso para abrir', MAS.naSessao() && !!document.querySelector('#mapa') && !document.querySelector('[data-act="sessao-entrar"]'));
 const ids = () => Object.values(JSON.parse(Object.values(localStorage).find(v => v.startsWith('{"masmorras"')) || '{"masmorras":{}}').masmorras).filter(d => d.sessao).map(d => d.id);
-{ const ga = document.querySelector('[data-act="gen-abrir"]'); if (ga){ ga.click(); await w(300); } } /* na sessão de hoje o gerador fica recolhido */
+await btn('gen-ir'); /* o gerador fica em Mestre → Homebrew */
 const gerar = document.querySelector('[data-act="gerar"]');
-if (gerar){ gerar.click(); await w(500); const g2 = document.querySelector('[data-act="gerar"]'); if (MAS.naSessao() && g2){ g2.click(); await w(500); } }
+if (gerar){ gerar.click(); await w(500); const g2 = document.querySelector('[data-act="gerar"]'); if (g2){ g2.click(); await w(500); } }
 await btn('sessao'); await w(500);
 const s2 = MAS.sessao();
 ok('troca de masmorra da sessão', s1 && s2 && s1.id !== s2.id, (s1 && s1.nome) + ' → ' + (s2 && s2.nome));

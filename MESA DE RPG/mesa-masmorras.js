@@ -3788,16 +3788,16 @@ function mapClick(e, d){
 
 /* ================= telas ================= */
 const opt = (v, cur, label) => `<option value="${h(v)}" ${String(v)===String(cur)?'selected':''}>${h(label)}</option>`;
-/* gerador: com uma masmorra aberta fica recolhido em "＋ Nova masmorra" (pedido de 23/12; S.genAberto lembra se o mestre abriu).
-   A iluminação do mestre fica numa barra compacta logo acima do mapa (viewMesa). O formulário continua na página quando recolhido. */
-function viewForm(){
-  const d = S.cur;
-  if (!d) return viewGerador();
-  return `<details class="panel gen-det"${S.genAberto ? ' open' : ''}><summary><b style="color:var(--gold2)">＋ Nova masmorra</b> <span class="muted small">gerar outra, 🧭 criar com ajuda ou ✏️ montar à mão</span></summary>${d.id && GUIAZ ? GUIAZ.botao() : ''}${viewGerador(true)}</details>`;
+/* gerador (pedido de 02/01): mora em Mestre → Homebrew → Gerador de masmorras. A aba Masmorras fica só com o mapa, e "＋ Nova masmorra"
+   (gen-ir) traz para cá. Gerar ou montar à mão leva de volta à aba Masmorras, com a masmorra nova aberta. */
+function viewGeradorAba(){
+  if (!isMestre()) return '';
+  const guia = GUIAZ && GUIAZ.ativo() && !GUIAZ.comMapa();
+  return `<div class="mas">${S.notice?`<div class="notice">${S.notice}</div>`:''}<div class="mas-body">${guia ? GUIAZ.view() : (GUIAZ ? GUIAZ.convite() : '') + viewGerador()}</div></div>`;
 }
-function viewGerador(dentro){
+function viewGerador(){
   const p = S.params;
-  return `${dentro ? '<div class="gen-in">' : '<section class="panel">'}<div class="form">
+  return `<section class="panel"><div class="form">
     <label class="f">Tema<select id="p-tema" data-p="tema">${temaOpts(p.tema)}</select></label>
     <label class="f">Tamanho<select id="p-tamanho" data-p="tamanho">${Object.entries(SIZES).map(([k,z])=>opt(k,p.tamanho,z.nome)).join('')}</select></label>
     <label class="f">Nível do grupo<select id="p-nivel" data-p="nivel">${Array.from({length:20},(_,i)=>opt(i+1,p.nivel,'Nível '+(i+1))).join('')}</select></label>
@@ -3811,9 +3811,8 @@ function viewGerador(dentro){
     ${grupoForm()}
     <button class="btn pri" data-act="gerar">${S.genArm?'Gerar e descartar alterações':'Gerar masmorra'}</button>
     <button class="btn" data-act="mt-nova" title="Desenhar a planta na grade, como no mapa do mundo">${S.mtArm?'Montar e descartar alterações':'✏️ Montar à mão'}</button>
-  </div>${(+p.andares||1)>1 && !(TEMAS[p.tema]&&TEMAS[p.tema].aberto) ? `<p class="muted small" style="margin:10px 0 0">${+p.andares} andares: cada um tem o tamanho escolhido, ligados por escadas. Quanto mais fundo, mais difícil: cada andar abaixo do primeiro conta como 1 nível a mais para encontros, armadilhas e tesouro (${Array.from({length:+p.andares},(_,k)=>'andar '+(k+1)+': nível '+Math.min(20,(+p.nivel||1)+k)).join(', ')}). O chefe fica no último andar.</p>` : ''}${grupoInfo()}${S.genArm?'<p class="dirty" style="margin:10px 0 0">A masmorra aberta tem alterações não salvas. Clique de novo para gerar outra mesmo assim.</p>':''}${dentro ? '</div>' : '</section>'}`;
+  </div>${(+p.andares||1)>1 && !(TEMAS[p.tema]&&TEMAS[p.tema].aberto) ? `<p class="muted small" style="margin:10px 0 0">${+p.andares} andares: cada um tem o tamanho escolhido, ligados por escadas. Quanto mais fundo, mais difícil: cada andar abaixo do primeiro conta como 1 nível a mais para encontros, armadilhas e tesouro (${Array.from({length:+p.andares},(_,k)=>'andar '+(k+1)+': nível '+Math.min(20,(+p.nivel||1)+k)).join(', ')}). O chefe fica no último andar.</p>` : ''}${grupoInfo()}${S.genArm?'<p class="dirty" style="margin:10px 0 0">A masmorra aberta tem alterações não salvas. Clique de novo para gerar outra mesmo assim.</p>':''}</section>`;
 }
-document.addEventListener('toggle', e=>{ const t = e.target; if (t && t.classList && t.classList.contains('gen-det')) S.genAberto = t.open; }, true);
 /* ---- grupo das fichas (Mesa) ---- */
 const numBR = n => String(Math.round(n*10)/10).replace('.', ',');
 function grupoForm(){
@@ -4892,9 +4891,10 @@ const barraMestre = d => `<div class="toolbar">
         <button class="btn${d.sessao?'':' pri'}" data-act="sessao" ${S.saving?'disabled':''}>${d.sessao?'Encerrar sessão':'🎲 Usar na sessão de hoje'}</button>
         ${d.sessao?'<span class="badge gold">🎲 Sessão de hoje</span>':''}
       </div></div>`;
-/* celular: telas próprias (mesa-celular.js), com o mapa sempre à vista. A do mestre vale para a masmorra já salva: gerando, montando a planta
-   ou no "criar com ajuda" continua a tela de sempre. */
-const celMestre = () => !!(isMestre() && S.tab!=='salvas' && S.cur && S.cur.id && S.cur.mapa && !S.mt && !(GUIAZ && GUIAZ.ativo()));
+/* celular: telas próprias (mesa-celular.js), com o mapa sempre à vista. A do mestre vale para qualquer masmorra aberta, salva ou não (pedido de 02/01);
+   só montando a planta ou conferindo as salas no "criar com ajuda" continua a tela de sempre. */
+const guiaNoMapa = () => !!(GUIAZ && GUIAZ.ativo() && GUIAZ.comMapa());
+const celMestre = () => !!(isMestre() && S.tab!=='salvas' && S.cur && S.cur.mapa && !S.mt && !guiaNoMapa());
 const celular = () => { const c = M.celular ? M.celular() : null; return c && (isMestre() ? c.onM() && celMestre() : c.on()) ? c : null; };
 const MAPA_CEL = d => `<div class="mapwrap ${S.foco?'foco':S.zoom?'zoom':''}${pinOn(d)?' pinta':''}"><canvas id="mapa" role="img" aria-label="Mapa da masmorra ${h(d.nome)}"></canvas><canvas id="clima" aria-hidden="true"></canvas><canvas id="tokens" aria-hidden="true"></canvas><canvas id="desenho" aria-hidden="true"></canvas></div>`;
 function viewMesaCelM(d, cel){
@@ -4909,10 +4909,10 @@ function viewMesaCelM(d, cel){
     return `<div class="panel"><h3>Começar um combate</h3>${L.length ? `<p class="small muted" style="margin:0 0 8px">Escolha onde estão os monstros:</p><div class="rooms">${L.map(i=>`<button class="roomlink cel-sl${i===S.sel?' on':''}" data-act="sel" data-i="${i}" aria-pressed="${i===S.sel}"><span class="n">${i+1}</span><span>${h(d.salas[i].nome)}${grupoAqui(d, i)?' <span class="muted small">(o grupo está aqui)</span>':''}</span></button>${i===S.sel ? `<div class="row cel-ini">${cmbBtn(d, i)}</div>` : ''}`).join('')}</div>`
       : `<p class="small muted" style="margin:0">Nenhuma ${W_.s} deste mapa tem monstros.</p>`}</div>`; };
   return cel.telaM(d, {W:W_, sala:naSala ? S.sel : null, andares:andaresHtml(d), selecao:pinHtml(d) + pteHtml(d) + TOK.selecao(d, true), desenhar:TOK.dzBarra ? TOK.dzBarra(d) : '', foco:S.foco, zoom:S.zoom, podeFocar:!!TOK.alvo(),
-    sujo:S.dirty || !!S.saving, salvando:!!S.saving, salvas:nl, grupo:M.grupo(par.campanha||'', par.extras||[], par.fora||[]), ver:v=>{ S.celVer = v; }, mapa:MAPA_CEL(d),
-    folha:{sala, grupo:()=>grupoHtml(d, true), rolagens:()=>M.rolHist(d), combate:()=>M.cmbAtivo(d.id) ? M.cmbBarra(d, grupoTst(d)) : comecar(),
+    sujo:S.dirty || !!S.saving || !d.id, exemplo:ehExemplo(d), salvando:!!S.saving, salvas:nl, grupo:M.grupo(par.campanha||'', par.extras||[], par.fora||[]), ver:v=>{ S.celVer = v; }, mapa:MAPA_CEL(d),
+    folha:{sala, grupo:()=>grupoHtml(d, true), rolagens:()=>d.id ? M.rolHist(d) : '<p class="small muted">Salve a masmorra para ver aqui as rolagens da mesa.</p>', combate:()=>M.cmbAtivo(d.id) ? M.cmbBarra(d, grupoTst(d)) : comecar(),
       mapa:()=>`${LUZ ? LUZ.controles(d, true) : ''}${TOK.climaBarra ? '<div class="tokbar"><div class="row">'+TOK.climaBarra(d)+'</div></div>'+TOK.climaPainel(d) : ''}${TOK.controles(d, true)}${nevoaHtml(d)}<p class="small muted" style="margin:0">${legenda(d, true)}</p>`,
-      opcoes:()=>(S.rc || S.rcDesf ? mtRecalcHtml(d) : '') + barraMestre(d) + `<div class="row"><button class="btn" data-act="tab" data-tab="salvas">🏰 Masmorras salvas${nl?` (${nl})`:''}</button></div>` + viewForm()}});
+      opcoes:()=>(S.rc || S.rcDesf ? mtRecalcHtml(d) : '') + barraMestre(d) + `<div class="row"><button class="btn" data-act="tab" data-tab="salvas">🏰 Masmorras salvas${nl?` (${nl})`:''}</button><button class="btn" data-act="gen-ir">＋ Nova masmorra</button></div>`}});
 }
 /* celular do mestre: põe no meio do mapa a sala aberta ou o token de quem está na vez */
 function celCentrar(wrap, cv, d){
@@ -4953,7 +4953,7 @@ function cards(map, actOpen, master, porCap){
 }
 function viewSalvas(){
   const n = Object.keys(S.lista).length;
-  if (!n) return `<div class="panel empty"><h2>Nenhuma masmorra salva</h2><p>Gere uma masmorra na aba Gerador e clique em Salvar. Ela aparece aqui para você abrir depois.</p><button class="btn pri" data-act="tab" data-tab="gerar">Ir para o Gerador</button></div>`;
+  if (!n) return `<div class="panel empty"><h2>Nenhuma masmorra salva</h2><p>Crie uma no Gerador de masmorras e clique em Salvar. Ela aparece aqui para você abrir depois.</p><button class="btn pri" data-act="gen-ir">＋ Nova masmorra</button></div>`;
   /* mini abas: avulsas (feitas no Gerador) e de aventuras (criadas por um capítulo), agrupadas por aventura */
   const todas = Object.values(S.lista), av = todas.filter(d=>d.aventura), sol = todas.filter(d=>!d.aventura);
   let k = S.salvasF || 'avulsas'; if (!av.length || !sol.length) k = 'todas';
@@ -5000,20 +5000,34 @@ function viewJogador(){
   if (!n) return `<div class="panel empty"><h2>Nenhuma masmorra à vista</h2><p>Quando o mestre mostrar uma masmorra, ela aparece aqui com o mapa.</p></div>`;
   return cards(vis, 'ver', false);
 }
+/* masmorra de exemplo: só para quem ainda não salvou nenhuma */
+const ehExemplo = d => !!d && !d.id && d.semente==='exemplo-cripta';
+/* o mestre entrou na aba sem nada aberto (pedido de 02/01): abre a masmorra da sessão de hoje; sem sessão marcada, a salva mexida por último.
+   Só abre: quem marca a sessão (e avisa os jogadores) continua sendo o botão. */
+function abrirDaVez(){
+  S.tab = 'gerar';
+  if (S.cur || !S.listaLida) return;
+  const d = sessaoAtual() || Object.values(S.lista).sort((a,b)=>(b.atualizada||0)-(a.atualizada||0))[0];
+  if (d){ S.cur = prepar(clone(d)); S.sel = null; S.dirty = false; }
+  else if (S.querExemplo){ S.cur = genDungeon({...S.params, semente:'exemplo-cripta'}); S.sel = null; S.dirty = false; }
+  S.querExemplo = false;
+}
+const semMasmorra = () => S.listaLida || S.listaErro ? '<div class="panel empty"><h2>Nenhuma masmorra aberta</h2><p>Crie uma nova ou abra uma das salvas. O mapa aparece aqui.</p><button class="btn pri" data-act="gen-ir">＋ Nova masmorra</button></div>'
+  : '<div class="panel empty"><p>Abrindo a sua masmorra…</p></div>';
 /* conteúdo das abas Masmorras (mestre) e Masmorra (jogador); a Mesa põe isto no <main> */
 function view(){
   const mestre = isMestre();
-  if (S.querExemplo){ S.querExemplo = false; if (mestre && !S.cur){ S.cur = genDungeon({...S.params, semente:'exemplo-cripta'}); S.dirty = true; } }
+  if (mestre && S.tab!=='salvas') abrirDaVez();
   if (S.cur) notarVisitas(S.cur, true);
   if (!mestre) S.tab = 'jogador'; else if (S.tab!=='gerar' && S.tab!=='salvas') S.tab = 'gerar';
   let body;
-  if (mestre && celular()) body = viewMesa(S.cur, true); /* mestre no celular: o gerador fica na folha ⚙ */
-  else if (S.tab==='gerar' && GUIAZ && !S.mt && GUIAZ.ativo()) body = GUIAZ.view() + (GUIAZ.comMapa() ? viewMesa(S.cur, true) : ''); /* masmorra com ajuda (mesa-guia-mestre.js) */
-  else if (S.tab==='gerar') body = (GUIAZ && !S.mt && !(S.cur && S.cur.id) ? GUIAZ.convite() : '') /* masmorra salva aberta: nada empurra o mapa, e o botão fica em ＋ Nova masmorra */ + viewForm() + (S.cur ? viewMesa(S.cur, true) : '');
+  if (mestre && celular()) body = viewMesa(S.cur, true); /* mestre no celular */
+  else if (S.tab==='gerar' && !S.mt && guiaNoMapa()) body = GUIAZ.view() + viewMesa(S.cur, true); /* masmorra com ajuda (mesa-guia-mestre.js): conferir e salvar, com o mapa embaixo */
+  else if (S.tab==='gerar') body = !S.cur ? semMasmorra() : (ehExemplo(S.cur) && !S.mt ? '<p class="notice">Esta é uma masmorra de exemplo. Para criar a sua, toque em <b>＋ Nova masmorra</b>.</p>' : '') + viewMesa(S.cur, true);
   else if (S.tab==='salvas') body = viewSalvas();
   else body = viewJogador();
   const nl = Object.keys(S.lista).length;
-  const sub = mestre ? `<div class="subnav" role="group" aria-label="Masmorras">${[['gerar','Gerador'],['salvas','Masmorras salvas',nl]].map(([k,l,c])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-tab="${k}" ${S.tab===k?'aria-current="page"':''}>${l}${c?` (${c})`:''}</button>`).join('')}</div>` : '';
+  const sub = mestre ? `<div class="subnav" role="group" aria-label="Masmorras">${[['gerar','Masmorra aberta'],['salvas','Masmorras salvas',nl]].map(([k,l,c])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-tab="${k}" ${S.tab===k?'aria-current="page"':''}>${l}${c?` (${c})`:''}</button>`).join('')}<button data-act="gen-ir" title="Gerar, criar com ajuda ou montar à mão">＋ Nova masmorra</button></div>` : '';
   return `<div class="mas">${S.notice?`<div class="notice">${S.notice}</div>`:''}${sub}<div class="mas-body">${body}</div>${S.pop?popView():''}</div>`;
 }
 /* botões de tamanho do mapa: Ampliar (mapa inteiro grande, com rolagem) ou Foco (quadro normal, mapa perto do token) */
@@ -5115,7 +5129,7 @@ async function salvar(){
 document.addEventListener('click', e=>{
   const t = e.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act;
-  if (!(M.ativo() || (popFora() && POP_ACTS.has(a))) || a==='aba' || a==='ver-como') return;
+  if (!(M.ativo() || M.gerador() || (popFora() && POP_ACTS.has(a))) || a==='aba' || a==='ver-como') return;
   if (t.closest('.mas-ficha')) return; /* ficha resumida nas mini abas: quem cuida é a parte das fichas */
   if (a.startsWith('comp-') || (t.closest('#comp') && !t.closest('.mpop-bg'))) return; /* Compêndio (mesa-compendio.js) */
   if (a!=='excluir') S.delArm = null;
@@ -5158,7 +5172,7 @@ document.addEventListener('click', e=>{
   }
   if (a==='tab'){ S.tab = t.dataset.tab; S.sel = null; render(); }
   else if (a==='lado'){ S.semLado = !S.semLado; try { localStorage.setItem('mesa-sem-lado', S.semLado ? '1' : ''); } catch {} render(); }
-  else if (a==='gen-abrir' || a==='gen-fechar'){ S.genAberto = a==='gen-abrir'; render(); }
+  else if (a==='gen-ir'){ S.genArm = S.mtArm = false; M.irGerador(); }
   else if (a==='usar-grupo'){ const g = M.grupo(S.params.campanha||''); if (!g.length) return;
     S.params.nivel = Math.max(1, Math.min(20, Math.round(g.reduce((t,c)=>t+c.nivel,0)/g.length))); S.params.jogadores = Math.min(8, g.length); render(); }
   else if (a==='pv'){ const inp = document.getElementById('pvn-'+t.dataset.id); const n = Math.floor(+(inp && inp.value) || 0);
@@ -5171,7 +5185,7 @@ document.addEventListener('click', e=>{
     S.dirty = true; render(); M.toast(d.publicada ? 'Tirado do grupo. Salve para os jogadores verem.' : 'Tirado do grupo desta masmorra. Dá para incluir de novo pela lista "Incluir personagem no grupo".'); }
   else if (a==='mt-nova'){
     if (S.dirty && !S.mtArm){ S.mtArm = true; render(); return; }
-    S.mtArm = false; S.genArm = false; S.genAberto = false; S.mt = null; mtImgTirar(); S.cur = mtNova(S.params); S.dirty = true; mtAbrir(S.cur);
+    S.mtArm = false; S.genArm = false; S.mt = null; mtImgTirar(); S.cur = mtNova(S.params); S.dirty = true; S.tab = 'gerar'; mtAbrir(S.cur); M.irAba('masmorras');
   }
   else if (a==='mt-abrir'){ if (S.cur) mtAbrir(S.cur); }
   else if (a==='mt-vao-op'){ if (S.mt && ['vaoT','ponteM'].includes(t.dataset.k)){ S.mt[t.dataset.k] = t.dataset.v; render(); } }
@@ -5222,7 +5236,7 @@ document.addEventListener('click', e=>{
   else if (a==='mt-pronto-ok'){ if (!S.mt || !S.cur || !S.mt.previa) return; mtPreviaConfirmar(S.cur); delete S.cur.mtRascunho; render(); M.toast('Salas numeradas e preenchidas. Confira cada uma no painel da sala e salve.'); }
   else if (a==='gerar'){
     if (S.dirty && !S.genArm){ S.genArm = true; render(); return; }
-    S.genArm = false; S.mtArm = false; S.genAberto = false; S.mt = null; mtImgTirar(); S.cur = genDungeon(S.params); S.sel = null; S.dirty = true; if (GUIAZ) GUIAZ.gerou(S.cur); render();
+    S.genArm = false; S.mtArm = false; S.mt = null; mtImgTirar(); S.cur = genDungeon(S.params); S.sel = null; S.dirty = true; S.tab = 'gerar'; if (GUIAZ) GUIAZ.gerou(S.cur); M.irAba('masmorras');
   }
   else if (a==='andar'){ const d = mapaAtual(); if (!d || !d.andares) return; irAndar(d, +t.dataset.k);
     const sv = t.dataset.sel; S.sel = sv==='0' ? 0 : sv==='desce' ? Math.max(0, d.salas.findIndex(x=>ehEscada(x,'descida'))) : null; render(); }
@@ -5313,17 +5327,17 @@ document.addEventListener('click', e=>{
 });
 /* abrir uma masmorra salva por cima de alterações não salvas: segundo clique confirma */
 let leaveArm = 0;
-function confirmLeave(){ if (Date.now()-leaveArm < 4000) return true; leaveArm = Date.now(); S.notice = 'A masmorra aberta no Gerador tem alterações não salvas. Clique de novo na masmorra para abri-la mesmo assim.'; render(); return false; }
+function confirmLeave(){ if (Date.now()-leaveArm < 4000) return true; leaveArm = Date.now(); S.notice = 'A masmorra aberta tem alterações não salvas. Clique de novo na masmorra para abri-la mesmo assim.'; render(); return false; }
 document.addEventListener('keydown', e=>{ if (!M.ativo() && !(popFora() && e.key==='Escape')) return; if (e.key==='Escape' && S.pop){ S.pop = null; S.popEdit = false; render(); return; }if ((e.key==='Enter'||e.key===' ') && e.target.classList && e.target.classList.contains('card')){ e.preventDefault(); e.target.click(); } });
 document.addEventListener('input', e=>{ const t = e.target; if (S.popEdit && t.id && t.closest && t.closest('.mpop')) S.popRasc[t.id] = t.value; });
 document.addEventListener('input', e=>{
-  const t = e.target; if (!M.ativo() || (t.closest && t.closest('.mas-ficha'))) return;
+  const t = e.target; if (!(M.ativo() || M.gerador()) || (t.closest && t.closest('.mas-ficha'))) return;
   if (t.dataset.p){ S.params[t.dataset.p] = t.value; return; }
   if (t.dataset.notas!==undefined && S.cur){ S.cur.salas[+t.dataset.notas].notas = t.value; if (!S.dirty){ S.dirty = true; const tb=document.querySelector('.toolbar .row'); if (tb) render(); } return; }
   if (t.dataset.nome!==undefined && S.cur){ S.cur.nome = t.value; if (!S.dirty){ S.dirty = true; render(); } }
 });
 document.addEventListener('change', e=>{
-  const t = e.target; if (!M.ativo() && !(popFora() && t.dataset.imgMon)) return; if (t.closest && t.closest('.mas-ficha')) return;
+  const t = e.target; if (!M.ativo() && !M.gerador() && !(popFora() && t.dataset.imgMon)) return; if (t.closest && t.closest('.mas-ficha')) return;
   if (t.dataset.imgMon){ const f = t.files && t.files[0]; const en = t.dataset.imgMon; t.value = ''; imgDoArquivo(en, f); return; }
   if (t.dataset.tok){ TOK.mudou(t, mapaAtual()); return; }
   if (t.dataset.luz){ if (LUZ) LUZ.mudou(t, mapaAtual()); return; }
@@ -5363,7 +5377,7 @@ let listaUnsub = null;
 function papel(){
   if (!store) return;
   const pode = podeMestrar();
-  if (pode && !listaUnsub) listaUnsub = store.onLista(m=>{ Object.values(m).forEach(prepar); S.lista = m; S.listaLida = true; carregarNomes(); render(); if (M.cmbLimpar) M.cmbLimpar(); }, e=>{ S.notice = 'Não foi possível carregar as masmorras salvas ('+h(e && (e.code||e.message))+').'; render(); }) || (()=>{});
+  if (pode && !listaUnsub) listaUnsub = store.onLista(m=>{ Object.values(m).forEach(prepar); S.lista = m; S.listaLida = true; S.listaErro = false; carregarNomes(); render(); if (M.cmbLimpar) M.cmbLimpar(); }, e=>{ S.listaErro = true; S.notice = 'Não foi possível carregar as masmorras salvas ('+h(e && (e.code||e.message))+').'; render(); }) || (()=>{});
   if (!pode && listaUnsub){ try { listaUnsub(); } catch {} listaUnsub = null; S.lista = {}; S.listaLida = false; }
   /* a masmorra de exemplo só é gerada quando o mestre abre a aba (gerar ao abrir a Mesa custava ~150 ms no celular) */
   S.querExemplo = pode && !S.cur;
@@ -5477,7 +5491,7 @@ const av = {
   existe: id => !!S.lista[id], nome: id => S.lista[id] ? S.lista[id].nome : '',
   /* masmorras feitas de um pedido da aba Loja (d.pedido): a loja mostra "Abrir masmorra pronta" no pedido */
   dePedidos: () => Object.values(S.lista).filter(d => d && d.pedido && d.pedido.titulo).map(d => ({id:d.id, nome:d.nome, titulo:d.pedido.titulo, criada:d.criada || 0})),
-  abrir(id, forcar){ const d = S.lista[id]; if (!d) return 'sumiu'; const exemplo = S.cur && !S.cur.id && S.cur.semente==='exemplo-cripta'; /* a masmorra de exemplo do Gerador não conta como trabalho não salvo */
+  abrir(id, forcar){ const d = S.lista[id]; if (!d) return 'sumiu'; const exemplo = ehExemplo(S.cur); /* a masmorra de exemplo não conta como trabalho não salvo */
     if (!forcar && S.dirty && S.cur && !exemplo && S.cur.id!==id) return 'sujo';
     S.cur = prepar(clone(d)); S.sel = null; S.dirty = false; S.tab = 'gerar'; return ''; }
 };
@@ -5565,7 +5579,9 @@ const TOK = window.MESA_TOKENS ? window.MESA_TOKENS(M, {
 }) : {start(){}, papel(){}, desenhar(){}, ligar(){}, selecao:()=>'', controles:()=>'', botaoEnc:()=>'', acao(){}, mudou(){}, engoliu:()=>false, tocou:()=>false, limparSel:()=>false, alvo:()=>null};
 /* criar masmorra com ajuda (mesa-guia-mestre.js): mesmos parâmetros e botões do formulário */
 const GUIAZ = window.MESA_GUIA_MASMORRA ? window.MESA_GUIA_MASMORRA({params:() => S.params, temas:() => TEMAS, tamanhos:() => SIZES, itens:() => ITEM_QTD, andaresMax:MAX_ANDARES, difs:DIFS, cur:() => S.cur, armado:() => !!S.genArm, sujo:() => !!S.dirty,
-  grupoForm:() => grupoForm(), grupoInfo:() => grupoInfo(), aoAbrir:() => { S.tab = 'gerar'; S.genArm = false; }, aoSair:() => { S.genArm = false; S.genAberto = true; }, render:() => render()}) : null;
+  grupoForm:() => grupoForm(), grupoInfo:() => grupoInfo(), aoAbrir:() => { S.genArm = false; }, aoSair:() => { S.genArm = false; },
+  /* as perguntas ficam no gerador; conferir as salas e salvar, na aba Masmorras, junto do mapa */
+  render:() => { if (GUIAZ.ativo() && !GUIAZ.comMapa() && !M.gerador()) M.irGerador(); else render(); }}) : null;
 const ctx = () => { if (!M.ativo()) return null; const d = mapaAtual(); if (!d || !d.id) return null; const g = d.grupoEm;
   return {mid:d.id, sala: g && (g.andar||0)===(d.andar||0) && d.salas[g.sala] ? palavras(d).S+' '+(g.sala+1) : ''}; };
 return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam, tamCat, itens:ITENS, monstro,
@@ -5585,7 +5601,7 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam
   /* ids das masmorras salvas (mestre), ou null enquanto a lista não chegou: o QG encerra combates de masmorras excluídas */
   lista: () => S.listaLida ? Object.keys(S.lista) : null,
   /* guia do mestre (mesa-guia-mestre.js) */
-  guiaAbrir: () => { if (GUIAZ) GUIAZ.abrir(); }, guiaZ: () => GUIAZ,
+  esquecer: () => { S.cur = null; S.sel = null; S.dirty = false; S.tab = "gerar"; } /* testes: como se o QG acabasse de abrir */, guiaAbrir: () => { if (GUIAZ) GUIAZ.abrir(); }, gerador: () => viewGeradorAba(), guiaZ: () => GUIAZ,
   guiaSinais: () => { const L = Object.values(S.lista); return {salvas:L.length, tesouro:L.some(d => (d.andares || [d]).some(A => (A.salas || []).some(s => s && s.tesouro && (s.tesouro.bau || s.verTes))))}; },
   /* limpeza de arquivos (mesa-arquivos.js): imagens dos monstros e masmorras, como texto, e se já chegaram */
   usosArq: () => ({pronto:!S.dbMode || (!!S.imgsLidas && !!S.listaLida), txt:JSON.stringify([S.imgs, S.lista, S.publicas, S.cur || null])}),
@@ -5608,5 +5624,5 @@ return {view, depois, start, papel, reset, autores, ctx, av, hb, tok:TOK, tokTam
   verMon: en => { if (!en || !MON_BY_EN[en]) return false; S.pop = en; S.popEdit = false; S.imgZoom = false; S.imgMsg = ''; render(); const c = document.getElementById('pop-close'); if (c) c.focus(); return true; },
   celMestre, soltar: () => { TOK.limparSel(); S.pteSel = ''; }, /* tela do mestre no celular (mesa-celular.js) */
   fichaDe: id => { S.miniFicha = id; }, /* personagem mostrado ao lado do mapa (e na barra do celular) */
-  naSessao: () => { const s = sessaoAtual(), d = M.ativo() && mapaAtual(); return !!(s && d && d.id===s.id); }, pop: () => S.pop ? '<div class="mas">'+popView()+'</div>' : ''};
+  naSessao: () => { if (M.ativo() && isMestre() && S.tab!=='salvas') abrirDaVez(); /* antes do aviso "Sessão de hoje": ele não aparece com a masmorra já aberta */ const s = sessaoAtual(), d = M.ativo() && mapaAtual(); return !!(s && d && d.id===s.id); }, pop: () => S.pop ? '<div class="mas">'+popView()+'</div>' : ''};
 };

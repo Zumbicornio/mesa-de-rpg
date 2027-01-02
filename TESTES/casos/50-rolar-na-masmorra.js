@@ -7,6 +7,7 @@ const verComo = async q => { [...document.querySelectorAll('button')].find(x => 
 JOGADA.teste.ligar(false); /* com a aprovação ligada o ataque vira pedido (caso 59); aqui vale a rolagem na hora */
 await verComo('Mestre');
 entrarAba('masmorras'); render(true); await w(500);
+{ const g = document.querySelector('.cel-eng[aria-expanded="false"]'); if (g){ g.click(); await w(250); } } /* no celular o exemplo se salva pelo ⚙ */
 [...document.querySelectorAll('button')].find(x => /^Salvar/.test(x.textContent.trim())).click(); await w(800);
 { const b = document.querySelector('.mesa.cel [data-cel="opcoes"][aria-expanded="false"]'); if (b){ b.click(); await w(250); } } $('[data-act="sessao"]').click(); await w(800);
 const c = S.chars.find(x => x.ownerId === 'demo-jogador');

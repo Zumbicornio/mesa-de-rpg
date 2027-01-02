@@ -8,7 +8,7 @@ entrarAba('inicio'); render(true); await w(300); mede('pergunta'); $('[data-gm="
 for (const p of GUIAM.PASSOS){ GUIAM.estado().passo = p.k; render(true); await w(60); $('.gm-expl').open = true; await w(40); mede(p.k); }
 ok('1. guia do mestre: os 10 passos cabem na tela', !ruins.length, ruins.slice(0, 4).join(' | '));
 ok('2. cabeçalhos com 44 px ou mais', $$('.gm-cab').every(b => b.getBoundingClientRect().height >= 44));
-ruins.length = 0; entrarAba('masmorras'); render(true); await w(400); $('[data-gz="abrir"]').click(); await w(300);
+ruins.length = 0; entrarAba('masmorras'); render(true); await w(400); $('[data-act="gen-ir"]').click(); await w(300); mede('gerador'); $('[data-gz="abrir"]').click(); await w(300);
 for (let i = 0; i < 8; i++){ const e = $('.gm-expl'); if (e) e.open = true; await w(60); mede($('[data-gz-passo]').dataset.gzPasso); if (i === 5){ $('[data-act="gerar"]').click(); await w(500); if ($('[data-gz-passo="gerar"]')){ $('[data-act="gerar"]').click(); await w(600); } } else if (i < 7){ $('[data-gz="prox"]').click(); await w(250); } }
 ok('3. masmorra com ajuda: as 8 etapas cabem na tela', !ruins.length && !!$('[data-gz-passo="usar"]'), ruins.slice(0, 4).join(' | '));
 } catch (e){ ok('erro no caso', false, e && e.stack ? e.stack.slice(0, 400) : String(e)); }

@@ -10,7 +10,7 @@ const ponto = (x, y) => { const cv = document.getElementById('mapa'), rc = cv.ge
 const tocar = async (x, y) => { const cv = document.getElementById('mapa'); cv.dispatchEvent(new PointerEvent('pointerdown', {...ponto(x, y), pointerId:1, bubbles:true, cancelable:true, button:0})); document.dispatchEvent(new PointerEvent('pointerup', {...ponto(x, y), pointerId:1, bubbles:true})); await w(200); };
 try {
 entrarAba('masmorras'); render(true); await w(500);
-await clicar('[data-act="mt-nova"]'); if (!E()) await clicar('[data-act="mt-nova"]');
+await clicar('[data-act="gen-ir"]'); await clicar('[data-act="mt-nova"]'); if (!E()) await clicar('[data-act="mt-nova"]');
 const m0 = cur().mapa, W = m0.w, H = m0.h, Q = 10, V = new Uint8Array(W * H);
 const ret = (a, b, w2, h2) => { for (let j = b; j < b + h2; j++) for (let i = a; i < a + w2; i++) V[j * W + i] = 1; };
 /* L (2 retângulos), corredor de 2 até a sala C, duas salas ligadas por um gargalo de 1, salinha de 9 quadrados (recanto) por corredor de 1 */

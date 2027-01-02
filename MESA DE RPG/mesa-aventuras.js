@@ -656,7 +656,7 @@ document.addEventListener('click', async e => {
   else if (a === 'av-t-rolar' || a === 'av-t-pedir'){ avtAcao(a, t.dataset.k); }
   else if (a === 'av-mz-abrir'){ const A = aventura(S.atual), n = int(t.dataset.n, 1), mid = A && (A.masmorras || {})[n]; if (!mid) return;
     const r = X.abrir(mid, S.abrirArm === mid); S.abrirArm = null;
-    if (r === 'sujo'){ S.abrirArm = mid; S.msg = 'A masmorra aberta no Gerador de masmorras tem alterações não salvas. Clique de novo em Abrir para trocar por esta mesmo assim.'; render(); return; }
+    if (r === 'sujo'){ S.abrirArm = mid; S.msg = 'A masmorra aberta na aba Masmorras tem alterações não salvas. Clique de novo em Abrir para trocar por esta mesmo assim.'; render(); return; }
     if (r === 'sumiu'){ S.msg = 'Essa masmorra foi excluída. Crie outra.'; render(); return; }
     M.irAba('masmorras'); }
   else if (a === 'av-baixar'){ const A = aventura(S.atual); if (!A || !S.dl) return;

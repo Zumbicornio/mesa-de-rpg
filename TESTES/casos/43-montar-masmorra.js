@@ -13,7 +13,7 @@ const arrastar = async (pts) => { pt('pointerdown', ...pts[0]); for (const p of 
 const toque = async (i, j) => { pt('pointerdown', i, j); pt('pointerup', i, j); cv().dispatchEvent(new MouseEvent('click', {bubbles:true})); await w(250); };
 
 entrarAba('masmorras'); render(true); await w(500);
-ok('botão Montar à mão no gerador', await clicar('[data-act="mt-nova"]'));
+await clicar('[data-act="gen-ir"]'); ok('botão Montar à mão no gerador', await clicar('[data-act="mt-nova"]'));
 if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]'); /* masmorra aberta com alterações: segundo toque descarta */
 ok('abre o editor com mapa vazio', !!MAS.mt.estado() && M_().montada && M_().mapa.rooms.length === 0 && !!document.querySelector('.mt-barra'));
 

@@ -8,7 +8,7 @@ const cabe = sel => $$(sel).filter(el => el.offsetParent).every(el => { const r 
 const fora = sel => $$(sel).filter(el => el.offsetParent).filter(el => { const r = el.getBoundingClientRect(); return r.left < -1 || r.right > innerWidth + 1; }).map(el => (el.dataset.act || el.dataset.mtimg || el.tagName) + ':' + Math.round(el.getBoundingClientRect().right));
 try {
 entrarAba('masmorras'); render(true); await w(500);
-await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
+await clicar('[data-act="gen-ir"]'); await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
 const m = MAS.mt.cur().mapa, Q = 10, c = document.createElement('canvas'); c.width = m.w * Q; c.height = m.h * Q;
 { const x = c.getContext('2d'); x.fillStyle = '#111'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#eee'; x.fillRect(4 * Q, 4 * Q, 7 * Q, 6 * Q); x.fillRect(20 * Q, 4 * Q, 8 * Q, 7 * Q); x.fillRect(11 * Q, 6 * Q, 9 * Q, Q); }
 ok('1. no celular, "Usar imagem de um mapa" cabe na tela', !!$('[data-mtimg-file]') && cabe('.mt-img label, .mt-img span'), fora('.mt-img label, .mt-img span').join(' '));

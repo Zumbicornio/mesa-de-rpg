@@ -26,7 +26,7 @@ const cv = () => document.getElementById('mapa'), m = () => MAS.mt.cur().mapa, N
 const pt = (tipo, i, j) => { const c = cv(), rc = c.getBoundingClientRect(), q = rc.width / m().w; c.dispatchEvent(new PointerEvent(tipo, {clientX:rc.left + (i + .5)*q, clientY:rc.top + (j + .5)*q, bubbles:true, pointerId:1, button:0, pointerType:'mouse'})); };
 const arrastar = async pts => { pt('pointerdown', ...pts[0]); for (const p of pts.slice(1)) pt('pointermove', ...p); pt('pointerup', ...pts[pts.length - 1]); await w(200); };
 entrarAba('masmorras'); render(true); await w(500);
-await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
+await clicar('[data-act="gen-ir"]'); await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
 await ferr('sala'); await arrastar([[4, 4], [10, 9]]); await arrastar([[18, 4], [25, 9]]);
 await ferr('vao'); ok('10. ferramenta Vão com rio, abismo e lava', document.querySelectorAll('[data-act="mt-vao-op"][data-k="vaoT"]').length === 3 && !$('#mt-vao-alt'));
 await clicar('[data-act="mt-vao-op"][data-v="a"]');

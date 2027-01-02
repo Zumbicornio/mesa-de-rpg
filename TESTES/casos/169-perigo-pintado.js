@@ -19,6 +19,7 @@ entrarAba('masmorras'); render(true); await w(500);
   d.salas[0].armadilha = {nome:'Placa', gatilho:'Pisar', efeito:'Destreza CD 12: 1d6 de dano.', det:12, cel:[[9, 6]]};
   d.armCorr = []; d.perCorr = []; d.grupoEm = {andar:0, sala:0}; d.nevoa = false; d.errantes = []; d.luz = {on:false, pj:{}}; delete d.andares; }
 render(true); await w(300);
+{ const g = document.querySelector('.cel-eng[aria-expanded="false"]'); if (g){ g.click(); await w(250); } } /* no celular o exemplo se salva pelo ⚙ */
 $$('button').find(x => /^Salvar/.test(x.textContent.trim())).click(); await w(800); await abre('opcoes'); await clica('[data-act="sessao"]', 800);
 const d = TK.mapaTeste(), cel = () => A_.lista(d).find(a => a.k === 'p0').cel, tem = (x, y) => cel().some(c => c[0] === x && c[1] === y);
 const pto = (x, y) => { const r = $('#mapa').getBoundingClientRect(), c = r.width / d.mapa.w; return {clientX:r.left + (x + .5) * c, clientY:r.top + (y + .5) * c}; };

@@ -16,7 +16,7 @@ const arquivo = (obj, nome = 'cripta.dd2vtt') => new File([typeof obj === 'strin
 const ler = async (obj, nome) => { await MAS.mtImg.vtt(arquivo(obj, nome)); await w(300); };
 try {
 entrarAba('masmorras'); render(true); await w(500);
-await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
+await clicar('[data-act="gen-ir"]'); await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
 const W0 = cur().mapa.w, H0 = cur().mapa.h;
 ok('0. botão "📦 Importar mapa VTT" na barra, aceita qualquer arquivo (o celular não esconde .dd2vtt)', !!$('[data-vtt-file]') && !$('[data-vtt-file]').getAttribute('accept'));
 

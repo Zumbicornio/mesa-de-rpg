@@ -43,12 +43,12 @@ ok('10. floresta tem rio; montanha tem abismo; esgoto tem canal', [...tipos.flor
 /* níveis baixos: abismo menor */
 { const alt = nivel => { const a = []; for (let k = 0; k < 14; k++){ const m = gera('montanha', 'alt-' + k, {rios:'sim', nivel, tamanho:'pequena'}).mapa; if (m.vaos){ const q = +Object.keys(m.vaos)[0]; if (P.tipo(m, q) === 'a') a.push(P.altura(m, q)); } } return a; }; const b = alt(2), c = alt(15); ok('16. abismo mais fundo em nível alto', Math.max(...b) <= 9 && Math.max(...c) > 9 && Math.max(...c) <= 24, b.join() + ' / ' + c.join()); }
 /* formulário */
-entrarAba('masmorras'); render(true); await w(400); { const g = $('.gen-det:not([open]) > summary'); if (g){ g.click(); await w(300); } }
+entrarAba('masmorras'); render(true); await w(400); $('[data-act="gen-ir"]').click(); await w(300);
 const poe = async (id, v) => { const e = $(id); e.value = v; e.dispatchEvent(new Event('change', {bubbles:true})); await w(300); };
 await poe('#p-tema', 'cripta'); ok('17. o campo "Rios e pontes" só aparece nos temas que podem ter', !$('#p-rios')); await poe('#p-tema', 'floresta');
 ok('18. três opções, começando em "Às vezes"', !!$('#p-rios') && [...$('#p-rios').options].map(o => o.textContent).join() === 'Às vezes,Sempre,Nunca' && $('#p-rios').value === 'tema');
 await poe('#p-rios', 'sim'); await poe('#p-tamanho', 'pequena');
-for (let k = 0; k < 2 && !((MAS.tok.mapaTeste() || {}).params || {}).rios; k++){ $('[data-act="gerar"]').click(); await w(900); }
+for (let k = 0; k < 2 && !((MAS.tok.mapaTeste() || {}).params || {}).rios; k++){ const b = $('[data-act="gerar"]'); if (b) b.click(); await w(900); }
 const d = MAS.tok.mapaTeste(); ok('19. gerar pela tela: o mapa sai com o rio e guarda a escolha', !!d.mapa.vaos && d.params.rios === 'sim', d.nome);
 { const i = d.salas.findIndex(s => /as margens/.test(s.desc)); ok('20. gerar a sala de novo mantém a frase do rio', i > 0); if (i > 0){ const b = document.querySelector(`[data-act="sel"][data-i="${i}"]`); if (b){ b.click(); await w(300); } const rr = $('[data-act="reroll-sala"]'); if (rr){ rr.click(); await w(400); if (/confirm|mesmo/i.test((($('[data-act="reroll-sala"]') || {}).textContent) || '')){ $('[data-act="reroll-sala"]').click(); await w(300); } } R['20. gerar a sala de novo mantém a frase do rio'] = (/as margens/.test(MAS.tok.mapaTeste().salas[i].desc) ? 'OK' : 'FALHA') + ' · ' + MAS.tok.mapaTeste().salas[i].desc.slice(-90); } }
 } catch (e){ R.erro = 'FALHA · ' + (e && e.stack || e); }

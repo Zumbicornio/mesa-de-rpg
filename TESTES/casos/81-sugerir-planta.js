@@ -10,7 +10,7 @@ const ESP = {fetch:0, url:0}; const f0 = window.fetch, u0 = URL.createObjectURL;
 window.fetch = function(...a){ ESP.fetch++; return f0.apply(this, a); }; URL.createObjectURL = function(...a){ ESP.url++; return u0.apply(this, a); };
 try {
 entrarAba('masmorras'); render(true); await w(500);
-await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
+await clicar('[data-act="gen-ir"]'); await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
 const m = M_().mapa, Q = 10;
 /* sala A: x 4–10, y 4–9 (7×6); sala B: x 20–27, y 4–10 (8×7); corredor: y 6, x 11–19 (9 quadrados) */
 const c = document.createElement('canvas'); c.width = m.w * Q; c.height = m.h * Q; const x = c.getContext('2d');

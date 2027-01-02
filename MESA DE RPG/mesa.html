@@ -49,12 +49,7 @@ details.ajuda>summary:focus-visible{outline:2px solid var(--gold2);outline-offse
 details.ajuda[open]{display:block;flex-basis:100%;width:100%}
 details.ajuda[open]>summary{border-color:var(--gold);background:rgba(209,168,78,.12)}
 details.ajuda>div{margin-top:6px;line-height:1.5;color:var(--muted);font-size:13px}
-/* Masmorras (pedido de 23/12): gerador recolhido, iluminação compacta, ferramentas do editor em grupos e painel da imagem em abas */
-details.gen-det>summary{list-style:none;cursor:pointer;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
-details.gen-det>summary::-webkit-details-marker{display:none}
-details.gen-det>summary::before{content:"▸";color:var(--gold2)}
-details.gen-det[open]>summary::before{content:"▾"}
-details.gen-det[open]>summary{margin-bottom:12px}
+/* Masmorras (pedido de 23/12): iluminação compacta, ferramentas do editor em grupos e painel da imagem em abas */
 details.luz-mais{display:inline-block}
 details.luz-mais>summary{list-style:none}
 details.luz-mais>summary::-webkit-details-marker{display:none}
@@ -6008,6 +6003,8 @@ const MESA_API = {
   convPv: (cid, vid, n) => { const c = S.chars.find(x=>x.id===cid); if (!c) return; return changeEstado(c, e=>{ const x = e.conv && e.conv[vid]; if (x) x.pv = Math.max(0, Math.min(+x.max||0, (+x.pv||0) + n)); }); },
   convFim: (cid, vid) => { const c = S.chars.find(x=>x.id===cid); if (!c) return; return changeEstado(c, e=>{ if (e.conv && e.conv[vid]) e.conv[vid].fim = true; }); },
   ativo: () => S.aba==='masmorras' || S.aba==='masmorra',
+  /* gerador de masmorras: dentro de Mestre → Homebrew */
+  gerador: () => S.isMaster && S.aba==='homebrew' && HB.gerador(), geradorView: () => MAS.gerador(), irGerador: () => { HB.irGerador(); if (S.aba!=='homebrew') entrarAba('homebrew'); render(true); window.scrollTo(0,0); },
   grupo: (camp, extras, fora) => grupoFichas(camp||'', extras||[], fora||[]), campanhas: () => campaigns(elegiveis()),
   candidatos: (camp, extras, fora) => candidatosGrupo(camp||'', extras||[], fora||[]),
   /* queda (mesa-pontes.js): rola, registra no histórico e devolve {total}; quem chama aplica nos PV */
@@ -6064,7 +6061,7 @@ const MESA_API = {
   mzIa: () => { try { return AV.temIa(); } catch(e){ return false; } },
   temasMz: () => { try { return MAS.av.temas(); } catch(e){ return {}; } },
   masmorrasDePedidos: () => { try { return MAS.av.dePedidos(); } catch(e){ return []; } },
-  /* '' = abriu; 'sujo' = a masmorra aberta no Gerador tem alterações não salvas (forcar troca mesmo assim); 'sumiu' = excluída */
+  /* '' = abriu; 'sujo' = a masmorra aberta tem alterações não salvas (forcar troca mesmo assim); 'sumiu' = excluída */
   abrirMasmorra: (id, forcar) => { let r; try { r = MAS.av.abrir(id, forcar); } catch(e){ return 'sumiu'; } if (r) return r; entrarAba('masmorras'); render(true); window.scrollTo(0,0); return ''; }
 };
 /* condições e efeitos (mesa-efeitos.js): o mestre aplica na ficha, na fila de iniciativa e nos tokens */
@@ -6204,7 +6201,7 @@ const BACKUP = window.MESA_BACKUP ? window.MESA_BACKUP({render:()=>render(true),
 const DIARIO = window.MESA_DIARIO ? window.MESA_DIARIO(MESA_API) : {view:()=>'<div class="empty">O diário não carregou.</div>', start(){}, papel(){}, publicar:()=>'', marcas:()=>[], esconder:async()=>{}};
 /* guia do mestre no Início (mesa-guia-mestre.js): os sinais que dão o ✓ sozinho em cada passo */
 const GUIAM = window.MESA_GUIA_MESTRE ? window.MESA_GUIA_MESTRE({render:()=>render(true), ir:(aba, tab)=>{ entrarAba(aba); if (tab) S.tab=tab; render(true); window.scrollTo(0,0); },
-  masmorra:()=>{ entrarAba('masmorras'); render(true); MAS.guiaAbrir(); }, treino:()=>TREINO,
+  masmorra:()=>MAS.guiaAbrir(), gerador:()=>MESA_API.irGerador(), treino:()=>TREINO,
   sinais:()=>{ const deJog=elegiveis().filter(c=>!isMasterId(c.ownerId)), z=MAS.guiaSinais(), ses=DIARIO.sessoes(), at=DIARIO.sessaoAtiva(), ev=at ? DIARIO.eventosDe(at.id) : [], comDiario=new Set(DIARIO.diarios().map(d=>d.sid));
     return {convidar:deJog.length>0 || (S.pessoas||[]).some(id=>id && id!==S.myId && !isMasterId(id)), fichas:deJog.length>0 && !pendingList().some(i=>i.type==='criar'), aventura:(AV.prontas()||[]).length>0,
       masmorra:z.salvas>0, marcar:!!MAS.sessao(), sessao:ses.length>0, testes:ev.some(e=>e.tipo==='rolagem' || e.tipo==='teste_solicitado'), combate:ev.some(e=>e.tipo==='iniciativa') || Object.keys(CMB.docs).some(m=>cmbDoc(m)),

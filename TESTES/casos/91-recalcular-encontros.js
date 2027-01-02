@@ -12,7 +12,7 @@ const qtd = s => s && s.encontro ? s.encontro.grupos.reduce((a, g) => a + (+g.qt
 const salvar = async () => { const b = [...document.querySelectorAll('button')].find(x => /^Salvar/.test(x.textContent.trim())); if (b) b.click(); await w(900); };
 try {
 entrarAba('masmorras'); render(true); await w(500);
-await clicar('[data-act="mt-nova"]'); if (!E()) await clicar('[data-act="mt-nova"]');
+await clicar('[data-act="gen-ir"]'); await clicar('[data-act="mt-nova"]'); if (!E()) await clicar('[data-act="mt-nova"]');
 const d = cur(); d.params.jogadores = 4; d.params.nivel = 3; d.params.ritmo = 'padrao';
 /* A (entrada) e B encostadas (abertura de 5): na imagem viram uma sala; C grande; D salinha de 9 quadrados (vira recanto);
    E..J em fila, a última é o chefe */
@@ -85,7 +85,7 @@ ok('5b. Desfazer: os monstros de antes voltam', mons().map(t => t.tid + '@' + t.
 /* 6. masmorra só à mão: não junta nem cria recanto */
 await clicar('[data-act="mt-recalc"]', 500);
 await clicar('[data-act="mt-recalc-ok"]', 1200);
-await clicar('[data-act="mt-nova"]'); if (!E()) await clicar('[data-act="mt-nova"]');
+await clicar('[data-act="gen-ir"]'); await clicar('[data-act="mt-nova"]'); if (!E()) await clicar('[data-act="mt-nova"]');
 ok('6a. ao sair da masmorra o Desfazer some', !$('[data-act="mt-recalc-desf"]'));
 const d6 = cur(); d6.params.jogadores = 4; d6.params.nivel = 3;
 MAS.mt.sala([4, 4], [13, 9]); MAS.mt.sala([4, 10], [8, 17]); MAS.mt.sala([20, 4], [29, 12]); for (let i = 14; i < 20; i++) MAS.mt.pintar(i, 6);

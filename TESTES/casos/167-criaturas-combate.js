@@ -22,6 +22,7 @@ entrarAba('masmorras'); render(true); await w(500);
   d.salas = d.salas.slice(0, 2); d.salas.forEach(s => { s.encontro = null; s.obj = []; s.revelada = true; delete s.perigo; delete s.armadilha; }); d.salas[1].encontro = {grupos:[{pt:'Esqueleto', en:'Skeleton', qtd:2}]};
   d.armCorr = []; d.perCorr = []; d.grupoEm = {andar:0, sala:0}; d.nevoa = false; d.errantes = []; d.luz = {on:false, pj:{}}; delete d.andares; }
 render(true); await w(300);
+{ const g = document.querySelector('.cel-eng[aria-expanded="false"]'); if (g){ g.click(); await w(250); } } /* no celular o exemplo se salva pelo ⚙ */
 $$('button').find(x => /^Salvar/.test(x.textContent.trim())).click(); await w(800);
 await abre('opcoes'); await clica('[data-act="sessao"]', 800);
 const mid = MAS.ctx().mid, js = S.chars.filter(c => !isMasterId(c.ownerId) && c.ownerId === S.chars.find(x => !isMasterId(x.ownerId)).ownerId), cA = () => S.chars.find(c => c.id === TK.lista().find(t => t.pj).cid);

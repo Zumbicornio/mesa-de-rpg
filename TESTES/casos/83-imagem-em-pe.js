@@ -7,7 +7,7 @@ const clicar = async (sel, ms = 300) => { const b = $(sel); if (b) b.click(); aw
 const cabeInteira = (I, m) => { const alt = I.larg * I.h / I.w; return I.dx >= 0 && I.dy >= 0 && I.dx + I.larg <= m.w + .01 && I.dy + alt <= m.h + .01; };
 try {
 entrarAba('masmorras'); render(true); await w(500);
-await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
+await clicar('[data-act="gen-ir"]'); await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
 const m = MAS.mt.cur().mapa, c = document.createElement('canvas'); c.width = 900; c.height = 1600;
 { const x = c.getContext('2d'); x.fillStyle = '#f00'; x.fillRect(0, 0, 900, 1600); }
 const blob = await new Promise(r => c.toBlob(r, 'image/png'));

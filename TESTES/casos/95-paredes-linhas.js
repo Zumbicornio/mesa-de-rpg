@@ -27,7 +27,7 @@ const imagem = async (NX, NY, Q, desenha) => {
 const alinhar = async () => { await clicar('[data-act="mt-alin"]'); await clicar('[data-act="mt-alin-ok"]', 300); if (MAS.mtImg.alin()) await clicar('[data-act="mt-alin-ok"]', 300); };
 try {
 entrarAba('masmorras'); render(true); await w(500);
-await clicar('[data-act="mt-nova"]'); if (!E()) await clicar('[data-act="mt-nova"]');
+await clicar('[data-act="gen-ir"]'); await clicar('[data-act="mt-nova"]'); if (!E()) await clicar('[data-act="mt-nova"]');
 const desenho = {
   chao:(i, j) => i >= 2 && i <= 27 && j >= 2 && j <= 17,
   tapete:(i, j) => i <= 7, /* a sala da esquerda tem um tapete de outra cor: a troca de cor não é parede */

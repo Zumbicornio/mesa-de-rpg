@@ -12,7 +12,7 @@ const toque = async (i, j) => { pt('pointerdown', i, j); pt('pointerup', i, j); 
 const cor = (i, j) => { const c = cv(), q = c.width / M_().mapa.w, p = c.getContext('2d').getImageData(Math.floor((i + .5) * q), Math.floor((j + .5) * q), 1, 1).data; return [p[0], p[1], p[2]]; };
 try {
 entrarAba('masmorras'); render(true); await w(500);
-await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
+await clicar('[data-act="gen-ir"]'); await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
 await ferr('sala');
 await arrastar([[4, 4], [9, 9]]);
 await arrastar([[10, 4], [15, 9]]); /* encosta na primeira (coluna 10 logo depois da 9) */

@@ -1,4 +1,4 @@
-/* Masmorras (pedido de 23/12): com uma masmorra aberta, o gerador fica recolhido em "＋ Nova masmorra" e a iluminação do mestre vira uma
+/* Masmorras (pedido de 23/12; desde 02/01 o gerador fica em Mestre → Homebrew, e a aba só tem "＋ Nova masmorra"): a iluminação do mestre vira uma
    barra compacta logo acima do mapa (luz de cada um e explicações em "⚙ mais"). "Cada jogador vê só pelo próprio personagem" vem
    marcado (d.luz.indiv só desliga com false). Painel da direita com "Esconder painel". */
 const R = {}, w = ms => new Promise(r => setTimeout(r, ms));
@@ -8,18 +8,16 @@ const papel = async q => { $$('button').find(b => b.textContent.trim() === q).cl
 const clica = async (s, ms = 300) => { const b = $(s); if (b) b.click(); await w(ms); return !!b; };
 try {
 await papel('Mestre'); entrarAba('masmorras'); render(true); await w(500);
-const gen = () => $('details.gen-det');
-ok('0. com uma masmorra aberta, o gerador fica recolhido em "＋ Nova masmorra" (o formulário continua na página)', gen() && !gen().open && /Nova masmorra/.test(gen().querySelector('summary').textContent) && !!gen().querySelector('[data-act="gerar"]') && !!gen().querySelector('[data-act="mt-nova"]'));
+const novo = () => $('.mas .subnav [data-act="gen-ir"]');
+ok('0. a aba Masmorras não tem mais o gerador, só o botão "＋ Nova masmorra"', !!novo() && /Nova masmorra/.test(novo().textContent) && !$('[data-act="gerar"]') && !$('#p-tema'));
 ok('1. a iluminação fica numa barra logo acima do mapa (fora do quadro do mapa)', !!$('.luz-painel .luzbar') && !$('.mapbox .luzbar') && $('.luz-painel').nextElementSibling && $('.luz-painel').nextElementSibling.classList.contains('mesa'));
 ok('2. barra compacta: o dia a dia à vista; a luz de cada um e as explicações em "⚙ mais"', !!$('.luzbar [data-luz="amb"]') && !$('details.luz-mais').open && !!$('details.luz-mais [data-luz="indiv"]') && /Braseiros/.test($('details.luz-mais').textContent));
-gen().open = true; await w(150); render(true); await w(300);
-ok('3. abrir "Nova masmorra" fica aberto entre um desenho e outro', gen() && gen().open);
 $('details.luz-mais').open = true; await w(150); render(true); await w(300);
 ok('4. o "⚙ mais" também fica aberto', $('details.luz-mais') && $('details.luz-mais').open);
 $('details.luz-mais').open = false; await w(150);
 $$('button').find(x => /^Salvar/.test(x.textContent.trim())).click(); await w(800);
 await clica('[data-act="sessao"]', 800);
-ok('5. na sessão de hoje: o mesmo arranjo, com o mapa e a barra de iluminação', !!$('#mapa') && !!$('.luz-painel .luzbar') && !!gen() && !$('.gen-rec'));
+ok('5. na sessão de hoje: o mesmo arranjo, com o mapa e a barra de iluminação', !!$('#mapa') && !!$('.luz-painel .luzbar') && !!novo());
 const cx = $('[data-luz="indiv"]');
 ok('6. "Cada jogador vê só pelo próprio personagem" vem marcado', cx && cx.checked);
 
@@ -44,8 +42,8 @@ await clica('[data-act="lado"]', 500);
 ok('13. a escolha fica guardada neste aparelho', localStorage.getItem('mesa-sem-lado') === '1');
 await clica('[data-act="lado"]', 500);
 { const c = larg(); ok('14. "Mostrar painel" volta o painel à direita', c.s > 200 && localStorage.getItem('mesa-sem-lado') === '', JSON.stringify(c)); }
-/* gerar outra recolhe o gerador de novo */
-await clica('[data-act="gerar"]', 600); if ($('.dirty')) await clica('[data-act="gerar"]', 600);
-ok('15. gerar outra recolhe o gerador de novo', $('details.gen-det') && !$('details.gen-det').open && !!$('#mapa'));
+/* gerar outra volta para a aba Masmorras, com a nova aberta */
+await clica('[data-act="gen-ir"]', 400); const antes = MAS.mt.cur(); await clica('[data-act="gerar"]', 600); if (MAS.mt.cur() === antes) await clica('[data-act="gerar"]', 600);
+ok('15. gerar outra volta para a aba Masmorras, com a nova aberta', S.aba === 'masmorras' && MAS.mt.cur() !== antes && !!$('#mapa') && !$('[data-act="gerar"]'));
 } catch (e){ ok('erro no caso', false, e && e.stack ? e.stack.slice(0, 500) : String(e)); }
 return R;

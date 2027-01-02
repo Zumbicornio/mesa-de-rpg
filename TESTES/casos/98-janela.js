@@ -47,7 +47,7 @@ const toque = async (fx, fy) => { ptf('pointerdown', fx, fy); ptf('pointerup', f
 const pt = (tipo, i, j) => ptf(tipo, i + .5, j + .5);
 const arrastar = async pts => { pt('pointerdown', ...pts[0]); for (const p of pts.slice(1)) pt('pointermove', ...p); pt('pointerup', ...pts[pts.length - 1]); await w(250); };
 entrarAba('masmorras'); render(true); await w(500);
-await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
+await clicar('[data-act="gen-ir"]'); await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
 ok('12. ferramenta 🪟 Janela no editor', !!document.querySelector('[data-act="mt-ferr"][data-f="janela"]') && /🪟 Janela/.test(document.querySelector('[data-act="mt-ferr"][data-f="janela"]').textContent));
 await ferr('sala'); await arrastar([[4, 4], [8, 8]]); await arrastar([[10, 4], [14, 8]]);
 await ferr('corredor'); await arrastar([[9, 6], [9, 6]]);

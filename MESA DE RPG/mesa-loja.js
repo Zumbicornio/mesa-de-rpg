@@ -862,7 +862,7 @@ document.addEventListener('click', e => {
       return; }
     case 'mz-abrir': {
       const r = M.abrirMasmorra ? M.abrirMasmorra(v, S.mzArm === v) : 'sumiu';
-      if (r === 'sujo'){ S.mzArm = v; M.toast('A masmorra aberta no Gerador tem alterações não salvas. Toque de novo em Abrir para trocar por esta mesmo assim.'); return; }
+      if (r === 'sujo'){ S.mzArm = v; M.toast('A masmorra aberta na aba Masmorras tem alterações não salvas. Toque de novo em Abrir para trocar por esta mesmo assim.'); return; }
       S.mzArm = null; if (r === 'sumiu'){ M.toast('Essa masmorra foi excluída.'); render(); } return; }
     case 'resortear': l.destaques = sortearDestaques(l); S.abertos.clear(); marcar(l); render(); return;
     case 'trocar': {

@@ -13,7 +13,7 @@ const vermelho = p => p && p[0] > 180 && p[1] < 80 && p[2] < 80;
 const guardarFundo = async () => { const b = document.querySelector('[data-act="mt-img-fundo"]'); if (b) b.click(); for (let k = 0; k < 100; k++){ await new Promise(r => setTimeout(r, 100)); const x = document.querySelector('[data-act="mt-img-fundo"]'); if (!x || !x.disabled) break; } await new Promise(r => setTimeout(r, 200)); return !!b; };
 try {
 entrarAba('masmorras'); render(true); await w(500);
-await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
+await clicar('[data-act="gen-ir"]'); await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
 const m = M_().mapa, Q = 10;
 /* mesma planta do teste 81 (sala A 4–10 × 4–9, sala B 20–27 × 4–10, corredor y 6) + marca vermelha no canto de cima à esquerda */
 const c = document.createElement('canvas'); c.width = m.w * Q; c.height = m.h * Q; const x = c.getContext('2d');

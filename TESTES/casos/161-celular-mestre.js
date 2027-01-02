@@ -14,8 +14,8 @@ await papel('Mestre'); entrarAba('masmorras'); render(true); await w(400);
   Object.assign(m, {w:W, h:H, grid:g, rooms:[{x:1, y:1, w:7, h:18}, {x:9, y:1, w:20, h:18}], doors:[{x:8, y:8, o:'v', t:'normal'}], conex:[[0, 1]], secretas:[], abertas:[], luzes:[]}); delete m.planta; delete m.chanfros; delete m.escombros;
   d.salas = d.salas.slice(0, 2); d.salas.forEach(s => { s.encontro = null; s.obj = []; s.revelada = true; }); d.salas[1].encontro = {grupos:[{pt:'Esqueleto', en:'Skeleton', qtd:1}]}; d.grupoEm = {andar:0, sala:0}; d.nevoa = false; d.errantes = []; delete d.andares; }
 render(true); await w(300);
-ok('0. masmorra ainda não salva continua na tela de sempre', innerWidth === 390 && !$('.mesa.cel') && !!$('.mas .mesa') && !!$('.mas .subnav').offsetHeight);
-$$('button').find(x => /^Salvar/.test(x.textContent.trim())).click(); await w(700);
+ok('0. a masmorra ainda não salva já abre na tela grande, com "＋ Nova" no exemplo', innerWidth === 390 && !!$('.cel-mestre') && !!$('.cel-topo [data-act="gen-ir"]'));
+await clica('.cel-eng'); $$('.cel-folha button').find(x => /^Salvar/.test(x.textContent.trim())).click(); await w(700);
 const mid = () => MAS.ctx().mid, js = S.chars.filter(c => !isMasterId(c.ownerId)), idA = js.find(c => c.classe !== 'druida').id, idB = js.find(c => c.id !== idA).id, A = () => S.chars.find(c => c.id === idA);
 
 /* 1. a tela */
@@ -23,12 +23,12 @@ const nada = () => document.documentElement.scrollHeight <= innerHeight + 1 && d
 const cx = s => $(s).getBoundingClientRect(), mapaLivre = () => Math.min(cx('.cel-mapa').bottom, cx('.cel-pe').top) - cx('.cel-mapa').top;
 ok('1. salva: a tela nova, que cabe numa tela só', !!$('.cel-mestre') && nada(), document.documentElement.scrollWidth + 'x' + document.documentElement.scrollHeight);
 ok('2. o mapa fica com mais da metade da tela', mapaLivre() > innerHeight * .5, Math.round(mapaLivre()) + ' px');
-ok('3. o gerador e "Masmorras salvas" saem da página', !$('.gen-det') && !($('.mas .subnav') || {}).offsetHeight);
+ok('3. o gerador e "Masmorras salvas" saem da página', !$('[data-act="gerar"]') && !($('.mas .subnav') || {}).offsetHeight);
 ok('4. o nome no alto e os cinco botões embaixo, no tamanho do dedo', !!txt('.cel-topo h2') && $$('.cel-bts .cel-b').length === 5 && $$('.cel-bts .cel-b,.cel-topo .btn,.cel-i,.cel-gr').every(b => b.offsetHeight >= 40), $$('.cel-bts .cel-b,.cel-topo .btn,.cel-i,.cel-gr').map(b => b.offsetHeight).join());
 ok('5. a faixa mostra o PV do grupo', txt('.cel-gr').includes(A().nome.split(' ')[0]), txt('.cel-gr'));
 
 /* 2. ⚙: salvar, mostrar aos jogadores, sessão, nome */
-await clica('.cel-eng'); ok('6. ⚙ abre a folha com salvar, mostrar aos jogadores, sessão, planta, salvas e nova masmorra', ['salvar', 'publicar', 'sessao', 'mt-abrir'].every(a => $(`.cel-folha [data-act="${a}"]`)) && !!$('.cel-folha .gen-det') && !!$('.cel-folha [data-tab="salvas"]') && nada());
+await clica('.cel-eng'); ok('6. ⚙ abre a folha com salvar, mostrar aos jogadores, sessão, planta, salvas e nova masmorra', ['salvar', 'publicar', 'sessao', 'mt-abrir'].every(a => $(`.cel-folha [data-act="${a}"]`)) && !!$('.cel-folha [data-act="gen-ir"]') && !!$('.cel-folha [data-tab="salvas"]') && nada());
 await clica('.cel-folha [data-act="sessao"]', 800); ok('7. "Usar na sessão de hoje" funciona, e a folha continua aberta', cab() === 'Masmorra' && !!MAS.sessao && /🎲/.test(txt('.cel-topo h2')), txt('.cel-topo h2'));
 { const n = $('.cel-folha [data-nome]'); n.value = 'Cripta do teste'; n.dispatchEvent(new Event('input', {bubbles:true})); n.dispatchEvent(new Event('change', {bubbles:true})); await w(250); render(true); await w(100); }
 ok('8. mudou o nome: "Salvar" aparece no alto', !!$('.cel-topo [data-act="salvar"]') && /Cripta do teste/.test(txt('.cel-topo h2'))); await clica('.cel-topo [data-act="salvar"]', 700); ok('8b. e some depois de salvar', !$('.cel-topo [data-act="salvar"]'));

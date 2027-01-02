@@ -2,7 +2,7 @@
    1. MESA_GUIA_MESTRE: roteiro de 10 passos no Início (preparar, jogar, depois). Cada passo explica, leva ao lugar certo e ganha ✓ sozinho
       quando o QG percebe que foi feito (M.sinais()). O ✓ fica guardado neste aparelho; nada vai para o banco.
       localStorage mesa-guia-mestre: {modo:'' | 'guiado' | 'sozinho', passo:k, feitos:{k:'auto' | 'mao' | 'pulou'}}
-   2. MESA_GUIA_MASMORRA: criação de masmorra passo a passo, dentro do Gerador. Usa os mesmos S.params, campos (data-p) e botões do formulário
+   2. MESA_GUIA_MASMORRA: criação de masmorra passo a passo, dentro do Gerador (Mestre → Homebrew); as duas últimas etapas ficam na aba Masmorras, com o mapa. Usa os mesmos S.params, campos (data-p) e botões do formulário
       (gerar, usar-grupo, salvar, sessao), então as regras do gerador não mudam. localStorage mesa-guia-masmorra: '1' = a pergunta já foi respondida.
    Textos próprios; CDs e dificuldade dos encontros conferidos no SRD 5.2.1. Sem IA. */
 (function(){
@@ -36,9 +36,9 @@ const PASSOS = [
     ir:[['Abrir Aventuras', 'aventuras']], mao:true},
   {k:'masmorra', fase:'Preparar', nome:'Criar a masmorra',
     txt:'O QG desenha o mapa e preenche as salas com monstros, armadilhas e tesouro para o nível do seu grupo.',
-    faca:['Use a criação <b>com ajuda</b>: são poucas perguntas, com explicação em cada uma.', 'Para a primeira sessão, prefira o tamanho <b>Pequena</b>, com um andar.', 'No fim, confira as salas e toque em <b>Salvar</b>.'],
+    faca:['Use a criação <b>com ajuda</b>: são poucas perguntas, com explicação em cada uma.', 'Para a primeira sessão, prefira o tamanho <b>Pequena</b>, com um andar.', 'No fim, confira as salas e toque em <b>Salvar</b>.', 'O gerador fica em <b>Mestre → Homebrew → Gerador de masmorras</b>, e o mapa pronto abre na aba <b>Masmorras</b>.'],
     exp:[['Masmorra', 'Qualquer lugar perigoso para explorar: uma cripta, um castelo, um esgoto ou até uma floresta.'], ['Encontro', 'Uma cena com criaturas. Costuma virar combate, mas os jogadores podem conversar, enganar ou fugir.']],
-    ir:[['🧭 Criar masmorra com ajuda', '@masmorra'], ['Ir ao Gerador', 'masmorras']]},
+    ir:[['🧭 Criar masmorra com ajuda', '@masmorra'], ['Ir ao Gerador', '@gerador']]},
   {k:'marcar', fase:'Preparar', nome:'Marcar a masmorra de hoje',
     txt:'Os jogadores só veem a aba Masmorra quando uma delas está marcada para a sessão.',
     faca:['Abra a masmorra salva e toque em <b>🎲 Usar na sessão de hoje</b> (no celular, o botão fica dentro do <b>⚙</b>, no alto).', 'Confira o quadro <b>O que os jogadores veem</b>: com a névoa de guerra ligada, eles só enxergam as salas que você revelar.', 'Faça isto perto da hora do jogo, porque a aba aparece para eles na hora.'],
@@ -72,7 +72,7 @@ const PASSOS = [
 ];
 const FASES = [['Preparar', 'antes da sessão'], ['Na mesa', 'durante o jogo'], ['Depois', 'fim da sessão']];
 
-/* M = {sinais() -> {k:true}, ir(aba, tab), masmorra() (abre a criação com ajuda), render()} */
+/* M = {sinais() -> {k:true}, ir(aba, tab), masmorra() (abre a criação com ajuda), gerador() (abre o formulário), render()} */
 window.MESA_GUIA_MESTRE = function(M){
   const CH = 'mesa-guia-mestre';
   const carregar = () => { const v = seguro(() => JSON.parse(ler(CH) || '{}'), {}) || {}; return {modo:['guiado', 'sozinho'].includes(v.modo) ? v.modo : '', passo:String(v.passo || ''), feitos:v.feitos && typeof v.feitos === 'object' ? v.feitos : {}}; };
@@ -115,7 +115,7 @@ window.MESA_GUIA_MESTRE = function(M){
   document.addEventListener('click', e => {
     const t = e.target.closest && e.target.closest('[data-gm]'); if (!t) return;
     const a = t.dataset.gm, k = t.dataset.k;
-    if (a === 'ir'){ if (t.dataset.aba === '@masmorra') M.masmorra(); else if (t.dataset.aba === '@treino'){ const T = M.treino && M.treino(); if (T) T.perguntar(); } else M.ir(t.dataset.aba, t.dataset.tab || ''); return; }
+    if (a === 'ir'){ if (t.dataset.aba === '@masmorra') M.masmorra(); else if (t.dataset.aba === '@gerador') M.gerador(); else if (t.dataset.aba === '@treino'){ const T = M.treino && M.treino(); if (T) T.perguntar(); } else M.ir(t.dataset.aba, t.dataset.tab || ''); return; }
     if (a === 'modo'){ G.modo = t.dataset.m; if (aberto()){ vigia(); if (!G.passo || resolvido(G.passo)) G.passo = proximo(''); } }
     else if (a === 'passo') G.passo = G.passo === k ? '' : k;
     else if (a === 'feito' || a === 'pular'){ G.feitos[k] = a === 'feito' ? 'mao' : 'pulou'; G.passo = proximo(k); }
@@ -170,7 +170,7 @@ window.MESA_GUIA_MASMORRA = function(X){
       const r = [['lugar', 'Lugar', (T[p.tema] || {}).nome], ['tamanho', 'Tamanho', (X.tamanhos()[p.tamanho] || {}).nome + (aberto(p) || +(p.andares || 1) === 1 ? '' : ', ' + p.andares + ' andares')], ['grupo', 'Grupo', nivelTxt(p)], ['combates', 'Combates', (RITMO.find(x => x[0] === p.ritmo) || [])[1]], ['tesouro', 'Itens mágicos', (X.itens()[p.itens || 'normal'] || {}).nome]];
       return `<p>Confira as escolhas. O nome e a semente são opcionais.</p><ul class="gm-rev">${r.map(([c, t, v]) => `<li><span><b>${t}:</b> ${h(v)}</span><button type="button" class="btn sm" data-gz="ir" data-k="${c}">Mudar</button></li>`).join('')}</ul>
         <div class="form" style="margin-top:12px"><label class="f" for="gz-nome">Nome (opcional)<input id="gz-nome" data-p="nome" value="${h(p.nome)}" placeholder="gerado com o tema" autocomplete="off"></label><label class="f" for="gz-sem">Semente (opcional)<input id="gz-sem" data-p="semente" value="${h(p.semente)}" placeholder="aleatória" autocomplete="off"></label></div>
-        ${X.armado() ? '<p class="dirty">A masmorra que estava aberta no Gerador tem alterações não salvas. Toque de novo para gerar outra mesmo assim.</p>' : ''}`;
+        ${X.armado() ? '<p class="dirty">A masmorra aberta na aba Masmorras tem alterações não salvas. Toque de novo para gerar outra mesmo assim.</p>' : ''}`;
     }
     const d = X.cur();
     if (k === 'conferir'){
@@ -241,7 +241,7 @@ window.MESA_GUIA_MASMORRA = function(X){
 .gm-expl dl{margin:8px 0 0;font-size:14px}.gm-expl dt{font-weight:700}.gm-expl dd{margin:0 0 8px;color:var(--muted)}
 .gm-rev{list-style:none;margin:0;padding:0}.gm-rev li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
 .gm-rev li:first-child{border-top:0}
-.mas .gz,.mas .gz-per,.gz-bt{margin-bottom:12px}.gen-det .gz-bt{margin-top:12px}`;
+.mas .gz,.mas .gz-per,.gz-bt{margin-bottom:12px}`;
   document.head.appendChild(c);
 })();
 })();

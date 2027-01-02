@@ -36,10 +36,11 @@ const ruins = [];
 for (const p of GUIAM.PASSOS) for (const [rot, aba, tab] of p.ir){ if (aba[0] === '@') continue; await ini(); await abre(p.k); const b = $$('.gm-passo.on [data-gm="ir"]').find(x => x.textContent === rot); if (!b){ ruins.push(p.k + ': ' + rot); continue; } b.click(); await w(120); if (S.aba !== aba || (tab && S.tab !== tab)) ruins.push(p.k + ' → ' + S.aba); }
 ok('5a. cada botão abre a aba certa', !ruins.length, ruins.join());
 await ini(); await abre('masmorra'); await clica('[data-gm="ir"][data-aba="@masmorra"]', 400);
-ok('5b. "Criar masmorra com ajuda" abre a criação guiada', S.aba === 'masmorras' && $('[data-gz-passo="lugar"]'));
+ok('5b. "Criar masmorra com ajuda" abre a criação guiada', S.aba === 'homebrew' && $('[data-gz-passo="lugar"]'));
 
 /* o que acontece na mesa dá o ✓, em qualquer aba */
-await clica('[data-gz="sair"]'); $$('button').find(x => x.textContent.trim() === 'Salvar').click(); await w(800);
+await clica('[data-gz="sair"]'); await ini(); await abre('masmorra'); await clica('[data-gm="ir"][data-aba="@gerador"]', 400); ok('5c. "Ir ao Gerador" abre o formulário', S.aba === 'homebrew' && !!$('[data-act="gerar"]'));
+entrarAba('masmorras'); render(true); await w(400); $$('button').find(x => x.textContent.trim() === 'Salvar').click(); await w(800);
 ok('6a. masmorra salva: ✓', f().masmorra === 'auto' && !f().marcar);
 await clica('[data-act="sessao"]', 900);
 ok('6b. marcada para hoje: ✓', f().marcar === 'auto');

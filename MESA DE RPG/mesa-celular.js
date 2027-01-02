@@ -112,7 +112,7 @@ const titM = (k, P) => k === 'sala' ? (P.sala == null ? 'Visão geral' : P.W.S +
 function topoM(d, P, doc){
   const f = C.folha, eng = `<button type="button" class="btn sm cel-eng${f === 'opcoes' ? ' pri' : ''}" data-cel="opcoes" aria-expanded="${f === 'opcoes'}" aria-label="Masmorra: salvar, mostrar aos jogadores e sessão" title="Salvar, mostrar aos jogadores e sessão">⚙</button>`;
   const salvar = P.sujo ? `<button type="button" class="btn sm pri" data-act="salvar"${P.salvando ? ' disabled' : ''}>${P.salvando ? 'Salvando…' : 'Salvar'}</button>` : '';
-  if (!doc) return `<div class="cel-topo"><h2>${d.sessao ? '<span title="Sessão de hoje">🎲</span> ' : ''}${h(d.nome)}</h2>${salvar}${eng}</div>`;
+  if (!doc) return `<div class="cel-topo"><h2>${d.sessao ? '<span title="Sessão de hoje">🎲</span> ' : P.exemplo ? 'Exemplo: ' : ''}${h(d.nome)}</h2>${P.exemplo ? '<button type="button" class="btn sm pri" data-act="gen-ir">＋ Nova</button>' : salvar}${eng}</div>`;
   const {com, sem} = M.ordem(doc, d.id), v = com.find(x => x.id === doc.vez);
   const txt = v ? `<b>Vez de ${h(v.nome)}</b> <span>Rodada ${h(doc.rodada || 1)}</span>` : sem.length ? `<b>⏳ Falta: ${h(sem.map(nome1).join(', '))}</b> <span>iniciativa</span>` : '<b>Todos rolaram</b>';
   return `<div class="cel-topo"><button type="button" class="cel-vez${v && v.pj ? '' : ' minha'}" data-cel="combate" aria-expanded="${f === 'combate'}" title="Ver a fila do combate"><span class="cel-vl" role="status">${txt}</span></button>
@@ -134,7 +134,7 @@ function barraM(d, P){
 function maisM(P){
   const b = (attr, ic, rot) => `<button type="button" class="cel-m" ${attr}><span aria-hidden="true">${ic}</span>${rot}</button>`;
   return `<div class="cel-menu">${b('data-cel="grupo"', '👥', 'Grupo: pontos de vida e quem participa')}${b('data-cel="opcoes"', '⚙', 'Masmorra: salvar, mostrar aos jogadores e sessão')}${document.getElementById('dr-fab') ? b('data-dra="abrir"', '🖋️', 'Anotar no diário da sessão') : ''}
-    ${b('data-act="tab" data-tab="salvas"', '🏰', 'Masmorras salvas' + (P.salvas ? ` (${P.salvas})` : ''))}</div>`;
+    ${b('data-act="tab" data-tab="salvas"', '🏰', 'Masmorras salvas' + (P.salvas ? ` (${P.salvas})` : ''))}${b('data-act="gen-ir"', '＋', 'Nova masmorra')}</div>`;
 }
 function folhaM(P){
   if (M.mapaDoMestre()) return ''; /* a folha volta sozinha quando o mestre terminar no mapa */

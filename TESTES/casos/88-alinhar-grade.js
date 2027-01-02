@@ -23,7 +23,7 @@ async function mapa({n = 32, m = 24, q = 30, ox = 7, oy = 11, fx = 5, fy = 9, li
 }
 try {
 entrarAba('masmorras'); render(true); await w(500);
-await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
+await clicar('[data-act="gen-ir"]'); await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
 const W0 = cur().mapa.w, H0 = cur().mapa.h;
 
 /* 1. detecção em vários tipos de grade */

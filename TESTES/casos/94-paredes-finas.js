@@ -75,7 +75,7 @@ const toque = async (fx, fy) => { ptf('pointerdown', fx, fy); ptf('pointerup', f
 const pt = (tipo, i, j) => ptf(tipo, i + .5, j + .5);
 const arrastar = async pts => { pt('pointerdown', ...pts[0]); for (const p of pts.slice(1)) pt('pointermove', ...p); pt('pointerup', ...pts[pts.length - 1]); await w(250); };
 entrarAba('masmorras'); render(true); await w(500);
-await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
+await clicar('[data-act="gen-ir"]'); await clicar('[data-act="mt-nova"]'); if (!MAS.mt.estado()) await clicar('[data-act="mt-nova"]');
 ok('20. ferramentas novas no editor', !!document.querySelector('[data-act="mt-ferr"][data-f="parede"]') && !!document.querySelector('[data-act="mt-ferr"][data-f="portaL"]'));
 await ferr('sala'); await arrastar([[4, 4], [9, 9]]); await arrastar([[10, 4], [15, 9]]);
 ok('21. duas salas encostadas ficam ligadas', MAS.mt.ligacoes(M_().mapa, true)[0].has(1));

@@ -36,7 +36,7 @@ const imagem = async () => {
 };
 try {
 entrarAba('masmorras'); render(true); await w(500);
-await clicar('[data-act="mt-nova"]'); if (!E()) await clicar('[data-act="mt-nova"]');
+await clicar('[data-act="gen-ir"]'); await clicar('[data-act="mt-nova"]'); if (!E()) await clicar('[data-act="mt-nova"]');
 await imagem();
 
 /* 1. sem alinhar: sem busca de portas; as dúvidas já aparecem */

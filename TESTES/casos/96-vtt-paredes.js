@@ -31,7 +31,7 @@ const importar = async () => { const W0 = cur().mapa.w; await clicar('[data-act=
 const tr = L => JSON.stringify((L || []).map(t => [...t.a, ...t.b]));
 try {
 entrarAba('masmorras'); render(true); await w(500);
-await clicar('[data-act="mt-nova"]'); if (!E()) await clicar('[data-act="mt-nova"]');
+await clicar('[data-act="gen-ir"]'); await clicar('[data-act="mt-nova"]'); if (!E()) await clicar('[data-act="mt-nova"]');
 
 /* 1. resumo */
 await ler(vtt());

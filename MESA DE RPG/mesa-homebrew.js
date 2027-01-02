@@ -596,7 +596,7 @@ function fichaHtml(x){
 }
 const niveisTxt = x => { const a = +x.nivelMin || 1, b = +x.nivelMax || 20; return a === 1 && b === 20 ? 'qualquer nível' : a === b ? 'nível ' + a : 'níveis ' + a + ' a ' + b; };
 const linhaHtml = l => { l = String(l); if (/^—.*—$/.test(l.trim())) return `<h5>${h(l.replace(/—/g, '').trim())}</h5>`; const i = l.indexOf('. '); return i > 0 && i < 70 ? `<p><b>${h(l.slice(0, i + 1))}</b> ${h(l.slice(i + 2))}</p>` : `<p>${h(l)}</p>`; };
-const sub = n => `<div class="subnav" role="group" aria-label="Homebrew">${[['catalogo', 'Catálogo' + (n ? ' (' + n + ')' : '')], ['novo', 'Adicionar'], ['refs', 'Referências' + (Object.keys(R.lista).length ? ' (' + Object.keys(R.lista).length + ')' : '')]].map(([k, l]) => { const on = S.tela === k || (k === 'novo' && S.tela === 'revisar'); return `<button class="${on ? 'on' : ''}" data-act="hb-${k}" ${on ? 'aria-current="page"' : ''}>${h(l)}</button>`; }).join('')}</div>`;
+const sub = n => `<div class="subnav" role="group" aria-label="Homebrew">${[['catalogo', 'Catálogo' + (n ? ' (' + n + ')' : '')], ['novo', 'Adicionar'], ['refs', 'Referências' + (Object.keys(R.lista).length ? ' (' + Object.keys(R.lista).length + ')' : '')], ['masmorras', 'Gerador de masmorras']].map(([k, l]) => { const on = S.tela === k || (k === 'novo' && S.tela === 'revisar'); return `<button class="${on ? 'on' : ''}" data-act="hb-${k}" ${on ? 'aria-current="page"' : ''}>${h(l)}</button>`; }).join('')}</div>`;
 function catalogo(){
   const todos = Object.values(S.lista).sort((a, b) => ((ORDEM[a.tipo] ?? 9) - (ORDEM[b.tipo] ?? 9)) || String(nomeDe(a) || '').localeCompare(String(nomeDe(b) || ''), 'pt'));
   const nM = todos.filter(x => x.tipo === 'monstro').length, nI = todos.filter(x => x.tipo === 'item').length, nA = todos.filter(x => x.tipo === 'armadilha').length, nP = todos.filter(x => x.tipo === 'perigo').length;
@@ -876,6 +876,7 @@ function revisar(){
 function view(){
   if (!M.isMestre()) return '';
   const n = Object.keys(S.lista).length;
+  if (S.tela === 'masmorras') return `<div class="av hb">${sub(n)}${M.geradorView()}</div>`; /* o gerador é das masmorras (mesa-masmorras.js); aqui só o lugar dele */
   const corpo = S.tela === 'refs' ? refsView() : S.tela === 'novo' ? novo() : S.tela === 'revisar' && S.rev ? revisar() : catalogo();
   return `<div class="av hb">${sub(n)}<div class="stack">
     <p class="small muted hb-legal">⚖️ O que você cadastra aqui é responsabilidade da sua mesa. Use material próprio ou com licença aberta (como o SRD 5.2.1); não cadastre nem compartilhe texto ou imagem de livros e PDFs protegidos sem permissão.</p>
@@ -1169,6 +1170,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-act^="hb-"]'); if (!t) return;
   const a = t.dataset.act.slice(3), id = t.dataset.id;
   if (a === 'catalogo'){ S.tela = 'catalogo'; S.erro = ''; render(); return; }
+  if (a === 'masmorras'){ S.tela = 'masmorras'; S.erro = ''; S.msg = ''; render(); return; }
   if (a === 'refs'){ S.tela = 'refs'; S.msg = ''; R.msg = ''; render(); return; }
   if (a.startsWith('ref-') && refClick(a.slice(4), t)) return;
   if (a === 'novo'){ S.tela = S.rev && !S.rev.id ? 'revisar' : 'novo'; if (S.rev && S.rev.id){ S.rev = null; S.tela = 'novo'; } S.msg = ''; S.erro = ''; render(); return; }
@@ -1272,5 +1274,5 @@ function start(db){
     }, () => {});
   }
 }
-return {view, start, iaTeste:fn => { S.sample = fn; }, _S:S};
+return {view, start, gerador:() => S.tela === 'masmorras', irGerador:() => { S.tela = 'masmorras'; S.erro = ''; S.msg = ''; }, iaTeste:fn => { S.sample = fn; }, _S:S};
 };

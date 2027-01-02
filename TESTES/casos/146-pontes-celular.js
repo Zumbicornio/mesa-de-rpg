@@ -4,7 +4,7 @@ const $ = s => document.querySelector(s), P = window.MESA_PONTES;
 const cabe = sel => [...document.querySelectorAll(sel)].every(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= 391; });
 try {
 entrarAba('masmorras'); render(true); await w(500);
-$('[data-act="mt-nova"]').click(); await w(250); if (!MAS.mt.estado()){ $('[data-act="mt-nova"]').click(); await w(250); }
+$('[data-act="gen-ir"]').click(); await w(250); $('[data-act="mt-nova"]').click(); await w(250); if (!MAS.mt.estado()){ $('[data-act="mt-nova"]').click(); await w(250); }
 $('[data-act="mt-ferr"][data-f="vao"]').click(); await w(200); $('[data-act="mt-vao-op"][data-v="a"]').click(); await w(200);
 ok('1. Vão, Ponte e as opções cabem na tela', cabe('[data-act="mt-ferr"][data-f="vao"], [data-act="mt-ferr"][data-f="ponte"], [data-act="mt-vao-op"], #mt-vao-alt'));
 MAS.mt.sala([3, 3], [8, 8]); MAS.mt.sala([12, 3], [17, 8]); const m = MAS.mt.cur().mapa;

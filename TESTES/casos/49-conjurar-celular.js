@@ -34,6 +34,7 @@ ok('10. Conjurar registra, gasta o espaço e fecha', rolFeed().length > n0 && !$
 /* jogador, na aba Ataques da masmorra, com o mapa preso no topo */
 const verComo = async q => { [...document.querySelectorAll('button')].find(x => x.textContent.trim() === q).click(); await w(500); };
 entrarAba('masmorras'); render(true); await w(500);
+{ const g = document.querySelector('.cel-eng[aria-expanded="false"]'); if (g){ g.click(); await w(250); } } /* no celular o exemplo se salva pelo ⚙ */
 [...document.querySelectorAll('button')].find(x => /^Salvar/.test(x.textContent.trim())).click(); await w(800);
 { const b = document.querySelector('.mesa.cel [data-cel="opcoes"][aria-expanded="false"]'); if (b){ b.click(); await w(250); } } document.querySelector('[data-act="sessao"]').click(); await w(800);
 const meu = S.chars.find(x => x.ownerId === 'demo-jogador'); meu.classe = 'druida'; meu.magias = c.magias;

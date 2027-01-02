@@ -11,7 +11,7 @@ const tocar = async (x, y) => { const cv = document.getElementById('mapa'); cv.d
 const tam = en => MAS.mt.tam(en);
 try {
 entrarAba('masmorras'); render(true); await w(500);
-await clicar('[data-act="mt-nova"]'); if (!E()) await clicar('[data-act="mt-nova"]');
+await clicar('[data-act="gen-ir"]'); await clicar('[data-act="mt-nova"]'); if (!E()) await clicar('[data-act="mt-nova"]');
 const m0 = cur().mapa, Q = 10;
 /* planta: sala em L (A: 4–13 × 4–9 e B: 4–8 × 11–17, abertura larga), sala grande C (20–29 × 4–12) ligada por corredor fino,
    salinha D (20–22 × 16–18, 9 quadrados) ligada por corredor: vira recanto */
@@ -54,7 +54,7 @@ ok('3b. Voltar a editar fecha o resumo', !$('.mt-previa') && !!E());
 /* 4. masmorra à mão com 12 salas de 5×5: cota, limite e teto (antes, termina a primeira para sair do editor) */
 await clicar('[data-act="mt-pronto"]', 400); await clicar('[data-act="mt-pronto-ok"]', 400);
 ok('3c. a masmorra da imagem fica com a sala juntada e o recanto', !E() && cur().mapa.rooms.some(r => (r.partes || []).length) && (cur().mapa.recantos || []).length === 1);
-await clicar('[data-act="mt-nova"]'); if (!E()) await clicar('[data-act="mt-nova"]');
+await clicar('[data-act="gen-ir"]'); await clicar('[data-act="mt-nova"]'); if (!E()) await clicar('[data-act="mt-nova"]');
 const d4 = cur(); d4.params.jogadores = 4; d4.params.nivel = 3; d4.params.ritmo = 'padrao';
 for (let k = 0; k < 12; k++){ const cx = 3 + (k % 4) * 8, cy = 3 + Math.floor(k / 4) * 8; MAS.mt.sala([cx, cy], [cx + 4, cy + 4]);
   if (k % 4) for (let i = cx - 3; i < cx; i++) MAS.mt.pintar(i, cy + 2);
