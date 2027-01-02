@@ -266,7 +266,9 @@ function passoEquip(d, P){
     const bloco = (circ, n, tit) => { if (!n) return ''; const l = magiasDe(D.listaDe(d), circ).filter(s => !sem.includes(s.nome)), cheio = cont(circ) >= n;
       return `<div class="guia-q"><b>${tit} (${cont(circ)}/${n})</b><div class="guia-mag">${l.map(s => { const on = sel.has(s.nome);
         return `<label class="${!on && cheio ? 'dis' : ''}"><input type="checkbox" data-guia-magia="${h(s.nome)}" data-circ="${circ}" ${on ? 'checked' : ''} ${!on && cheio ? 'disabled' : ''}> <b>${h(s.nome)}</b> <span class="small muted">${h(s.frase)}</span> ${qb('magia:' + s.nome, s.nome)}</label>`; }).join('')}</div></div>`; };
-    mag = `<h4 style="margin-top:14px">Magias</h4><p class="small">${h((D.CLASSES[d.classe] || {}).nome)} começa com ${lim.truques ? lim.truques + ' truques (magias simples que dá para usar sempre) e ' : ''}${lim.preparadas} magias de 1º círculo preparadas.</p>
+    /* classe da mesa sem lista de magias cadastrada: não há o que marcar aqui */
+    if (!D.magiasDaClasse(D.listaDe(d), 0).length && !D.magiasDaClasse(D.listaDe(d), 1).length) mag = `<h4 style="margin-top:14px">Magias</h4><p class="small muted">O mestre ainda não escolheu a lista de magias desta classe. Você anota as magias depois, na ficha.</p>`;
+    else mag = `<h4 style="margin-top:14px">Magias</h4><p class="small">${h((D.CLASSES[d.classe] || {}).nome)} começa com ${lim.truques ? lim.truques + ' truques (magias simples que dá para usar sempre) e ' : ''}${lim.preparadas} magias de 1º círculo preparadas.</p>
       ${sem.length ? `<p class="small muted">Sempre preparadas, sem contar aqui: ${sem.map(h).join(', ')}.</p>` : ''}
       ${bloco(0, lim.truques, 'Truques')}${bloco(1, lim.preparadas, 'Magias de 1º círculo')}`;
   }

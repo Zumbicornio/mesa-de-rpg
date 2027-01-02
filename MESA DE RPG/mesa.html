@@ -825,6 +825,7 @@ html,body,.mapwrap{touch-action:pan-x pan-y}
 <script src="mesa-masmorras.js"></script>
 <script src="mesa-eventos-aba.js"></script>
 <script src="mesa-aventuras.js"></script>
+<script src="mesa-classes-hb.js"></script>
 <script src="mesa-homebrew.js"></script>
 
 <script src="mesa-dado3d.js"></script>
@@ -1941,9 +1942,10 @@ function estiloAplicar(c, nome){
 
 /* ============ CLASSES, SUBCLASSES E TALENTOS DO HOMEBREW ============
    Docs da coleção "homebrew" (aba Homebrew), aplicados pelo aplicarHb do gerador a cada mudança no catálogo.
-   classe {nome, original, dado, saves[], pericias[], nPericias, armaduras, armas ('s'|'sm'), magia {tipo,ab}|null, truques[3], caracteristicas[[nível,nome,texto]]}
-     → chave 'hb_' + id do doc (não muda quando o nome muda), nas mesmas tabelas das classes do livro.
-   subclasse {nome, original, classe (chave), caracteristicas[[nível,nome,texto]]} → SUB_RES[classe] + SUB_FEATS.
+   classe {nome, original, dado, saves[], pericias[], nPericias, armaduras, armas ('s'|'sm'), magia {tipo, ab, listas[], mais[], menos[]}|null, truques[3], caracteristicas[[nível,nome,texto,usos?]]}
+     → chave 'hb_' + id do doc (não muda quando o nome muda), nas mesmas tabelas das classes do livro; a lista de magias entra em MAGIA_CLS.
+   subclasse {nome, original, classe (chave), caracteristicas[[nível,nome,texto,usos?]], sempre[[nível,magia]]} → SUB_RES[classe] + SUB_FEATS + SEMPRE.sub.
+   Contador de usos das características, listas de magia e sempre preparadas: mesa-classes-hb.js (MESA_HBC).
    talento {nome, original, categoria, atributos[], reqAtr[], reqMin, reqMagia, reqOutro, repetivel, texto} → FEATS/FEAT_LIST.
    Nomes que já existem na Mesa ficam de fora. */
 let hbRegrasFeitas = [];
@@ -1954,8 +1956,8 @@ const hbFeatsDe = L => (Array.isArray(L)?L:[]).map(f => Array.isArray(f) ? [pars
   .filter(f => f && f[0]>=1 && f[0]<=20 && f[1]).sort((a,b)=>a[0]-b[0]);
 function aplicarHbRegras(docs){
   hbRegrasFeitas.forEach(x => {
-    if (x.cls){ delete CLASSES[x.cls]; delete CLASS_ARMAS[x.cls]; delete TREINO_ARMADURA[x.cls]; delete PREP[x.cls]; delete SUB_RES[x.cls]; const i = ESTILO_CLASSES.indexOf(x.cls); if (i>=0) ESTILO_CLASSES.splice(i,1); }
-    else if (x.sub){ const L = SUB_RES[x.sub.classe]; if (L){ const i = L.indexOf(x.sub.e); if (i>=0) L.splice(i,1); } delete SUB_FEATS[x.sub.e.n]; }
+    if (x.cls){ delete CLASSES[x.cls]; delete CLASS_RES[x.cls]; x.mags.forEach(en => { MAGIA_CLS[en] = MAGIA_CLS[en].split(',').filter(k => k!==x.cls).join(','); }); delete CLASS_ARMAS[x.cls]; delete TREINO_ARMADURA[x.cls]; delete PREP[x.cls]; delete SUB_RES[x.cls]; const i = ESTILO_CLASSES.indexOf(x.cls); if (i>=0) ESTILO_CLASSES.splice(i,1); }
+    else if (x.sub){ const L = SUB_RES[x.sub.classe]; if (L){ const i = L.indexOf(x.sub.e); if (i>=0) L.splice(i,1); } delete SUB_FEATS[x.sub.e.n]; delete SEMPRE.sub[x.sub.e.n]; }
     else if (x.tal){ const i = FEAT_LIST.indexOf(x.tal); if (i>=0) FEAT_LIST.splice(i,1); Object.keys(FEATS).forEach(k => { if (FEATS[k]===x.tal) delete FEATS[k]; }); }
     else if (x.ant) delete BACKGROUNDS[x.ant];
     else if (x.esp) delete SPECIES[x.esp];
@@ -1980,17 +1982,19 @@ function aplicarHbRegras(docs){
     TREINO_ARMADURA[k] = str(x.armaduras) || 'Nenhuma';
     if (mg) PREP[k] = mg.tipo==='total' ? PREP_A : mg.tipo==='meia' ? PREP.paladino : PREP.bruxo;
     SUB_RES[k] = [];
+    CLASS_RES[k] = MESA_HBC.recursos('hbc_', x.caracteristicas);
+    const mags = mg ? MESA_HBC.daClasse(x.magia).map(s => s.en) : []; mags.forEach(en => { MAGIA_CLS[en] = MAGIA_CLS[en] ? MAGIA_CLS[en]+','+k : k; });
     if (feats.some(f => /estilo de luta|fighting style/i.test(f[1]))) ESTILO_CLASSES.push(k);
     const rules = []; feats.forEach(([l,n,t]) => regra(ruleKey(n)+'|classe-'+k, ['Característica de classe · '+nome+' · nível '+l, t], rules));
-    hbRegrasFeitas.push({cls:k, rules});
+    hbRegrasFeitas.push({cls:k, rules, mags});
   }
   for (const x of por('subclasse')){
     const nome = str(x.nome), cl = str(x.classe);
     if (!nome || !cl || !(cl in SUB_RES || CLASSES[cl] && !CLASSES[cl].hb)) continue;
     const L = SUB_RES[cl] ||= [];
     if (L.some(e => ruleKey(e.n)===ruleKey(nome)) || SUB_FEATS[nome]) continue;
-    const e = {n:nome, re:new RegExp('^(' + [nome, str(x.original)].map(ruleKey).filter(Boolean).map(esc).join('|') + ')$'), res:[], hb:true, id:x.id};
-    L.push(e); const feats = SUB_FEATS[nome] = hbFeatsDe(x.caracteristicas);
+    const e = {n:nome, re:new RegExp('^(' + [nome, str(x.original)].map(ruleKey).filter(Boolean).map(esc).join('|') + ')$'), res:MESA_HBC.recursos('hbs_', x.caracteristicas), hb:true, id:x.id};
+    L.push(e); const feats = SUB_FEATS[nome] = hbFeatsDe(x.caracteristicas), smp = MESA_HBC.sempreDe(x); if (smp.length) SEMPRE.sub[nome] = smp;
     if (str(x.descSimples)) HB_DESC['subclasse:'+nome] = str(x.descSimples);
     const rules = []; feats.forEach(([l,n,t]) => regra(ruleKey(n)+'|subclasse', ['Característica de subclasse · '+nome+' · nível '+l, t], rules));
     hbRegrasFeitas.push({sub:{classe:cl, e}, rules});

@@ -36,17 +36,8 @@ const classeNome = k => (CLASSES[k] && !(CLASSES[k] === HB_CLS_VAZIA)) ? CLASSES
 const periciaDe = v => { const n = norm(v); return (SKILLS.find(s => norm(s[1]) === n || s[0] === n) || [])[0] || ''; };
 const MAGIA_T = {'':'Não conjura', total:'Conjurador completo (como Mago)', meia:'Meio conjurador (como Paladino)', pacto:'Magia de Pacto (como Bruxo)'};
 const CAT_T = {origem:'Origem', geral:'Geral (nível 4+)', estilo:'Estilo de luta', epica:'Dádiva épica (nível 19+)'};
-const featTxt = L => arr(L).map(f => f[0] + ' · ' + f[1] + (f[2] ? '. ' + f[2] : '')).join('\n');
-function featLinhas(t){
-  const ruins = [], fs = [];
-  String(t || '').split('\n').map(s => s.trim()).filter(Boolean).forEach(l => {
-    const m = l.match(/^(?:n[ií]vel\s*)?(\d{1,2})\s*(?:º|°)?\s*[·:\-–—|.)]\s*(.+)$/i);
-    if (!m || +m[1] < 1 || +m[1] > 20){ ruins.push(l); return; }
-    const r = m[2].trim(), i = r.indexOf('. ');
-    fs.push(i > 0 ? [+m[1], r.slice(0, i).trim(), r.slice(i + 2).trim()] : [+m[1], r.replace(/\.$/, '').trim(), '']);
-  });
-  return {fs, ruins};
-}
+/* características em cartões (contador de usos), lista de magias e sempre preparadas: mesa-classes-hb.js */
+const HC = window.MESA_HBC;
 const nomeDe = x => x.tipo === 'monstro' ? x.pt : x.nome;
 const S = {tela:'catalogo', filtro:'todos', lista:{}, carregou:false, aviso:'', msg:'', erro:'', db:null, sample:null, lim:null,
   form:formVazio(), ger:null, rev:null, apagar:null, aberto:null, salvando:false};
@@ -151,16 +142,15 @@ function imgInicial(r, f, jog = false){
 function revDe(r, f){
   r = r && typeof r === 'object' ? r : {};
   const sigla = L => ATR.filter(a => arr(L).map(v => str(v).toUpperCase()).includes(a));
-  const feitas = L => featTxt(arr(L).filter(x => Array.isArray(x) && parseInt(x[0], 10) >= 1 && str(x[1])).map(x => [parseInt(x[0], 10), str(x[1]), str(x[2])]));
   if (f.tipo === 'classe'){
     const mt = norm(r.magia && r.magia.tipo), tipo = mt.startsWith('tot') || mt.startsWith('comp') ? 'total' : mt.startsWith('mei') ? 'meia' : mt.startsWith('pac') ? 'pacto' : '';
     const ab = str(r.magia && r.magia.atributo).toUpperCase(), tr = arr(r.truques).map(v => parseInt(v, 10) || 0);
     return {tipo:'classe', nome:str(r.nome), original:str(r.original), dado:[6, 8, 10, 12].includes(+r.dado) ? String(+r.dado) : '', saves:sigla(r.saves).slice(0, 2),
       pericias:[...new Set(arr(r.pericias).map(periciaDe).filter(Boolean))], nPericias:str(r.nPericias).match(/^\d$/) ? str(r.nPericias) : '2',
       armaduras:str(r.armaduras), armas:/marcia/i.test(str(r.armas)) ? 'sm' : 's', magia:tipo, magiaAb:ATR.includes(ab) ? ab : '',
-      truques:tr.length === 3 && tr.some(Boolean) ? tr.join('/') : '', featsTxt:feitas(r.caracteristicas), fonte:fonteDe(r, f)};
+      truques:tr.length === 3 && tr.some(Boolean) ? tr.join('/') : '', ...HC.magiaRev(null), feats:HC.cartoes(r.caracteristicas, 1), fonte:fonteDe(r, f)};
   }
-  if (f.tipo === 'subclasse') return {tipo:'subclasse', nome:str(r.nome), original:str(r.original), classe:classeDe(r.classe), featsTxt:feitas(r.caracteristicas), descSimples:'', fonte:fonteDe(r, f)};
+  if (f.tipo === 'subclasse') return {tipo:'subclasse', nome:str(r.nome), original:str(r.original), classe:classeDe(r.classe), feats:HC.cartoes(r.caracteristicas, 3), sempre:[], descSimples:'', fonte:fonteDe(r, f)};
   if (f.tipo === 'antecedente') return {tipo:'antecedente', nome:str(r.nome), original:str(r.original), atributos:sigla(r.atributos).slice(0, 3), pericias:[...new Set(arr(r.pericias).map(periciaDe).filter(Boolean))].slice(0, 2),
     talento:str(r.talento), equipamento:str(r.equipamento), descSimples:'', fonte:fonteDe(r, f)};
   if (f.tipo === 'especie') return {tipo:'especie', nome:str(r.nome), original:str(r.original), tamanho:str(r.tamanho), desl:(str(r.deslocamento).match(/\d+/) || ['30'])[0],
@@ -337,7 +327,8 @@ function montar(r){
   const fonte = {nome:str(r.fonte.nome), pagina:str(r.fonte.pagina), link:str(r.fonte.link), certeza:r.fonte.certeza || '', como:str(r.fonte.como)};
   if (!fonte.nome) return {erro:'Diga de onde veio o conteúdo (campo Fonte). Se foi você que criou, escreva "Criação do mestre".'};
   if (fonte.link && !/^https?:\/\//i.test(fonte.link)) return {erro:'O link precisa começar com http:// ou https://.'};
-  const feitas = (t, oQue) => { const {fs, ruins} = featLinhas(t); return ruins.length ? {erro:'Nas características, cada linha começa com o nível, assim: "3 · Nome. O que faz." Confira: ' + h(ruins[0].slice(0, 80))} : !fs.length ? {erro:'Escreva pelo menos uma característica d' + oQue + '.'} : {fs}; };
+  /* nome de magia digitado e não acrescentado: avisa, para não se perder ao salvar */
+  const sobrou = () => str(r.magNova) ? {erro:'O campo Magia tem um nome que ainda não entrou: toque em Acrescentar ou apague.'} : null;
   if (r.tipo === 'classe'){
     const nome = str(r.nome);
     if (!nome) return {erro:'Dê um nome à classe.'};
@@ -347,18 +338,20 @@ function montar(r){
     if (r.magia && !r.magiaAb) return {erro:'Escolha o atributo de conjuração da classe.'};
     const tr = str(r.truques) ? str(r.truques).split(/[\/,; ]+/).filter(Boolean).map(Number) : [];
     if (tr.length && !(tr.length === 3 && tr.every(n => Number.isInteger(n) && n >= 0 && n <= 10))) return {erro:'Truques: escreva três números, nos níveis 1, 4 e 10 (ex.: 2/3/4), ou deixe vazio.'};
-    const ft = feitas(r.featsTxt, 'a classe'); if (ft.erro) return ft;
+    if (r.magia && sobrou()) return sobrou();
+    const ft = HC.montarCartoes(r, 'a classe'); if (ft.erro) return ft;
     if (X.conflito('classe', [nome], r.id)) return {erro:'Já existe uma classe chamada "' + h(nome) + '" no QG. Mude o nome.'};
     return {doc:{tipo:'classe', nome, original:str(r.original), dado:+r.dado, saves:r.saves, pericias:r.pericias, nPericias:+r.nPericias, armaduras:str(r.armaduras), armas:r.armas === 'sm' ? 'sm' : 's',
-      magia:r.magia ? {tipo:r.magia, ab:r.magiaAb} : null, truques:tr.length ? tr : null, caracteristicas:ft.fs, descSimples:str(r.descSimples), fonte}};
+      magia:r.magia ? {tipo:r.magia, ab:r.magiaAb, ...HC.montarMagia(r)} : null, truques:tr.length ? tr : null, caracteristicas:ft.fs, descSimples:str(r.descSimples), fonte}};
   }
   if (r.tipo === 'subclasse'){
     const nome = str(r.nome);
     if (!nome) return {erro:'Dê um nome à subclasse.'};
     if (!r.classe || !CLASSES[r.classe] || CLASSES[r.classe] === HB_CLS_VAZIA) return {erro:'Escolha a classe da subclasse.'};
-    const ft = feitas(r.featsTxt, 'a subclasse'); if (ft.erro) return ft;
+    if (sobrou()) return sobrou();
+    const ft = HC.montarCartoes(r, 'a subclasse'); if (ft.erro) return ft;
     if (X.conflito('subclasse', [nome], r.id)) return {erro:'Já existe uma subclasse chamada "' + h(nome) + '" no QG. Mude o nome.'};
-    return {doc:{tipo:'subclasse', nome, original:str(r.original), classe:r.classe, caracteristicas:ft.fs, descSimples:str(r.descSimples), fonte}};
+    return {doc:{tipo:'subclasse', nome, original:str(r.original), classe:r.classe, caracteristicas:ft.fs, sempre:r.sempre.map(s => [...s]), descSimples:str(r.descSimples), fonte}};
   }
   if (r.tipo === 'antecedente'){
     const nome = str(r.nome);
@@ -493,8 +486,8 @@ function regrasTxt(r){
   if (r.tipo === 'antecedente') return `Antecedente ${r.nome}. Aumenta: ${r.atributos.map(a => AB_NOME[a]).join(', ')}. Perícias: ${r.pericias.map(k => SKILL_NOME[k] || k).join(', ')}. Talento de origem: ${r.talento}.${r.equipamento ? ' Equipamento: ' + r.equipamento + '.' : ''}`;
   if (r.tipo === 'especie') return `Espécie ${r.nome}. ${r.tamanho ? 'Tamanho ' + r.tamanho + '. ' : ''}Deslocamento ${r.desl} pés. Traços:\n${r.tracosTxt || ''}`;
   if (r.tipo === 'talento') return `Talento ${r.nome} (${CAT_T[r.categoria] || ''}).\n${r.texto || ''}`;
-  if (r.tipo === 'subclasse') return `Subclasse ${r.nome} de ${classeNome(r.classe)}.\n${r.featsTxt || ''}`;
-  if (r.tipo === 'classe') return `Classe ${r.nome}. Dado de vida d${r.dado}. ${r.magia ? 'Conjura magias.' : 'Não conjura.'}\n${r.featsTxt || ''}`;
+  if (r.tipo === 'subclasse') return `Subclasse ${r.nome} de ${classeNome(r.classe)}.\n${HC.textoDe(r)}`;
+  if (r.tipo === 'classe') return `Classe ${r.nome}. Dado de vida d${r.dado}. ${r.magia ? 'Conjura magias.' : 'Não conjura.'}\n${HC.textoDe(r)}`;
   return '';
 }
 async function descIa(){
@@ -538,8 +531,8 @@ function editar(id){
   } else if (x.tipo === 'armadilha') S.rev = {id, tipo:'armadilha', nome:x.nome || '', original:x.original || '', gatilho:x.gatilho || '', efeito:x.efeito || '', cd:str(x.cd), desarmar:x.desarmar || '', temas:arr(x.temas).slice(), soSalas:!!x.soSalas, fonte:{...(x.fonte || {})}};
   else if (x.tipo === 'classe') S.rev = {id, tipo:'classe', nome:x.nome || '', original:x.original || '', dado:x.dado ? String(x.dado) : '', saves:arr(x.saves).slice(), pericias:arr(x.pericias).slice(),
     nPericias:str(x.nPericias) || '2', armaduras:x.armaduras || '', armas:x.armas === 'sm' ? 'sm' : 's', magia:x.magia ? x.magia.tipo : '', magiaAb:x.magia ? x.magia.ab : '',
-    truques:arr(x.truques).length === 3 ? x.truques.join('/') : '', featsTxt:featTxt(x.caracteristicas), fonte:{...(x.fonte || {})}};
-  else if (x.tipo === 'subclasse') S.rev = {id, tipo:'subclasse', nome:x.nome || '', original:x.original || '', classe:x.classe || '', featsTxt:featTxt(x.caracteristicas), fonte:{...(x.fonte || {})}};
+    truques:arr(x.truques).length === 3 ? x.truques.join('/') : '', ...HC.magiaRev(x.magia), feats:HC.cartoes(x.caracteristicas, 1), fonte:{...(x.fonte || {})}};
+  else if (x.tipo === 'subclasse') S.rev = {id, tipo:'subclasse', nome:x.nome || '', original:x.original || '', classe:x.classe || '', feats:HC.cartoes(x.caracteristicas, 3), sempre:HC.sempreRev(x.sempre), fonte:{...(x.fonte || {})}};
   else if (x.tipo === 'antecedente') S.rev = {id, tipo:'antecedente', nome:x.nome || '', original:x.original || '', atributos:arr(x.atributos).slice(), pericias:arr(x.pericias).slice(), talento:x.talento || '', equipamento:x.equipamento || '', fonte:{...(x.fonte || {})}};
   else if (x.tipo === 'especie') S.rev = {id, tipo:'especie', nome:x.nome || '', original:x.original || '', tamanho:x.tamanho || '', desl:String(x.desl || 30), tracosTxt:arr(x.tracos).map(t => t[0] + (t[1] ? '. ' + t[1] : '')).join('\n'), fonte:{...(x.fonte || {})}};
   else if (x.tipo === 'talento') S.rev = {id, tipo:'talento', nome:x.nome || '', original:x.original || '', categoria:x.categoria || 'geral', atributos:arr(x.atributos).slice(), reqAtr:arr(x.reqAtr).slice(),
@@ -559,7 +552,6 @@ function manual(){
 
 /* ---------- telas ---------- */
 const fonteHtml = f => { f = f || {}; const t = h(X.fonteTxt(f)); return f.link ? `<a href="${h(f.link)}" target="_blank" rel="noopener noreferrer">${t} ↗</a>` : t; };
-const featsHtml = L => arr(L).map(f => `<p><b>Nível ${h(f[0])} · ${h(f[1])}.</b> ${h(f[2])}</p>`).join('');
 const linhasTxtHtml = t => String(t || '').split('\n').filter(s => s.trim()).map(l => `<p>${h(l)}</p>`).join('');
 function fichaHtml(x){
   const orig = x.original && x.original !== x.nome ? `<p class="muted small">${h(x.original)}</p>` : '';
@@ -569,11 +561,12 @@ function fichaHtml(x){
     <p><b>Dado de vida</b> d${h(x.dado)} · <b>Salvaguardas</b> ${arr(x.saves).map(a => AB_NOME[a] || a).join(' e ')}</p>
     <p><b>Perícias.</b> Escolha ${h(x.nPericias)} entre ${pr.length ? h(pr.join(', ')) : 'todas'}.</p>
     <p><b>Armaduras.</b> ${h(x.armaduras || 'Nenhuma')} · <b>Armas.</b> ${x.armas === 'sm' ? 'Simples e marciais' : 'Simples'}</p>
-    <p><b>Magia.</b> ${x.magia ? h(MAGIA_T[x.magia.tipo]) + ', com ' + h(AB_NOME[x.magia.ab]) + (arr(x.truques).length === 3 ? ' · truques ' + x.truques.join('/') + ' (níveis 1, 4 e 10)' : '') : 'Não conjura.'}</p>
-    ${x.descSimples ? `<p class="hb-desc"><b>Descrição simples.</b> ${h(x.descSimples)}</p>` : ''}<h5>Características</h5>${featsHtml(x.caracteristicas)}</div>`;
+    <p><b>Magia.</b> ${x.magia ? h(MAGIA_T[x.magia.tipo]) + ', com ' + h(AB_NOME[x.magia.ab]) + (arr(x.truques).length === 3 ? ' · truques ' + x.truques.join('/') + ' (níveis 1, 4 e 10)' : '') : 'Não conjura.'}</p>${x.magia ? `
+    <p><b>Lista de magias.</b> ${h(HC.listaTxt(x.magia))}</p>` : ''}
+    ${x.descSimples ? `<p class="hb-desc"><b>Descrição simples.</b> ${h(x.descSimples)}</p>` : ''}<h5>Características</h5>${HC.featsHtml(x.caracteristicas)}</div>`;
   }
   const ds = x.descSimples ? `<p class="hb-desc"><b>Descrição simples.</b> ${h(x.descSimples)}</p>` : '';
-  if (x.tipo === 'subclasse') return `<div class="ficha">${orig}${ds}<p><b>Classe.</b> ${h(classeNome(x.classe))}</p><h5>Características</h5>${featsHtml(x.caracteristicas)}</div>`;
+  if (x.tipo === 'subclasse') return `<div class="ficha">${orig}${ds}<p><b>Classe.</b> ${h(classeNome(x.classe))}</p>${HC.sempreTxt(x) ? `<p><b>Sempre preparadas.</b> ${h(HC.sempreTxt(x))}.</p>` : ''}<h5>Características</h5>${HC.featsHtml(x.caracteristicas)}</div>`;
   if (x.tipo === 'antecedente') return `<div class="ficha">${orig}${ds}<p><b>Aumentos.</b> ${arr(x.atributos).map(a => AB_NOME[a] || a).join(', ')} · <b>Perícias.</b> ${arr(x.pericias).map(k => SKILL_NOME[k] || k).join(', ')}</p>
     <p><b>Talento de origem.</b> ${h(x.talento)}</p>${x.equipamento ? `<p><b>Equipamento.</b> ${h(x.equipamento)}</p>` : ''}</div>`;
   if (x.tipo === 'especie') return `<div class="ficha">${orig}${ds}<p>${x.tamanho ? '<b>Tamanho.</b> ' + h(x.tamanho) + ' · ' : ''}<b>Deslocamento.</b> ${h(x.desl)} pés</p>${arr(x.tracos).map(t => `<p><b>${h(t[0])}.</b> ${h(t[1])}</p>`).join('')}</div>`;
@@ -628,6 +621,8 @@ function catalogo(){
     const chips = [];
     if (!ok) chips.push(`<span class="chip bad" title="Outro conteúdo do QG já usa este nome">${ehArm || ehPer ? 'Fora do sorteio: nome repetido ou campos faltando' : x.tipo === 'subclasse' && !(CLASSES[x.classe] && CLASSES[x.classe] !== HB_CLS_VAZIA) ? 'Fora das fichas: a classe dela não existe mais' : ehRegra ? 'Fora das fichas: nome repetido' : 'Fora das listas: nome repetido'}</span>`);
     if (ehRegra && ok) chips.push('<span class="chip">Nas fichas</span>');
+    if (x.tipo === 'classe' || x.tipo === 'subclasse'){ const n = HC.nContadores(x); if (n) chips.push(`<span class="chip">${n} ${n === 1 ? 'contador' : 'contadores'}</span>`); }
+    if (x.tipo === 'classe' && x.magia && !HC.daClasse(x.magia).length) chips.push('<span class="chip warn" title="Edite a classe e escolha de qual lista ela usa as magias">Sem lista de magias</span>');
     if (DESC_T[x.tipo]) chips.push(x.descSimples ? '<span class="chip">Com descrição simples</span>' : '<span class="chip warn" title="O modo guiado usa a explicação da IA ou as regras cadastradas">Sem descrição simples</span>');
     if (mon && x.soChefe) chips.push('<span class="chip gold">Só chefe de masmorra</span>');
     if (ehPer) chips.push(`<span class="chip gold">${h(niveisTxt(x).replace(/^./, c => c.toUpperCase()))}</span>`);
@@ -737,7 +732,7 @@ function ligarArrasto(cv){
 }
 function revisar(){
   const r = S.rev, mon = r.tipo === 'monstro', fo = r.fonte;
-  const inp = (path, rot, val, extra = '') => `<div class="f${extra.includes('wide') ? ' wide' : extra.includes('half') ? ' half' : ''}"><label for="hb-r-${path}">${rot}</label><input id="hb-r-${path}" data-hbf="${path}" value="${h(val)}"></div>`;
+  const inp = (path, rot, val, extra = '', ph = '', im = '') => `<div class="f${extra.includes('wide') ? ' wide' : extra.includes('half') ? ' half' : extra ? ' ' + extra : ''}"><label for="hb-r-${path}">${rot}</label><input id="hb-r-${path}" data-hbf="${path}" value="${h(val)}"${ph ? ` placeholder="${h(ph)}"` : ''}${im ? ` inputmode="${im}"` : ''}></div>`;
   const ta = (path, rot, val, hint) => `<div class="f wide"><label for="hb-r-${path}">${rot}</label><textarea id="hb-r-${path}" data-hbf="${path}" rows="${Math.min(18, Math.max(4, String(val).split('\n').length + 1))}">${h(val)}</textarea>${hint ? `<span class="hint">${hint}</span>` : ''}</div>`;
   const cert = fo.certeza ? `<span class="chip ${fo.certeza === 'alta' ? 'ok' : fo.certeza === 'media' ? 'warn' : 'bad'}">certeza ${fo.certeza === 'media' ? 'média' : fo.certeza}</span>` : '';
   const temas = X.temas();
@@ -767,10 +762,10 @@ function revisar(){
         ${C.tipo === 'res' ? chk('acao.metade', C.metade, 'Quem passa na resistência leva metade', 'Sem marcar, quem passa não leva dano.') : ''}
         ${C.tipo === 'res' && window.MESA_AREAS ? `<div class="form">${sel('acao.fo', 'Área no mapa', C.fo, [['', 'Sem área (marcar à mão)'], ...Object.entries(MESA_AREAS.FORMAS)])}${C.fo ? inp('acao.ft', C.fo === 'esfera' || C.fo === 'cilindro' ? 'Raio em metros *' : C.fo === 'cubo' ? 'Lado em metros *' : C.fo === 'emanacao' ? 'Distância em metros *' : 'Comprimento em metros *', C.ft, 'half') : ''}</div>` : ''}` : ''}
       ${acaoDoTexto(r.linhasTxt) ? `<div class="row" style="margin-top:6px"><button class="btn sm" data-act="hb-acao-texto">Preencher pelo texto do item</button><span class="small muted">Lê a CD, o bônus e o dano da descrição. Confira antes de salvar.</span></div>` : ''}</div>`; };
-  const sel = (path, rot, val, ops) => `<div class="f"><label for="hb-r-${path}">${rot}</label><select id="hb-r-${path}" data-hbf="${path}">${ops.map(([v, l]) => `<option value="${h(v)}"${String(v) === String(val) ? ' selected' : ''}>${h(l)}</option>`).join('')}</select></div>`;
+  const sel = (path, rot, val, ops, red, extra) => `<div class="f${extra ? ' ' + extra : ''}"><label for="hb-r-${path}">${rot}</label><select id="hb-r-${path}" data-hbf="${path}"${red ? ' data-hbr' : ''}>${ops.map(([v, l]) => `<option value="${h(v)}"${String(v) === String(val) ? ' selected' : ''}>${h(l)}</option>`).join('')}</select></div>`;
   const chk = (path, on, tit, txt) => `<label class="hb-check"><input type="checkbox" data-hbc="rev.${path}" ${on ? 'checked' : ''}> <span><b>${tit}</b>${txt ? `<br><span class="muted small">${txt}</span>` : ''}</span></label>`;
   const atrs = ATR.map(a => [a, AB_NOME[a]]);
-  const featsHint = 'Uma por linha, começando pelo nível: "3 · Nome. O que faz." O nome vira um link na ficha, com o texto.';
+  const HU = {inp, ta, sel, togs}; /* campos usados por mesa-classes-hb.js */
   const descPainel = !DESC_T[r.tipo] ? '' : `<div class="panel hb-descp"><h3>Descrição simples</h3>
     <p class="small muted" style="margin:0 0 6px">Uma ou duas frases em português simples para quem nunca jogou: o que é e um exemplo de situação de jogo. Aparece no modo guiado e no botão "O que isso significa?".</p>
     <div class="form">${ta('descSimples', 'Descrição simples (opcional)', r.descSimples || '', 'Sem ela, o QG usa uma explicação da IA ou as regras cadastradas.')}</div>
@@ -805,12 +800,12 @@ function revisar(){
       ${r.magia ? `<div class="f"><label for="hb-r-truques">Truques (níveis 1, 4 e 10)</label><input id="hb-r-truques" data-hbf="truques" value="${h(r.truques)}" placeholder="${r.magia === 'meia' ? '0/0/0' : '2/3/4'}"><span class="hint">Vazio = ${r.magia === 'meia' ? 'nenhum' : '2/3/4'}.</span></div>` : ''}
       ${r.magia ? `<p class="small muted" style="flex-basis:100%;margin:0">Espaços de magia e magias preparadas seguem a tabela ${r.magia === 'total' ? 'do Mago/Clérigo (conjurador completo)' : r.magia === 'meia' ? 'do Paladino (meio conjurador)' : 'do Bruxo (Magia de Pacto)'}.</p>` : ''}
     </div></div>
-    <div class="panel"><h3>Características *</h3><div class="form">${ta('featsTxt', 'Características por nível', r.featsTxt, featsHint + ' A escolha de subclasse (nível 3) e as Melhorias de Atributo (4, 8, 12, 16 e 19) o QG já faz.')}</div></div>`
+    ${HC.listaHtml(r, HU)}${HC.cartoesHtml(r, HU)}`
     : r.tipo === 'subclasse' ? `<div class="panel"><h3>Subclasse</h3><div class="form">
       ${inp('nome', 'Nome em português *', r.nome, 'half')}${inp('original', 'Nome original', r.original, 'half')}
-      ${sel('classe', 'Classe *', r.classe, [['', '—'], ...classesLista().map(c => [c.k, c.nome + (c.hb ? ' (Homebrew)' : '')])])}
-      ${ta('featsTxt', 'Características por nível *', r.featsTxt, featsHint)}
-    </div></div>`
+      ${sel('classe', 'Classe *', r.classe, [['', '—'], ...classesLista().map(c => [c.k, c.nome + (c.hb ? ' (Homebrew)' : '')])], 1)}
+    </div></div>
+    ${HC.cartoesHtml(r, HU)}${HC.sempreHtml(r, HU)}`
     : r.tipo === 'talento' ? `<div class="panel"><h3>Talento</h3><div class="form">
       ${inp('nome', 'Nome em português *', r.nome, 'half')}${inp('original', 'Nome original', r.original, 'half')}
       ${sel('categoria', 'Categoria *', r.categoria, Object.entries(CAT_T))}
@@ -1187,6 +1182,7 @@ document.addEventListener('click', e => {
   if (a === 'img-print' && S.rev && S.rev.img){ const im = S.rev.img, i = +t.dataset.i; if (im.i !== i){ im.i = i; im.caixa = [0, 0, 1, 1]; im.achou = false; } render(); return; }
   if (a === 'tog' && S.rev){ const L = S.rev[t.dataset.k], v = t.dataset.v, i = L.indexOf(v), max = +t.dataset.max || 0;
     if (i >= 0) L.splice(i, 1); else { if (max && L.length >= max) L.shift(); L.push(v); } render(); return; }
+  if (/^(feat|mag|sem)-/.test(a) && S.rev && S.rev.feats && HC.clique(a, t, S.rev)){ S.erro = ''; render(); const fo = S.rev.foco; S.rev.foco = ''; if (fo){ const el = document.getElementById(fo); if (el) el.focus(); } return; }
   if (a === 'tema'){ const k = t.dataset.t, L = S.rev.temas; const i = L.indexOf(k); if (i >= 0) L.splice(i, 1); else L.push(k); render(); return; }
   if (a === 'salvar'){ salvar(); return; }
   if (a === 'desc-ia'){ descIa(); return; }
@@ -1212,7 +1208,7 @@ document.addEventListener('input', e => {
   if (el.dataset.ref && R.ed){ R.ed[el.dataset.ref] = el.value; if (el.dataset.ref === 'texto'){ const c = $('#hb-ref-n'); if (c) c.textContent = fmt(el.value.length); } return; }
   if (el.hasAttribute('data-hb-refbusca')){ R.busca = el.value; const l = $('#hb-ref-lista'); if (l) l.innerHTML = refsLista(); return; }
   if (el.dataset.hbm){ S.form[el.dataset.hbm] = el.value; return; }
-  if (el.dataset.hbf && S.rev){ setPath(S.rev, el.dataset.hbf, el.value); return; }
+  if (el.dataset.hbf && S.rev){ setPath(S.rev, el.dataset.hbf, el.value); if (S.rev.feats) HC.vivo(S.rev, el.dataset.hbf); return; }
   if (el.dataset.hbCaixa != null && S.rev && S.rev.img){
     const c = S.rev.img.caixa, k = +el.dataset.hbCaixa, v = +el.value / 100, min = .04;
     c[k] = k < 2 ? Math.min(v, c[k + 2] - min) : Math.max(v, c[k - 2] + min);
@@ -1228,14 +1224,14 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   if (!M.abaHb()) return;
   const el = e.target;
-  if (el.dataset.hbc){ const k = el.dataset.hbc; if (k.startsWith('rev.')){ if (S.rev){ setPath(S.rev, k.slice(4), el.checked); if (k === 'rev.arma.on' || k === 'rev.acao.on' || k === 'rev.mun.on' || k === 'rev.mun.area') render(); } } else S.form[k] = el.checked; return; }
+  if (el.dataset.hbc){ const k = el.dataset.hbc; if (k.startsWith('rev.')){ if (S.rev){ setPath(S.rev, k.slice(4), el.checked); if (k === 'rev.arma.on' || k === 'rev.acao.on' || k === 'rev.mun.on' || k === 'rev.mun.area' || el.hasAttribute('data-hbr')) render(); } } else S.form[k] = el.checked; return; }
   if (el.hasAttribute('data-hb-imgfile') && S.rev && S.rev.img){
     const f = el.files && el.files[0]; el.value = ''; if (!f) return;
     if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)){ S.erro = 'Formato de imagem não aceito. Use PNG, JPG ou WebP.'; render(); return; }
     miniatura(f).then(mini => { S.rev.img.arquivo = f; S.rev.img.mini = mini; S.erro = ''; render(); }, () => { S.erro = 'Não consegui abrir esta imagem.'; render(); });
     return;
   }
-  if (el.dataset.hbf && S.rev){ setPath(S.rev, el.dataset.hbf, el.value); if (el.dataset.hbf === 'magia' || el.dataset.hbf === 'categoria' || el.dataset.hbf === 'arma.base' || el.dataset.hbf === 'acao.tipo' || el.dataset.hbf === 'acao.fo' || el.dataset.hbf === 'mun.af') render(); return; }
+  if (el.dataset.hbf && S.rev){ setPath(S.rev, el.dataset.hbf, el.value); if (el.dataset.hbf === 'magia' || el.dataset.hbf === 'categoria' || el.dataset.hbf === 'arma.base' || el.dataset.hbf === 'acao.tipo' || el.dataset.hbf === 'acao.fo' || el.dataset.hbf === 'mun.af' || el.hasAttribute('data-hbr')) render(); return; }
   if (el.hasAttribute('data-hb-reffile') && R.ed){
     const f = el.files && el.files[0]; el.value = ''; if (!f) return;
     if (f.size > REF_MAX * 4 && !/\.pdf$/i.test(f.name) && f.type !== 'application/pdf'){ R.erro = 'Arquivo grande demais.'; render(); return; }
